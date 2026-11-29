@@ -22,7 +22,8 @@ public sealed class ProfessionalImagePreparationTests
             {
                 calls.Add((id, download));
                 if (download) ready.Add(id);
-                return Task.FromResult(ready.Contains(id));
+                return Task.FromResult(ready.Contains(id)
+                    ? ProfessionalImagePreparationState.Ready : ProfessionalImagePreparationState.Missing);
             }));
         var navigation = new ScenarioNavigationControl();
         navigation.ScenarioRequested += _ => navigation.ShowProfessionalImagePreparation(
@@ -53,7 +54,7 @@ public sealed class ProfessionalImagePreparationTests
     public void BackCancelsPreparationAndDoesNotOpenTheWorkspace()
     {
         CancellationToken checking = default;
-        var completion = new TaskCompletionSource<bool>();
+        var completion = new TaskCompletionSource<ProfessionalImagePreparationState>();
         var navigation = new ScenarioNavigationControl();
         navigation.ScenarioRequested += _ => navigation.ShowProfessionalImagePreparation(
             () => null, () => new(new StorageSettings(), 1),
@@ -78,12 +79,25 @@ public sealed class ProfessionalImagePreparationTests
             [new("Qwen", "Qwen", "QwenUse", (_, _, _) =>
             {
                 checks.Add(ComponentAudit.FullRequired);
-                return Task.FromResult(true);
+                return Task.FromResult(ProfessionalImagePreparationState.Ready);
             })]);
         var testStore = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         using (ComponentAudit.UseTestStore(testStore, enabled: false)) page.CheckAsync().GetAwaiter().GetResult();
         using (ComponentAudit.UseTestStore(testStore, enabled: true)) page.CheckAsync().GetAwaiter().GetResult();
         CollectionAssert.AreEqual(new[] { false, true }, checks);
+    }
+
+    [STATestMethod]
+    public void InstalledQwenBaseOffersOnlyItsEditingModule()
+    {
+        var page = new ProfessionalImagePreparationControl(key => key,
+            [new("Base", "Qwen Base", "QwenUse", (download, _, _) => Task.FromResult(download
+                ? ProfessionalImagePreparationState.Ready : ProfessionalImagePreparationState.MissingProjector))]);
+        page.CheckAsync().GetAwaiter().GetResult();
+        var button = Action(page, "Download.Base");
+        Assert.AreEqual("ProfessionalImage.Preparation.DownloadProjector", button.Content);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.AreEqual(Visibility.Collapsed, button.Visibility);
     }
 
     private static Button Action(ProfessionalImagePreparationControl page, string suffix)

@@ -5,8 +5,10 @@ using AIHub.Services.VisualScenario;
 
 namespace AIHub.Services.ProfessionalImages;
 
+internal enum ProfessionalImagePreparationState { Ready, Missing, MissingProjector }
+
 internal sealed record ProfessionalImagePreparationItem(string Id, string Name, string UseKey,
-    Func<bool, IProgress<ManagedModelDownloadProgress>?, CancellationToken, Task<bool>> Prepare);
+    Func<bool, IProgress<ManagedModelDownloadProgress>?, CancellationToken, Task<ProfessionalImagePreparationState>> Prepare);
 
 internal static class ProfessionalImagePreparation
 {
@@ -21,10 +23,15 @@ internal static class ProfessionalImagePreparation
                     throw new InvalidOperationException("Generation.Qwen.EngineSetRequired");
                 if (string.IsNullOrWhiteSpace(components.Root))
                     throw new InvalidOperationException("Generation.StorageRequired");
-                if ((!download && !components.ArtistPresent(id))
-                    || await components.PrepareArtistAsync(id, images: true, download, progress, token) is null)
-                    return false;
-                return await VerifyImageRuntimeAsync(download, progress, token);
+                var baseReady = components.ArtistPresent(id, images: false)
+                    && await components.PrepareArtistAsync(id, images: false, download: false, progress, token) is not null;
+                if (!baseReady && download)
+                    baseReady = await components.PrepareArtistAsync(id, images: false, download: true, progress, token) is not null;
+                if (!baseReady || !await VerifyImageRuntimeAsync(download, progress, token))
+                    return ProfessionalImagePreparationState.Missing;
+                if (id == VisualComponents.Base && await components.PrepareArtistProjectorAsync(download, progress, token) is null)
+                    return ProfessionalImagePreparationState.MissingProjector;
+                return ProfessionalImagePreparationState.Ready;
             });
         }
 
@@ -37,13 +44,15 @@ internal static class ProfessionalImagePreparation
                 throw new InvalidOperationException("Generation.StorageRequired");
             if (!download && (!ManagedPythonRuntime.HasCpu || !card.Files.All(file =>
                 File.Exists(Path.Combine(card.InstallDirectory, file.RelativePath)))))
-                return false;
+                return ProfessionalImagePreparationState.Missing;
             if (!await new LayerAnalysisPreparation(library, storage, connections).PrepareSamPointsAsync(download, progress, token))
-                return false;
-            return await PreparePythonAsync(download, [HardwareRuntimeCatalog.PythonCpuId], progress, token) is not null;
+                return ProfessionalImagePreparationState.Missing;
+            return await PreparePythonAsync(download, [HardwareRuntimeCatalog.PythonCpuId], progress, token) is null
+                ? ProfessionalImagePreparationState.Missing : ProfessionalImagePreparationState.Ready;
         });
         yield return new("JoyType", "JoyType-v1-1M", "JoyTypeUse",
-            (download, progress, token) => ProfessionalImageJoyType.PrepareAsync(download, connections, progress, token));
+            async (download, progress, token) => await ProfessionalImageJoyType.PrepareAsync(download, connections, progress, token)
+                ? ProfessionalImagePreparationState.Ready : ProfessionalImagePreparationState.Missing);
     }
 
     private static async Task<bool> VerifyImageRuntimeAsync(bool download, IProgress<ManagedModelDownloadProgress>? progress,

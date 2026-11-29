@@ -57,7 +57,9 @@ internal sealed partial class VisualComponents(StorageSettings settings, int par
         return LlamaRuntimeSelector.InstalledBundles().Count > 0;
     }
 
-    internal bool ArtistPresent(string id)
+    internal bool ArtistPresent(string id) => ArtistPresent(id, images: true);
+
+    internal bool ArtistPresent(string id, bool images)
     {
         if (id == VisualSenseNova.Id) return VisualSenseNova.Present(Root);
         if (string.IsNullOrWhiteSpace(Root) || !Artists.Contains(id)) return false;
@@ -65,7 +67,7 @@ internal sealed partial class VisualComponents(StorageSettings settings, int par
         if (!ImageGenerationCatalog.SupportsEngineSet(model, EngineSetSelection.ActiveId) || SdRuntimeSelector.AvailableExecutable() is null) return false;
         var cards = ImageGenerationCatalog.CreateCards(Root).Where(card => model.Components.Contains(card.ModelArtifactId));
         return cards.All(card => card.Files.All(file => File.Exists(Path.Combine(card.InstallDirectory, file.RelativePath))))
-            && (id != Base || File.Exists(Path.Combine(VisionDirectory, Projector)));
+            && (!images || id != Base || File.Exists(Path.Combine(VisionDirectory, Projector)));
     }
 
     internal async Task<string?> PrepareAdvisorAsync(string id, bool download,
@@ -135,6 +137,14 @@ internal sealed partial class VisualComponents(StorageSettings settings, int par
         try { cards = await generation.PrepareAsync(Root, id, download, progress, token); }
         catch (InvalidOperationException error) when (!download && error.Message == "Generation.DownloadRequired") { return null; }
         if (!images || id == Turbo) return cards;
+        var vision = await PrepareArtistProjectorAsync(download, progress, token);
+        return vision is null ? null : [.. cards, vision];
+    }
+
+    internal async Task<ManagedModelArtifactCard?> PrepareArtistProjectorAsync(bool download,
+        IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
+    {
+        if (!download && !File.Exists(Path.Combine(VisionDirectory, Projector))) return null;
         var vision = new ManagedModelArtifactCard
         {
             ModelArtifactId = VisionEncoder, DisplayName = "Qwen3-VL-8B image projector",
@@ -153,7 +163,7 @@ internal sealed partial class VisualComponents(StorageSettings settings, int par
         vision = await acquisition.VerifyAsync(VisionEncoder, progress, token);
         if (vision.Status != ManagedModelStatuses.Installed && download)
             vision = await acquisition.DownloadAsync(VisionEncoder, progress, token);
-        return vision.Status == ManagedModelStatuses.Installed ? [.. cards, vision] : null;
+        return vision.Status == ManagedModelStatuses.Installed ? vision : null;
     }
 
     private string VisionDirectory => Path.Combine(Root, "ImageGeneration", VisionEncoder, Revision[..12]);

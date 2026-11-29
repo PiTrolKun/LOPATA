@@ -150,7 +150,7 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
     private static async Task PrepareAsync(Row row, bool download, IProgress<ManagedModelDownloadProgress>? progress,
         CancellationToken token)
     {
-        try { row.StateKey = await row.Item.Prepare(download, progress, token) ? "Ready" : "Missing"; }
+        try { row.StateKey = (await row.Item.Prepare(download, progress, token)).ToString(); }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (OperationCanceledException) { row.StateKey = "Canceled"; }
         catch (Exception error)
@@ -179,7 +179,7 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
         {
             row.Use.Text = T(row.Item.UseKey);
             row.State.Text = T(row.StateKey);
-            row.Download.Content = T("Download");
+            row.Download.Content = T(row.StateKey == "MissingProjector" ? "DownloadProjector" : "Download");
             row.Download.Visibility = row.StateKey == "Ready" ? Visibility.Collapsed : Visibility.Visible;
             row.Download.IsEnabled = _checked && !busy && row.StateKey is not ("EngineRequired" or "StorageRequired");
         }
