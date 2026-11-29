@@ -100,10 +100,21 @@ public sealed partial class MusicPlayerControl
         var dialog = new Microsoft.Win32.OpenFolderDialog { Title = _l("Music.Stems.SaveFolder"), InitialDirectory = Directory.Exists(_outputFolder) ? _outputFolder : "" };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
         try {
-            await MusicStemFolder.CopyAsync(track.BundleFolder!, dialog.FolderName, CancellationToken.None);
+            var token = ApplicationBackgroundOperations.ExitToken;
+            var timings = new Dictionary<string, MusicTimedLyrics>(StringComparer.OrdinalIgnoreCase);
+            if (ReadLyricsForExportAsync is { } read && track.JobId is { } id)
+            {
+                var job = MusicGenerationJobs.Default.Load(id);
+                var variant = job.Variants[track.Variant];
+                foreach (var path in new[] { variant.ResultPath, variant.AdditionalPath })
+                    if (path is not null && await read(track with { Path = path }, token) is { Performance: not null } timing)
+                        timings[path] = timing;
+            }
+            await MusicStemFolder.CopyAsync(track.BundleFolder!, dialog.FolderName, token, timings);
             if (!_disposed) _status.Text = _l("Music.Audio.Saved");
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException) {
+        catch (OperationCanceledException) { }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException) {
             if (!_disposed) _status.Text = _l("Music.Audio.FileError") + " " + error.Message;
         }
     }

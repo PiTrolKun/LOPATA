@@ -16,6 +16,7 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
 {
     private readonly IMusicPreparation _preparation;
     private readonly Func<MusicWorkspaceControl> _createWorkspace;
+    private readonly Action<string, string> _showLyricsMigration;
     private Func<string, string> _l = key => key;
     private string _root = "", _statusKey = "Music.Preparation.Checking";
     private IReadOnlyList<ManagedModelArtifactCard> _cards = [];
@@ -72,10 +73,13 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
     public bool CanContinue => _ready && _preparation.LyricsComponentsReady && !IsModelSelection && !IsBusy && !_disposed;
     public MusicPreparationControl() : this(new MusicPreparationService()) { }
     public MusicPreparationControl(IMusicPreparation preparation) : this(preparation, () => new MusicWorkspaceControl()) { }
-    internal MusicPreparationControl(IMusicPreparation preparation, Func<MusicWorkspaceControl> createWorkspace)
+    internal MusicPreparationControl(IMusicPreparation preparation, Func<MusicWorkspaceControl> createWorkspace,
+        Action<string, string>? showLyricsMigration = null)
     {
         _preparation = preparation;
         _createWorkspace = createWorkspace;
+        _showLyricsMigration = showLyricsMigration ?? ((message, title) =>
+            System.Windows.MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Information));
         _preparation.Variation = _variation;
         Resources.MergedDictionaries.Add(new ResourceDictionary
         { Source = new Uri("/AIHub;component/Controls/SettingsResources.xaml", UriKind.Relative) });
@@ -107,7 +111,15 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
         (ComponentCatalog.ResolveDependencies([MusicLyricsComponentCatalog.ModelId]).Any(entry => entry.Id == id)
             || MusicComponentCatalog.ComponentIds.Contains(id) || MusicModelVariants.Components(MusicModelVariants.Bf16).Contains(id)
             || MusicModelVariants.Components(MusicStudioRuntime.Variation).Contains(id) || MusicAceCatalog.Components.Contains(id) || MusicDiffRhythmCatalog.Components.Contains(id) || MusicHeartMuLaCatalog.Components.Contains(id));
-    public Task OpenAsync() { if (IsBusy) return Task.CompletedTask; if (ShowPendingWorkspace()) return Task.CompletedTask; IsWorkspace = false; IsModelSelection = true; Render(); return Task.CompletedTask; }
+    public Task OpenAsync()
+    {
+        if (_disposed || IsBusy) return Task.CompletedTask;
+        if (PendingMusicOperation && ApplicationBackgroundOperations.Current?.HasPending == true && _preparation.HasRetiredLyricsModel)
+            return RunAsync(false, false, true);
+        if (ShowPendingWorkspace()) return Task.CompletedTask;
+        IsWorkspace = false; IsModelSelection = true; Render();
+        return Task.CompletedTask;
+    }
     public Task SelectModelAsync(string modelId, string variantId)
     {
         if (_disposed || IsBusy || !MusicModelSelectionCatalog.CanOpen(modelId, variantId)) return Task.CompletedTask;
@@ -207,7 +219,7 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
     private async Task RunAsync(bool acknowledge, bool download, bool open)
     {
         if (_disposed || IsBusy) return;
-        if (open && ShowPendingWorkspace()) return;
+        if (open && PendingMusicOperation && !_preparation.HasRetiredLyricsModel && ShowPendingWorkspace()) return;
         using var auditOperation = ComponentAudit.CaptureOperation();
         IsWorkspace = false; IsModelSelection = false; _ready = false;
         if (string.IsNullOrWhiteSpace(_root)) { _statusKey = "Music.StorageRequired"; Render(); return; }
@@ -227,6 +239,13 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
         try
         {
             var filesWatch = System.Diagnostics.Stopwatch.StartNew();
+            if (_preparation.HasRetiredLyricsModel)
+            {
+                _showLyricsMigration(_l("Music.Preparation.LyricsMigration"), _l("Music.Preparation.LyricsMigrationTitle"));
+                operation.Token.ThrowIfCancellationRequested();
+                await _preparation.MigrateLyricsAsync(progress, operation.Token);
+                if (open && ShowPendingWorkspace()) return;
+            }
             // External pipelines delegate complete verification to their worker.
             // Previous status is a UI hint only; the worker applies the common component-audit policy before execution.
             if (!(open && MusicModelVariants.ExternalPipeline(_variation))) _cards = acknowledge
@@ -344,7 +363,7 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
             panel.Children.Add(Text(card.DisplayName + " · " + $"{card.TotalBytes / 1e9:0.00} GB" + " — " +
                 _l(current?.Status == ManagedModelStatuses.Installed ? "Music.Available" : "Music.Missing")));
         }
-        panel.Children.Add(Text("GigaAM v3 · CTC · " + _l(_preparation.LyricsComponentsReady ? "Music.Available" : "Music.Missing")));
+        panel.Children.Add(Text("GigaAM Multilingual v2 · RNN-T · " + _l(_preparation.LyricsComponentsReady ? "Music.Available" : "Music.Missing")));
         panel.Children.Add(Text(_l("Music.Preparation.LicenseHint")));
         _status = Text(_l(_statusKey) + (_statusKey == "Music.Error" ? " " + ErrorText : ""));
         panel.Children.Add(_status);

@@ -33,7 +33,7 @@ public static class MusicLyricsPlaybackBinding
         return TryGetRange(timing, track, lyrics, seconds);
     }
 
-    private static int OriginalOffset(string text, int canonicalOffset)
+    internal static int OriginalOffset(string text, int canonicalOffset)
     {
         var original = 0; var canonical = 0;
         while (original < text.Length && canonical < canonicalOffset)

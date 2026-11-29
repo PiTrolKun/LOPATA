@@ -102,19 +102,31 @@ internal sealed class SceneRenderer : IDisposable
         _d.Line(c, 674, 451, 1740, 303, new(72, 220, 146, 24));
         _d.Line(c, 673, 592, 1774, 736, new(72, 220, 146, 20));
         c.DrawPicture(_monitor); Screen(c, t, a);
-        var line = _session.Lyrics?.FindLine(t);
-        if (line is not null)
+        if (TimedText(t) is { } line)
         {
-            var text = _session.Lyrics!.SourceLyrics.Substring(line.SourceStart, line.SourceLength);
             var fade = (float)Math.Clamp(Math.Min((t - line.StartSeconds) / .15, (line.EndSeconds - t) / .15), 0, 1);
             var box = new SKRect(860, 345, 1810, 683);
             _d.Glow(c, new(1320, 520), 400, new(15, 75, 46, (byte)(fade * 35)));
             c.Save(); c.ClipRect(box);
-            _d.Fitted(c, text, box, 57 * _options.TextScale, new(157, 255, 199, (byte)(fade * 255)));
+            _d.Fitted(c, line.Text, box, 57 * _options.TextScale, new(157, 255, 199, (byte)(fade * 255)));
             c.Restore();
             _d.Line(c, 1000, 720, 1668, 720, new(69, 214, 130, (byte)(45 * fade)), 1);
         }
     }
+    private (string Text, double StartSeconds, double EndSeconds)? TimedText(double seconds)
+    {
+        if (_session.Lyrics is not { } timing) return null;
+        if (timing.Performance is { } performance)
+        {
+            var line = performance.Entries.FirstOrDefault(item =>
+                item.IsConfirmed && item.StartSeconds <= seconds && seconds < item.EndSeconds);
+            return line is null ? null : (line.Text, line.StartSeconds!.Value, line.EndSeconds!.Value);
+        }
+        return timing.FindLine(seconds) is { } legacy
+            ? (timing.SourceLyrics.Substring(legacy.SourceStart, legacy.SourceLength), legacy.StartSeconds, legacy.EndSeconds)
+            : null;
+    }
+
     private void Screen(SKCanvas c, double t, AudioEnergy a)
     {
         c.Save(); using var clip = new SKRoundRect(new SKRect(193, 357, 683, 656), 24, 24); c.ClipRoundRect(clip);

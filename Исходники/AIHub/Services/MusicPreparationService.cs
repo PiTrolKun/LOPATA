@@ -5,6 +5,8 @@ namespace AIHub.Services;
 public interface IMusicPreparation : IDisposable
 {
     bool LyricsComponentsReady => true;
+    bool HasRetiredLyricsModel => false;
+    Task MigrateLyricsAsync(IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token) => Task.CompletedTask;
     string Variation { get => MusicComponentCatalog.ModelId; set { } }
     int MaximumParallelConnections { get; set; }
     Task<IReadOnlyList<ManagedModelArtifactCard>> CheckAsync(string root,
@@ -16,6 +18,7 @@ public interface IMusicPreparation : IDisposable
 public sealed class MusicPreparationService : IMusicPreparation
 {
     public bool LyricsComponentsReady => _lyricsVerified && MusicLyricsComponentCatalog.IsAvailable(new ComponentManager());
+    public bool HasRetiredLyricsModel => new ComponentManager().HasRetiredMusicLyrics();
     private bool _lyricsVerified;
     public string Variation { get; set; } = MusicComponentCatalog.ModelId;
     private readonly ManagedModelLibraryStore _store;
@@ -24,6 +27,15 @@ public sealed class MusicPreparationService : IMusicPreparation
     { _store = store ?? new(); _downloads = new(_store); }
     public int MaximumParallelConnections
     { get => _downloads.MaximumParallelConnections; set => _downloads.MaximumParallelConnections = value; }
+
+    public async Task MigrateLyricsAsync(IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
+    {
+        using var auditOperation = ComponentAudit.CaptureOperation();
+        var manager = new ComponentManager();
+        if (!manager.HasRetiredMusicLyrics()) return;
+        await PrepareLyricsAsync(true, progress, token);
+        await manager.RemoveRetiredMusicLyricsAsync(token);
+    }
 
     private IReadOnlyList<ManagedModelArtifactCard> Register(string root)
     {
@@ -59,11 +71,7 @@ public sealed class MusicPreparationService : IMusicPreparation
         using var auditOperation = ComponentAudit.CaptureOperation();
         var cards = Register(root);
         await ComponentLicenseGate.EnsureAsync(MusicModelVariants.Components(Variation), token);
-        _lyricsVerified = false;
-        await MusicLyricsComponentCatalog.PrepareAsync(download, new Progress<ComponentDownloadProgress>(p => progress?.Report(
-            new(p.ComponentId, ComponentCatalog.Find(p.ComponentId)?.Name ?? p.ComponentId,
-                p.DownloadedBytes, p.TotalBytes, p.BytesPerSecond, p.Stage))), token);
-        _lyricsVerified = true;
+        await PrepareLyricsAsync(download, progress, token);
         if (MusicDiffRhythmCatalog.IsDiff(Variation)) await MusicDiffRhythmSource.VerifyAsync(token);
         if (MusicAceCatalog.IsAce(Variation)) await MusicAceSource.VerifyAsync(token);
         if (Variation == MusicStudioRuntime.Variation) await MusicStudioRuntime.VerifyAsync(token);
@@ -79,5 +87,15 @@ public sealed class MusicPreparationService : IMusicPreparation
         token.ThrowIfCancellationRequested();
         return result;
     }
+
+    private async Task PrepareLyricsAsync(bool download, IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
+    {
+        _lyricsVerified = false;
+        await MusicLyricsComponentCatalog.PrepareAsync(download, new Progress<ComponentDownloadProgress>(p => progress?.Report(
+            new(p.ComponentId, ComponentCatalog.Find(p.ComponentId)?.Name ?? p.ComponentId,
+                p.DownloadedBytes, p.TotalBytes, p.BytesPerSecond, p.Stage))), token);
+        _lyricsVerified = true;
+    }
+
     public void Dispose() => _downloads.Dispose();
 }

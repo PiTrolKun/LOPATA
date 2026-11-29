@@ -36,8 +36,10 @@ public sealed class MusicLyricsTimingStore(MusicGenerationJobs jobs)
                     await MusicLyricsTimingMetadata.AudioPayloadHashAsync(variant.ResultPath, token))) return null;
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or ArgumentException) { return null; }
-        // Cache persistence is independent of portable tags. A prior cancellation may have happened before a journal existed.
-        // On the next normal selection retry the missing metadata; never require a manual sync action.
+        // A performance cache may be the reanalysis of an already published file.
+        // Keep that file unchanged; new output publication and explicit copy export own portable tags.
+        if (value.Performance is not null) return value;
+        // Recover transactions created by older versions that have no performed-lyrics side cache.
         try {
             var embedded = await MusicLyricsTimingMetadata.ReadAsync(audioPath, token);
             if (!File.Exists(JournalPath(jobs.Folder(job.Id), index, additional)) &&
@@ -51,7 +53,10 @@ public sealed class MusicLyricsTimingStore(MusicGenerationJobs jobs)
         => await PublishCoreAsync(jobId, index, timing, false, token);
     public async Task PublishAdditionalAsync(string jobId, int index, MusicTimedLyrics timing, CancellationToken token)
         => await PublishCoreAsync(jobId, index, timing, true, token);
-    private async Task PublishCoreAsync(string jobId, int index, MusicTimedLyrics timing, bool additional, CancellationToken token)
+    internal Task SaveAnalysisAsync(string jobId, int index, MusicTimedLyrics timing, bool additional, CancellationToken token)
+        => PublishCoreAsync(jobId, index, timing, additional, token, embed: false);
+
+    private async Task PublishCoreAsync(string jobId, int index, MusicTimedLyrics timing, bool additional, CancellationToken token, bool embed = true)
     {
         var job = jobs.Load(jobId); if (index < 0 || index >= job.Variants.Length) throw new ArgumentOutOfRangeException(nameof(index));
         Match(job, index, timing); timing.Validate(); var variant = job.Variants[index];
@@ -67,8 +72,9 @@ public sealed class MusicLyricsTimingStore(MusicGenerationJobs jobs)
         if (!timing.AudioPayloadHash.Equals(await MusicLyricsTimingMetadata.AudioPayloadHashAsync(audioPath, token), StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Timing cache audio identity mismatch.");
         await AtomicJsonAsync(CachePath(job.Id, index, additional), timing, token);
-        await PublishMetadataCopyAsync(jobId, index, additional,
-            (source, destination, cancellation) => MusicLyricsTimingMetadata.WriteCopyAsync(source, destination, timing, cancellation), token);
+        if (embed)
+            await PublishMetadataCopyAsync(jobId, index, additional,
+                (source, destination, cancellation) => MusicLyricsTimingMetadata.WriteCopyAsync(source, destination, timing, cancellation), token);
     }
     internal async Task PublishMetadataCopyAsync(string jobId, int index, bool additional,
         Func<string, string, CancellationToken, Task> writeCopy, CancellationToken token)

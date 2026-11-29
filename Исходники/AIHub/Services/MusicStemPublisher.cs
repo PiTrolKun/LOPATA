@@ -9,6 +9,7 @@ namespace AIHub.Services;
 /// <summary>Recoverable two-role publication. No original full mix is published as a third result.</summary>
 public sealed class MusicStemPublisher(IMusicStemsWorker worker, IMusicAudioEncoder encoder, Action<string>? log = null)
 {
+    internal const string TimingHeading = "Тайминги / Timings — seconds from song start";
     public async Task<MusicGenerationVariant> PublishAudioAsync(MusicGenerationJob job, MusicGenerationVariant variant, int index,
         Action<MusicGenerationVariant> save, CancellationToken token)
     {
@@ -89,7 +90,7 @@ public sealed class MusicStemPublisher(IMusicStemsWorker worker, IMusicAudioEnco
         foreach (var pair in Metadata(job, v, index, "text-and-parameters").Where(p => p.Key != "lyrics")) text.AppendLine(pair.Key + " = " + pair.Value);
         text.AppendLine().AppendLine("Файлы / Files");
         foreach (var path in Files(v)) text.AppendLine(Path.GetFileName(path));
-        text.AppendLine().AppendLine("Тайминги / Timings — seconds from song start");
+        text.AppendLine().AppendLine(TimingHeading);
         text.AppendLine("Привязка в плеере / Playback alignment: " + (v.KaraokeReadiness == MusicKaraokeReadiness.Ready ? "готова / ready" : "недоступна / unavailable"));
         var timingPath = SourceTimingPath(jobs, id, index);
         MusicTimedLyrics? timing = null;
@@ -106,13 +107,25 @@ public sealed class MusicStemPublisher(IMusicStemsWorker worker, IMusicAudioEnco
             if (timing.JobId != id || timing.Variant != index || timing.ProjectId != job.ProjectId || timing.ProjectStep != job.ProjectStep ||
                 timing.SourceLyrics != MusicTimedLyrics.Normalize(job.Lyrics)) throw new InvalidDataException("Unrelated source timing in bundle TXT.");
             text.AppendLine(timing.Provider + " " + timing.ProviderVersion + "; " + timing.Accuracy + "; payload=" + timing.AudioPayloadHash);
-            foreach (var line in timing.Lines) {
-                text.AppendLine(FormattableString.Invariant($"[{line.StartSeconds:F3}–{line.EndSeconds:F3}] ") + timing.SourceLyrics.Substring(line.SourceStart, line.SourceLength));
-                foreach (var word in line.Words) text.AppendLine(FormattableString.Invariant($"  [{word.StartSeconds:F3}–{word.EndSeconds:F3}] ") + timing.SourceLyrics.Substring(word.SourceStart, word.SourceLength));
-            }
+            if (timing.Performance is { } take)
+                AppendPerformance(text, take);
+            else
+                foreach (var line in timing.Lines) {
+                    text.AppendLine(FormattableString.Invariant($"[{line.StartSeconds:F3}–{line.EndSeconds:F3}] ") + timing.SourceLyrics.Substring(line.SourceStart, line.SourceLength));
+                    foreach (var word in line.Words) text.AppendLine(FormattableString.Invariant($"  [{word.StartSeconds:F3}–{word.EndSeconds:F3}] ") + timing.SourceLyrics.Substring(word.SourceStart, word.SourceLength));
+                }
             text.AppendLine("Строки без указанных интервалов не привязаны / Lines without intervals were not aligned.");
         }
         await MusicStemTextTransaction.PublishAsync(jobs, id, index, text.ToString(), token);
+    }
+    internal static void AppendPerformance(StringBuilder text, MusicLyricsPerformance take)
+    {
+        foreach (var line in take.Entries.Where(line => line.IsConfirmed))
+        {
+            text.AppendLine(FormattableString.Invariant($"[{line.StartSeconds:F3}–{line.EndSeconds:F3}] ") + line.Text);
+            foreach (var word in line.Words)
+                text.AppendLine(FormattableString.Invariant($"  [{word.StartSeconds:F3}–{word.EndSeconds:F3}] ") + word.Text);
+        }
     }
     public static async Task SaveSourceTimingAsync(MusicGenerationJobs jobs, string id, int index, MusicTimedLyrics timing, CancellationToken token)
     {

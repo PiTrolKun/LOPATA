@@ -89,7 +89,10 @@ internal sealed partial class ShortsControl : UserControl
         AddDescriptionVariants(choices);
         _inputs.Children.Add(_songPanel);
         _inputs.Children.Add(_promptPanel);
-        _songPanel.Children.Add(Action("Shorts.ChooseSong", "Song", PickSongAsync));
+        var songActions = new WrapPanel();
+        songActions.Children.Add(Action("Shorts.ChooseSong", "Song", () => PickSongAsync()));
+        songActions.Children.Add(Action("ExternalSong.Add", "ExternalSong", () => PickSongAsync(external: true)));
+        _songPanel.Children.Add(songActions);
         _songPanel.Children.Add(_songName);
         _songPanel.Children.Add(_range);
         _songPanel.Children.Add(_timeline);
@@ -259,15 +262,20 @@ internal sealed partial class ShortsControl : UserControl
         return Task.CompletedTask;
     }
 
-    private async Task PickSongAsync()
+    private async Task PickSongAsync(bool external = false)
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Audio|*.mp3;*.wav;*.flac;*.m4a;*.ogg;*.opus;*.aac|*.*|*.*" };
-        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        if (Window.GetWindow(this) is not { } owner ||
+            ExternalSongImportWindow.Pick(owner, _localize, external) is not { } source) return;
+        if (external)
+        {
+            if (ExternalSongImportWindow.Open(owner, source, _localize) is not { } prepared) return;
+            source = prepared.Path;
+        }
         StopPreview();
         _songRead?.Cancel();
         _songSeconds = 0;
         _timeline.Waveform = null;
-        Edit(_draft with { Song = dialog.FileName, Start = 0, ExcerptFrames = null });
+        Edit(_draft with { Song = source, Start = 0, ExcerptFrames = null });
         BindRange();
         await ReadSongAsync();
     }

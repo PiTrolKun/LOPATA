@@ -11,10 +11,33 @@ internal static class SongClipSourceMetadata
         await MusicAudioRuntime.Default.PrepareAsync(token);
         using var probe=JsonDocument.Parse(await MusicAudioRuntime.Default.RunAsync(true,
             ["-v","error","-show_entries","format_tags:stream=codec_type:stream_tags","-of","json",source],token));
-        return Parse(probe.RootElement);
+        return await ReadAsync(source, probe.RootElement, token);
     }
 
-    internal static (string Lyrics,string Timings) Parse(JsonElement probe)
+    internal static async Task<(string Lyrics, string Timings)> ReadAsync(string source, JsonElement probe, CancellationToken token)
+    {
+        var verified = await TryReadVerifiedAsync(source, token);
+        return verified is not null
+            ? (verified.PerformedText(), MusicLyricsTimingMetadata.Lrc(verified))
+            : Parse(probe, acceptStructured: false);
+    }
+
+    internal static async Task<MusicTimedLyrics?> TryReadVerifiedAsync(string source, CancellationToken token)
+    {
+        try { return await MusicLyricsTimingMetadata.ReadVerifiedAsync(source, token); }
+        catch (Exception error) when (error is InvalidDataException or JsonException or IOException) { return null; }
+    }
+
+    internal static MusicPerformedLine[] ConfirmedLines(MusicTimedLyrics timing) => timing.Performance is { } performance
+        ? performance.Entries.Where(line => line.IsConfirmed).ToArray()
+        : timing.Lines.Select(line => new MusicPerformedLine(timing.SourceLyrics.Substring(line.SourceStart, line.SourceLength),
+            line.StartSeconds, line.EndSeconds, MusicPerformedLine.Matched)
+        {
+            Words = line.Words.Select(word => new MusicPerformedWord(timing.SourceLyrics.Substring(word.SourceStart, word.SourceLength),
+                word.StartSeconds, word.EndSeconds)).ToArray()
+        }).ToArray();
+
+    internal static (string Lyrics,string Timings) Parse(JsonElement probe, bool acceptStructured = true)
     {
         var tags=AudioConversionMetadata.ProbeTags(probe);
         // ID3 USLT written by LOPATA is exposed by ffprobe as lyrics-xxx;
@@ -26,7 +49,8 @@ internal static class SongClipSourceMetadata
             .OrderBy(tag=>tag.Key.Equals("lyrics",StringComparison.OrdinalIgnoreCase)?0:1)
             .Select(tag=>tag.Value).FirstOrDefault()??"";
         var timing=tags.GetValueOrDefault(MusicLyricsTimingMetadata.LrcTag)??"";
-        if((lyrics.Length==0||timing.Length==0)&&tags.TryGetValue(MusicLyricsTimingMetadata.JsonTag,out var json))
+        if (!acceptStructured && tags.ContainsKey(MusicLyricsTimingMetadata.JsonTag)) return (lyrics, "");
+        if(acceptStructured && (lyrics.Length==0||timing.Length==0)&&tags.TryGetValue(MusicLyricsTimingMetadata.JsonTag,out var json))
         {
             try
             {

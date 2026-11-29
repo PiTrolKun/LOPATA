@@ -18,18 +18,27 @@ public static class MusicLyricsTimingMetadata
     public static async Task<string> AudioPayloadHashAsync(string path, CancellationToken token) =>
         PayloadHash(await ReadFile(path, token));
     public static async Task<MusicTimedLyrics?> ReadAsync(string path, CancellationToken token)
+        => Read(await ReadFile(path, token), false);
+
+    public static async Task<MusicTimedLyrics?> ReadVerifiedAsync(string path, CancellationToken token)
+        => Read(await ReadFile(path, token), true);
+
+    private static MusicTimedLyrics? Read(byte[] bytes, bool verifyAudio)
     {
-        var tags = Tags(await ReadFile(path, token));
+        var tags = Tags(bytes);
         if (!tags.TryGetValue(JsonTag, out var json)) return null;
         var value = JsonSerializer.Deserialize<MusicTimedLyrics>(json) ?? throw new InvalidDataException("Empty timed lyrics metadata.");
-        value.Validate(); return value;
+        value.Validate();
+        if (verifyAudio && !value.AudioPayloadHash.Equals(PayloadHash(bytes), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Timed lyrics belong to different audio.");
+        return value;
     }
     public static async Task WriteCopyAsync(string source, string destination, MusicTimedLyrics value, CancellationToken token)
     {
         value.Validate(); var bytes = await ReadFile(source, token);
         if (!PayloadHash(bytes).Equals(value.AudioPayloadHash, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Timed lyrics belong to different audio.");
-        var values = new Dictionary<string, string> { [JsonTag] = JsonSerializer.Serialize(value), [LrcTag] = Lrc(value) };
+        var values = new Dictionary<string, string> { [JsonTag] = JsonSerializer.Serialize(value.Portable()), [LrcTag] = Lrc(value) };
         var result = Rewrite(bytes, values);
         if (PayloadHash(result) != PayloadHash(bytes)) throw new InvalidDataException("Timed metadata changed audio payload.");
         var read = Tags(result);
@@ -43,13 +52,22 @@ public static class MusicLyricsTimingMetadata
     }
     public static string Lrc(MusicTimedLyrics value)
     {
+        var lines = value.Performance is { } take
+            ? take.Entries.Where(line => line.IsConfirmed && line.StartSeconds is not null)
+                .Select(line => (Start: line.StartSeconds!.Value, line.Text))
+            : value.Lines.Select(line => (Start: line.StartSeconds, Text: value.SourceLyrics.Substring(line.SourceStart, line.SourceLength)));
+        return Lrc(lines);
+    }
+
+    internal static string Lrc(IEnumerable<(double Start, string Text)> lines)
+    {
         var text = new StringBuilder("[re:LOPATA]\n");
-        foreach (var line in value.Lines) {
-            var hundredths = (long)Math.Round(line.StartSeconds * 100, MidpointRounding.AwayFromZero);
+        foreach (var line in lines) {
+            var hundredths = (long)Math.Round(line.Start * 100, MidpointRounding.AwayFromZero);
             text.Append('[').Append((hundredths / 6000).ToString("00", CultureInfo.InvariantCulture)).Append(':')
                 .Append((hundredths / 100 % 60).ToString("00", CultureInfo.InvariantCulture)).Append('.')
                 .Append((hundredths % 100).ToString("00", CultureInfo.InvariantCulture)).Append(']')
-                .Append(value.SourceLyrics.AsSpan(line.SourceStart, line.SourceLength)).Append('\n');
+                .Append(line.Text).Append('\n');
         }
         return text.ToString();
     }

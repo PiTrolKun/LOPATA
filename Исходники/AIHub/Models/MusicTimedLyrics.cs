@@ -1,6 +1,7 @@
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace AIHub.Models;
 
@@ -32,6 +33,18 @@ public sealed record MusicTimedLyrics
     public MusicTimedLyricsLine[] Lines { get; init; } = [];
     public MusicTimedLyricsClock? Clock { get; init; }
     public MusicTimedLyricsDerivation[] Derivations { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MusicLyricsPerformance? Performance { get; init; }
+
+    public string PerformedText() => Performance?.Text() ?? SourceLyrics;
+
+    internal MusicTimedLyrics Portable() => Performance is { } take
+        ? this with { Performance = take with { Entries = take.Entries.Where(line => line.IsConfirmed).ToArray() } }
+        : this;
+
+    [JsonIgnore]
+    public bool HasPlaybackTiming => Lines.Length > 0 ||
+        Performance?.Entries.Any(line => line.IsConfirmed && line.StartSeconds is not null) == true;
 
     public static string Normalize(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
     public static string HashLyrics(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Normalize(text))));
@@ -45,6 +58,7 @@ public sealed record MusicTimedLyrics
             !double.IsFinite(DurationSeconds) || DurationSeconds <= 0 || string.IsNullOrWhiteSpace(Provider) ||
             string.IsNullOrWhiteSpace(ProviderVersion) || Accuracy is not ("line" or "word" or "approximate") || Lines is null || Lines.Length > 10000)
             throw new InvalidDataException("Invalid timed lyrics identity.");
+        Performance?.Validate(DurationSeconds);
         if (Derivations is null || Derivations.Length > 8 || Derivations.Any(d => d is null ||
             d.SourcePayloadHash is null || d.SourcePayloadHash.Length != 64 || !d.SourcePayloadHash.All(Uri.IsHexDigit) ||
             d.Operation is not ("htdemucs-aligned-pcm" or "sum-aligned-decoded-stems") || d.SampleRate != 48000 || d.Samples is <= 0 or > 86400000))

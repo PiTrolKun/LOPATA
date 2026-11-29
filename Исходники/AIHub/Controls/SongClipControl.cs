@@ -48,7 +48,7 @@ public sealed partial class SongClipControl:UserControl
     private DateTimeOffset _started;private double _fraction;
     private string _stage="";
     public event Action? HomeRequested,BackRequested;
-    public event Action<string>? EditorRequested;
+    public event Action<string, MusicPerformedLine[]?>? EditorRequested;
     public SongClipControl(Func<string,string> localize) : this(localize,new SongClipStore()) { }
     internal SongClipControl(Func<string,string> localize,SongClipStore store)
     {
@@ -126,12 +126,18 @@ public sealed partial class SongClipControl:UserControl
     private TextBlock Label(string key)=>new(){Text=_l("SongClip."+key),Margin=new(3,5,3,5),TextWrapping=TextWrapping.Wrap};
     private Border Panel(UIElement child){var b=new Border{Child=child,Padding=new(10),Margin=new(5),CornerRadius=new(8)};b.SetResourceReference(Border.BackgroundProperty,"PanelBrush");return b;}
     private static void Multiline(TextBox box,string id){box.AcceptsReturn=true;box.TextWrapping=TextWrapping.Wrap;box.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;AutomationProperties.SetAutomationId(box,"SongClip."+id);}
-    private async Task ImportSong()
+    private async Task ImportSong(bool external = false)
     {
-        if(_busy)return;var dialog=new Microsoft.Win32.OpenFileDialog{Filter="Audio|*.wav;*.mp3;*.flac;*.m4a;*.ogg;*.opus|All files|*.*"};if(dialog.ShowDialog(Window.GetWindow(this))!=true||!Checkpoint())return;
+        if(_busy||Window.GetWindow(this) is not { } owner||
+            ExternalSongImportWindow.Pick(owner,_l,external) is not { } source||!Checkpoint())return;
         _busy=true;SetInputs(false);RefreshActions();
         try{
-            var next=await SongClipImport.AddSongAsync(_store,_project,dialog.FileName,ApplicationBackgroundOperations.ExitToken);
+            if(external)
+            {
+                if(ExternalSongImportWindow.Open(owner,source,_l) is not { } prepared)return;
+                source=prepared.Path;
+            }
+            var next=await SongClipImport.AddSongAsync(_store,_project,source,ApplicationBackgroundOperations.ExitToken);
             var metadata=await SongClipSourceMetadata.ReadAsync(_store.Resolve(next.Id,next.Song),ApplicationBackgroundOperations.ExitToken);
             if(next.Lyrics.Length==0)next.Lyrics=metadata.Lyrics;
             if(next.Timings.Length==0)next.Timings=metadata.Timings;
@@ -141,6 +147,21 @@ public sealed partial class SongClipControl:UserControl
     }
     private void ImportLrc(){if(_busy)return;var d=new Microsoft.Win32.OpenFileDialog{Filter="Lyrics|*.lrc;*.txt"};if(d.ShowDialog(Window.GetWindow(this))==true){try{_timings.Text=File.ReadAllText(d.FileName);Checkpoint();}catch(Exception e){_status.Text=e.Message;}}}
     private SongClipResult? SelectedResult()=>(_results.SelectedItem as ListBoxItem)?.Tag as SongClipResult;
+    private void SendSelectedResultToEditor()
+    {
+        if (SelectedResult() is not { } result) return;
+        MusicPerformedLine[]? cues = null;
+        try
+        {
+            var snapshot = _store.Resolve(_project.Id, $"attempts/{result.Id}/snapshot.json");
+            if (File.Exists(snapshot) && JsonSerializer.Deserialize<SongClipAttempt>(File.ReadAllText(snapshot)) is { } attempt &&
+                attempt.Id == result.Id && attempt.ProjectId == _project.Id)
+                cues = attempt.ConfirmedTiming;
+        }
+        catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
+        { OwnedProcessRegistry.Log("song_clip_subtitles_not_available", "SongClip", detail: error.GetType().Name); }
+        EditorRequested?.Invoke(_store.Resolve(_project.Id, result.File), cues);
+    }
     private void Export(){if(SelectedResult() is not {} r)return;var d=new Microsoft.Win32.SaveFileDialog{Filter="MP4|*.mp4",FileName=(_project.Name.Length>0?_project.Name:"clip")+".mp4"};if(d.ShowDialog(Window.GetWindow(this))==true){try{File.Copy(_store.Resolve(_project.Id,r.File),d.FileName,true);_status.Text=_l("SongClip.Saved");}catch(Exception e){_status.Text=e.Message;}}}
     private void Manage()
     {
@@ -171,11 +192,21 @@ public sealed partial class SongClipControl:UserControl
         if (!SongClipAutomaticPreparation.PrepareIfNeeded(attempt, variant =>
             new SongClipDownloadWindow(Window.GetWindow(this), _l, attempt.ModelsRoot, attempt.Connections,
                 variant.Model, variant.Mode, autoDownload: true, denoAccelerated: SongClipDeno.Accelerated(attempt)).ShowDialog() == true)) return;
-        _store.EnsureAttemptSnapshot(attempt);
-        _project.PendingAttemptId=attempt.Id;_store.Save(_project);
         _cancel=CancellationTokenSource.CreateLinkedTokenSource(token);_busy=true;_stopRequested=false;_deviceSummary="";SetInputs(false);RefreshActions();_started=DateTimeOffset.UtcNow;_fraction=0;_clock.Start();_progressTimer.Start();
         var preview = SongClipVariantCatalog.CanGenerateModel(attempt.Model) ? BeginLivePreview(SongClipModes.IsDeno(attempt)) : null;
         try{
+            var song = _store.Resolve(attempt.ProjectId, attempt.Song);
+            var fresh = restoredAttempt is null && attempt.Id != _project.PendingAttemptId;
+            using var audioLease = fresh || attempt.ConfirmedAudioHash is not null ? File.OpenRead(song) : null;
+            if (fresh && await SongClipSourceMetadata.TryReadVerifiedAsync(song, _cancel.Token) is { } timing &&
+                MusicTimedLyrics.Normalize(attempt.Lyrics).TrimEnd() == timing.PerformedText().TrimEnd() &&
+                MusicTimedLyrics.Normalize(attempt.Timings).TrimEnd() == MusicLyricsTimingMetadata.Lrc(timing).TrimEnd())
+                attempt = attempt with { ConfirmedTiming = SongClipSourceMetadata.ConfirmedLines(timing), ConfirmedAudioHash = timing.AudioPayloadHash };
+            else if (attempt.ConfirmedAudioHash is { } hash && !hash.Equals(
+                await MusicLyricsTimingMetadata.AudioPayloadHashAsync(song, _cancel.Token), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("SongClip.VisualPlanMismatch");
+            _store.EnsureAttemptSnapshot(attempt);
+            _project.PendingAttemptId=attempt.Id;_store.Save(_project);
             var result=await ApplicationBackgroundOperations.RunAsync(attempt.Model==InfiniteTalkRunner.ModelId?InfiniteTalkRunner.Kind:attempt.Model=="h3_music_context"?H3MusicRunner.Kind:SongClipAttempt.Kind,EngineName(attempt.Model),attempt.ProjectId,attempt,
                 async ct => await _store.PublishAsync(attempt.ProjectId,
                     await RunEngineAsync(attempt, QueueGenerationProgress, ct, preview), ct),_cancel.Token,restored);

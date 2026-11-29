@@ -14,7 +14,9 @@ public sealed partial class VideoPreparationControl
     private void BuildBoardAudio(StackPanel page)
     {
         var p = Session.Project; var b = VideoStoryboard.Ensure(p);
-        var row = new WrapPanel(); row.Children.Add(Action("BoardAudioImport", () => _ = ImportBoardAudioAsync()));
+        var row = new WrapPanel();
+        row.Children.Add(Action("BoardAudioImport", () => _ = ImportBoardAudioAsync()));
+        row.Children.Add(Action("BoardExternalSong", () => _ = ImportBoardAudioAsync(external: true)));
         if (b.Audio is not null)
         {
             row.Children.Add(Action("BoardAudioRemove", () => { VideoStoryboard.Capture(p); b.Audio = null; Changed(); Checkpoint(); Render(); }));
@@ -32,23 +34,27 @@ public sealed partial class VideoPreparationControl
             var caption = Text("BoardAudio"); caption.Text = audio.Name + " · " + audio.Seconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + " s"; page.Children.Add(caption);
             if (audio.MetadataNote != "") page.Children.Add(Text(audio.MetadataNote));
             if (audio.TimedLyrics is { } lyrics)
-            { var content = Text("BoardTimedLyrics"); content.Text = lyrics.SourceLyrics;
+            { var content = Text("BoardTimedLyrics"); content.Text = lyrics.PerformedText();
                 var expander = new Expander { Header = T("BoardTimedLyrics"), Content = content };
                 expander.SetResourceReference(ForegroundProperty, "TextPrimaryBrush"); page.Children.Add(expander); }
         }
         if (_finishingBusy) { page.Children.Add(new ProgressBar { IsIndeterminate = true, Height = 5 }); page.Children.Add(Action("FinishCancel", () => _finishingCancel?.Cancel())); }
     }
-    private async Task ImportBoardAudioAsync()
+    private async Task ImportBoardAudioAsync(bool external = false)
     {
-        if (ConceptBusy || PendingConcept) return;
-        var dialog = new Microsoft.Win32.OpenFileDialog { Title = T("BoardAudioImport"), Filter = T("BoardAudioFilter"), CheckFileExists = true };
-        if (dialog.ShowDialog(System.Windows.Window.GetWindow(this)) != true) return;
+        if (ConceptBusy || PendingConcept || _finishingBusy || System.Windows.Window.GetWindow(this) is not { } owner ||
+            ExternalSongImportWindow.Pick(owner, _localize, external) is not { } source) return;
+        if (external)
+        {
+            if (ExternalSongImportWindow.Open(owner, source, _localize) is not { } prepared) return;
+            source = prepared.Path;
+        }
         var p = Session.Project; _finishingBusy = true; _finishOperationKey = "BoardAudioPreparing";
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ApplicationBackgroundOperations.ExitToken); _finishingCancel = cancel; Render();
         try
         {
             using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
-            var imported = await VideoBoardAudioImport.ImportAsync(dialog.FileName, Path.Combine(Session.RecoveryRoot, "Media", p.Id, "audio"), cancel.Token);
+            var imported = await VideoBoardAudioImport.ImportAsync(source, Path.Combine(Session.RecoveryRoot, "Media", p.Id, "audio"), cancel.Token);
             if (!ReferenceEquals(p, Session.Project)) throw new InvalidDataException("VideoPrep.AiWrongProject");
             VideoStoryboard.Capture(p); p.Attachments.Add(new(imported.Path, imported.Audio.Role)); VideoStoryboard.Ensure(p).Audio = imported.Audio;
             Session.Changed(); Checkpoint();

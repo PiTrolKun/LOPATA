@@ -15,8 +15,8 @@ public sealed class MusicLyricsCtcProtocolTests
     {
         indices ??= [0, 1];
         return JsonSerializer.Serialize(new {
-            schema = 1, provider = provider ?? MusicLyricsAlignmentService.Provider,
-            version = MusicLyricsAlignmentService.ProviderVersion,
+            schema = 1, provider = provider ?? MusicLyricsAlignmentService.RetiredCtcProvider,
+            version = MusicLyricsAlignmentService.RetiredCtcVersion,
             source_hash = sourceHash ?? MusicTimedLyrics.HashLyrics(lyrics), duration_seconds = duration,
             state = state ?? (indices.Length == 0 ? "unavailable" : indices.Length == MusicLyricsCtcProtocol.SourceRows(lyrics).Length ? "complete" : "partial"),
             lines = indices.Select((index, n) => new { index, start = n == 0 ? firstStart : 12, end = n == 0 ? 5d : 16d })

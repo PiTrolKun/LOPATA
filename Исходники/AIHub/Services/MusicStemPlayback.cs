@@ -17,10 +17,12 @@ public static class MusicStemPlayback
         try {
             await AudioMetadataWriter.AttachAsync(path, MusicAudioFormat.Wav, MusicStemPublisher.Metadata(job, variant, track.Variant, "together-playback"),
                 [job.Cover is null ? MusicCoverArt.Default : MusicCoverStore.ReadArtwork(job.Cover)], token);
-            var timing = await new MusicLyricsTimingStore(jobs).ReadAsync(job, track.Variant, token);
+            var sync = new MusicLyricsSynchronization(jobs);
+            var timing = track.Path == variant.AdditionalPath
+                ? await sync.ReadAdditionalAsync(job, track.Variant, token) : await sync.ReadAsync(job, track.Variant, token);
             if (timing is not null) {
                 // MixAsync sums equal-length decoded buffers sample-for-sample; the voice clock is retained.
-                if (track.Path == variant.ResultPath && Math.Abs(MusicWaveFile.ReadDuration(path).TotalSeconds - timing.DurationSeconds) <= .001) {
+                if (Math.Abs(MusicWaveFile.ReadDuration(path).TotalSeconds - timing.DurationSeconds) <= .001) {
                     var mapped = timing with { AudioPayloadHash = await MusicLyricsTimingMetadata.AudioPayloadHashAsync(path, token), Clock = null,
                         Derivations = [.. timing.Derivations, new(timing.AudioPayloadHash, "sum-aligned-decoded-stems", 48000,
                             (long)Math.Round(MusicWaveFile.ReadDuration(path).TotalSeconds * 48000))] };

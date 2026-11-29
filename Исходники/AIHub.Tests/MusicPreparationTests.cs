@@ -11,6 +11,30 @@ namespace AIHub.Tests;
 public sealed class MusicPreparationTests
 {
     [TestMethod]
+    public Task LegacyNoticePrecedesMandatoryMigrationAndRetriesBeforeOrdinaryCheck() => ScenarioNavigationTests.Sta(() =>
+    {
+        var stages = new List<string>();
+        var fake = new Preparation { HasRetiredLyricsModel = true, Migration = () =>
+        {
+            stages.Add("migration");
+            if (stages.Count == 2) throw new OperationCanceledException();
+        } };
+        using var control = new MusicPreparationControl(fake, () => throw new AssertFailedException("Unexpected music workspace"),
+            (message, _) => stages.Add(message));
+        control.Configure(key => key, Storage("migration-root"), 1);
+        control.CheckAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(0, fake.Checks);
+        Assert.IsTrue(fake.HasRetiredLyricsModel);
+        control.CheckAsync().GetAwaiter().GetResult();
+        CollectionAssert.AreEqual(new[] { "Music.Preparation.LyricsMigration", "migration", "Music.Preparation.LyricsMigration", "migration" }, stages);
+        Assert.IsFalse(fake.HasRetiredLyricsModel);
+        Assert.AreEqual(1, fake.Checks);
+        control.CheckAsync().GetAwaiter().GetResult();
+        Assert.HasCount(4, stages);
+        Assert.AreEqual(2, fake.Checks);
+    });
+
+    [TestMethod]
     public Task DirectPoetryEntryNeedsNeitherMusicStorageNorWorkspace() => ScenarioNavigationTests.Sta(() =>
     {
         var fake = new Preparation();
@@ -294,9 +318,18 @@ public sealed class MusicPreparationTests
         public int MaximumParallelConnections { get; set; }
         public bool Complete { get; set; } = true;
         public bool Decline { get; set; }
+        public bool HasRetiredLyricsModel { get; set; }
+        public Action? Migration { get; set; }
         public Action? OnPrepare { get; set; }
         public int Preparations { get; private set; }
         public int Checks { get; private set; }
+        public Task MigrateLyricsAsync(IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Migration?.Invoke();
+            HasRetiredLyricsModel = false;
+            return Task.CompletedTask;
+        }
         public Task<IReadOnlyList<ManagedModelArtifactCard>> CheckAsync(string root, IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
         {
             Checks++;

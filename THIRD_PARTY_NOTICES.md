@@ -736,9 +736,14 @@ Source: https://github.com/simple-icons/simple-icons/blob/a844e581a1874bcb2729ce
 The original CC0 license is already bundled as `Licenses/texts/simple-icons-CC0.txt`.
 Checked: 2026-10-17. No icon library is included. YouTube is a trademark of Google LLC;
 the icon identifies the LOPATA channel link and does not indicate endorsement.
-# GigaAM v3 CTC — shared music line alignment (2026-10-14)
 
-GigaAM source revision `7447938d791c4f3e643386ee22c33777004293a5` and original v3 CTC weights are MIT licensed, copyright GigaChat Team. Every music generator uses this shared local CPU preparation component. Generator licenses remain unchanged. Original additional packages: Hydra 1.3.2 (MIT), OmegaConf 2.3.0 and ANTLR 4.9.3 (BSD-3-Clause), SoundFile 0.13.1 (BSD-3-Clause) with separately loaded libsndfile 1.2.2 (LGPL-2.1-or-later), CFFI 2.0.0 (original MIT-family LICENSE), pycparser 2.23 (BSD-3-Clause), SentencePiece 0.2.1 (Apache-2.0 with protobuf-lite notice), TorchAudio 2.10.0+cpu (BSD-2-Clause). Python/PyTorch CPU retain their existing upstream notices.
+# GigaAM Multilingual v2 — song transcription and alignment (2026-11-30)
+
+The shared music analyzer uses the official GigaAM source revision `e9bbf2e773eedd217c6f0d3b89b9728c41332b7d`, Multilingual v2 RNN-T checkpoint, its two tokenizers, and the upstream speech activity detector. These components use the MIT terms included in `Licenses/texts/gigaam-source-e9bbf2e773ee-LICENSE.txt`. The existing Python package and library notices below continue to apply. Application preparation downloads the pinned files from the upstream sources listed in the component catalog.
+
+# GigaAM v3 CTC — historical music line alignment (2026-10-14)
+
+GigaAM source revision `7447938d791c4f3e643386ee22c33777004293a5` and original v3 CTC weights are MIT licensed, copyright GigaChat Team. This local alignment component was used by the music workspace before migration to Multilingual v2. Generator licenses remain unchanged. Original additional packages: Hydra 1.3.2 (MIT), OmegaConf 2.3.0 and ANTLR 4.9.3 (BSD-3-Clause), SoundFile 0.13.1 (BSD-3-Clause) with separately loaded libsndfile 1.2.2 (LGPL-2.1-or-later), CFFI 2.0.0 (original MIT-family LICENSE), pycparser 2.23 (BSD-3-Clause), SentencePiece 0.2.1 (Apache-2.0 with protobuf-lite notice), TorchAudio 2.10.0+cpu (BSD-2-Clause). Python/PyTorch CPU retain their existing upstream notices.
 
 The immutable runtime is not modified by pip. Unmodified upstream archives, hashes, and complete installed payload manifests are recorded in `Tools/music-lyrics-components.json`. Original notices are in `Licenses/texts/gigaam-*` and optional entries in `Licenses/catalog.json`; existing component acknowledgement hashes are preserved. SoundFile/libsndfile corresponding sources: https://github.com/bastibe/python-soundfile/tree/0.13.1 and https://github.com/libsndfile/libsndfile/tree/1.2.2. LGPL modification and replacement rights are retained. See `Документы_проекта/Лицензии/GigaAM_караоке_2026-10-14.md` for the delivery audit and source links. No audio upload is required.
 

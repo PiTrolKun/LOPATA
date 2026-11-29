@@ -31,8 +31,8 @@ public static class MusicLyricsCtcProtocol
         var root = document.RootElement;
         if (!double.IsFinite(duration) || duration is <= 0 or > 1800 ||
             root.GetProperty("schema").GetInt32() != 1 ||
-            root.GetProperty("provider").GetString() != MusicLyricsAlignmentService.Provider ||
-            root.GetProperty("version").GetString() != MusicLyricsAlignmentService.ProviderVersion ||
+            root.GetProperty("provider").GetString() != MusicLyricsAlignmentService.RetiredCtcProvider ||
+            root.GetProperty("version").GetString() != MusicLyricsAlignmentService.RetiredCtcVersion ||
             !string.Equals(root.GetProperty("source_hash").GetString(), MusicTimedLyrics.HashLyrics(lyrics), StringComparison.OrdinalIgnoreCase) ||
             Math.Abs(root.GetProperty("duration_seconds").GetDouble() - duration) > .001)
             throw new InvalidDataException("Acoustic result does not match the submitted audio/text protocol.");
@@ -52,7 +52,7 @@ public static class MusicLyricsCtcProtocol
         var state = root.GetProperty("state").GetString();
         var expected = lines.Count == 0 ? "unavailable" : lines.Count == source.Length ? "complete" : "partial";
         if (state != expected) throw new InvalidDataException("Acoustic completion state contradicts source coverage.");
-        return new(duration, MusicLyricsAlignmentService.Provider, MusicLyricsAlignmentService.ProviderVersion,
+        return new(duration, MusicLyricsAlignmentService.RetiredCtcProvider, MusicLyricsAlignmentService.RetiredCtcVersion,
             expected, lines.ToArray(), $"GigaAM v3 CTC; timedLines={lines.Count}/{source.Length}; whole-phrase acoustic search; no inferred intervals");
     }
 }

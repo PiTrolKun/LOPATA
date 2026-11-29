@@ -7,6 +7,7 @@ using System.Windows.Threading;
 using AIHub.Models;
 using AIHub.Services;
 using Button = System.Windows.Controls.Button;
+using CheckBox = System.Windows.Controls.CheckBox;
 using Slider = System.Windows.Controls.Slider;
 using UserControl = System.Windows.Controls.UserControl;
 using Orientation = System.Windows.Controls.Orientation;
@@ -21,6 +22,10 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
     private readonly Slider _seek = new() { Minimum = 0, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center };
     private readonly Slider _volume = new() { Minimum = 0, Maximum = 1, Width = 125, IsMoveToPointEnabled = true };
     private readonly Button _play, _save, _repeat, _speaker;
+    private readonly CheckBox _karaoke = new() { Width = 42 };
+    private readonly TextBlock _karaokeLabel = MusicAudioUi.Text(11);
+    private readonly StackPanel _karaokeRow = new() { Orientation = Orientation.Horizontal, Margin = new(0, 3, 0, 0) };
+    private bool _karaokeAvailable, _karaokeHasLyrics, _preferKaraokeResult;
     private readonly Popup _volumePopup;
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private Func<string, string> _l = key => key;
@@ -29,10 +34,15 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
     private bool _refreshing, _disposed;
     private bool _previouslyPlaying, _playbackEnded, _surfaceActive = true;
     private bool _lyricsPending, _waitingPlay, _lyricsUnavailable;
+    private double? _lyricsPreviewEnd;
+    internal Func<MusicTrack, CancellationToken, Task<MusicTimedLyrics?>>? ReadLyricsForExportAsync { get; set; }
     public event Action? PlaybackChanged;
     public event Action? PositionChanged;
     public event Action? PlaybackSeeked;
     public event Action<MusicTrack?>? TrackChanged;
+    internal event Action? KaraokeModeChanged;
+    internal bool KaraokeByResult => _karaokeAvailable && _preferKaraokeResult;
+    internal bool CanUseResultLyrics => KaraokeByResult && _karaokeHasLyrics;
     public bool IsPlaying => _audio.IsPlaying;
     public MusicTrack? CurrentTrack => _track;
     public TimeSpan PlaybackPosition => _audio.IsReady && !_disposed ? _audio.Position : TimeSpan.Zero;
@@ -72,11 +82,22 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
         presenter.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center); buttonBorder.AppendChild(presenter);
         _play.Template = new ControlTemplate(typeof(Button)) { VisualTree = buttonBorder };
         playback.Children.Add(_play); Grid.SetColumn(_seek, 1); playback.Children.Add(_seek); root.Children.Add(playback);
-        _time.Margin = new(54, 2, 0, 0); root.Children.Add(_time); _status.Margin = new(0, 4, 0, 0); root.Children.Add(_status);
+        _time.Margin = new(54, 2, 0, 0); root.Children.Add(_time);
+        _karaokeLabel.Margin = new(6, 0, 0, 0);
+        _karaokeRow.Children.Add(_karaoke); _karaokeRow.Children.Add(_karaokeLabel); root.Children.Add(_karaokeRow);
+        AutomationProperties.SetAutomationId(_karaoke, "Music.Audio.KaraokeMode");
+        _karaoke.Click += (_, _) =>
+        {
+            _preferKaraokeResult = _karaoke.IsChecked == true;
+            UpdateKaraokeSwitch();
+            KaraokeModeChanged?.Invoke();
+        };
+        UpdateKaraokeSwitch();
+        _status.Margin = new(0, 3, 0, 0); root.Children.Add(_status);
         _status.TextWrapping = TextWrapping.Wrap;
         _status.TextTrimming = TextTrimming.None;
         AutomationProperties.SetAutomationId(_status, "Music.Audio.Readiness");
-        _seek.ValueChanged += (_, _) => { if (_refreshing) return; _playbackEnded = false; _audio.Seek(TimeSpan.FromSeconds(_seek.Value)); PlaybackSeeked?.Invoke(); RefreshTime(); };
+        _seek.ValueChanged += (_, _) => { if (_refreshing) return; _lyricsPreviewEnd = null; _playbackEnded = false; _audio.Seek(TimeSpan.FromSeconds(_seek.Value)); PlaybackSeeked?.Invoke(); RefreshTime(); };
         AutomationProperties.SetAutomationId(_seek, "Music.Audio.Seek");
         _audio.Changed += AudioChanged; _audio.Failed += Failed;
         _clock.Tick += Tick;
@@ -85,7 +106,36 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
         Content = root; Refresh();
     }
     public void ConfigureFolder(string folder) => _outputFolder = folder;
-    public void Pause() { if (!_disposed) { _waitingPlay = false; _audio.Pause(); Refresh(); } }
+    internal void SetKaraokeAvailability(bool available, bool hasLyrics)
+    {
+        if (_karaokeAvailable == available && _karaokeHasLyrics == hasLyrics) return;
+        _karaokeAvailable = available; _karaokeHasLyrics = hasLyrics;
+        UpdateKaraokeSwitch();
+        KaraokeModeChanged?.Invoke();
+    }
+    private void UpdateKaraokeSwitch()
+    {
+        _karaokeRow.Visibility = !_karaokeAvailable && _status.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
+        _karaoke.IsEnabled = _karaokeAvailable;
+        _karaoke.IsChecked = KaraokeByResult;
+        _karaokeLabel.Text = _l(KaraokeByResult ? "Music.Karaoke.ResultMode" : "Music.Karaoke.IntentMode");
+        _karaoke.ToolTip = _karaokeLabel.ToolTip = _l(_karaokeAvailable ? "Music.Karaoke.SwitchHint" : "Music.Karaoke.NoResult");
+        AutomationProperties.SetName(_karaoke, _karaokeLabel.Text);
+    }
+    public void Pause() { if (!_disposed) { _lyricsPreviewEnd = null; _waitingPlay = false; _audio.Pause(); Refresh(); } }
+
+    internal void PlayLyricRange(double start, double? end)
+    {
+        if (_disposed || !_surfaceActive || _stemLoading || !_audio.IsReady || _errorKey.Length > 0 ||
+            _track is not { IsExample: false } || _stemMode == MusicStemPlaybackMode.Music ||
+            start < 0 || start >= _audio.Duration.TotalSeconds) return;
+        _waitingPlay = _playbackEnded = false;
+        _lyricsPreviewEnd = end;
+        _audio.Seek(TimeSpan.FromSeconds(start));
+        if (!_audio.IsPlaying) _audio.Toggle();
+        PlaybackSeeked?.Invoke();
+        RefreshTime();
+    }
     public void SetLyricsPreparation(MusicTrack track, bool pending, bool unavailable = false)
     {
         if (_disposed || _track != track) return;
@@ -99,6 +149,7 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
     private void RequestPlayback()
     {
         if (_disposed || _track is null || _errorKey.Length > 0) return;
+        _lyricsPreviewEnd = null;
         if (_lyricsPending) _waitingPlay = !_waitingPlay;
         else _audio.Toggle();
         Refresh();
@@ -108,6 +159,7 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
         if (_disposed) return;
         ResetStemPlayback();
         _track = track; _errorKey = ""; _previouslyPlaying = _playbackEnded = false;
+        _lyricsPreviewEnd = null;
         _lyricsPending = _waitingPlay = _lyricsUnavailable = false;
         TrackChanged?.Invoke(track);
         ConfigureStemMenu();
@@ -120,6 +172,7 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
         _l = localize; MusicAudioUi.Label(_speaker, _l("Music.Audio.Volume")); MusicAudioUi.Label(_save, _l("Music.Audio.Save"));
         MusicAudioUi.Label(_repeat, _l("Music.Audio.Repeat"));
         AutomationProperties.SetName(_seek, _l("Music.Audio.Seek")); AutomationProperties.SetName(_volume, _l("Music.Audio.Volume")); Refresh();
+        UpdateKaraokeSwitch();
         ConfigureStemMenu();
     }
     private void AudioChanged() {
@@ -130,7 +183,11 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
     }
     public void Clear() { ResetStemPlayback(); _play.ContextMenu = null; _track = null; _errorKey = ""; _lyricsPending = _waitingPlay = _lyricsUnavailable = false; TrackChanged?.Invoke(null); _audio.Open(null); Refresh(); }
     private void Failed(string key) { _waitingPlay = false; _errorKey = key; Refresh(); }
-    private void Tick(object? sender, EventArgs e) => RefreshTime();
+    private void Tick(object? sender, EventArgs e)
+    {
+        if (_lyricsPreviewEnd is { } end && _audio.Position.TotalSeconds >= end) Pause();
+        else RefreshTime();
+    }
     private void Refresh()
     {
         if (_disposed) return;
@@ -138,6 +195,7 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
         _status.Text = _errorKey.Length > 0 ? _l(_errorKey) : _track?.IsExample == true ? _l("Music.Audio.ExampleHint") :
             _lyricsPending ? _l(_waitingPlay ? "Music.Audio.SyncWaitingPlay" : "Music.Audio.SyncPending") :
             _lyricsUnavailable ? _l("Music.Audio.KaraokeUnavailable") : "";
+        UpdateKaraokeSwitch();
         var hasFile = _track is { IsExample: false } && File.Exists(_track.Path);
         _save.IsEnabled = hasFile; _play.IsEnabled = hasFile && _errorKey.Length == 0 && !_stemLoading;
         RefreshRepeat();
@@ -158,19 +216,23 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
         _time.Text = MusicAudioUi.Time(_stemLoading && _stemPosition is { } position ? position : _audio.Position) + " / " + MusicAudioUi.Time(_audio.IsReady ? _audio.Duration : _track?.Duration ?? TimeSpan.Zero);
         PositionChanged?.Invoke();
     }
-    private void Save()
+    private async void Save()
     {
-        if (_track is null || _track.IsExample || !File.Exists(_track.Path)) return;
-        if (_track.IsLayered) { _ = SaveStemFolderAsync(_track); return; }
-        var dialog = new Microsoft.Win32.SaveFileDialog { Title = _l("Music.Audio.Save"), FileName = Path.GetFileName(_track.Path),
-            Filter = $"{_l("Music.Audio.File")} (*{Path.GetExtension(_track.Path)})|*{Path.GetExtension(_track.Path)}", InitialDirectory = Directory.Exists(_outputFolder) ? _outputFolder : "" };
+        if (_track is not { IsExample: false } track || !File.Exists(track.Path)) return;
+        if (track.IsLayered) { await SaveStemFolderAsync(track); return; }
+        var dialog = new Microsoft.Win32.SaveFileDialog { Title = _l("Music.Audio.Save"), FileName = Path.GetFileName(track.Path),
+            Filter = $"{_l("Music.Audio.File")} (*{Path.GetExtension(track.Path)})|*{Path.GetExtension(track.Path)}", InitialDirectory = Directory.Exists(_outputFolder) ? _outputFolder : "" };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
         try
         {
-            MusicTrackFiles.Copy(_track.Path!, dialog.FileName);
-            _status.Text = _l("Music.Audio.Saved");
+            var token = ApplicationBackgroundOperations.ExitToken;
+            var timing = ReadLyricsForExportAsync is { } read ? await read(track, token) : null;
+            if (timing?.Performance is not null) await MusicTrackFiles.CopyWithTimingAsync(track.Path!, dialog.FileName, timing, token);
+            else MusicTrackFiles.Copy(track.Path!, dialog.FileName);
+            if (!_disposed) _status.Text = _l("Music.Audio.Saved");
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (OperationCanceledException) { }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         { _status.Text = _l("Music.Audio.FileError") + " " + e.Message; }
     }
     public void Dispose()

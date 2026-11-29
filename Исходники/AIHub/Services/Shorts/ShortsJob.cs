@@ -79,10 +79,16 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
         if (draft.FromSong)
         {
             await VideoRuntime.PrepareAsync(token);
+            using var sourceLock = File.OpenRead(draft.Song);
             using var probe = await VideoRuntime.ProbeAsync(draft.Song, token);
             ValidateRange(draft.Start, draft.SongSeconds, SongDuration(probe.RootElement));
-            var (_, timings) = SongClipSourceMetadata.Parse(probe.RootElement);
-            var (lyrics, sliceTimings) = SliceTimings(timings, draft.Start, draft.SongSeconds);
+            var verified = await SongClipSourceMetadata.TryReadVerifiedAsync(draft.Song, token);
+            var confirmed = verified is null ? null : SliceConfirmed(SongClipSourceMetadata.ConfirmedLines(verified), draft.Start, draft.SongSeconds);
+            var (_, timings) = SongClipSourceMetadata.Parse(probe.RootElement, acceptStructured: false);
+            var (lyrics, sliceTimings) = confirmed is null
+                ? SliceTimings(timings, draft.Start, draft.SongSeconds, carryPrevious: false)
+                : (string.Join('\n', confirmed.Select(line => line.Text)),
+                    MusicLyricsTimingMetadata.Lrc(confirmed.Select(line => (line.StartSeconds!.Value, line.Text))));
             var excerpt = Assets.Resolve(id, "song.wav");
             await CutSongAsync(draft.Song, excerpt, draft.Start, draft.SongSeconds, token);
             song = new(id, id, "song.wav", owned.FirstOrDefault()?.File ?? "", Path.GetFileNameWithoutExtension(draft.Song),
@@ -93,7 +99,8 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
                     Motion = new() { Mode = SongClipDeno.Mode },
                     Deno = new(Width, Height) { Accelerate = true }
                 }, modelsRoot, connections)
-            { Model = H3MusicRunner.ModelId, PlanningVersion = SongClipVisualProtocol.Version, References = [.. owned] };
+            { Model = H3MusicRunner.ModelId, PlanningVersion = SongClipVisualProtocol.Version,
+                TimingVersion = 1, ConfirmedTiming = confirmed, References = [.. owned] };
             Assets.EnsureAttemptSnapshot(song);
         }
         else
@@ -183,7 +190,31 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
         await VideoRuntime.RunAsync(false, args, token);
     }
 
-    internal static (string Lyrics, string Timings) SliceTimings(string lrc, double start, double duration)
+    internal static MusicPerformedLine[] SliceConfirmed(MusicPerformedLine[] lines, double start, double duration)
+    {
+        var end = start + duration;
+        var selected = new List<MusicPerformedLine>();
+        foreach (var line in lines.Where(line => line.IsConfirmed && InExcerpt(line.StartSeconds, line.EndSeconds)))
+        {
+            var words = line.Words.Where(word => InExcerpt(word.StartSeconds, word.EndSeconds))
+                .Select(word => word with { StartSeconds = Math.Max(0, word.StartSeconds!.Value - start), EndSeconds = End(word.EndSeconds) }).ToArray();
+            if (words.Length == 0 && line.Words.Any(word => word.StartSeconds is not null)) continue;
+            var clippedWords = words.Length > 0 && words.Length < line.Words.Length;
+            selected.Add(line with
+            {
+                Text = clippedWords ? string.Join(' ', words.Select(word => word.Text)) : line.Text,
+                StartSeconds = clippedWords ? words[0].StartSeconds : Math.Max(0, line.StartSeconds!.Value - start),
+                EndSeconds = clippedWords ? words[^1].EndSeconds : End(line.EndSeconds), Words = words
+            });
+        }
+        return selected.OrderBy(line => line.StartSeconds).ToArray();
+
+        bool InExcerpt(double? from, double? to) => from is { } a && a < end &&
+            (a >= start || to is { } b && b > start);
+        double? End(double? to) => to is { } b ? Math.Min(b - start, duration) : null;
+    }
+
+    internal static (string Lyrics, string Timings) SliceTimings(string lrc, double start, double duration, bool carryPrevious = true)
     {
         var lines = new List<(double Time, string Text)>();
         foreach (var line in lrc.Split('\n'))
@@ -199,7 +230,7 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
         }
         var ordered = lines.OrderBy(line => line.Time).ToArray();
         var selected = ordered.Where((line, i) => line.Time < start + duration && (line.Time >= start ||
-            i + 1 < ordered.Length && ordered[i + 1].Time > start)).ToArray();
+            carryPrevious && i + 1 < ordered.Length && ordered[i + 1].Time > start)).ToArray();
         return (string.Join("\n", selected.Select(line => line.Text)), string.Join("\n", selected.Select(line =>
         {
             var offset = Math.Max(0, line.Time - start);

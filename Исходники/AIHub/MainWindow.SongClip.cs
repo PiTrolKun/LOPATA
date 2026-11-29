@@ -1,5 +1,6 @@
 using System.Windows;
 using AIHub.Controls;
+using AIHub.Models;
 using AIHub.Services;
 using AIHub.Services.SongClip;
 
@@ -13,9 +14,9 @@ public partial class MainWindow
         control.EditorRequested -= SongClipEditor;
         control.EditorRequested += SongClipEditor;
     }
-    private async void SongClipEditor(string file)
+    private async void SongClipEditor(string file, MusicPerformedLine[]? cues)
     {
-        try { OpenVideoEditorUtility();if(_videoEditor is not null)await _videoEditor.ImportGeneratedAsync(file); }
+        try { OpenVideoEditorUtility();if(_videoEditor is not null)await _videoEditor.ImportGeneratedAsync(file,cues); }
         catch(Exception error){StatusText.Text=error.Message;}
     }
     private SongClipControl OpenSongClip()

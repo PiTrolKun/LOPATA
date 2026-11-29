@@ -39,7 +39,13 @@ internal sealed class SongClipAssistantHistoryJsonConverter : JsonConverter<Outp
         JsonSerializer.Serialize(writer, value, Camel);
 }
 
-internal sealed record SongClipLyricCue(double StartSeconds, string Text);
+internal sealed record SongClipLyricCue(double StartSeconds, string Text)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? EndSeconds { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsVocalEvent { get; init; }
+}
 internal sealed record SongClipLyricSource(string Style, string[] Lines, SongClipLyricCue[] Timings, string[] Sections);
 
 /// <summary>Pure prompt protocol and deterministic native slots; owns no model, process, download or project state.</summary>
@@ -58,6 +64,13 @@ internal static partial class SongClipVisualProtocol
     {
         if (attempt.Lyrics is null || attempt.Timings is null)
             throw new InvalidDataException(InvalidReply);
+        if (attempt.ConfirmedTiming is { } confirmed)
+        {
+            var performedCues = confirmed.Where(line => line.IsConfirmed && line.StartSeconds is not null)
+                .Select(line => new SongClipLyricCue(line.StartSeconds!.Value, line.Text)
+                    { EndSeconds = line.EndSeconds, IsVocalEvent = !line.IsSpoken }).ToArray();
+            return new("", confirmed.Where(line => line.IsSpoken).Select(line => line.Text).ToArray(), performedCues, []);
+        }
         var lines = new List<string>(); var styles = new List<string>(); var sections = new List<string>();
         var styleMode = false;
         foreach (var raw in attempt.Lyrics.Replace("\r", "", StringComparison.Ordinal).Split('\n')) {

@@ -102,7 +102,7 @@ internal sealed class ClipSession
         var session = new ClipSession {
             Config = config, SourceHash = hash, PcmPath = pcm, WavePath = wave, Artist = Tag("artist"),
             Title = Tag("title").Length > 0 ? Tag("title") : Path.GetFileNameWithoutExtension(config.Song),
-            SourceLyrics = lyrics?.SourceLyrics ?? Tag("lyrics"), SourceTags = metadata.Tags, Analysis = analysis, Lyrics = lyrics,
+            SourceLyrics = lyrics?.PerformedText() ?? Tag("lyrics"), SourceTags = metadata.Tags, Analysis = analysis, Lyrics = lyrics,
             Provenance = new() { Scenario = "music-video", Models = models.ToArray(), ModelHistory = "inherited-audio-tags; other-creation-history-unknown" },
             Localize = l, Cover = (metadata.Covers.FirstOrDefault(c => c.Type == 3) ?? metadata.Covers.FirstOrDefault())?.Data
         };

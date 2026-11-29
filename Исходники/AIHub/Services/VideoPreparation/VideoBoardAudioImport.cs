@@ -28,7 +28,7 @@ public sealed record VideoBoardAudioImport(VideoBoardAudio Audio, string Path)
             using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 128 * 1024, true))
             { await original.CopyToAsync(output, token); output.Flush(true); }
             var audio = new VideoBoardAudio { Role = role, Name = System.IO.Path.GetFileName(source), Seconds = seconds };
-            if (original.Length <= 512L * 1024 * 1024 && extension is ".wav" or ".mp3" or ".flac" or ".opus")
+            if (original.Length <= 512L * 1024 * 1024 && extension is ".wav" or ".mp3" or ".flac" or ".ogg" or ".opus")
             {
                 try
                 {

@@ -1,311 +1,256 @@
 [
   {
-    "id": "runtime.gigaam",
+    "id": "runtime.gigaam.multilingual-v2",
     "name": "source",
-    "version": "7447938d791c4f3e643386ee22c33777004293a5",
-    "url": "https://codeload.github.com/salute-developers/GigaAM/zip/7447938d791c4f3e643386ee22c33777004293a5",
-    "file": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5.zip",
-    "sha256": "17c9a57a8c76659feb112b4a6299391757d137fc50e5375d5613c46c379f3653",
-    "size": 626844,
-    "installedSize": 1055978,
-    "health": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/gigaam/__init__.py",
-    "importRoot": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5",
+    "version": "e9bbf2e773eedd217c6f0d3b89b9728c41332b7d",
+    "url": "https://codeload.github.com/salute-developers/GigaAM/zip/e9bbf2e773eedd217c6f0d3b89b9728c41332b7d",
+    "file": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d.zip",
+    "sha256": "f51f099812cb297b2cf1e8e27e0e4740b59cb92b75e10e81ce3b275addf501a3",
+    "size": 701967,
+    "installedSize": 1278371,
+    "health": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/gigaam/__init__.py",
+    "importRoot": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d",
     "license": "MIT",
     "files": [
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/.github/workflows/gigaam.yml",
-        "sha256": "9a9f43520cfc26b187f9aaf095236595e87f2f40ac699dad71e2d0f02761e2b8",
-        "size": 3638
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/.github/workflows/gigaam.yml",
+        "sha256": "1242a36961ecbba6bdcdb6386ada7d1c4c7f383bcf3986da30cac2604af39524",
+        "size": 4058
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/.gitignore",
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/.gitignore",
         "sha256": "71a14d1e53509556140e7dc849c4d9d1d909f826df4f43c5b6575deab2a73d3c",
         "size": 137
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/assets/gigaam_scheme.svg",
-        "sha256": "a4fadf2aeeefdae09da0e413fcc5d9b848f9dbd56643c6e5f475fb6be2a72625",
-        "size": 30297
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/assets/gigaam_scheme.svg",
+        "sha256": "64c15de968d4cc15a305f4963f197b3092d287ebd94467261cf976b0ac37ab5f",
+        "size": 749378
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/assets/sbs_results.png",
-        "sha256": "b53adb7823c8db1b97463f819ed62d9363a700f1a66902031cf51c1e3bf0087f",
-        "size": 653039
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/assets/word_substitutions.tsv",
+        "sha256": "4c7f13f1fb98ea07dfb4dfb44f9f92b30429175b7d6cb158ceba2386029e33f4",
+        "size": 7216
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/colab_example.ipynb",
-        "sha256": "819c80cbc23841e00da5b23e055817de55f31eb6e17a423378204cb3fe4bc343",
-        "size": 27765
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/colab_example.ipynb",
+        "sha256": "168929403d839381e8d77cfb08580cade309960f2f6ff48f66d7b4c0eec6639d",
+        "size": 32249
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/evaluation.md",
-        "sha256": "d12d3aff55e0ea0f2540e3c198dd59f3ffc9b09c40e2b6b41d75ef4e5bebc457",
-        "size": 8314
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/evaluation.md",
+        "sha256": "b34d12109844a879dca32b5489bfd30ebbf3a35c6823a10ab04a12f56106dce1",
+        "size": 23979
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/gigaam/__init__.py",
-        "sha256": "9d772461e35b9b3caf2f94fd5343261f732395c409f7a7957fa2bf03704b5a5c",
-        "size": 8812
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/gigaam/__init__.py",
+        "sha256": "f36e950ce92a863f83e0bcd38cc00cf2c653d24423ca8d22b395c38e0ddd3ff6",
+        "size": 14988
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/gigaam/decoder.py",
-        "sha256": "fe6b82f8ea48e5a4628414601a160cb62398216ed3d9a9703bb06c0d721795a4",
-        "size": 5129
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/gigaam/decoder.py",
+        "sha256": "b1571b5f4a1776f67bd58fece271cc6742534a9bc5dbf944837f06afbba7e4d5",
+        "size": 14949
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/gigaam/decoding.py",
-        "sha256": "0f77d20748cf27a4fb5f60bd8d0b30a219fd40faf19144788b09d9b76c32bd84",
-        "size": 6836
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/gigaam/decoding.py",
+        "sha256": "8a5cd05560a9dfb1c701f0ab3adb50dd02cc61e2c130040052a725b8aac223e1",
+        "size": 9660
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/gigaam/encoder.py",
-        "sha256": "1eac8600faf1b842899c0944b8ebb9d60b41dd6f35d826c41514765dbf18cd3d",
-        "size": 22946
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/gigaam/encoder.py",
+        "sha256": "fbe148277f21d3bacc584f5b257ed1b05b3e2467e710359f3fe87787a931b4fa",
+        "size": 69895
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/gigaam/model.py",
-        "sha256": "38b79ada59e2a8764f3bf64fe10cd44198ab95a2168915f4c521416ea6331236",
-        "size": 11820
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/gigaam/language.py",
+        "sha256": "3192e7d9f6979d76da468dc506c3bf5c3a4c09a5b974986cfbd41e35b65c14a9",
+        "size": 3816
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/gigaam/onnx_utils.py",
-        "sha256": "5830d6d5bfc34675b9a97a9ee90ed15c63d4996c43bf352167f78c1ea74acd51",
-        "size": 10977
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/gigaam/model.py",
+        "sha256": "2aed6feb569792d5e52bf4345faf9c35f2841a13792f95e81c29125bf42f43d8",
+        "size": 20010
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/gigaam/preprocess.py",
-        "sha256": "d4cd47b7c07664c0aab682148155a1fb2eab4829a91730cb14b1c75dddfcc22f",
-        "size": 2991
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/gigaam/onnx_utils.py",
+        "sha256": "ddf05d7adf2522f222760cafe193cc9107d2dae9dd5080767b7ef7f266063322",
+        "size": 31162
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/gigaam/timestamps_utils.py",
-        "sha256": "9c2f590107508c36c11ae98d45c1a4f757decd7e19c0329509f29a7e6c527c70",
-        "size": 1520
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/gigaam/preprocess.py",
+        "sha256": "c09e5da028ff79d475dc6735ed9410b4f76504bd60fb00067fa4c075ddd4360a",
+        "size": 3184
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/gigaam/types.py",
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/gigaam/streaming.py",
+        "sha256": "71096b8106250ee140176849cefe1da0d6694493350edc068f161806579cb14e",
+        "size": 10729
+      },
+      {
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/gigaam/timestamps_utils.py",
+        "sha256": "538493d33abc3b5c8eebf7a00bbe177659f871b4722d26f98a2aed9dc64d717d",
+        "size": 1953
+      },
+      {
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/gigaam/types.py",
         "sha256": "ea6e9f83993f927fce7f73fd7d97fb78d0735ef6429954f7d1502b7a051af765",
         "size": 1353
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/gigaam/utils.py",
-        "sha256": "a6366d63c304b162202bf97a3c2da05a453741c475ab3bf160fc0428957282f9",
-        "size": 14044
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/gigaam/utils.py",
+        "sha256": "ff5b3facd2f79c62bd7ffede2f062c2948290c934d17c3222246680bffe3b0e0",
+        "size": 25358
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/gigaam/vad_utils.py",
-        "sha256": "b5fdb0589eceda795161bee9721b841d41354608057e4a2718fe2debb513cbf5",
-        "size": 4574
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/gigaam/vad_utils.py",
+        "sha256": "7732b6cfe1876f28d5bb3c9ba6486fb26d6d4f113af437bc1eb161d5d9d06052",
+        "size": 9532
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/LICENSE",
-        "sha256": "f00de6715714c7a63d08639cdbfaa40224eefc407302614bd19f1a8b98c875aa",
-        "size": 1070
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/LICENSE",
+        "sha256": "d02ed0afc408cb4ed5eb34b233096ad8c3db8b6751cd9385276a6725dbf92925",
+        "size": 1061
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/pyproject.toml",
-        "sha256": "4b3fc1537350c7e0275f88e5f25972eb03068530b9673d4abcc7aafe66db753f",
-        "size": 1508
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/pyproject.toml",
+        "sha256": "220a9ce79fdde6f8097a64733c5ad0d5d67a1b8afb0b4efe9099f8424bf96555",
+        "size": 1331
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/README.md",
-        "sha256": "85ca55c71f4c4119e52611430e9d28e2b03791a0b09c3275a43e13473357eb2e",
-        "size": 10586
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/README_ru.md",
+        "sha256": "2a24dc03b5354a9b44255d3a51252fd17ed81b60d22a9daed73ba40f80135abf",
+        "size": 13001
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/README_ru.md",
-        "sha256": "909d332334a87116de33c9a139d6cddebf79c6a811e307ee256eca606cd07aed",
-        "size": 14172
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/README.md",
+        "sha256": "bee1bc4dc3f2028b04bd4c5a915da65a786185f766de9f759c310b0fc04e7a1b",
+        "size": 10912
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/tests/test_batching.py",
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/tests/test_batching.py",
         "sha256": "f85f6ddf365ad0dbd02fffa64bd13fe293237662bf54c0293ae38af2843f86b3",
         "size": 5910
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/tests/test_loading.py",
-        "sha256": "24b5f59b9dcae6bd9574596e26fde6c6fe87e54659e0e8a6cbb945151b234814",
-        "size": 3601
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/tests/test_encoder_variants.py",
+        "sha256": "90979a291fe36c0aa93881c12c307a0d6cee1b6f97b843a9b8a2471353f49d29",
+        "size": 3971
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/tests/test_longform.py",
-        "sha256": "77e40a1b7f955ee2c62e943f85e3d2590ec2a8130c1a92dc2fdff48f3fd68bcd",
-        "size": 10585
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/tests/test_language.py",
+        "sha256": "2d3133effa410da0a106756e50603384350b8cf21917807ea267893c6ba07dff",
+        "size": 4600
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/tests/test_normalize.py",
-        "sha256": "0f6195a7465456bf922a7baf41fa71cc7b00593c0fc232f683346a923858cddb",
-        "size": 2650
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/tests/test_loading.py",
+        "sha256": "2e432dfc7d62dd57fa0b7996e3ea2174eb7e00bfb51f3b297afcb2667d46fc67",
+        "size": 6425
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/tests/test_onnx.py",
-        "sha256": "0148353cf5690a94bfedfd09b21f1429db4090e0a20b5ead32c3fb74a9cfb17d",
-        "size": 2718
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/tests/test_longform.py",
+        "sha256": "215ded135dc65a05a93cc93fd8dd6aa2915cdc21cb2b7f2c8b7ac29db7bc783c",
+        "size": 11115
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/tests/test_reading.py",
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/tests/test_normalize.py",
+        "sha256": "2ea83d273d87fc793a1f6c34e6b9df0a55a1d63f6818e5bc00ebb3038aacfdde",
+        "size": 3368
+      },
+      {
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/tests/test_onnx.py",
+        "sha256": "438ac89a65b00973884edeab3f65a66a3038197c325757124a3ffe8270e29e7c",
+        "size": 14027
+      },
+      {
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/tests/test_reading.py",
         "sha256": "0923734cf3d67617ab75158d24ac2e4281f8924b08e9a895dd084b51b9ee47b1",
         "size": 1399
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/tests/test_timestamps.py",
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/tests/test_streaming.py",
+        "sha256": "c180baec8dc725b778f29fd74b9168424ab7d1fcc6059c9fdf1d1283e595831e",
+        "size": 8815
+      },
+      {
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/tests/test_timestamps.py",
         "sha256": "c4e25e6d4d468d8b636ecf0e6bcae11eae9aa4e71d8093d5e97ea45484d15fb8",
         "size": 10204
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/tests/test_training.py",
-        "sha256": "81de2b3e72796fa24b5b92166f0630b98aec5005f9f95a9b4c6bbff6977b8206",
-        "size": 9292
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/tests/test_training.py",
+        "sha256": "3955788d9b7c2defee83acd8dc2909faa866d947fe28bf3c196bdca2a29f6f84",
+        "size": 15461
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/train_utils/eval.py",
-        "sha256": "e7b6512a3efdb8cfe6504abafceca328a6bf17d018f739006a98217dfbb27030",
-        "size": 3227
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/train_utils/eval.py",
+        "sha256": "e56d1d2dbba7042bd1cded9f9d852fe562b59b5a78b7ddde0a5168461365aef8",
+        "size": 4596
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/train_utils/example.ipynb",
-        "sha256": "512e556f8f88ffcc24f3a411bff91ff2aff68c92778b82f8650970a7aeb27341",
-        "size": 85542
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/train_utils/example.ipynb",
+        "sha256": "83470e988e8cc290b381aff27ea9b46ceabe72991d3fe9e19a3d94ae79e75871",
+        "size": 28444
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/train_utils/module.py",
-        "sha256": "d33cddd7c8def089e477dbcae640f9e3ff10a67a89a703ea67c1914da2aba201",
-        "size": 11554
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/train_utils/module.py",
+        "sha256": "7884e6ec22bacf2e38044989938e3c5bf54ed6cda5e9f29c5cc5318ba4c5d9de",
+        "size": 15617
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/train_utils/README.md",
-        "sha256": "1a8ba7c84471b99a6acf4b22b638ed04f7a3015ac83378408a00db9ffe376135",
-        "size": 7898
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/train_utils/README.md",
+        "sha256": "fa79b65f02c4be4244fa8f18f0941e495e6600a8947aab58df0dced578283b51",
+        "size": 9205
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/train_utils/ssl_finetune.py",
-        "sha256": "1b1bb60e679075263843704d635a6af2e70b43cbd9cb089460423a1148b8108f",
-        "size": 6193
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/train_utils/ssl_finetune.py",
+        "sha256": "b9699310c602427a157c99994a29fdd93a49a668e1d1dddd2d0eec1db5557bc0",
+        "size": 6272
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/train_utils/train.py",
-        "sha256": "aa55843fc59c4bca057f1e67cae3ee7cb3392cc679b05e61606a2bbeef9bde01",
-        "size": 10039
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/train_utils/train.py",
+        "sha256": "6e4f07f4e9e0fabe0252bfb4879a1a5b6b9b630e89e4db8f2719d3da0933a927",
+        "size": 10747
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/train_utils/utils.py",
-        "sha256": "c12570762f821122e0b6695cf878fd7bed8a753aed51b313f7e6b075f2c7c123",
-        "size": 11243
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/train_utils/utils.py",
+        "sha256": "e11a7b5fd0638306780ad7517fa021409c049f8300f2a09f4637487238976eec",
+        "size": 16138
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/Dockerfile",
-        "sha256": "6cdce3c86a7f1522d1c2849124a61bb0e75392e864626617ae4df3de07f31540",
-        "size": 254
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/triton_scripts/Dockerfile",
+        "sha256": "2c3335d470e1028a44be160147309d6de238e012dd15dba723d9598e0ed7378b",
+        "size": 312
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/README.md",
-        "sha256": "04047da90e5a532f91e52e4d4698943962a51d96fe6cd307368d1af09710150c",
-        "size": 3381
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/triton_scripts/dual_backend.py",
+        "sha256": "120dd0f232206e3e61ff02f1d206d63692f36865b0220cbe2713da17fff78087",
+        "size": 12815
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/ctc_encoder_onnx/config.pbtxt",
-        "sha256": "e0380e567568ecee93e8f00ff6ec3937288874a095526e61f8315f17ae5f0d3d",
-        "size": 516
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/triton_scripts/README.md",
+        "sha256": "73603d6f7b133f793d7e229e31ea577eef192f77e0bb20f1493fdada23a2f9f6",
+        "size": 3678
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/ctc_encoder_trt/config.pbtxt",
-        "sha256": "57ae45bd459ad8e390b8cf14edd6c04ef1694e77e82be8a31a586f58efd9c3af",
-        "size": 438
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/triton_scripts/run_client.py",
+        "sha256": "69d16c36b06c0ce117ea1fae0cc56472043cc2c1912d29b5cb92f9f787b6e618",
+        "size": 5087
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/ctc_postprocessing/1/model.py",
-        "sha256": "315117373a8afd78e4573fa1a66165aef5742789143a3fbe33f7d1e3d9a121d0",
-        "size": 2054
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/triton_scripts/run_convert_onnx.py",
+        "sha256": "91ad94a75d44d300410e63d02159927985da8240967b47ec97288be8fe856c62",
+        "size": 5355
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/ctc_postprocessing/config.pbtxt",
-        "sha256": "5a5b4ad0eda9b91fb916dbd665d1bbd5af33bca6dc363289c9664201ef1c796c",
-        "size": 347
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/triton_scripts/run_convert_trt.py",
+        "sha256": "0d8a9f9468311579bd17b9435c18319cfa62de030550ba2b18e208595b41e35a",
+        "size": 7462
       },
       {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/gigaam_ctc_onnx/1/.gitkeep",
-        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-        "size": 0
-      },
-      {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/gigaam_ctc_onnx/config.pbtxt",
-        "sha256": "6e5aba35739f6e14287a4068afa618a8b848d4b0a9efb9598604b527b12921c3",
-        "size": 1547
-      },
-      {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/gigaam_ctc_trt/1/.gitkeep",
-        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-        "size": 0
-      },
-      {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/gigaam_ctc_trt/config.pbtxt",
-        "sha256": "e6e2705b73711b9a0401e9eb148cf7f0c67e54e2a1fbe1af3f416bf2757384ad",
-        "size": 1545
-      },
-      {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/gigaam_encoder_onnx/config.pbtxt",
-        "sha256": "0e7faab0e1b26b26b7869a03334767b1456e5fe45f4eb9635e71e66115bfca52",
-        "size": 510
-      },
-      {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/gigaam_encoder_trt/config.pbtxt",
-        "sha256": "ab700c5a01cded02b28f9d3dfc9e27016afde66f6d3d6351266be04ca1b72b88",
-        "size": 432
-      },
-      {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/gigaam_rnnt_onnx/1/.gitkeep",
-        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-        "size": 0
-      },
-      {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/gigaam_rnnt_onnx/config.pbtxt",
-        "sha256": "6c635b597c7713bc40ae7f0d063454cba8c48fd483fbb40a01f948a665eaf798",
-        "size": 1519
-      },
-      {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/gigaam_rnnt_trt/1/.gitkeep",
-        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-        "size": 0
-      },
-      {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/gigaam_rnnt_trt/config.pbtxt",
-        "sha256": "defc8097f703ac84ea46412d4bbe5a4ec482ee2586e24ebb21e887aa0d7155f2",
-        "size": 1517
-      },
-      {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/preprocessing/1/model.py",
-        "sha256": "53b510b24afb3aa7b5940e30c309a665d71a04e4a3f6e9ea3bfbda5e8592d5a0",
-        "size": 2927
-      },
-      {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/preprocessing/config.pbtxt",
-        "sha256": "15db619e1910a7346b5397d4990b799baca5a4680742f6c0c017de11352bbc8f",
-        "size": 421
-      },
-      {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/rnnt_postprocessing/1/model.py",
-        "sha256": "bf887595e37c797a57433d63f432cd40ad5f399cb99f4bc74c04aac87554efe9",
-        "size": 3353
-      },
-      {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/repos/rnnt_postprocessing/config.pbtxt",
-        "sha256": "3178d2d3b13bf3a263f251156ec13c16323810200543f48d5baa85f032ce1f6a",
-        "size": 347
-      },
-      {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/run_client.py",
-        "sha256": "bafac77ca83266f8bdf0cbc2bfba4ceaba815eded69de25b4990f9578b5ee2dc",
-        "size": 2919
-      },
-      {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/run_convert_onnx.py",
-        "sha256": "e3526af06547fcd1d461332d1682e5a2c3bc5f8e598d04aa8639ced83c29e683",
-        "size": 5209
-      },
-      {
-        "path": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5/triton_scripts/run_convert_trt.sh",
-        "sha256": "867b875a0f94e8b2573eb63de1d5933de077916bfdaddbdc7acb9e7fa0360e67",
-        "size": 3159
+        "path": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/triton_scripts/trt_utils.py",
+        "sha256": "afed03adf710412aa78289068d5d6eb08e2a9cf7807c82735ba5d5f924dfbfe5",
+        "size": 7437
       }
     ]
   },

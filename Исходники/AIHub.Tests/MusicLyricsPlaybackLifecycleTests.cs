@@ -161,6 +161,69 @@ public sealed class MusicLyricsPlaybackLifecycleTests
         Assert.IsNull(Timing(f.View)); Assert.IsNull(f.View.Player.CurrentTrack); AssertHighlight(f.View, 0, 0);
     });
 
+    [TestMethod, DataRow("Result"), DataRow("Intent"), DataRow("Cancel")]
+    public Task ResultIsShownInTheLyricsAreaAndOnlyAnExplicitChoiceCanUseIt(string choice) => Sta(() => {
+        using var f = new Fixture();
+        f.View.Editor.ConfigureRequest("", MusicTextBudget.DefaultInstruction, ace: true);
+        f.Sync.Read = call =>
+        {
+            var timing = f.Timing(call.Job);
+            return Task.FromResult<MusicTimedLyrics?>(timing with { Performance = new([
+                new(call.Job.Id == f.JobA.Id ? Fixture.First : Fixture.Second, .5, 2, MusicPerformedLine.Matched),
+                new(call.Job.Id == f.JobA.Id ? "слышно А" : "слышно Б", 3, 4, MusicPerformedLine.Addition)]) });
+        };
+        var toggle = ScenarioNavigationTests.LogicalDescendants(f.View.Player).OfType<CheckBox>()
+            .Single(box => AutomationProperties.GetAutomationId(box) == "Music.Audio.KaraokeMode");
+        var boxes = ScenarioNavigationTests.LogicalDescendants(f.View.Editor).OfType<TextBox>().ToArray();
+        var original = boxes.Single(box => AutomationProperties.GetAutomationId(box) == "Music.Lyrics");
+        var result = boxes.Single(box => AutomationProperties.GetAutomationId(box) == "Music.Lyrics.Result");
+        Select(f, f.A);
+        Pump(() => toggle.IsEnabled);
+        Assert.AreEqual(Visibility.Visible, original.Visibility);
+        Assert.AreEqual(Visibility.Collapsed, result.Visibility);
+        Assert.IsNull(f.View.LyricsPlayback.ResultLyrics);
+        toggle.IsChecked = true;
+        toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.AreEqual(Visibility.Visible, result.Visibility);
+        Assert.AreEqual(Visibility.Collapsed, original.Visibility);
+        Assert.AreEqual(Fixture.First + "\nслышно А\n" + Fixture.Second, result.Text);
+        Assert.IsTrue(result.IsReadOnly);
+        Assert.AreEqual(Fixture.Lyrics, f.View.Editor.Lyrics);
+
+        var prompts = 0;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(10) };
+        timer.Tick += (_, _) =>
+        {
+            var window = System.Windows.PresentationSource.CurrentSources.OfType<System.Windows.Interop.HwndSource>()
+                .Select(source => source.RootVisual).OfType<Window>()
+                .FirstOrDefault(window => AutomationProperties.GetAutomationId(window) == "Music.Karaoke.Confirm");
+            if (window is null) return;
+            prompts++;
+            ScenarioNavigationTests.LogicalDescendants(window).OfType<Button>()
+                .Single(button => AutomationProperties.GetAutomationId(button) == "Music.Karaoke.Choose." + choice)
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        };
+        timer.Start();
+        string? selected;
+        try { selected = f.View.Session.ResolveLyricsAsync(default).GetAwaiter().GetResult(); }
+        finally { timer.Stop(); }
+        Assert.AreEqual(1, prompts);
+        Assert.AreEqual(choice == "Result" ? result.Text : choice == "Intent" ? Fixture.Lyrics : null, selected);
+        Assert.AreEqual(Fixture.Lyrics, f.View.Projects.Capture().Lyrics);
+
+        Select(f, f.B);
+        Assert.IsNull(f.View.LyricsPlayback.ResultLyrics);
+        Pump(() => f.View.LyricsPlayback.ResultLyrics?.Contains("слышно Б", StringComparison.Ordinal) == true);
+        Assert.DoesNotContain("слышно А", result.Text);
+        Select(f, f.A);
+        Pump(() => f.View.LyricsPlayback.ResultLyrics?.Contains("слышно А", StringComparison.Ordinal) == true);
+        Assert.DoesNotContain("слышно Б", result.Text);
+        toggle.IsChecked = false;
+        toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.AreEqual(Visibility.Visible, original.Visibility);
+        Assert.AreEqual(Fixture.Lyrics, f.View.Editor.Lyrics);
+    });
+
     [TestMethod]
     public Task ActualMediaPlayerRestoresTheCorrectClockAcrossAToBToAAndPausePlay() => Sta(() => {
         using var f = new Fixture(); f.Sync.Read = call => Task.FromResult<MusicTimedLyrics?>(f.Timing(call.Job));

@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -9,7 +9,7 @@ using UserControl = System.Windows.Controls.UserControl;
 
 namespace AIHub.Controls;
 
-public sealed class MusicLyricsEditor : UserControl, IDisposable
+public sealed partial class MusicLyricsEditor : UserControl, IDisposable
 {
     private readonly Func<string, CancellationToken, Task<IMusicTokenizer>> _loader;
     private readonly TextBlock _title = new(), _context = new(), _weight = new(), _characters = new(), _hint = new();
@@ -43,8 +43,12 @@ public sealed class MusicLyricsEditor : UserControl, IDisposable
         _playbackHighlight?.SetRange(start, length);
         _playbackScroll?.Follow(start, length, playing);
     }
-    public void ResumePlaybackFollow() => _playbackScroll?.Resume();
-    public void ClearPlaybackHighlight() { _playbackHighlight?.SetRange(0, 0); _playbackScroll?.Clear(); }
+    public void ResumePlaybackFollow() { _playbackScroll?.Resume(); _resultScroll?.Resume(); }
+    public void ClearPlaybackHighlight()
+    {
+        _playbackHighlight?.SetRange(0, 0); _playbackHighlight?.SetActiveMark(null); _playbackScroll?.Clear();
+        _resultHighlight?.SetRange(0, 0); _resultScroll?.Clear();
+    }
     public MusicTextSelection CaptureSelection() => new(_editor.Text, _editor.SelectionStart, _editor.SelectionLength);
     public bool ApplyEdit(MusicTextSelection source, MusicTextEdit? edit)
     {
@@ -67,6 +71,7 @@ public sealed class MusicLyricsEditor : UserControl, IDisposable
         _loader = loader;
         var grid = new Grid { Margin = new Thickness(12) };
         grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
         _title.FontSize = 20; _title.FontWeight = FontWeights.SemiBold; _title.Margin = new(0, 0, 0, 8);
@@ -80,11 +85,12 @@ public sealed class MusicLyricsEditor : UserControl, IDisposable
         _editor.SetResourceReference(TextBox.CaretBrushProperty, "TextPrimaryBrush");
         AutomationProperties.SetAutomationId(_editor, "Music.Lyrics");
         var editorLayer = new AdornerDecorator { Child = _editor };
-        Grid.SetRow(editorLayer, 1); grid.Children.Add(editorLayer);
+        Grid.SetRow(editorLayer, 2); grid.Children.Add(editorLayer);
         _playbackHighlight = new MusicLyricsPlaybackAdorner(_editor);
         editorLayer.AdornerLayer.Add(_playbackHighlight);
         _rhyme = new(_editor); editorLayer.AdornerLayer.Add(_rhyme);
         _playbackScroll = new MusicLyricsPlaybackScroll(_editor);
+        AddKaraokeResult(grid);
         var footer = new StackPanel { Margin = new(0, 10, 0, 0) };
         foreach (var text in new[] { _context, _weight, _characters, _hint })
         {
@@ -95,7 +101,7 @@ public sealed class MusicLyricsEditor : UserControl, IDisposable
         AutomationProperties.SetAutomationId(_context, "Music.ContextCount");
         AutomationProperties.SetAutomationId(_weight, "Music.LyricsCount");
         AutomationProperties.SetAutomationId(_characters, "Music.CharacterCount");
-        Grid.SetRow(footer, 2); grid.Children.Add(footer); Content = grid;
+        Grid.SetRow(footer, 3); grid.Children.Add(footer); Content = grid;
         _debounce = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(180) };
         _debounce.Tick += DebounceTick;
         _editor.TextChanged += (_, _) => {
@@ -109,7 +115,7 @@ public sealed class MusicLyricsEditor : UserControl, IDisposable
         UpdateLabels();
     }
 
-    public void Localize(Func<string, string> localize) { _l = localize; LibraryOffer.Localize(localize); UpdateLabels(); }
+    public void Localize(Func<string, string> localize) { _l = localize; LibraryOffer.Localize(localize); LocalizeKaraokeLegend(); UpdateLabels(); }
     public void AttachHistory(MusicHistoryControl history)
     {
         var grid = (Grid)Content; grid.Children.Remove(_title); _title.FontSize = 18; _title.TextWrapping = TextWrapping.Wrap;
@@ -198,6 +204,7 @@ public sealed class MusicLyricsEditor : UserControl, IDisposable
         _title.Text = _l("Music.Editor.Title");
         _context.Visibility = _weight.Visibility = _ace ? Visibility.Collapsed : Visibility.Visible;
         AutomationProperties.SetName(_editor, _title.Text);
+        AutomationProperties.SetName(_result, _title.Text);
         _context.Text = string.Format(_l("Music.Editor.Context"), Usage?.TotalTokens.ToString("N0") ?? "—", MusicTextBudget.ContextSize.ToString("N0"));
         _weight.Text = string.Format(_l("Music.Editor.Weight"), Usage?.LyricsTokens.ToString("N0") ?? "—", Usage?.LyricsBudget.ToString("N0") ?? "—");
         _characters.Text = string.Format(_l("Music.Editor.Characters"), MusicTextBudget.CharacterCount(_editor.Text).ToString("N0"));
@@ -221,6 +228,10 @@ public sealed class MusicLyricsEditor : UserControl, IDisposable
         _disposed = true; _debounce.Stop(); _debounce.Tick -= DebounceTick; _loadCancel?.Cancel(); _countCancel?.Cancel();
         _playbackHighlight?.Dispose(); _playbackHighlight = null;
         _playbackScroll?.Dispose(); _playbackScroll = null;
+        _resultHighlight?.Dispose();
+        _resultScroll?.Dispose();
+        _resultColor?.Dispose();
+        _resultStrike?.Dispose();
         _rhyme?.Dispose(); _rhyme = null;
     }
 }

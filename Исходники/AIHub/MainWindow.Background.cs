@@ -47,6 +47,7 @@ public partial class MainWindow
         RegisterVideoConverterOperation();
         RegisterVideoConceptBackgroundOperations();
         RegisterSongClipBackgroundOperations();
+        _backgroundOperations.Register(ExternalSongPreparation.Kind, ExternalSongPreparation.RestoreAsync);
         _backgroundOperations.Register(Services.Shorts.ShortsJob.Kind, (state, token) => OpenShorts().ResumeAsync(state, token));
         _backgroundOperations.Register(Controls.VisualScenario.VisualScenarioControl.DrawingKind,
             (state, token) => RevealVisualScenario().RestoreAsync(state, token));
@@ -504,6 +505,13 @@ public partial class MainWindow
             {
                 RestoreFromTray();
                 if (OpenShorts().ShowResult(shortsId)) _backgroundOperations!.Acknowledge(notice.Id);
+                return;
+            }
+            if (notice.Kind == ExternalSongPreparation.Kind)
+            {
+                RestoreFromTray();
+                System.Windows.MessageBox.Show(this, L("ExternalSong.PreparedInCache"), L("ExternalSong.Title"));
+                _backgroundOperations!.Acknowledge(notice.Id);
                 return;
             }
             if (notice.Kind is Services.SongClip.SongClipAttempt.Kind or Services.SongClip.H3MusicRunner.Kind or Services.SongClip.InfiniteTalkRunner.Kind)

@@ -75,6 +75,8 @@
         <SolidColorBrush x:Key="BrandBackdropBrush" Color="#DBD7D7" />
         <SolidColorBrush x:Key="LineBrush" Color="#DADDE3" />
         <SolidColorBrush x:Key="AccentBrush" Color="#2563EB" />
+        <SolidColorBrush x:Key="KaraokeChangeBrush" Color="#3D7046" />
+        <SolidColorBrush x:Key="KaraokePlaybackBrush" Color="#AB3D43" />
         <SolidColorBrush x:Key="AccentDarkBrush" Color="#1D4ED8" />
         <SolidColorBrush x:Key="StepBadgeBrush" Color="#EAF1FF" />
         <SolidColorBrush x:Key="SecondaryButtonBackgroundBrush" Color="#F8F8F8" />

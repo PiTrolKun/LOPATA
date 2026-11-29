@@ -28,7 +28,8 @@ public sealed class MusicLyricsTimingClock(MusicAudioRuntime runtime)
                 .Select(line => line with { StartSeconds = line.StartSeconds + offset, EndSeconds = line.EndSeconds + offset,
                     Words = line.Words.Select(word => word with { StartSeconds = word.StartSeconds + offset, EndSeconds = word.EndSeconds + offset }).ToArray() }).ToArray();
             var result = timing with { AudioPayloadHash = await MusicLyricsTimingMetadata.AudioPayloadHashAsync(additionalPath, token),
-                DurationSeconds = duration, Lines = lines, Clock = new(timing.AudioPayloadHash, offset, score, spread) };
+                DurationSeconds = duration, Lines = lines, Performance = timing.Performance?.Shift(offset, duration),
+                Clock = new(timing.AudioPayloadHash, offset, score, spread) };
             result.Validate(); return result;
         }
         finally { if (File.Exists(primaryPcm)) File.Delete(primaryPcm); if (File.Exists(additionalPcm)) File.Delete(additionalPcm); }

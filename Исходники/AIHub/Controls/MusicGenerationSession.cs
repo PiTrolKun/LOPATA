@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 using AIHub.Models;
 using AIHub.Services;
@@ -35,6 +35,7 @@ public sealed class MusicGenerationSession : IDisposable
         _view.Generation.PrepareSeparation = () => MusicStemsPreparationWindow.EnsureAsync(_view, _l, ApplicationBackgroundOperations.ExitToken);
         _view.Generation.OptionsChanged += RefreshBudget; _view.Wishes.Changed += WishesChanged;
         _view.Editor.ValidityChanged += ValidityChanged;
+        _view.Player.KaraokeModeChanged += RefreshButtons;
         if (_controller is not null) _controller.Changed += ControllerChanged;
         _worker.Log += NativeLog;
         if (_worker is MusicYueWorker native) native.HardwareChanged += HardwareChanged;
@@ -181,7 +182,12 @@ public sealed class MusicGenerationSession : IDisposable
             _starting = true; RefreshButtons();
             if (!MusicOutputFolderPrompt.EnsureSelected(_view.Tracks, _l)) return;
             var lyrics = _view.Editor.Lyrics;
-            if (!processingOnly && !_view.Editor.TryGetGenerationText(out lyrics)) return;
+            if (!processingOnly)
+            {
+                var selected = await ResolveLyricsAsync(ApplicationBackgroundOperations.ExitToken);
+                if (selected is null) return;
+                lyrics = selected;
+            }
             if (!processingOnly && _view.Generation.Variation == MusicStudioRuntime.Variation
                 && _view.Generation.ExpertSettings.StudioSolver == "ab2" && !MusicStudioRuntime.SelectedProfile.SupportsAb2)
             {
@@ -230,6 +236,23 @@ public sealed class MusicGenerationSession : IDisposable
         }
         catch (Exception error) { if (submitted is not null) Outcome(submitted, MusicProjectOutcome.Failed, error.Message); ReportFailure(error); }
         finally { _starting = false; if (!_disposed) RefreshButtons(); }
+    }
+
+    internal async Task<string?> ResolveLyricsAsync(CancellationToken token)
+    {
+        if (!_view.Wishes.State.Instrumental && _view.LyricsPlayback.ResultLyrics is { } result)
+        {
+            switch (MusicKaraokeDialog.Confirm(_view, _l))
+            {
+                case MusicKaraokeChoice.Cancel: return null;
+                case MusicKaraokeChoice.Result:
+                    var error = await _view.Editor.CheckResultBudgetAsync(result, token);
+                    if (error is null && _view.LyricsPlayback.ResultLyrics == result) return result;
+                    _view.Status.AppendLog(_l(error ?? "Music.Karaoke.Changed"));
+                    return null;
+            }
+        }
+        return _view.Editor.TryGetGenerationText(out var authored) ? authored : null;
     }
     private async Task RepeatAsync(MusicTrack track)
     {
@@ -398,7 +421,8 @@ public sealed class MusicGenerationSession : IDisposable
         var busy = _working && !paused || own && state!.Phase is BackgroundOperationPhase.Running or BackgroundOperationPhase.Pausing;
         var planning=_controller?.IsRunning==true&&(state?.Kind==AIHub.Services.MusicScore.MusicScorePlanWork.Kind||state?.Kind==AIHub.Services.MusicAceIdeas.MusicAceIdeaWork.Kind);
         _view.Projects.SetBusy(_starting || _working || own || planning);
-        _view.Generation.UpdateState((_view.Editor.CanGenerate || _view.Generation.AudioTask is { Enabled: true, Mode: MusicAudioTaskMode.Restore, Source: not null }) && _controller?.IsRunning != true && _controller?.BlocksNewWork != true && !_starting, busy, paused, _ready || _view.Generation.AudioTask is { Enabled: true, Mode: MusicAudioTaskMode.Restore },
+        var karaokeReady = !_view.Wishes.State.Instrumental && _view.Player.CanUseResultLyrics && _view.Editor.CanSubmitResult;
+        _view.Generation.UpdateState((_view.Editor.CanGenerate || karaokeReady || _view.Generation.AudioTask is { Enabled: true, Mode: MusicAudioTaskMode.Restore, Source: not null }) && _controller?.IsRunning != true && _controller?.BlocksNewWork != true && !_starting, busy, paused, _ready || _view.Generation.AudioTask is { Enabled: true, Mode: MusicAudioTaskMode.Restore },
             _starting || planning || _cancelRequested || own && state!.Phase == BackgroundOperationPhase.Pausing);
         _view.Player.RefreshRepeat();
         StateChanged?.Invoke();
@@ -499,6 +523,7 @@ public sealed class MusicGenerationSession : IDisposable
         if (_disposed) return; _disposed = true; _cancel?.Cancel();
         _view.Generation.PrepareSeparation = null;
         _view.Editor.ValidityChanged -= ValidityChanged; _view.Wishes.Changed -= WishesChanged;
+        _view.Player.KaraokeModeChanged -= RefreshButtons;
         _view.Generation.OptionsChanged -= RefreshBudget; if (_controller is not null) _controller.Changed -= ControllerChanged;
         _worker.Log -= NativeLog;
         if (_worker is MusicYueWorker native) native.HardwareChanged -= HardwareChanged;

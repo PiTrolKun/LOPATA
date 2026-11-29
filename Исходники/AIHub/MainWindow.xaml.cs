@@ -263,6 +263,8 @@ public partial class MainWindow : Window
         SetBrush("BrandBackdropBrush", _isDarkTheme ? "#00000000" : "#DBD7D7");
         SetBrush("LineBrush", _isDarkTheme ? "#2D374B" : "#DADDE3");
         SetBrush("TextPrimaryBrush", _isDarkTheme ? "#F8FAFC" : "#1F1F1F");
+        SetBrush("KaraokeChangeBrush", _isDarkTheme ? "#83AA88" : "#3D7046");
+        SetBrush("KaraokePlaybackBrush", _isDarkTheme ? "#E27979" : "#AB3D43");
         SetBrush("ChatUserTextBrush", _isDarkTheme ? "#93C5FD" : "#1D4ED8");
         SetBrush("TextSecondaryBrush", _isDarkTheme ? "#AAB4C4" : "#5D6470");
         SetBrush("PoetryThoughtActiveBrush", _isDarkTheme ? "#B6D8C3" : "#3F6851");

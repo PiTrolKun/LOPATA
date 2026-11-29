@@ -5,7 +5,7 @@ using AIHub.Services;
 namespace AIHub.Controls;
 
 /// <summary>One current playback binding. Missing analysis joins the application's durable operation gate.</summary>
-public sealed class MusicLyricsPlaybackController : IDisposable
+public sealed partial class MusicLyricsPlaybackController : IDisposable
 {
     private readonly MusicWorkspaceControl _view;
     private readonly MusicGenerationJobs _jobs;
@@ -15,9 +15,10 @@ public sealed class MusicLyricsPlaybackController : IDisposable
     private readonly HashSet<string> _attempted = [];
     private CancellationTokenSource? _reading;
     private MusicTimedLyrics? _timing;
+    private MusicKaraokeText? _karaokeText;
     private MusicTrack? _selection;
     private long _selectionRevision;
-    private bool _enabled, _disposed, _syncing, _deferred;
+    private bool _enabled, _disposed, _syncing, _deferred, _reviewing;
     private Func<string, string> _l = key => key;
 
     public MusicLyricsPlaybackController(MusicWorkspaceControl view, MusicGenerationJobs jobs, IMusicLyricsSynchronization? synchronize = null)
@@ -28,7 +29,10 @@ public sealed class MusicLyricsPlaybackController : IDisposable
         view.Player.PositionChanged += Refresh;
         view.Player.PlaybackSeeked += FollowPlayback;
         view.Editor.LyricsChanged += TextChanged;
-        view.Projects.LyricsContextChanged += Refresh;
+        view.Projects.LyricsContextChanged += RebuildKaraoke;
+        view.Player.KaraokeModeChanged += ApplyKaraokeMode;
+        view.Editor.ResultMenuOpening += FillReviewMenu;
+        view.Player.ReadLyricsForExportAsync = ReadForExportAsync;
         if (_background is not null) _background.Changed += BackgroundChanged;
     }
 
@@ -51,6 +55,7 @@ public sealed class MusicLyricsPlaybackController : IDisposable
         if (track is not null) _attempted.Remove(Key(track)); // Explicit selection may retry; internal rereads never loop.
         _selectionRevision++;
         _selection = track; _timing = null; _deferred = false;
+        RebuildKaraoke();
         _view.Editor.ClearPlaybackHighlight();
         _reading?.Cancel(); _reading?.Dispose(); _reading = null;
         if (track is not null) ReadSelected(track);
@@ -86,13 +91,16 @@ public sealed class MusicLyricsPlaybackController : IDisposable
             if (_view.Dispatcher.HasShutdownStarted) return;
             await _view.Dispatcher.InvokeAsync(() => {
                 if (_disposed || token.IsCancellationRequested || revision != _selectionRevision || _selection != track) return;
-                _timing = timing; if (timing is not null) _deferred = false; Refresh();
+                _timing = timing; if (timing is not null) _deferred = false;
+                RebuildKaraoke();
                 if (timing is not null || !needsLyrics)
                     _view.Player.SetLyricsPreparation(track, pending: false);
                 if (readiness == MusicKaraokeReadiness.Unavailable || timing is not null && readiness == MusicKaraokeReadiness.Ready)
                     _view.Tracks.RefreshKaraokeReadiness(track.JobId, track.Variant, readiness.Value);
                 // A legacy unavailable flag must not veto a repaired/new provider; its durable negative cache governs retries.
-                if (timing is null && needsLyrics && _enabled) RequestAnalysis(track);
+                if (needsLyrics && _enabled && (timing is null ||
+                        MusicLyricsSynchronization.NeedsUpgrade(timing) && !_attempted.Contains(Key(track))))
+                    RequestAnalysis(track);
             });
         }
         catch (OperationCanceledException) { }
@@ -100,6 +108,7 @@ public sealed class MusicLyricsPlaybackController : IDisposable
             if (!_view.Dispatcher.HasShutdownStarted) await _view.Dispatcher.InvokeAsync(() => {
                 if (!_disposed && !token.IsCancellationRequested && revision == _selectionRevision && _selection == track) {
                     _timing = null;
+                    RebuildKaraoke();
                     _view.Editor.ClearPlaybackHighlight();
                     _view.Player.SetLyricsPreparation(track, pending: false, unavailable: true);
                     _view.Status.AppendLog(_l("Music.LyricsSync.Unavailable") + " " + error.Message);
@@ -180,7 +189,7 @@ public sealed class MusicLyricsPlaybackController : IDisposable
                 _view.Status.AppendLog(_l("Music.LyricsSync.Unavailable") + " " + receiptError.Message);
             }
             token.ThrowIfCancellationRequested();
-            if (verified) {
+            if (verified && await _sync.ReadAsync(_jobs.Load(track.JobId!), track.Variant, token) is not { HasPlaybackTiming: true }) {
                 _jobs.SetKaraokeReadiness(track.JobId!, track.Variant, MusicKaraokeReadiness.Unavailable);
                 if (!_view.Dispatcher.HasShutdownStarted) await _view.Dispatcher.InvokeAsync(() => {
                     if (!_disposed) _view.Tracks.RefreshKaraokeReadiness(track.JobId!, track.Variant, MusicKaraokeReadiness.Unavailable);
@@ -199,12 +208,12 @@ public sealed class MusicLyricsPlaybackController : IDisposable
                 _jobs.SetKaraokeReadiness(job.Id, index, MusicKaraokeReadiness.Ready); return;
             }
             _view.Status.AppendLog(_l("Music.LyricsSync.Title"));
-            var timing = await Task.Run(() => _sync.SynchronizeAsync(job.Id, index, token), token);
+            var timing = await Task.Run(() => _sync.SynchronizeFreshOutputAsync(job.Id, index, token), token);
             token.ThrowIfCancellationRequested(); timing?.Validate();
             if (timing is not null && (timing.JobId != job.Id || timing.Variant != index ||
                 timing.SourceLyrics != MusicTimedLyrics.Normalize(job.Lyrics) || timing.ProjectId != job.ProjectId || timing.ProjectStep != job.ProjectStep))
                 throw new InvalidDataException("Karaoke preparation returned an unrelated lyric snapshot.");
-            _jobs.SetKaraokeReadiness(job.Id, index, timing is { Lines.Length: > 0 } ? MusicKaraokeReadiness.Ready : MusicKaraokeReadiness.Unavailable);
+            _jobs.SetKaraokeReadiness(job.Id, index, timing?.HasPlaybackTiming == true ? MusicKaraokeReadiness.Ready : MusicKaraokeReadiness.Unavailable);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception error) {
@@ -231,7 +240,7 @@ public sealed class MusicLyricsPlaybackController : IDisposable
     }
 
     private static string Key(MusicTrack track) => track.JobId + ":" + track.Variant;
-    private void TextChanged(object? sender, EventArgs args) => Refresh();
+    private void TextChanged(object? sender, EventArgs args) => RebuildKaraoke();
     private void FollowPlayback() { _view.Editor.ResumePlaybackFollow(); Refresh(); }
     private void BackgroundChanged()
     {
@@ -247,11 +256,122 @@ public sealed class MusicLyricsPlaybackController : IDisposable
     private void Refresh()
     {
         if (_disposed) return;
-        if (_timing is { } timing && _view.Player.CanHighlightPlayback && _view.Player.CurrentTrack is { } track &&
-            MusicLyricsPlaybackBinding.TryGetRange(timing, track, _view.Editor.Lyrics,
-                _view.Player.PlaybackPosition.TotalSeconds) is { } range)
-            _view.Editor.SetPlaybackHighlight(range.Start, range.Length, _view.Player.IsPlaying);
-        else _view.Editor.ClearPlaybackHighlight();
+        if (!_view.Player.CanHighlightPlayback) { _view.Editor.ClearPlaybackHighlight(); return; }
+        var seconds = _view.Player.PlaybackPosition.TotalSeconds;
+        var playing = _view.Player.IsPlaying;
+        var cue = _karaokeText?.At(seconds);
+        if (_view.Player.KaraokeByResult)
+            _view.Editor.SetResultHighlight(cue?.Result, playing);
+        else
+        {
+            var range = cue?.Intent;
+            if (cue?.Mark is null && range is null && _timing is { } timing && _view.Player.CurrentTrack is { } track)
+                range = MusicLyricsPlaybackBinding.TryGetRange(timing, track, _view.Editor.Lyrics, seconds);
+            _view.Editor.SetIntentHighlight(range, cue?.Mark, playing);
+        }
+    }
+
+    internal string? ResultLyrics => _view.Player.CanUseResultLyrics && _selection == _view.Player.CurrentTrack
+        ? _karaokeText?.Text : null;
+
+    private void RebuildKaraoke()
+    {
+        if (_disposed) return;
+        _karaokeText = null;
+        if (_timing is { } timing && _selection is { } track && track.JobId == timing.JobId && track.Variant == timing.Variant)
+        {
+            var editor = _view.Editor.Lyrics;
+            var draft = MusicTimedLyrics.Normalize(editor);
+            var project = _view.Projects.Current;
+            var bindsDraft = draft == timing.SourceLyrics || timing.ProjectId == project.Id &&
+                project.Steps.Any(step => step.JobId == timing.JobId && step.Number == timing.ProjectStep &&
+                    MusicTimedLyrics.Normalize(step.Snapshot.Lyrics) == draft);
+            try { _karaokeText = MusicKaraokeText.Build(timing, editor, bindsDraft); }
+            catch (InvalidDataException) { /* Existing authored karaoke remains usable for oversize lyrics. */ }
+        }
+        _view.Player.SetKaraokeAvailability(_karaokeText is not null, _karaokeText?.Cues.Any(cue => cue.Line.IsSpoken) == true);
+        ApplyKaraokeMode();
+    }
+
+    private void ApplyKaraokeMode()
+    {
+        if (_disposed) return;
+        var result = _view.Player.KaraokeByResult;
+        int[] marks = result || _karaokeText is null ? [] :
+            _karaokeText.Cues.Where(cue => cue.Mark.HasValue).Select(cue => cue.Mark!.Value).Distinct().ToArray();
+        _view.Editor.ShowKaraoke(result ? _karaokeText : null, marks);
+        Refresh();
+    }
+
+    private void PlayPerformedLine(MusicPerformedLine line)
+    {
+        if (line.StartSeconds is { } start && _timing?.Performance?.Entries.Contains(line) == true)
+            _view.Player.PlayLyricRange(start, line.EndSeconds);
+    }
+
+    private void ConfirmPerformedLine(MusicPerformedLine line) =>
+        _ = SaveReviewAsync(line, line with { Kind = MusicPerformedLine.Addition });
+
+    private void MarkVocalEvent(MusicPerformedLine? line, string name, double seconds)
+    {
+        var start = line?.StartSeconds ?? seconds;
+        _ = SaveReviewAsync(line, new("[" + name + "]", start, line?.EndSeconds, MusicPerformedLine.VocalEvent));
+    }
+
+    private async Task SaveReviewAsync(MusicPerformedLine? previous, MusicPerformedLine replacement)
+    {
+        if (_reviewing || _disposed || _selection is not { JobId: { } id, Path: { } path } track ||
+            track != _view.Player.CurrentTrack || _timing?.Performance is not { } take) return;
+        if (previous is not null && (previous.Kind != MusicPerformedLine.Candidate || !take.Entries.Contains(previous))) return;
+        var selectedTiming = _timing;
+        var revision = _selectionRevision;
+        _reviewing = true;
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, ApplicationBackgroundOperations.ExitToken);
+        try
+        {
+            var job = _jobs.Load(id);
+            var additional = string.Equals(path, job.Variants[track.Variant].AdditionalPath, StringComparison.OrdinalIgnoreCase);
+            await MusicLyricsSynchronization.VerifyTrackAsync(job, track.Variant, path, lifetime.Token);
+            var store = new MusicLyricsTimingStore(_jobs);
+            var primary = await store.ReadAsync(job, track.Variant, lifetime.Token);
+            if (primary?.Performance is not { } performance) return;
+            var offset = additional ? selectedTiming.Clock?.OffsetSeconds ?? throw new InvalidDataException("Missing playback clock.") : 0;
+            var entries = performance.Entries.ToList();
+            var mapped = new MusicLyricsPerformance([replacement]).Shift(-offset, primary.DurationSeconds).Entries.SingleOrDefault()
+                ?? throw new InvalidDataException("The selected time is outside the song.");
+            if (previous is null) entries.Add(mapped);
+            else
+            {
+                var matches = entries.Select((line, index) => (line, index)).Where(item =>
+                    item.line.Kind == previous.Kind && item.line.Text == previous.Text &&
+                    item.line.StartSeconds + offset == previous.StartSeconds && item.line.EndSeconds + offset == previous.EndSeconds).ToArray();
+                if (matches.Length != 1) return;
+                entries[matches[0].index] = mapped;
+            }
+            var timing = primary with { Performance = performance with { Entries = entries.OrderBy(item => item.StartSeconds ?? double.PositiveInfinity).ToArray() } };
+            await store.SaveAnalysisAsync(id, track.Variant, timing, additional: false, lifetime.Token);
+            if (timing.HasPlaybackTiming)
+            {
+                _jobs.SetKaraokeReadiness(id, track.Variant, MusicKaraokeReadiness.Ready);
+                if (!_disposed) _view.Tracks.RefreshKaraokeReadiness(id, track.Variant, MusicKaraokeReadiness.Ready);
+            }
+            if (!_disposed && _selection == track && revision == _selectionRevision) ReadSelected(track);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+        {
+            if (!_disposed) _view.Status.AppendLog(_l("Music.LyricsPerformance.SaveError") + " " + error.Message);
+        }
+        finally { _reviewing = false; }
+    }
+
+    private async Task<MusicTimedLyrics?> ReadForExportAsync(MusicTrack track, CancellationToken token)
+    {
+        if (track.JobId is null || track.Path is null || track.IsExample) return null;
+        var job = _jobs.Load(track.JobId);
+        await MusicLyricsSynchronization.VerifyTrackAsync(job, track.Variant, track.Path, token);
+        return string.Equals(track.Path, job.Variants[track.Variant].ResultPath, StringComparison.OrdinalIgnoreCase)
+            ? await _sync.ReadAsync(job, track.Variant, token) : await _sync.ReadAdditionalAsync(job, track.Variant, token);
     }
 
     public void Dispose()
@@ -259,7 +379,10 @@ public sealed class MusicLyricsPlaybackController : IDisposable
         if (_disposed) return; _disposed = true; _lifetime.Cancel(); _reading?.Cancel(); _reading?.Dispose(); _lifetime.Dispose();
         _view.Player.TrackChanged -= TrackSelected; _view.Player.PositionChanged -= Refresh;
         _view.Player.PlaybackSeeked -= FollowPlayback;
-        _view.Editor.LyricsChanged -= TextChanged; _view.Projects.LyricsContextChanged -= Refresh;
+        _view.Editor.LyricsChanged -= TextChanged; _view.Projects.LyricsContextChanged -= RebuildKaraoke;
+        _view.Player.KaraokeModeChanged -= ApplyKaraokeMode;
+        _view.Editor.ResultMenuOpening -= FillReviewMenu;
+        _view.Player.ReadLyricsForExportAsync = null;
         if (_background is not null) _background.Changed -= BackgroundChanged;
         _sync.Log -= _view.Status.AppendLog; _view.Editor.ClearPlaybackHighlight();
     }

@@ -41,6 +41,8 @@ internal sealed partial class VideoEditorWindow
         additions.Children.Add(B("TitleClip", () => Edit(p => { var t = new VideoTrack { Kind = "video", Name = T("TitleClip") }; t.Clips.Add(new() { Text = T("TitleText"), Start = _position }); p.Tracks.Add(t); })));
         additions.Children.Add(B("AddVideo", () => Edit(p => p.Tracks.Add(new() { Kind = "video", Name = T("VideoTrack") + " " + (p.Tracks.Count(t => t.Kind == "video") + 1) })))); toolbar.Children.Add(Group(additions));
         var audio = new WrapPanel(); audio.Children.Add(B("AddAudio", () => Edit(p => p.Tracks.Add(new() { Kind = "audio", Name = T("AudioTrack") + " " + (p.Tracks.Count(t => t.Kind == "audio") + 1) }))));
+        audio.Children.Add(B("ImportLopataSong", () => Safe(() => ImportSongAsync(false))));
+        audio.Children.Add(B("ImportExternalSong", () => Safe(() => ImportSongAsync(true))));
         audio.Children.Add(B("CreateBackgroundMusic", () => Safe(async () => await RunWorkAsync("music"))));
         var selection = new WrapPanel(); BuildSelectionControls(selection, audio); toolbar.Children.Add(Group(audio));
         var box = new CheckBox(); ToggleStyle(box, "BoxSelect"); box.Click += (_, _) => _timeline.BoxSelectionMode = _segments.BoxSelectionMode = box.IsChecked == true; selection.Children.Add(box); AutomationProperties.SetAutomationId(box, "VideoEditor.BoxSelect");

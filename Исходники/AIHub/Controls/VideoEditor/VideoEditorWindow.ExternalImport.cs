@@ -1,4 +1,5 @@
 using System.IO;
+using AIHub.Models;
 using AIHub.Services;
 using AIHub.Services.VideoEditor;
 
@@ -6,7 +7,7 @@ namespace AIHub.Controls.VideoEditor;
 
 internal sealed partial class VideoEditorWindow
 {
-    internal async Task ImportGeneratedAsync(string path)
+    internal async Task ImportGeneratedAsync(string path, MusicPerformedLine[]? songCues = null)
     {
         if (_busy) return;
         _busy = true; _localOperationCancel = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
@@ -16,7 +17,10 @@ internal sealed partial class VideoEditorWindow
             var asset = await VideoImport.ReadAsync(path, VideoPreviewAssets.DirectoryFor(Project), MediaToken);
             var streams = ChooseStreams(asset); if (!streams.Continue) return;
             var at = Project.Tracks.SelectMany(t => t.Clips).Select(c => c.Start + c.Duration).DefaultIfEmpty(0).Max();
-            _editing.Edit(p => InsertSelectedMaterial(p, asset, at)); _dirty = true;
+            var subtitles = songCues is null ? [] : CreateSongSubtitles(songCues, at, asset.Duration, asset.Id,
+                Path.GetFileNameWithoutExtension(path));
+            _editing.Edit(p => { InsertSelectedMaterial(p, asset, at); p.Narration.AddRange(subtitles); });
+            _dirty = true;
             await PrepareMediaAsync(); await RefreshAsync();
             VideoProjectStore.Save(Project, VideoProjectStore.Recovery(Project.Id)); UpdateTitle();
         }

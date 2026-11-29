@@ -2,6 +2,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AIHub.Models;
 
 namespace AIHub.Services.SongClip;
 
@@ -98,6 +99,12 @@ internal sealed record SongClipAttempt(string Id, string ProjectId, string Song,
     // Missing in historical snapshots: they must resume with their original inputs.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int PlanningVersion { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int TimingVersion { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MusicPerformedLine[]? ConfirmedTiming { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ConfirmedAudioHash { get; init; }
     // Null denotes the exact historical single-reference contract.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SongClipReference[]? References { get; init; }
@@ -243,8 +250,9 @@ internal sealed class SongClipStore(string? directory = null, string family = "S
         // Typed defaults retain compatibility with earlier Glitchframe snapshots.
         // Never rewrite the original input, even when optional fields were absent.
         var saved = JsonSerializer.Deserialize<SongClipAttempt>(File.ReadAllText(path));
-        if (saved is null || saved with { References = attempt.References } != attempt
-            || !SongClipReferences.Same(saved.References, attempt.References))
+        if (saved is null || saved with { References = attempt.References, ConfirmedTiming = attempt.ConfirmedTiming } != attempt
+            || !SongClipReferences.Same(saved.References, attempt.References)
+            || JsonSerializer.Serialize(saved.ConfirmedTiming) != JsonSerializer.Serialize(attempt.ConfirmedTiming))
             throw new InvalidDataException("SongClip.SnapshotMismatch");
     }
     internal async Task<string> ImportAsync(string id, string source, CancellationToken token)

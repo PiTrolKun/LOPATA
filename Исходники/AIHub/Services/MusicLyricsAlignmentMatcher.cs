@@ -8,7 +8,10 @@ namespace AIHub.Services;
 
 public sealed record MusicLyricsRecognizedWord(string Text, double StartSeconds, double EndSeconds, double Probability);
 public sealed record MusicLyricsAlignmentResult(double DurationSeconds, string Provider, string ProviderVersion,
-    string State, MusicTimedLyricsLine[] Lines, string Diagnostics);
+    string State, MusicTimedLyricsLine[] Lines, string Diagnostics)
+{
+    public MusicLyricsPerformance? Performance { get; init; }
+}
 
 /// <summary>Maps actual ASR intervals to ordered source occurrences. Never interpolates missing words or gaps.</summary>
 public static partial class MusicLyricsAlignmentMatcher

@@ -6333,5 +6333,39 @@
     "Texts": [
       "texts/Apache-2.0.txt"
     ]
+  },
+  {
+    "Author": "GigaChat Team",
+    "License": "MIT",
+    "Checked": "2026-11-30",
+    "Basic": false,
+    "Delivery": "downloaded",
+    "Texts": [
+      "texts/gigaam-source-e9bbf2e773ee-LICENSE.txt"
+    ],
+    "Terms": "AE75C5514FF57BA65757A9FAA2129D9B5FDB4C7DBC9642200334B36BD2A01BBC",
+    "Id": "runtime.gigaam.multilingual-v2",
+    "Name": "GigaAM Multilingual v2 · source",
+    "Version": "e9bbf2e773eedd217c6f0d3b89b9728c41332b7d",
+    "Source": "https://codeload.github.com/salute-developers/GigaAM/zip/e9bbf2e773eedd217c6f0d3b89b9728c41332b7d",
+    "Ru": "Закреплённый исходный код GigaAM для локальной разметки песен.",
+    "En": "Pinned GigaAM source for local song transcription."
+  },
+  {
+    "Author": "GigaChat Team",
+    "License": "MIT",
+    "Checked": "2026-11-30",
+    "Basic": false,
+    "Delivery": "downloaded",
+    "Texts": [
+      "texts/gigaam-source-e9bbf2e773ee-LICENSE.txt"
+    ],
+    "Terms": "A096C8BDCDB47E3D46D7A071BA014D7BB8B898032A4EEE1C184B7B3FEC5F97B5",
+    "Id": "model.gigaam.multilingual-v2",
+    "Name": "GigaAM Multilingual v2 RNN-T",
+    "Version": "multilingual-v2-dc962fb3c9f9",
+    "Source": "https://github.com/salute-developers/GigaAM/tree/e9bbf2e773eedd217c6f0d3b89b9728c41332b7d",
+    "Ru": "Веса, токенизаторы и детектор речи GigaAM для локального распознавания исполнения песни и таймингов.",
+    "En": "GigaAM weights, tokenizers and voice activity detector for offline song transcription and timing."
   }
 ]

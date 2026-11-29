@@ -39,7 +39,9 @@ public sealed class MusicLyricsComponentTests
             Assert.IsTrue(entry.DownloadSizeBytes > 0, entry.Id);
             Assert.IsTrue(Uri.TryCreate(entry.DownloadUrl, UriKind.Absolute, out var uri) && uri.Scheme == "https", entry.Id);
             Assert.IsTrue(ComponentSemanticPassportCatalog.HasPassport(entry.Id), entry.Id);
-            Assert.IsTrue(entry.LicenseIds.Contains(entry.Id), entry.Id);
+            var license = entry.Id.StartsWith(MusicLyricsComponentCatalog.ModelId + ".", StringComparison.Ordinal)
+                ? MusicLyricsComponentCatalog.ModelId : entry.Id;
+            CollectionAssert.AreEqual(new[] { license }, entry.LicenseIds.ToArray(), entry.Id);
         }
     }
 

@@ -56,7 +56,7 @@ public sealed partial class SongClipControl
             _project.Settings with { Seed = _project.Settings.Seed < 0
                 ? Random.Shared.NextInt64(0, int.MaxValue) : _project.Settings.Seed }, _root, _connections)
         {
-            Model = _project.Model, PlanningVersion = 1,
+            Model = _project.Model, PlanningVersion = 1, TimingVersion = 1,
             References = references.ToArray()
         };
     }

@@ -19,10 +19,24 @@ public partial class MainWindow
     private readonly Dictionary<string, string> _stemClipSources = [];
     private void OpenLyricVideoUtility()
     {
-        var picker = new Microsoft.Win32.OpenFileDialog { Title = L("LyricVideo.ChooseFile"),
-            Filter = L("LyricVideo.AudioFilter"), CheckFileExists = true, Multiselect = false };
-        if (Directory.Exists(_appSettings.MusicOutputFolder)) picker.InitialDirectory = _appSettings.MusicOutputFolder;
-        if (picker.ShowDialog(this) == true) OpenLyricVideo(picker.FileName);
+        var chooser = new Window { Owner = this, SizeToContent = SizeToContent.Height };
+        MusicWishUi.PrepareWindow(chooser, L("LyricVideo.ChooseFile"), "LyricVideo.ChooseSource", 440);
+        chooser.Resources.MergedDictionaries.Add(Resources);
+        var panel = new StackPanel { Margin = new(16) };
+        var external = false;
+        panel.Children.Add(MusicWishUi.Button(L("ExternalSong.AddLopata"), "LyricVideo.ImportSong",
+            () => chooser.DialogResult = true));
+        panel.Children.Add(MusicWishUi.Button(L("ExternalSong.Add"), "LyricVideo.ImportExternalSong",
+            () => { external = true; chooser.DialogResult = true; }));
+        chooser.Content = panel;
+        var initial = Directory.Exists(_appSettings.MusicOutputFolder) ? _appSettings.MusicOutputFolder : null;
+        if (chooser.ShowDialog() != true || ExternalSongImportWindow.Pick(this, L, external, initial) is not { } source) return;
+        if (external)
+        {
+            if (ExternalSongImportWindow.Open(this, source, L) is not { } prepared) return;
+            source = prepared.Path;
+        }
+        OpenLyricVideo(source);
     }
     private async void OpenMusicLyricVideo(MusicWorkspaceControl workspace)
     {
@@ -46,14 +60,28 @@ public partial class MainWindow
             try {
                 var key = track.JobId + ":" + track.Variant + ":" + Path.GetExtension(track.Path);
                 var path = track.Path!;
-                if (track.IsLayered) {
-                    if (_stemClipSources.TryGetValue(key, out var cached) && _clipWindows.Any(w => w.SourcePath == cached)) path = cached;
-                    else path = _stemClipSources[key] = await MusicStemPlayback.ForClipAsync(track, MusicGenerationJobs.Default, ApplicationBackgroundOperations.ExitToken);
+                var token = ApplicationBackgroundOperations.ExitToken;
+                if (_stemClipSources.TryGetValue(key, out var cached) && _clipWindows.Any(w => w.SourcePath == cached))
+                    path = cached;
+                else if (track.IsLayered)
+                    path = _stemClipSources[key] = await MusicStemPlayback.ForClipAsync(track, MusicGenerationJobs.Default, token);
+                else if (workspace.Player.ReadLyricsForExportAsync is { } read &&
+                    await read(track, token) is { Performance: not null } timing)
+                {
+                    var portable = await MusicLyricsTimingMetadata.ReadVerifiedAsync(path, token);
+                    if (System.Text.Json.JsonSerializer.Serialize(portable) != System.Text.Json.JsonSerializer.Serialize(timing.Portable()))
+                    {
+                        var directory = ManagedWorkStorage.Current.ScratchRoot("LyricVideoSources");
+                        Directory.CreateDirectory(directory);
+                        var copy = Path.Combine(directory, Guid.NewGuid().ToString("N") + Path.GetExtension(path));
+                        await MusicTrackFiles.CopyWithTimingAsync(path, copy, timing, token);
+                        path = _stemClipSources[key] = copy;
+                    }
                 }
-                OpenLyricVideo(path, track.IsLayered);
+                OpenLyricVideo(path, !string.Equals(path, track.Path, StringComparison.OrdinalIgnoreCase));
             }
             catch (OperationCanceledException) { }
-            catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException) {
+            catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException) {
                 MessageBox.Show(this, L("Music.Audio.FileError") + " " + error.Message, L("LyricVideo.Title"));
             }
         }

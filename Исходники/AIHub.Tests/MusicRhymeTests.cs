@@ -150,7 +150,9 @@ public sealed class MusicRhymeTests
             using var songEditor = new MusicLyricsEditor();
             var host = new Window { Width = 450, Height = 500, Content = songEditor }; Theme(host, dark);
             Modal(host, () => {
-                songEditor.Lyrics = request.Source; var editor = Desc<TextBox>(songEditor).Single(); var original = editor.Text;
+                songEditor.Lyrics = request.Source;
+                var editor = Desc<TextBox>(songEditor).Single(text => AutomationProperties.GetAutomationId(text) == "Music.Lyrics");
+                var original = editor.Text;
                 editor.Select(3, 0); songEditor.SetRhymeAnalysis(analysis, "#36B859"); host.UpdateLayout();
                 Snapshot(host, "colour-" + language + "-" + dark);
                 Assert.AreEqual(original, editor.Text); Assert.AreEqual(3, editor.SelectionStart);

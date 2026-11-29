@@ -67,7 +67,7 @@ internal static class GlitchframeRunner
                 genWidth, genHeight,
                 steps=attempt.Settings.Steps,interval=attempt.Settings.Interval,seed=attempt.Settings.Seed,
                 prompt=attempt.Settings.Prompt,visualPlan=plan,shader=attempt.Settings.Shader,intensity=attempt.Settings.Intensity,
-                title="",words=ParseTimings(attempt.Timings),device=environment.Python.Device
+                title="",words=WordsForAttempt(attempt),device=environment.Python.Device
             };
             SongClipWorkerRequest.Write(request,payload,plan);
             await H3MusicRunner.RunWorkerAsync(environment.Python.Python, request, job, progress, token, worker: "song_clip_glitch.py", preview: preview);
@@ -148,5 +148,24 @@ internal static class GlitchframeRunner
         if(lines.Any(l=>!double.IsFinite(l.Time))) throw new InvalidDataException("Invalid lyric timing.");
         // LRC records whole lines. Preserve their supplied timing; never invent word alignment.
         return lines.Select((line,i)=>(object)new {word=line.Text,line_idx=i,t_start=line.Time,t_end=i+1<lines.Length?lines[i+1].Time:line.Time+3}).ToArray();
+    }
+
+    internal static object[] WordsForAttempt(SongClipAttempt attempt)
+    {
+        if (attempt.TimingVersion == 0) return ParseTimings(attempt.Timings);
+        var timed = attempt.ConfirmedTiming ?? [];
+        var output = new List<object>();
+        for (var index = 0; index < timed.Length; index++)
+        {
+            var line = timed[index];
+            if (!line.IsSpoken) continue;
+            var words = line.Words.Where(word => word.StartSeconds is not null && word.EndSeconds is not null).ToArray();
+            if (words.Length != 0)
+                foreach (var word in words)
+                    output.Add(new { word = word.Text, line_idx = index, t_start = word.StartSeconds!.Value, t_end = word.EndSeconds!.Value });
+            else if (line.StartSeconds is { } start && line.EndSeconds is { } end)
+                output.Add(new { word = line.Text, line_idx = index, t_start = start, t_end = end });
+        }
+        return output.ToArray();
     }
 }

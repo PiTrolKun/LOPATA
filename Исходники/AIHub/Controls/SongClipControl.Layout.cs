@@ -62,7 +62,10 @@ public sealed partial class SongClipControl
         Place(WorkspacePanel("Lyrics", WithHeading("Lyrics", _lyrics)), 0, 0);
         Place(BuildReferencePanel(), 1, 0);
         Place(BuildParametersPanel(), 2, 0, 3);
-        Place(Button("ImportSong", () => _ = ImportSong(), "ImportSong"), 0, 1);
+        var songInputs = new StackPanel();
+        songInputs.Children.Add(SongInput("ImportSong", () => _ = ImportSong()));
+        songInputs.Children.Add(SongInput("ImportExternalSong", () => _ = ImportSong(external: true)));
+        Place(songInputs, 0, 1);
         Place(BuildReferenceActions(), 1, 1);
         Place(BuildModelSelection(), 2, 1);
         Place(BuildGenerationActions(), 3, 1);
@@ -81,6 +84,13 @@ public sealed partial class SongClipControl
         navigation.Children.Add(Button("Back", () => { if (!_busy && Checkpoint()) BackRequested?.Invoke(); }, "Back"));
         navigation.Children.Add(Button("Home", () => { if (Checkpoint()) HomeRequested?.Invoke(); }, "Home"));
         Grid.SetRow(navigation, 2); root.Children.Add(navigation);
+        Button SongInput(string key, Action run)
+        {
+            var button = Button(key, run, key);
+            button.Content = new TextBlock { Text = _l("SongClip." + key), TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center };
+            return button;
+        }
         void Place(FrameworkElement element, int column, int row, int columns = 1, int rows = 1)
         {
             Grid.SetColumn(element, column); Grid.SetRow(element, row);
