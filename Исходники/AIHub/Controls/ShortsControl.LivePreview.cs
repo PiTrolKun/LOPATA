@@ -1,0 +1,80 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using AIHub.Services.SongClip;
+using Brushes = System.Windows.Media.Brushes;
+using Color = System.Windows.Media.Color;
+using Image = System.Windows.Controls.Image;
+
+namespace AIHub.Controls;
+
+internal sealed partial class ShortsControl
+{
+    private sealed class PreviewSlot
+    {
+        private SongClipPreviewFrame? _pending;
+
+        internal void Publish(SongClipPreviewFrame frame) => Interlocked.Exchange(ref _pending, frame);
+        internal SongClipPreviewFrame? Take() => Interlocked.Exchange(ref _pending, null);
+    }
+
+    private readonly Image _liveImage = new() { Stretch = Stretch.UniformToFill };
+    private readonly TextBlock _liveCaption = new() { Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap };
+    private readonly Border _liveLabel = new()
+    {
+        Padding = new(10, 6, 10, 6), VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed,
+        Background = new SolidColorBrush(Color.FromArgb(204, 0, 0, 0))
+    };
+    private readonly DispatcherTimer _liveTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
+    private PreviewSlot? _liveSlot;
+
+    private Grid BuildWorkspace(FrameworkElement layout)
+    {
+        var workspace = new Grid();
+        workspace.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star), MaxWidth = 380 });
+        workspace.ColumnDefinitions.Add(new() { Width = new(3, GridUnitType.Star) });
+        var surface = new Grid { Width = 342, Height = 608, ClipToBounds = true, Background = Brushes.Black };
+        AutomationProperties.SetAutomationId(surface, "Shorts.LivePreview");
+        AutomationProperties.SetAutomationId(_liveCaption, "Shorts.LivePreview.Caption");
+        RenderOptions.SetBitmapScalingMode(_liveImage, BitmapScalingMode.Linear);
+        _liveLabel.Child = _liveCaption;
+        surface.Children.Add(_liveImage);
+        surface.Children.Add(_liveLabel);
+        workspace.Children.Add(new Viewbox
+        {
+            Child = surface, Margin = new(24, 16, 0, 16), VerticalAlignment = VerticalAlignment.Center,
+            Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly
+        });
+        var editor = new ScrollViewer { Content = layout, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Grid.SetColumn(editor, 1);
+        workspace.Children.Add(editor);
+        _liveTimer.Tick += (_, _) => FlushLivePreview();
+        return workspace;
+    }
+
+    private Action<SongClipPreviewFrame> BeginLivePreview()
+    {
+        var slot = _liveSlot = new();
+        _liveTimer.Start();
+        return slot.Publish;
+    }
+
+    private void FlushLivePreview()
+    {
+        if (!IsVisible || _liveSlot?.Take() is not { } frame) return;
+        _liveImage.Source = frame.Image;
+        _liveCaption.Text = Format("Shorts.LivePreviewFrame", frame.Scene, frame.Pass, frame.Step, frame.Steps);
+        _liveLabel.Visibility = Visibility.Visible;
+    }
+
+    private void EndLivePreview()
+    {
+        _liveTimer.Stop();
+        _liveSlot = null;
+        _liveImage.Source = null;
+        _liveLabel.Visibility = Visibility.Collapsed;
+        _liveCaption.Text = "";
+    }
+}

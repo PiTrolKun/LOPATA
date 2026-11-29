@@ -11,7 +11,7 @@ namespace AIHub.Services.SongClip;
 internal static class GlitchframeRunner
 {
     internal static async Task<SongClipResult> RunAsync(SongClipAttempt attempt, SongClipStore store,
-        Action<double,string> progress, CancellationToken token)
+        Action<double,string> progress, CancellationToken token, Action<SongClipPreviewFrame>? preview = null)
     {
         using var audit = ComponentAudit.CaptureOperation();
         await VideoRuntime.PrepareAsync(token);
@@ -26,11 +26,11 @@ internal static class GlitchframeRunner
         if(!double.IsFinite(prior)||prior<0)throw new InvalidDataException("Invalid generation clock.");
         var watch=Stopwatch.StartNew();double saved=0;double Elapsed()=>prior+watch.Elapsed.TotalSeconds;
         try {
-            return await RunAttemptAsync(attempt,store,(p,m)=>{if(watch.Elapsed.TotalSeconds-saved>=2){SongClipResources.SaveElapsed(clockFile,Elapsed());saved=watch.Elapsed.TotalSeconds;}progress(p,m);},token,Elapsed);
+            return await RunAttemptAsync(attempt,store,(p,m)=>{if(watch.Elapsed.TotalSeconds-saved>=2){SongClipResources.SaveElapsed(clockFile,Elapsed());saved=watch.Elapsed.TotalSeconds;}progress(p,m);},token,Elapsed,preview);
         } finally {SongClipResources.SaveElapsed(clockFile,Elapsed());}
     }
     private static async Task<SongClipResult> RunAttemptAsync(SongClipAttempt attempt, SongClipStore store,
-        Action<double,string> progress, CancellationToken token,Func<double> elapsed)
+        Action<double,string> progress, CancellationToken token,Func<double> elapsed, Action<SongClipPreviewFrame>? preview)
     {
         using var audit = ComponentAudit.CaptureOperation();
         if(attempt.Settings.Width is < 256 or > 3840 || attempt.Settings.Height is < 256 or > 2160
@@ -70,7 +70,7 @@ internal static class GlitchframeRunner
                 title="",words=ParseTimings(attempt.Timings),device=environment.Python.Device
             };
             SongClipWorkerRequest.Write(request,payload,plan);
-            await H3MusicRunner.RunWorkerAsync(environment.Python.Python, request, job, progress, token, worker: "song_clip_glitch.py");
+            await H3MusicRunner.RunWorkerAsync(environment.Python.Python, request, job, progress, token, worker: "song_clip_glitch.py", preview: preview);
         }
         using var rendered=JsonDocument.Parse(await File.ReadAllTextAsync(receipt,token));
         var raw=rendered.RootElement.GetProperty("output").GetString()!;

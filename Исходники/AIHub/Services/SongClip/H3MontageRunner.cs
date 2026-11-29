@@ -26,7 +26,8 @@ internal static class H3MontageRunner
             throw new InvalidDataException("SongClip.InvalidSettings");
     }
     internal static async Task<SongClipResult> RunAsync(SongClipAttempt attempt, SongClipStore store,
-        Action<double, string> progress, CancellationToken token, bool measureWarmOverlap = false, string? plannerId = null)
+        Action<double, string> progress, CancellationToken token, bool measureWarmOverlap = false, string? plannerId = null,
+        Action<SongClipPreviewFrame>? preview = null)
     {
         ValidateSettings(attempt);
         using var audit = ComponentAudit.CaptureOperation();
@@ -46,12 +47,13 @@ internal static class H3MontageRunner
             if (watch.Elapsed.TotalSeconds - saved >= 2) { SongClipResources.SaveElapsed(clock, Elapsed()); saved = watch.Elapsed.TotalSeconds; }
             progress(value, message);
         }
-        try { return await RenderAsync(attempt, store, job, Report, token, Elapsed, measureWarmOverlap, plannerId); }
+        try { return await RenderAsync(attempt, store, job, Report, token, Elapsed, measureWarmOverlap, plannerId, preview); }
         finally { SongClipResources.SaveElapsed(clock, Elapsed()); }
     }
 
     private static async Task<SongClipResult> RenderAsync(SongClipAttempt attempt, SongClipStore store, string job,
-        Action<double, string> progress, CancellationToken token, Func<double> elapsed, bool measureWarmOverlap, string? plannerId)
+        Action<double, string> progress, CancellationToken token, Func<double> elapsed, bool measureWarmOverlap, string? plannerId,
+        Action<SongClipPreviewFrame>? preview)
     {
         progress(0, "SongClip.Preparing");
         await ApplicationBackgroundOperations.RetireModelsAsync();
@@ -81,7 +83,7 @@ internal static class H3MontageRunner
         var worker = accelerated ? SongClipDeno.AcceleratedWorker : deno is not null ? SongClipDeno.Worker : null;
         await H3MusicRunner.RunWorkerAsync(environment.Motion.H3.Python.Python, request, job,
             (value, message) => progress(.08 + (deno is null ? .90 : .82) * value, message), token,
-            montage: true, verify: File.Exists(receiptPath), worker: worker);
+            montage: true, verify: File.Exists(receiptPath), worker: worker, preview: preview);
         using var receipt = JsonDocument.Parse(await File.ReadAllTextAsync(receiptPath, token));
         await H3MontageReceipt.ValidateAsync(receipt.RootElement, request, attempt, store, plan, token);
         var models = H3MusicRunner.Facts(environment.Cards).Concat(plan.Assistants)

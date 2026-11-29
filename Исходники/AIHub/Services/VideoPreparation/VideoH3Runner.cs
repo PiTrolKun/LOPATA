@@ -12,13 +12,15 @@ internal static class VideoH3Runner
 {
     internal static string DirectoryFor(string id) => ManagedWorkStorage.Current.Job("VideoPreparation/H3Jobs", id, temporary: true);
     internal static async Task RunAsync(VideoH3Job job, VideoPreparationProject project, Func<Task> commit,
-        Action<string> log, CancellationToken token, bool probeOnly = false, ManagedModelLibraryStore? library = null)
+        Action<string> log, CancellationToken token, bool probeOnly = false, ManagedModelLibraryStore? library = null,
+        Action<SongClipPreviewFrame>? preview = null)
     {
         await VideoH3Recovery.RunAsync(job.Run, job.Settings.RetryCount,
-            elapsed => RunAttemptAsync(job, project, commit, log, token, elapsed, probeOnly, library), commit, log, token);
+            elapsed => RunAttemptAsync(job, project, commit, log, token, elapsed, probeOnly, library, preview), commit, log, token);
     }
     private static async Task RunAttemptAsync(VideoH3Job job, VideoPreparationProject project, Func<Task> commit,
-        Action<string> log, CancellationToken token, Func<double> elapsed, bool probeOnly, ManagedModelLibraryStore? library)
+        Action<string> log, CancellationToken token, Func<double> elapsed, bool probeOnly, ManagedModelLibraryStore? library,
+        Action<SongClipPreviewFrame>? preview)
     {
         using var audit = ComponentAudit.CaptureOperation(); using var auditLog = ComponentAudit.CaptureLog(log);
         var scripts = new[] { ("h3_worker.py", "AIHub.H3Worker"), ("h3_native.py", "AIHub.H3Native"), ("h3_memory.py", "AIHub.H3Memory"), ("h3_assemble.py", "AIHub.H3Assemble"), ("h3_refinement_cache.py", "AIHub.H3RefinementCache") };
@@ -75,7 +77,17 @@ internal static class VideoH3Runner
         var requestPath = Path.Combine(directory, "request.json"); await File.WriteAllTextAsync(requestPath, JsonSerializer.Serialize(payload), token);
         var info = new ProcessStartInfo(environment.Python.Python) { UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
-        ManagedPythonLaunch.ScriptArguments(info, [Path.Combine(AppContext.BaseDirectory, "Tools", "h3_worker.py"), requestPath],
+        var tools = Path.Combine(AppContext.BaseDirectory, "Tools");
+        var previewArguments = preview is not null && !probeOnly && !job.FinalizeOnly
+            ? SongClipLivePreview.WorkerArguments(tools, "h3_worker.py", null, requestPath) : null;
+        if (previewArguments is not null)
+        {
+            try { await SongClipLivePreview.VerifyAsync(tools, Path.GetFileName(previewArguments[0]), token); }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+            { previewArguments = null; }
+        }
+        if (previewArguments is null) preview = null;
+        ManagedPythonLaunch.ScriptArguments(info, previewArguments ?? [Path.Combine(tools, "h3_worker.py"), requestPath],
             extendedImportRoot: VideoH3Runtime.RuntimeRoot);
         using var process = await ApplicationInspector.StartWorkerAsync(info, "Video.H3.Generate", token,
             environment.Python.Entry.Id, environment.Python.Device, job.ModelId, inspect: !probeOnly);
@@ -103,6 +115,7 @@ internal static class VideoH3Runner
         {
             while (await process.StandardOutput.ReadLineAsync() is { } line)
             {
+                if (SongClipLivePreview.TryRead(line, preview)) continue;
                 if (!line.StartsWith("@h3 ", StringComparison.Ordinal)) { log(line); continue; }
                 using var json = JsonDocument.Parse(line[4..]); var message = json.RootElement; var kind = message.GetProperty("kind").GetString();
                 if (!finishDeno || kind != "done") log("[H3 event] " + line[4..]);

@@ -13,11 +13,12 @@ namespace AIHub.Services.Shorts;
 internal static class ShortsRunner
 {
     internal static Task<string> StartAsync(ShortsJob job, string title, Action<string> report, CancellationToken token,
-        BackgroundOperationState? restored = null) =>
+        BackgroundOperationState? restored = null, Action<SongClipPreviewFrame>? preview = null) =>
         ApplicationBackgroundOperations.RunAsync(ShortsJob.Kind, title, job.Id, job.Id,
-            ct => RunAsync(ShortsJob.Load(job.Id), report, ct), token, restored);
+            ct => RunAsync(ShortsJob.Load(job.Id), report, ct, preview), token, restored);
 
-    internal static async Task<string> RunAsync(ShortsJob job, Action<string> report, CancellationToken token)
+    internal static async Task<string> RunAsync(ShortsJob job, Action<string> report, CancellationToken token,
+        Action<SongClipPreviewFrame>? preview = null)
     {
         using var audit = ComponentAudit.CaptureOperation();
         using var auditLog = ComponentAudit.CaptureLog(report);
@@ -36,7 +37,7 @@ internal static class ShortsRunner
         if (job.SourceSha256 is null)
         {
             await ApplicationBackgroundOperations.RetireModelsAsync();
-            await GenerateAsync(job, report, token);
+            await GenerateAsync(job, report, token, preview);
             job = job with { SourceSha256 = await UpscaleMediaTools.Hash(job.SourcePath(), token) };
             job.Save();
             OwnedProcessRegistry.Log("shorts_generation_ready", "Shorts", detail: $"{job.Id} {watch.Elapsed.TotalSeconds:F1}s");
@@ -76,11 +77,12 @@ internal static class ShortsRunner
         }
     }
 
-    private static async Task GenerateAsync(ShortsJob job, Action<string> report, CancellationToken token)
+    private static async Task GenerateAsync(ShortsJob job, Action<string> report, CancellationToken token,
+        Action<SongClipPreviewFrame>? preview)
     {
         if (job.Song is { } song)
         {
-            await H3MontageRunner.RunAsync(song, ShortsJob.Assets, (_, detail) => report(detail), token);
+            await H3MontageRunner.RunAsync(song, ShortsJob.Assets, (_, detail) => report(detail), token, preview: preview);
             return;
         }
         var request = job.Description ?? throw new InvalidDataException("Shorts.InvalidJob");
@@ -93,7 +95,7 @@ internal static class ShortsRunner
                 new VideoPreparationAttachment(RuntimeFileAudit.Contained(output, file.RelativePath), file.Role)).ToList()
         };
         VideoH3WorkspaceState.Ensure(project).Runs.Add(request.Run);
-        await VideoH3Runner.RunAsync(request, project, () => { job.Save(); return Task.CompletedTask; }, report, token);
+        await VideoH3Runner.RunAsync(request, project, () => { job.Save(); return Task.CompletedTask; }, report, token, preview: preview);
     }
 
     internal static async Task PublishAsync(ShortsJob job, string source, Action<string> report, CancellationToken token)

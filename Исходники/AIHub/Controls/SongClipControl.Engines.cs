@@ -185,12 +185,13 @@ public sealed partial class SongClipControl
         catch (JsonException) { return message; }
     }
 
-    private Task<SongClipResult> RunEngineAsync(SongClipAttempt attempt, Action<double,string> progress, CancellationToken token) =>
+    private Task<SongClipResult> RunEngineAsync(SongClipAttempt attempt, Action<double,string> progress, CancellationToken token,
+        Action<SongClipPreviewFrame>? preview) =>
         attempt.Model switch
         {
-            "glitchframe" => GlitchframeRunner.RunAsync(attempt, _store, progress, token),
-            "h3_music_context" => H3MusicRunner.RunAsync(attempt, _store, progress, token),
-            GeekatplayRunner.ModelId or PiH3Components.ModelId => GeekatplayRunner.RunAsync(attempt, _store, progress, token),
+            "glitchframe" => GlitchframeRunner.RunAsync(attempt, _store, progress, token, preview),
+            "h3_music_context" => H3MusicRunner.RunAsync(attempt, _store, progress, token, preview),
+            GeekatplayRunner.ModelId or PiH3Components.ModelId => GeekatplayRunner.RunAsync(attempt, _store, progress, token, preview),
             InfiniteTalkRunner.ModelId => InfiniteTalkRunner.RunAsync(attempt, _store, progress, token),
             _ => throw new InvalidOperationException(_l("SongClip.Pending"))
         };

@@ -62,7 +62,7 @@ public sealed partial class SongClipControl:UserControl
         SetResourceReference(ForegroundProperty,"TextPrimaryBrush");
         _saveTimer.Tick+=(_,_)=>{_saveTimer.Stop();if(!_busy)Checkpoint();};
         _clock.Tick+=(_,_)=>UpdateStatus();
-        _progressTimer.Tick+=(_,_)=>FlushGenerationProgress();
+        _progressTimer.Tick+=(_,_)=>{FlushGenerationProgress();FlushLivePreview();};
         _log.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => QueueDeferredJournalRefresh()));
         _log.SelectionChanged += (_, _) => QueueDeferredJournalRefresh();
         Build();LoadFields();
@@ -174,16 +174,17 @@ public sealed partial class SongClipControl:UserControl
         _store.EnsureAttemptSnapshot(attempt);
         _project.PendingAttemptId=attempt.Id;_store.Save(_project);
         _cancel=CancellationTokenSource.CreateLinkedTokenSource(token);_busy=true;_stopRequested=false;_deviceSummary="";SetInputs(false);RefreshActions();_started=DateTimeOffset.UtcNow;_fraction=0;_clock.Start();_progressTimer.Start();
+        var preview = SongClipVariantCatalog.CanGenerateModel(attempt.Model) ? BeginLivePreview(SongClipModes.IsDeno(attempt)) : null;
         try{
             var result=await ApplicationBackgroundOperations.RunAsync(attempt.Model==InfiniteTalkRunner.ModelId?InfiniteTalkRunner.Kind:attempt.Model=="h3_music_context"?H3MusicRunner.Kind:SongClipAttempt.Kind,EngineName(attempt.Model),attempt.ProjectId,attempt,
                 async ct => await _store.PublishAsync(attempt.ProjectId,
-                    await RunEngineAsync(attempt, QueueGenerationProgress, ct), ct),_cancel.Token,restored);
+                    await RunEngineAsync(attempt, QueueGenerationProgress, ct, preview), ct),_cancel.Token,restored);
             if(!_project.Results.Any(r=>r.Id==result.Id))_project.Results.Add(result);_project.PendingAttemptId="";_store.Save(_project);_store.ReleasePublished(_project.Id, result);_stage=_l("SongClip.Complete");_fraction=1;
         }catch(OperationCanceledException){if(_stopRequested){_project.PendingAttemptId="";_store.Save(_project);}_stage=_l("SongClip.Canceled");}
         catch(AIHub.Services.VideoPreparation.VideoStructuredContextException error)
         {_stage=string.Format(System.Globalization.CultureInfo.CurrentCulture,_l("SongClip.PlanningContextSize"),error.RequiredTokens,error.Capacity);}
         catch(Exception error){_stage=FormatEngineProgress(error.Message);}
-        finally{_progressTimer.Stop();FlushGenerationProgress(preserveStage:true);_busy=false;SetInputs(true);_clock.Stop();_cancel.Dispose();_cancel=null;LoadFields();UpdateStatus();}
+        finally{_progressTimer.Stop();FlushGenerationProgress(preserveStage:true);EndLivePreview();_busy=false;SetInputs(true);_clock.Stop();_cancel.Dispose();_cancel=null;LoadFields();UpdateStatus();}
     }
     public async Task ResumeAsync(BackgroundOperationState state,CancellationToken token)
     {

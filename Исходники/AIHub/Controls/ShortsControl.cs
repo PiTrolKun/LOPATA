@@ -122,7 +122,7 @@ internal sealed partial class ShortsControl : UserControl
         commands.Children.Add(_open);
         layout.Children.Add(_progressPanel);
         layout.Children.Add(_status);
-        Content = new ScrollViewer { Content = layout, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Content = BuildWorkspace(layout);
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); SaveDraft(); };
         _mode.SelectionChanged += (_, _) => ChangeOptions();
         _duration.SelectionChanged += (_, _) => ChangeOptions();
@@ -535,10 +535,11 @@ internal sealed partial class ShortsControl : UserControl
         });
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         _operationCancel = cancellation;
+        var preview = BeginLivePreview();
         try
         {
             _output = await ShortsRunner.StartAsync(job, _localize("Shorts.Title"),
-                message => ((IProgress<string>)progress).Report(message), cancellation.Token, state);
+                message => ((IProgress<string>)progress).Report(message), cancellation.Token, state, preview);
             _status.Text = Format("Shorts.Ready", _output);
             if (_draft.OutputPath is null)
             {
@@ -546,7 +547,7 @@ internal sealed partial class ShortsControl : UserControl
                 SetOutputDisplay();
             }
         }
-        finally { _operationCancel = null; }
+        finally { EndLivePreview(); _operationCancel = null; }
     }
 
     private async Task PauseOrResumeAsync()

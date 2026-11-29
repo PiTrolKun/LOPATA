@@ -29,7 +29,7 @@ internal static class GeekatplayRunner
             throw new InvalidDataException("SongClip.InvalidSettings");
     }
     internal static async Task<SongClipResult> RunAsync(SongClipAttempt attempt, SongClipStore store,
-        Action<double, string> progress, CancellationToken token)
+        Action<double, string> progress, CancellationToken token, Action<SongClipPreviewFrame>? preview = null)
     {
         ValidateSettings(attempt);
         using var audit = ComponentAudit.CaptureOperation();
@@ -45,11 +45,11 @@ internal static class GeekatplayRunner
             if (watch.Elapsed.TotalSeconds - saved >= 2) { SongClipResources.SaveElapsed(clock, previous + watch.Elapsed.TotalSeconds); saved = watch.Elapsed.TotalSeconds; }
             progress(value, message);
         }
-        try { return await Render(attempt, store, job, Report, token, () => previous + watch.Elapsed.TotalSeconds); }
+        try { return await Render(attempt, store, job, Report, token, () => previous + watch.Elapsed.TotalSeconds, preview); }
         finally { SongClipResources.SaveElapsed(clock, previous + watch.Elapsed.TotalSeconds); }
     }
     private static async Task<SongClipResult> Render(SongClipAttempt attempt, SongClipStore store, string job,
-        Action<double, string> progress, CancellationToken token, Func<double> elapsed)
+        Action<double, string> progress, CancellationToken token, Func<double> elapsed, Action<SongClipPreviewFrame>? preview)
     {
         progress(0, "SongClip.Preparing");
         await ApplicationBackgroundOperations.RetireModelsAsync();
@@ -119,7 +119,7 @@ internal static class GeekatplayRunner
         return await Check(final);
 
         Task Worker(string action, string path) => H3MusicRunner.RunWorkerAsync(environment.H3.Python.Python, path, job,
-            progress, token, worker: "song_clip_geek.py", action: action);
+            progress, token, worker: "song_clip_geek.py", action: action, preview: preview);
         async Task<SongClipResult> Check(string path) {
             using var output = await VideoRuntime.ProbeAsync(path, token);
             using var source = await VideoRuntime.ProbeAsync(store.Resolve(attempt.ProjectId, attempt.Song), token);

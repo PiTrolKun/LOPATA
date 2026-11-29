@@ -111,13 +111,13 @@ public sealed partial class SongClipControl
     private FrameworkElement BuildPreviewPanel()
     {
         var panel = new DockPanel();
-        var controls = new StackPanel { Orientation = Orientation.Horizontal };
+        var controls = _previewPlaybackControls = new StackPanel { Orientation = Orientation.Horizontal };
         DockPanel.SetDock(controls, Dock.Bottom); panel.Children.Add(controls);
         controls.Children.Add(Button("Play", TogglePreviewPlayback, "Play"));
         controls.Children.Add(Button("Fullscreen", OpenExpandedPreview, "Fullscreen"));
         AutomationProperties.SetAutomationId(_preview, "SongClip.Preview");
         _preview.MediaEnded += (_, _) => { _preview.IsMuted = true; _preview.Pause(); _preview.Position = TimeSpan.Zero; _playing = false; };
-        var preview = new Border { Background = Brushes.Black, Child = _preview, Margin = new(0, 0, 0, 4) };
+        var preview = new Border { Background = Brushes.Black, Child = BuildLivePreviewSurface(), Margin = new(0, 0, 0, 4) };
         panel.Children.Add(preview); return WorkspacePanel("Preview", panel);
     }
 
