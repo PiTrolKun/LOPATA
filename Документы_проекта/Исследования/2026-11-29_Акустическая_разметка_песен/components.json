@@ -1,0 +1,110 @@
+{
+  "v2_revision": "e9bbf2e773eedd217c6f0d3b89b9728c41332b7d",
+  "v2": [
+    {
+      "name": "GigaAM-e9bbf2e773eedd217c6f0d3b89b9728c41332b7d.zip",
+      "source": "https://codeload.github.com/salute-developers/GigaAM/zip/e9bbf2e773eedd217c6f0d3b89b9728c41332b7d",
+      "bytes": 701967,
+      "sha256": "f51f099812cb297b2cf1e8e27e0e4740b59cb92b75e10e81ce3b275addf501a3",
+      "upstreamMd5": null
+    },
+    {
+      "name": "multilingual_v2_rnnt_raw_tokenizer.model",
+      "source": "https://cdn.chatwm.opensmodel.sberdevices.ru/GigaAM/multilingual_v2_rnnt_raw_tokenizer.model",
+      "bytes": 26877,
+      "sha256": "c51fe228b747218891e3facdaeda12957065f4238452c377f38f76d3c2d4c423",
+      "upstreamMd5": null
+    },
+    {
+      "name": "multilingual_v2_rnnt_e2e_tokenizer.model",
+      "source": "https://cdn.chatwm.opensmodel.sberdevices.ru/GigaAM/multilingual_v2_rnnt_e2e_tokenizer.model",
+      "bytes": 54214,
+      "sha256": "3b049685e51a893350452f31613b47f4bd7640857f53facdf32266de82df3c0a",
+      "upstreamMd5": null
+    },
+    {
+      "name": "vad.ckpt",
+      "source": "https://cdn.chatwm.opensmodel.sberdevices.ru/GigaAM/vad.ckpt",
+      "bytes": 5417979,
+      "sha256": "b0673c0184bc30c4839e6e878d1a9d70c86fa538a29e55b24c382ddcb9afb2bf",
+      "upstreamMd5": "de4f63d34555b07278c7e3022e2b4b7f"
+    },
+    {
+      "name": "multilingual_v2_rnnt.ckpt",
+      "source": "https://cdn.chatwm.opensmodel.sberdevices.ru/GigaAM/multilingual_v2_rnnt.ckpt",
+      "bytes": 1574887968,
+      "sha256": "dc962fb3c9f975bf3add59820a516256aa6f8dac29d4d2274120f6b2df360464",
+      "upstreamMd5": "4c24acddcf2f81d512563067b40ca36d"
+    }
+  ],
+  "historical_ctc_revision": "7447938d791c4f3e643386ee22c33777004293a5",
+  "historical_ctc": [
+    {
+      "name": "GigaAM-7447938d791c4f3e643386ee22c33777004293a5.zip",
+      "source": "https://codeload.github.com/salute-developers/GigaAM/zip/7447938d791c4f3e643386ee22c33777004293a5",
+      "bytes": 626844,
+      "sha256": "17c9a57a8c76659feb112b4a6299391757d137fc50e5375d5613c46c379f3653"
+    },
+    {
+      "name": "v3_ctc.ckpt",
+      "source": "https://cdn.chatwm.opensmodel.sberdevices.ru/GigaAM/v3_ctc.ckpt",
+      "bytes": 441714678,
+      "sha256": "a20a9b5b8ed929c4a60141753cd3dd1284138879a46fb4a1cef6430ec019a02f"
+    }
+  ],
+  "historical_lopata_filter_sha256": "56dfc02bf1fb7350774f7ac6eba6e22a67359a5f7e5ca2b54851bd71cc7a56af",
+  "other_observed_components": [
+    {
+      "name": "Whisper-small",
+      "bytes": 487601967,
+      "sha256": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"
+    },
+    {
+      "name": "HTDemucs",
+      "bytes": 136428532,
+      "sha256": "7ce55792e2231c93fbf92de95f5fd5b3a5e6c89f7db690dfd693e8f1dce56869"
+    },
+    {
+      "name": "Whisper-large-v3",
+      "source": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin",
+      "bytes": 3095033483,
+      "sha256": "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2"
+    }
+  ],
+  "historical_study_script_sha256": {
+    "compare.py": "6eddb73dd6987d5489c9abb2705d508005bc1e9aa70b350e514f816ef633ff00",
+    "separate.py": "f347a3662654db35c62a675e5f1883b5dbf54ddc86618ffbca2f75cbe0612c44",
+    "metadata_fixtures.py": "792da767bb3d4981a38e654f1bb198266d078be682da62df9d90d4e6ed3d2772",
+    "actual.py": "cf31224de2d4798efc0b54f3c444004522096bf2a9e85e5697fbdaacd9ac6308",
+    "infer.py": "b6c35f41b279bd89ded0970a9800ef5494fcec78f59d99af61a7dec63e3a65df",
+    "audit_ctc.py": "ba842ebbd2c74d7aa2c96477d9e6aad242fd62c725de01cf841f829a770fd878",
+    "inventory.py": "ad6df4992f89a1803a20ece0faa247d0ea8774f6e8907bec6e5a969505a842c3",
+    "make_controls.py": "76b2304ff0811c9dd1e1b7022db743144234d3509e21b2556f4e72aec0ed679e"
+  },
+  "observed_vocal_event_assets": [
+    {
+      "name": "config.json",
+      "source": "https://huggingface.co/MIT/ast-finetuned-audioset-10-10-0.4593/resolve/f826b80d28226b62986cc218e5cec390b1096902/config.json",
+      "bytes": 26763,
+      "sha256": "a93d525511d77e8ecc933d09674b85099815bbbb417c228a4edd655e252fb9ff"
+    },
+    {
+      "name": "preprocessor_config.json",
+      "source": "https://huggingface.co/MIT/ast-finetuned-audioset-10-10-0.4593/resolve/f826b80d28226b62986cc218e5cec390b1096902/preprocessor_config.json",
+      "bytes": 297,
+      "sha256": "8d04ba5a9c6fca5d39d0de2b1fd05ecf79deb589fbba279728bbebac39934231"
+    },
+    {
+      "name": "model.safetensors",
+      "source": "https://huggingface.co/MIT/ast-finetuned-audioset-10-10-0.4593/resolve/f826b80d28226b62986cc218e5cec390b1096902/model.safetensors",
+      "bytes": 346404948,
+      "sha256": "ae0c1e2ad4e1381d851fa9bf298ba13ebc9c5a914cdee2dbe427a6583869924d"
+    },
+    {
+      "name": "NonverbalVocalization.tgz",
+      "source": "https://www.openslr.org/resources/99/NonverbalVocalization.tgz",
+      "bytes": 45870474,
+      "sha256": "9ee37de4b29604565856420c3f948c88b841268fa3ccdcaf5d985461795613cf"
+    }
+  ]
+}

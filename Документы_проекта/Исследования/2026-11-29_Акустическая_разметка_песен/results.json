@@ -1,0 +1,1393 @@
+{
+  "development": {
+    "summary": {
+      "mix-e2e": {
+        "reference_words": 60,
+        "predicted_words": 45,
+        "word_edits": 15,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 3,
+        "speech_word_error_rate": 0.25,
+        "start_median_absolute_error_seconds": 0.04,
+        "end_median_absolute_error_seconds": 0.125
+      },
+      "mix-raw": {
+        "reference_words": 60,
+        "predicted_words": 48,
+        "word_edits": 13,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 11,
+        "speech_word_error_rate": 0.2167,
+        "start_median_absolute_error_seconds": 0.24,
+        "end_median_absolute_error_seconds": 0.131
+      },
+      "mix-head-agreement": {
+        "reference_words": 60,
+        "predicted_words": 33,
+        "word_edits": 27,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 1,
+        "speech_word_error_rate": 0.45,
+        "start_median_absolute_error_seconds": 0.24,
+        "end_median_absolute_error_seconds": 0.125
+      },
+      "voice-e2e": {
+        "reference_words": 60,
+        "predicted_words": 44,
+        "word_edits": 17,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 2,
+        "speech_word_error_rate": 0.2833,
+        "start_median_absolute_error_seconds": 0.12,
+        "end_median_absolute_error_seconds": 0.131
+      },
+      "voice-raw": {
+        "reference_words": 60,
+        "predicted_words": 43,
+        "word_edits": 19,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 10,
+        "speech_word_error_rate": 0.3167,
+        "start_median_absolute_error_seconds": 0.22,
+        "end_median_absolute_error_seconds": 0.107
+      },
+      "cross-confirmed": {
+        "reference_words": 60,
+        "predicted_words": 40,
+        "word_edits": 20,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 1,
+        "speech_word_error_rate": 0.3333,
+        "start_median_absolute_error_seconds": 0.24,
+        "end_median_absolute_error_seconds": 0.125
+      },
+      "supported-mix+voice": {
+        "reference_words": 60,
+        "predicted_words": 43,
+        "word_edits": 18,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 3,
+        "speech_word_error_rate": 0.3,
+        "start_median_absolute_error_seconds": 0.24,
+        "end_median_absolute_error_seconds": 0.125
+      },
+      "mix-raw+gap-supported": {
+        "reference_words": 60,
+        "predicted_words": 48,
+        "word_edits": 13,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 11,
+        "speech_word_error_rate": 0.2167,
+        "start_median_absolute_error_seconds": 0.24,
+        "end_median_absolute_error_seconds": 0.131
+      },
+      "mix-v3-production": {
+        "reference_words": 60,
+        "predicted_words": 16,
+        "word_edits": 44,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 5,
+        "speech_word_error_rate": 0.7333,
+        "start_median_absolute_error_seconds": 0.0,
+        "end_median_absolute_error_seconds": 0.109
+      },
+      "voice-v3-production": {
+        "reference_words": 60,
+        "predicted_words": 16,
+        "word_edits": 44,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 5,
+        "speech_word_error_rate": 0.7333,
+        "start_median_absolute_error_seconds": 0.04,
+        "end_median_absolute_error_seconds": 0.109
+      }
+    },
+    "per_family": {
+      "mix-e2e": {
+        "dev-ru": {
+          "reference_words": 16,
+          "predicted_words": 16,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 1,
+          "start_absolute_errors": [
+            0.23999999999999844
+          ],
+          "end_absolute_errors": [
+            0.12537499999999824
+          ]
+        },
+        "dev-en": {
+          "reference_words": 24,
+          "predicted_words": 19,
+          "word_edits": 5,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        },
+        "dev-mixed": {
+          "reference_words": 20,
+          "predicted_words": 10,
+          "word_edits": 10,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 2,
+          "start_absolute_errors": [
+            0.040000000000000036,
+            0.0
+          ],
+          "end_absolute_errors": [
+            0.17137499999999983,
+            0.08356249999999932
+          ]
+        },
+        "dev-mixed-instrument": {
+          "reference_words": 0,
+          "predicted_words": 0,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 0,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        }
+      },
+      "mix-raw": {
+        "dev-ru": {
+          "reference_words": 16,
+          "predicted_words": 16,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 5,
+          "start_absolute_errors": [
+            0.040000000000000036,
+            0.20000000000000018,
+            0.2400000000000002,
+            0.2400000000000002,
+            0.23999999999999844
+          ],
+          "end_absolute_errors": [
+            0.1314375000000001,
+            0.11131250000000037,
+            0.17587499999999956,
+            0.09143750000000139,
+            0.24537500000000279
+          ]
+        },
+        "dev-en": {
+          "reference_words": 24,
+          "predicted_words": 24,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 5,
+          "start_absolute_errors": [
+            0.0,
+            0.2400000000000002,
+            0.27999999999999936,
+            0.3200000000000003,
+            0.20000000000000284
+          ],
+          "end_absolute_errors": [
+            0.029749999999999943,
+            0.07843749999999972,
+            0.1925624999999993,
+            0.06974999999999909,
+            0.31831249999999756
+          ]
+        },
+        "dev-mixed": {
+          "reference_words": 20,
+          "predicted_words": 8,
+          "word_edits": 13,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 1,
+          "start_absolute_errors": [
+            0.120000000000001
+          ],
+          "end_absolute_errors": [
+            0.14218749999999858
+          ]
+        },
+        "dev-mixed-instrument": {
+          "reference_words": 0,
+          "predicted_words": 0,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 0,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        }
+      },
+      "mix-head-agreement": {
+        "dev-ru": {
+          "reference_words": 16,
+          "predicted_words": 12,
+          "word_edits": 4,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 1,
+          "start_absolute_errors": [
+            0.23999999999999844
+          ],
+          "end_absolute_errors": [
+            0.12537499999999824
+          ]
+        },
+        "dev-en": {
+          "reference_words": 24,
+          "predicted_words": 15,
+          "word_edits": 9,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        },
+        "dev-mixed": {
+          "reference_words": 20,
+          "predicted_words": 6,
+          "word_edits": 14,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        },
+        "dev-mixed-instrument": {
+          "reference_words": 0,
+          "predicted_words": 0,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 0,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        }
+      },
+      "voice-e2e": {
+        "dev-ru": {
+          "reference_words": 16,
+          "predicted_words": 16,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        },
+        "dev-en": {
+          "reference_words": 24,
+          "predicted_words": 19,
+          "word_edits": 5,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 2,
+          "start_absolute_errors": [
+            0.0,
+            0.2400000000000002
+          ],
+          "end_absolute_errors": [
+            0.06974999999999998,
+            0.1925624999999993
+          ]
+        },
+        "dev-mixed": {
+          "reference_words": 20,
+          "predicted_words": 9,
+          "word_edits": 12,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        }
+      },
+      "voice-raw": {
+        "dev-ru": {
+          "reference_words": 16,
+          "predicted_words": 16,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 5,
+          "start_absolute_errors": [
+            0.040000000000000036,
+            0.20000000000000018,
+            0.2400000000000002,
+            0.2400000000000002,
+            0.1999999999999993
+          ],
+          "end_absolute_errors": [
+            0.1314375000000001,
+            0.11131250000000037,
+            0.17587499999999956,
+            0.09143750000000139,
+            0.16537499999999739
+          ]
+        },
+        "dev-en": {
+          "reference_words": 24,
+          "predicted_words": 19,
+          "word_edits": 5,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 4,
+          "start_absolute_errors": [
+            0.0,
+            0.28000000000000025,
+            0.27999999999999936,
+            0.3200000000000003
+          ],
+          "end_absolute_errors": [
+            0.06974999999999998,
+            0.07843749999999972,
+            0.1925624999999993,
+            0.06974999999999909
+          ]
+        },
+        "dev-mixed": {
+          "reference_words": 20,
+          "predicted_words": 8,
+          "word_edits": 14,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 1,
+          "start_absolute_errors": [
+            0.120000000000001
+          ],
+          "end_absolute_errors": [
+            0.10218749999999943
+          ]
+        }
+      },
+      "cross-confirmed": {
+        "dev-ru": {
+          "reference_words": 16,
+          "predicted_words": 16,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 1,
+          "start_absolute_errors": [
+            0.23999999999999844
+          ],
+          "end_absolute_errors": [
+            0.12537499999999824
+          ]
+        },
+        "dev-en": {
+          "reference_words": 24,
+          "predicted_words": 17,
+          "word_edits": 7,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        },
+        "dev-mixed": {
+          "reference_words": 20,
+          "predicted_words": 7,
+          "word_edits": 13,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        }
+      },
+      "supported-mix+voice": {
+        "dev-ru": {
+          "reference_words": 16,
+          "predicted_words": 16,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 1,
+          "start_absolute_errors": [
+            0.23999999999999844
+          ],
+          "end_absolute_errors": [
+            0.12537499999999824
+          ]
+        },
+        "dev-en": {
+          "reference_words": 24,
+          "predicted_words": 19,
+          "word_edits": 5,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 2,
+          "start_absolute_errors": [
+            0.040000000000000036,
+            0.2400000000000002
+          ],
+          "end_absolute_errors": [
+            0.06974999999999998,
+            0.1925624999999993
+          ]
+        },
+        "dev-mixed": {
+          "reference_words": 20,
+          "predicted_words": 8,
+          "word_edits": 13,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        }
+      },
+      "mix-raw+gap-supported": {
+        "dev-ru": {
+          "reference_words": 16,
+          "predicted_words": 16,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 5,
+          "start_absolute_errors": [
+            0.040000000000000036,
+            0.20000000000000018,
+            0.2400000000000002,
+            0.2400000000000002,
+            0.23999999999999844
+          ],
+          "end_absolute_errors": [
+            0.1314375000000001,
+            0.11131250000000037,
+            0.17587499999999956,
+            0.09143750000000139,
+            0.24537500000000279
+          ]
+        },
+        "dev-en": {
+          "reference_words": 24,
+          "predicted_words": 24,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 5,
+          "start_absolute_errors": [
+            0.0,
+            0.2400000000000002,
+            0.27999999999999936,
+            0.3200000000000003,
+            0.20000000000000284
+          ],
+          "end_absolute_errors": [
+            0.029749999999999943,
+            0.07843749999999972,
+            0.1925624999999993,
+            0.06974999999999909,
+            0.31831249999999756
+          ]
+        },
+        "dev-mixed": {
+          "reference_words": 20,
+          "predicted_words": 8,
+          "word_edits": 13,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 1,
+          "start_absolute_errors": [
+            0.120000000000001
+          ],
+          "end_absolute_errors": [
+            0.14218749999999858
+          ]
+        }
+      },
+      "mix-v3-production": {
+        "dev-ru": {
+          "reference_words": 16,
+          "predicted_words": 10,
+          "word_edits": 6,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 3,
+          "start_absolute_errors": [
+            0.120000000000001,
+            0.0,
+            0.0
+          ],
+          "end_absolute_errors": [
+            0.08868749999999892,
+            0.10856250000000145,
+            0.11462499999999665
+          ]
+        },
+        "dev-en": {
+          "reference_words": 24,
+          "predicted_words": 0,
+          "word_edits": 24,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        },
+        "dev-mixed": {
+          "reference_words": 20,
+          "predicted_words": 6,
+          "word_edits": 14,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 2,
+          "start_absolute_errors": [
+            0.0,
+            0.0400000000000027
+          ],
+          "end_absolute_errors": [
+            0.10862499999999997,
+            0.1778124999999946
+          ]
+        },
+        "dev-mixed-instrument": {
+          "reference_words": 0,
+          "predicted_words": 0,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 0,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        }
+      },
+      "voice-v3-production": {
+        "dev-ru": {
+          "reference_words": 16,
+          "predicted_words": 10,
+          "word_edits": 6,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 3,
+          "start_absolute_errors": [
+            0.120000000000001,
+            0.0,
+            0.03999999999999915
+          ],
+          "end_absolute_errors": [
+            0.08868749999999892,
+            0.10856250000000145,
+            0.1146250000000002
+          ]
+        },
+        "dev-en": {
+          "reference_words": 24,
+          "predicted_words": 0,
+          "word_edits": 24,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        },
+        "dev-mixed": {
+          "reference_words": 20,
+          "predicted_words": 6,
+          "word_edits": 14,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 2,
+          "start_absolute_errors": [
+            0.0,
+            0.03999999999999915
+          ],
+          "end_absolute_errors": [
+            0.10862499999999997,
+            0.1778125000000017
+          ]
+        }
+      }
+    },
+    "corpus_aggregate": {
+      "original_recordings": 218,
+      "distinct_original_hashes": 215,
+      "elapsed_and_memory": {
+        "mix_v3_ctc": {
+          "recordings": 215,
+          "sum_seconds": 124.343,
+          "median_seconds": 0.546,
+          "highest_peak_allocated_bytes": 496112128
+        },
+        "mix_rnn_v2": {
+          "recordings": 215,
+          "sum_seconds": 273.873,
+          "median_seconds": 1.255,
+          "highest_peak_allocated_bytes": 1716116480
+        },
+        "voice_v3_ctc": {
+          "recordings": 4,
+          "sum_seconds": 5.184,
+          "median_seconds": 1.217,
+          "highest_peak_allocated_bytes": 495628800
+        },
+        "voice_rnn_v2": {
+          "recordings": 4,
+          "sum_seconds": 6.525,
+          "median_seconds": 1.664,
+          "highest_peak_allocated_bytes": 1716116480
+        }
+      }
+    },
+    "vad_diagnostic": {
+      "reference_words": 60,
+      "predicted_words": 60,
+      "word_edits": 0,
+      "instrumental_words": 0,
+      "reference_lines": 15,
+      "lines_at_right_occurrence": 15,
+      "speech_word_error_rate": 0.0,
+      "start_median_absolute_error_seconds": 0.12,
+      "end_median_absolute_error_seconds": 0.044
+    }
+  },
+  "holdout": {
+    "summary": {
+      "mix-e2e": {
+        "reference_words": 63,
+        "predicted_words": 46,
+        "word_edits": 18,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 1,
+        "speech_word_error_rate": 0.2857,
+        "start_median_absolute_error_seconds": 0.04,
+        "end_median_absolute_error_seconds": 0.14
+      },
+      "mix-raw": {
+        "reference_words": 63,
+        "predicted_words": 54,
+        "word_edits": 10,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 12,
+        "speech_word_error_rate": 0.1587,
+        "start_median_absolute_error_seconds": 0.22,
+        "end_median_absolute_error_seconds": 0.111
+      },
+      "mix-head-agreement": {
+        "reference_words": 63,
+        "predicted_words": 36,
+        "word_edits": 28,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 1,
+        "speech_word_error_rate": 0.4444,
+        "start_median_absolute_error_seconds": 0.04,
+        "end_median_absolute_error_seconds": 0.14
+      },
+      "voice-e2e": {
+        "reference_words": 63,
+        "predicted_words": 53,
+        "word_edits": 10,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 3,
+        "speech_word_error_rate": 0.1587,
+        "start_median_absolute_error_seconds": 0.16,
+        "end_median_absolute_error_seconds": 0.099
+      },
+      "voice-raw": {
+        "reference_words": 63,
+        "predicted_words": 53,
+        "word_edits": 12,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 10,
+        "speech_word_error_rate": 0.1905,
+        "start_median_absolute_error_seconds": 0.22,
+        "end_median_absolute_error_seconds": 0.136
+      },
+      "cross-confirmed": {
+        "reference_words": 63,
+        "predicted_words": 45,
+        "word_edits": 19,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 1,
+        "speech_word_error_rate": 0.3016,
+        "start_median_absolute_error_seconds": 0.04,
+        "end_median_absolute_error_seconds": 0.14
+      },
+      "supported-mix+voice": {
+        "reference_words": 63,
+        "predicted_words": 50,
+        "word_edits": 14,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 1,
+        "speech_word_error_rate": 0.2222,
+        "start_median_absolute_error_seconds": 0.04,
+        "end_median_absolute_error_seconds": 0.14
+      },
+      "mix-raw+gap-supported": {
+        "reference_words": 63,
+        "predicted_words": 54,
+        "word_edits": 10,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 12,
+        "speech_word_error_rate": 0.1587,
+        "start_median_absolute_error_seconds": 0.22,
+        "end_median_absolute_error_seconds": 0.111
+      },
+      "mix-v3-production": {
+        "reference_words": 63,
+        "predicted_words": 18,
+        "word_edits": 45,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 5,
+        "speech_word_error_rate": 0.7143,
+        "start_median_absolute_error_seconds": 0.04,
+        "end_median_absolute_error_seconds": 0.111
+      },
+      "voice-v3-production": {
+        "reference_words": 63,
+        "predicted_words": 18,
+        "word_edits": 45,
+        "instrumental_words": 0,
+        "reference_lines": 15,
+        "lines_at_right_occurrence": 4,
+        "speech_word_error_rate": 0.7143,
+        "start_median_absolute_error_seconds": 0.04,
+        "end_median_absolute_error_seconds": 0.109
+      }
+    },
+    "per_family": {
+      "mix-e2e": {
+        "hold-ru": {
+          "reference_words": 19,
+          "predicted_words": 19,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        },
+        "hold-en": {
+          "reference_words": 24,
+          "predicted_words": 19,
+          "word_edits": 6,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 1,
+          "start_absolute_errors": [
+            0.040000000000000036
+          ],
+          "end_absolute_errors": [
+            0.13968749999999996
+          ]
+        },
+        "hold-mixed": {
+          "reference_words": 20,
+          "predicted_words": 8,
+          "word_edits": 12,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        },
+        "hold-mixed-instrument": {
+          "reference_words": 0,
+          "predicted_words": 0,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 0,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        }
+      },
+      "mix-raw": {
+        "hold-ru": {
+          "reference_words": 19,
+          "predicted_words": 19,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 5,
+          "start_absolute_errors": [
+            0.16000000000000014,
+            0.20000000000000018,
+            0.1999999999999993,
+            0.23999999999999844,
+            0.3200000000000003
+          ],
+          "end_absolute_errors": [
+            0.12924999999999986,
+            0.24024999999999963,
+            0.20193750000000144,
+            0.08924999999999983,
+            0.14337499999999892
+          ]
+        },
+        "hold-en": {
+          "reference_words": 24,
+          "predicted_words": 24,
+          "word_edits": 1,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 4,
+          "start_absolute_errors": [
+            0.040000000000000036,
+            0.28000000000000025,
+            0.28000000000000114,
+            0.0799999999999983
+          ],
+          "end_absolute_errors": [
+            0.13968749999999996,
+            0.022937500000001165,
+            0.022937499999997613,
+            0.23093749999999957
+          ]
+        },
+        "hold-mixed": {
+          "reference_words": 20,
+          "predicted_words": 11,
+          "word_edits": 9,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 3,
+          "start_absolute_errors": [
+            0.20000000000000018,
+            0.28000000000000114,
+            0.3200000000000003
+          ],
+          "end_absolute_errors": [
+            0.043625000000000025,
+            0.08362499999999784,
+            0.09181250000000318
+          ]
+        },
+        "hold-mixed-instrument": {
+          "reference_words": 0,
+          "predicted_words": 0,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 0,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        }
+      },
+      "mix-head-agreement": {
+        "hold-ru": {
+          "reference_words": 19,
+          "predicted_words": 14,
+          "word_edits": 5,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        },
+        "hold-en": {
+          "reference_words": 24,
+          "predicted_words": 17,
+          "word_edits": 8,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 1,
+          "start_absolute_errors": [
+            0.040000000000000036
+          ],
+          "end_absolute_errors": [
+            0.13968749999999996
+          ]
+        },
+        "hold-mixed": {
+          "reference_words": 20,
+          "predicted_words": 5,
+          "word_edits": 15,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        },
+        "hold-mixed-instrument": {
+          "reference_words": 0,
+          "predicted_words": 0,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 0,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        }
+      },
+      "voice-e2e": {
+        "hold-ru": {
+          "reference_words": 19,
+          "predicted_words": 19,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        },
+        "hold-en": {
+          "reference_words": 24,
+          "predicted_words": 17,
+          "word_edits": 7,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 1,
+          "start_absolute_errors": [
+            0.040000000000000036
+          ],
+          "end_absolute_errors": [
+            0.13968749999999996
+          ]
+        },
+        "hold-mixed": {
+          "reference_words": 20,
+          "predicted_words": 17,
+          "word_edits": 3,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 2,
+          "start_absolute_errors": [
+            0.16000000000000014,
+            0.1999999999999993
+          ],
+          "end_absolute_errors": [
+            0.0036249999999999893,
+            0.09931249999999991
+          ]
+        }
+      },
+      "voice-raw": {
+        "hold-ru": {
+          "reference_words": 19,
+          "predicted_words": 19,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 5,
+          "start_absolute_errors": [
+            0.16000000000000014,
+            0.20000000000000018,
+            0.1999999999999993,
+            0.23999999999999844,
+            0.3200000000000003
+          ],
+          "end_absolute_errors": [
+            0.12924999999999986,
+            0.2002499999999987,
+            0.20193750000000144,
+            0.08924999999999983,
+            0.14337499999999892
+          ]
+        },
+        "hold-en": {
+          "reference_words": 24,
+          "predicted_words": 24,
+          "word_edits": 1,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 4,
+          "start_absolute_errors": [
+            0.040000000000000036,
+            0.28000000000000025,
+            0.28000000000000114,
+            0.0799999999999983
+          ],
+          "end_absolute_errors": [
+            0.13968749999999996,
+            0.022937500000001165,
+            0.022937499999997613,
+            0.23093749999999957
+          ]
+        },
+        "hold-mixed": {
+          "reference_words": 20,
+          "predicted_words": 10,
+          "word_edits": 11,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 1,
+          "start_absolute_errors": [
+            0.3200000000000003
+          ],
+          "end_absolute_errors": [
+            0.13181250000000233
+          ]
+        }
+      },
+      "cross-confirmed": {
+        "hold-ru": {
+          "reference_words": 19,
+          "predicted_words": 19,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        },
+        "hold-en": {
+          "reference_words": 24,
+          "predicted_words": 19,
+          "word_edits": 6,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 1,
+          "start_absolute_errors": [
+            0.040000000000000036
+          ],
+          "end_absolute_errors": [
+            0.13968749999999996
+          ]
+        },
+        "hold-mixed": {
+          "reference_words": 20,
+          "predicted_words": 7,
+          "word_edits": 13,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        }
+      },
+      "supported-mix+voice": {
+        "hold-ru": {
+          "reference_words": 19,
+          "predicted_words": 19,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        },
+        "hold-en": {
+          "reference_words": 24,
+          "predicted_words": 22,
+          "word_edits": 3,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 1,
+          "start_absolute_errors": [
+            0.040000000000000036
+          ],
+          "end_absolute_errors": [
+            0.13968749999999996
+          ]
+        },
+        "hold-mixed": {
+          "reference_words": 20,
+          "predicted_words": 9,
+          "word_edits": 11,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        }
+      },
+      "mix-raw+gap-supported": {
+        "hold-ru": {
+          "reference_words": 19,
+          "predicted_words": 19,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 5,
+          "start_absolute_errors": [
+            0.16000000000000014,
+            0.20000000000000018,
+            0.1999999999999993,
+            0.23999999999999844,
+            0.3200000000000003
+          ],
+          "end_absolute_errors": [
+            0.12924999999999986,
+            0.24024999999999963,
+            0.20193750000000144,
+            0.08924999999999983,
+            0.14337499999999892
+          ]
+        },
+        "hold-en": {
+          "reference_words": 24,
+          "predicted_words": 24,
+          "word_edits": 1,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 4,
+          "start_absolute_errors": [
+            0.040000000000000036,
+            0.28000000000000025,
+            0.28000000000000114,
+            0.0799999999999983
+          ],
+          "end_absolute_errors": [
+            0.13968749999999996,
+            0.022937500000001165,
+            0.022937499999997613,
+            0.23093749999999957
+          ]
+        },
+        "hold-mixed": {
+          "reference_words": 20,
+          "predicted_words": 11,
+          "word_edits": 9,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 3,
+          "start_absolute_errors": [
+            0.20000000000000018,
+            0.28000000000000114,
+            0.3200000000000003
+          ],
+          "end_absolute_errors": [
+            0.043625000000000025,
+            0.08362499999999784,
+            0.09181250000000318
+          ]
+        }
+      },
+      "mix-v3-production": {
+        "hold-ru": {
+          "reference_words": 19,
+          "predicted_words": 11,
+          "word_edits": 8,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 3,
+          "start_absolute_errors": [
+            0.03999999999999915,
+            0.120000000000001,
+            0.03999999999999915
+          ],
+          "end_absolute_errors": [
+            0.0780624999999997,
+            0.11074999999999946,
+            0.13662499999999866
+          ]
+        },
+        "hold-en": {
+          "reference_words": 24,
+          "predicted_words": 0,
+          "word_edits": 24,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        },
+        "hold-mixed": {
+          "reference_words": 20,
+          "predicted_words": 7,
+          "word_edits": 13,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 2,
+          "start_absolute_errors": [
+            0.08000000000000185,
+            0.03999999999999915
+          ],
+          "end_absolute_errors": [
+            0.1163749999999979,
+            0.10818749999999966
+          ]
+        },
+        "hold-mixed-instrument": {
+          "reference_words": 0,
+          "predicted_words": 0,
+          "word_edits": 0,
+          "instrumental_words": 0,
+          "reference_lines": 0,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        }
+      },
+      "voice-v3-production": {
+        "hold-ru": {
+          "reference_words": 19,
+          "predicted_words": 11,
+          "word_edits": 8,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 3,
+          "start_absolute_errors": [
+            0.03999999999999915,
+            0.120000000000001,
+            0.03999999999999915
+          ],
+          "end_absolute_errors": [
+            0.0780624999999997,
+            0.11074999999999946,
+            0.13662499999999866
+          ]
+        },
+        "hold-en": {
+          "reference_words": 24,
+          "predicted_words": 0,
+          "word_edits": 24,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 0,
+          "start_absolute_errors": [],
+          "end_absolute_errors": []
+        },
+        "hold-mixed": {
+          "reference_words": 20,
+          "predicted_words": 7,
+          "word_edits": 13,
+          "instrumental_words": 0,
+          "reference_lines": 5,
+          "lines_at_right_occurrence": 1,
+          "start_absolute_errors": [
+            0.03999999999999915
+          ],
+          "end_absolute_errors": [
+            0.1081874999999961
+          ]
+        }
+      }
+    },
+    "corpus_aggregate": {
+      "original_recordings": 38,
+      "distinct_original_hashes": 38,
+      "elapsed_and_memory": {
+        "mix_v3_ctc": {
+          "recordings": 38,
+          "sum_seconds": 39.235,
+          "median_seconds": 0.98,
+          "highest_peak_allocated_bytes": 492810240
+        },
+        "mix_rnn_v2": {
+          "recordings": 38,
+          "sum_seconds": 79.666,
+          "median_seconds": 1.933,
+          "highest_peak_allocated_bytes": 1716116480
+        },
+        "voice_v3_ctc": {
+          "recordings": 4,
+          "sum_seconds": 3.633,
+          "median_seconds": 0.701,
+          "highest_peak_allocated_bytes": 490584576
+        },
+        "voice_rnn_v2": {
+          "recordings": 4,
+          "sum_seconds": 7.735,
+          "median_seconds": 1.831,
+          "highest_peak_allocated_bytes": 1716116480
+        }
+      }
+    },
+    "vad_diagnostic": {
+      "reference_words": 63,
+      "predicted_words": 63,
+      "word_edits": 0,
+      "instrumental_words": 0,
+      "reference_lines": 15,
+      "lines_at_right_occurrence": 15,
+      "speech_word_error_rate": 0.0,
+      "start_median_absolute_error_seconds": 0.2,
+      "end_median_absolute_error_seconds": 0.024
+    }
+  },
+  "method": {
+    "primary": "mix-raw",
+    "baseline": "mix-v3-production",
+    "comparisons": [
+      "mix-e2e",
+      "voice-e2e",
+      "voice-raw",
+      "cross-confirmed",
+      "supported-mix+voice",
+      "mix-raw+gap-supported",
+      "voice-v3-production"
+    ],
+    "endpoint_tolerance_s": 2,
+    "exact_word_fraction_for_line": 0.8,
+    "corroboration_window_s": 0.6,
+    "extra_candidates_are_drafts": true,
+    "chunks": {
+      "core_s": 23,
+      "padding_s": 3,
+      "batch": 3
+    }
+  },
+  "v3_candidate_replay": {
+    "attempts": 51,
+    "jobs": 39,
+    "by_reason": {
+      "source": 4210,
+      "accepted": 2537,
+      "unsupported_alphabet": 495,
+      "no_surviving_candidate": 902,
+      "excluded_by_path": 276,
+      "occupied_other_phrase": 36,
+      "occupied_matching_repeat": 188,
+      "chronological_intervals": 2738,
+      "chronological_strict_intervals": 2578,
+      "free_time_rejected": 52
+    },
+    "replayed_exact": 51
+  },
+  "source_integrity": {
+    "original_files": 335,
+    "identical": 335
+  },
+  "vocal_event_aggregate": {
+    "solo": {
+      "samples": 16,
+      "ast_exact": 5,
+      "ast_top5": 13,
+      "ast_any_event": 7,
+      "asr_raw_false_words": 0,
+      "asr_raw_clips_with_false_words": 0,
+      "asr_e2e_false_words": 0,
+      "asr_e2e_clips_with_false_words": 0
+    },
+    "mix": {
+      "samples": 16,
+      "ast_exact": 0,
+      "ast_top5": 12,
+      "ast_any_event": 0,
+      "asr_raw_false_words": 0,
+      "asr_raw_clips_with_false_words": 0,
+      "asr_e2e_false_words": 2,
+      "asr_e2e_clips_with_false_words": 1
+    },
+    "instrument": {
+      "samples": 1,
+      "ast_exact": 0,
+      "ast_top5": 0,
+      "ast_any_event": 0,
+      "asr_raw_false_words": 0,
+      "asr_raw_clips_with_false_words": 0,
+      "asr_e2e_false_words": 0,
+      "asr_e2e_clips_with_false_words": 0
+    }
+  }
+}

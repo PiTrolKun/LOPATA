@@ -1,0 +1,188 @@
+{
+  "dev-ru": {
+    "split": "development",
+    "phrase": [
+      {
+        "lang": "ru",
+        "text": "По ступеням идёт дождь",
+        "t": 2
+      },
+      {
+        "lang": "ru",
+        "text": "Гаснет свет в окне",
+        "t": 7
+      },
+      {
+        "lang": "ru",
+        "text": "Эй друзья",
+        "t": 12
+      },
+      {
+        "lang": "ru",
+        "text": "По ступеням идёт дождь",
+        "t": 16
+      },
+      {
+        "lang": "ru",
+        "text": "Утро скоро",
+        "t": 31
+      }
+    ],
+    "author": "Гаснет свет в окне\nПо ступеням идёт дождь\nУтро скоро\nВетер унесёт следы"
+  },
+  "dev-en": {
+    "split": "development",
+    "phrase": [
+      {
+        "lang": "en",
+        "text": "The empty road is shining",
+        "t": 1
+      },
+      {
+        "lang": "en",
+        "text": "I left the window open",
+        "t": 6
+      },
+      {
+        "lang": "en",
+        "text": "Hey wait for me",
+        "t": 13
+      },
+      {
+        "lang": "en",
+        "text": "The empty road is shining",
+        "t": 19
+      },
+      {
+        "lang": "en",
+        "text": "The river knows my name",
+        "t": 33
+      }
+    ],
+    "author": "I left the window open\nThe empty road is shining\nOne boat returns at dawn\nThe river knows my name"
+  },
+  "dev-mixed": {
+    "split": "development",
+    "phrase": [
+      {
+        "lang": "ru",
+        "text": "Письма пахнут осенью",
+        "t": 2
+      },
+      {
+        "lang": "en",
+        "text": "Carry me across the night",
+        "t": 7
+      },
+      {
+        "lang": "ru",
+        "text": "Я вернусь под утро",
+        "t": 12
+      },
+      {
+        "lang": "en",
+        "text": "Carry me across the night",
+        "t": 20
+      },
+      {
+        "lang": "ru",
+        "text": "Море шепчет тихо",
+        "t": 31
+      }
+    ],
+    "author": "Письма пахнут осенью\nCarry me across the night\nМоре шепчет тихо\nЯ вернусь под утро"
+  },
+  "hold-ru": {
+    "split": "holdout",
+    "phrase": [
+      {
+        "lang": "ru",
+        "text": "Белый поезд ищет берег",
+        "t": 3
+      },
+      {
+        "lang": "ru",
+        "text": "Слышишь вот и мы",
+        "t": 8
+      },
+      {
+        "lang": "ru",
+        "text": "Остановись на миг",
+        "t": 14
+      },
+      {
+        "lang": "ru",
+        "text": "Белый поезд ищет берег",
+        "t": 19
+      },
+      {
+        "lang": "ru",
+        "text": "Чай остыл на полке",
+        "t": 29
+      }
+    ],
+    "author": "Остановись на миг\nБелый поезд ищет берег\nЧай остыл на полке\nОкна смотрят в сад"
+  },
+  "hold-en": {
+    "split": "holdout",
+    "phrase": [
+      {
+        "lang": "en",
+        "text": "We saw the northern lights",
+        "t": 3
+      },
+      {
+        "lang": "en",
+        "text": "Listen to the falling rain",
+        "t": 8
+      },
+      {
+        "lang": "en",
+        "text": "Oh here comes the moon",
+        "t": 13
+      },
+      {
+        "lang": "en",
+        "text": "Listen to the falling rain",
+        "t": 18
+      },
+      {
+        "lang": "en",
+        "text": "Tomorrow starts with you",
+        "t": 29
+      }
+    ],
+    "author": "Listen to the falling rain\nWe saw the northern lights\nTomorrow starts with you\nWe should not cross the bridge"
+  },
+  "hold-mixed": {
+    "split": "holdout",
+    "phrase": [
+      {
+        "lang": "ru",
+        "text": "Мост качается на ветру",
+        "t": 2
+      },
+      {
+        "lang": "en",
+        "text": "I will remember your voice",
+        "t": 7
+      },
+      {
+        "lang": "en",
+        "text": "Just one more time",
+        "t": 13
+      },
+      {
+        "lang": "ru",
+        "text": "Мост качается на ветру",
+        "t": 20
+      },
+      {
+        "lang": "ru",
+        "text": "Письмо осталось дома",
+        "t": 29
+      }
+    ],
+    "author": "Мост качается на ветру\nПисьмо осталось дома\nI will remember your voice\nДорога ждёт меня"
+  }
+}
