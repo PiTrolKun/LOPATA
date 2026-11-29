@@ -110,6 +110,11 @@ public sealed partial class ScenarioNavigationControl : UserControl
             return true;
         }
         if (IsImageLayers) { LeaveImageLayers(); if (!ReturnFromScenario()) Render(); return true; }
+        if (IsProfessionalImage || IsProfessionalImagePreparation)
+        {
+            if (LeaveProfessionalImage() && !ReturnFromScenario()) Render();
+            return true;
+        }
         if (IsVisualScenario) { if (LeaveVisualScenario() && !ReturnFromScenario()) Render(); return true; }
         if (IsGameSounds) { if (LeaveGameSounds() && !ReturnFromScenario()) Render(); return true; }
         if (IsOneC) { if (OneCView?.Checkpoint() == false) return true; IsOneC = false; Render(); return true; }
@@ -170,6 +175,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
         IsSongClip = false;
         IsShorts = false;
         if (VideoPreparation?.Checkpoint() == false) return;
+        if (!LeaveProfessionalImage()) return;
         IsVisualConstructor = false;
         IsNeuroConstructor = false;
         IsVideoPreparation = false;
@@ -197,6 +203,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
         var node = ScenarioNavigationCatalog.Get(id);
         if (node.Kind != ScenarioNavigationKind.Direction || !node.IsAvailable) return;
         if (VideoPreparation?.Checkpoint() == false) return;
+        if (!LeaveProfessionalImage()) return;
         IsVisualConstructor = false;
         IsNeuroConstructor = false;
         IsVideoPreparation = false;
@@ -210,7 +217,8 @@ public sealed partial class ScenarioNavigationControl : UserControl
 
     public void OpenScenario(string id) => OpenScenario(id, prepareShorts: true);
 
-    internal void OpenScenario(string id, bool prepareShorts, bool prepareVisual = true)
+    internal void OpenScenario(string id, bool prepareShorts, bool prepareVisual = true,
+        Action? openProfessionalImageResult = null)
     {
         if (id == ScenarioNavigationCatalog.ExternalAgents)
         {
@@ -218,6 +226,9 @@ public sealed partial class ScenarioNavigationControl : UserControl
                 new ExternalAgentConnectionWindow(owner, _localize).ShowDialog();
             return;
         }
+        var leavingProfessionalImage = (IsProfessionalImage || IsProfessionalImagePreparation)
+            && id != ScenarioNavigationCatalog.ProfessionalImage;
+        if (leavingProfessionalImage && IsProfessionalImage && !ProfessionalImageWorkspace!.CanLeave()) return;
         if (!LeaveCharacterKnowledge() || !LeaveAnimatedAssets()) return;
         if (id == ScenarioNavigationCatalog.VisualScenario)
         {
@@ -229,6 +240,11 @@ public sealed partial class ScenarioNavigationControl : UserControl
         if (id == ScenarioNavigationCatalog.Shorts && prepareShorts && PrepareShorts?.Invoke() == false) return;
         if (!LeaveGameSounds()) return;
         if (!LeaveOneC()) return;
+        if (leavingProfessionalImage)
+        {
+            if (!LeaveProfessionalImage()) return;
+            Render();
+        }
         LeaveSpeechAssets();
         if (id == ScenarioNavigationCatalog.LivingArcade)
         {
@@ -320,7 +336,10 @@ public sealed partial class ScenarioNavigationControl : UserControl
         else
         {
             if (leftVisualConstructor) Render();
-            ScenarioRequested?.Invoke(node.EntryTargetId);
+            if (id == ScenarioNavigationCatalog.ProfessionalImage && openProfessionalImageResult is not null)
+                openProfessionalImageResult();
+            else
+                ScenarioRequested?.Invoke(node.EntryTargetId);
         }
     }
 
@@ -435,6 +454,13 @@ public sealed partial class ScenarioNavigationControl : UserControl
             StateChanged?.Invoke();
             return;
         }
+        if (IsProfessionalImagePreparation)
+        {
+            _professionalImagePreparation!.Configure(_localize);
+            StateChanged?.Invoke();
+            return;
+        }
+        if (IsProfessionalImage) { StateChanged?.Invoke(); return; }
         if (IsVisualScenario) { Content = VisualWorkspace; StateChanged?.Invoke(); return; }
         if (IsGameSounds) { GameSoundsView!.Configure(_localize); Content = GameSoundsView; StateChanged?.Invoke(); return; }
         if (IsOneC) { OneCView!.Configure(_localize); Content = OneCView; StateChanged?.Invoke(); return; }

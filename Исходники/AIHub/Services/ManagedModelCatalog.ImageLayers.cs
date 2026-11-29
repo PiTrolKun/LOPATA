@@ -28,7 +28,11 @@ public static partial class ManagedModelCatalog
         InstallDirectory = CombineIfRoot(modelsRoot, "Vision", "SAM2.1-Hiera-Tiny", ImageLayerSam2Revision[..12]),
         Origin = ManagedModelOrigins.PredefinedScenario,
         RuntimeBackend = "Transformers SAM 2 / PyTorch CPU",
-        Consumers = [Consumer(ScenarioNavigationCatalog.ImageLayers, "Разбор изображения на слои", "scenario_bundle")],
+        Consumers =
+        [
+            Consumer(ScenarioNavigationCatalog.ImageLayers, "Разбор изображения на слои", "scenario_bundle"),
+            Consumer(ScenarioNavigationCatalog.ProfessionalImage, "Профессиональный генератор", "scenario_bundle")
+        ],
         Files =
         [
             SamFile("model.safetensors", 155_908_064, "48c14467e5cf9e51870511feb72c89688e82dd74523142c0538b663e193ac2a7", "main_model"),

@@ -11,7 +11,12 @@ public partial class MainWindow
         ScenarioNavigationPage.AttachSandboxHistory(PreviousWorkExpander);
         ScenarioNavigationPage.StateChanged += RefreshScenarioNavigationState;
         ScenarioNavigationPage.StateChanged += RefreshLivingArcadeHeader;
-        ScenarioNavigationPage.IsVisibleChanged += (_, _) => RefreshWorkStartWorkspaceLayout();
+        ScenarioNavigationPage.IsVisibleChanged += (_, _) =>
+        {
+            RefreshWorkStartWorkspaceLayout();
+            RefreshProfessionalImageModelControls();
+            RefreshProfessionalPromptInput();
+        };
         ScenarioNavigationPage.VideoPreparationCreated += ConfigureVideoConcept;
         ScenarioNavigationPage.SongClipCreated += ConfigureSongClip;
         ScenarioNavigationPage.OpenVisualWorkspace = ConfigureVisualScenario;
@@ -93,6 +98,9 @@ public partial class MainWindow
                 case ScenarioNavigationCatalog.ImageGeneration:
                     OpenImageGenerationScenario();
                     break;
+                case ScenarioNavigationCatalog.ProfessionalImage:
+                    OpenProfessionalImagePreparation();
+                    break;
                 case ScenarioNavigationCatalog.Island:
                     OpenIslandEditor();
                     break;
@@ -139,13 +147,17 @@ public partial class MainWindow
     private void RefreshScenarioNavigationState()
     {
         RefreshWorkStartWorkspaceLayout();
+        RefreshProfessionalImageModelControls();
+        RefreshProfessionalPromptInput();
         if (WorkStartPage.Visibility != Visibility.Visible) return;
         if (ScenarioNavigationPage.IsShorts && ScenarioNavigationPage.Shorts is { } shorts) ConfigureShorts(shorts);
         BackFromWorkStartButton.Visibility = ScenarioNavigationPage.IsVideoPreparation || ScenarioNavigationPage.IsSongClip
             || ScenarioNavigationPage.IsLetItOutChat || ScenarioNavigationPage.IsLivingArcade || ScenarioNavigationPage.IsVisualConstructor
+            || ScenarioNavigationPage.IsProfessionalImage
             ? Visibility.Collapsed : Visibility.Visible;
         if (ScenarioNavigationPage.IsAnimatedAssets || ScenarioNavigationPage.IsAnimatedAssetsPreparation
-            || ScenarioNavigationPage.IsImageLayers || ScenarioNavigationPage.IsCharacterKnowledge || ScenarioNavigationPage.IsNeuroConstructor
+            || ScenarioNavigationPage.IsImageLayers || ScenarioNavigationPage.IsProfessionalImage || ScenarioNavigationPage.IsProfessionalImagePreparation
+            || ScenarioNavigationPage.IsCharacterKnowledge || ScenarioNavigationPage.IsNeuroConstructor
             || ScenarioNavigationPage.IsVisualConstructor) { StatusText.Text = ""; return; }
         if (ScenarioNavigationPage.IsVisualScenario || ScenarioNavigationPage.IsShorts || ScenarioNavigationPage.IsVideoPreparation || ScenarioNavigationPage.IsSongClip || ScenarioNavigationPage.IsLetItOutChat || ScenarioNavigationPage.IsLivingArcade) { StatusText.Text = ""; return; }
         if (ScenarioNavigationPage.PlaceholderScenarioId is not null) { StatusText.Text = L("Navigation.Soon"); return; }
@@ -154,6 +166,14 @@ public partial class MainWindow
         if (ScenarioNavigationPage.IsSandboxLanding) RefreshPreviousSessions();
         StatusText.Text = L(ScenarioNavigationPage.IsSandboxLanding
             ? "Navigation.SandboxStatus" : "Status.WorkStartOpened");
+    }
+
+    private void RefreshProfessionalImageModelControls()
+    {
+        var controls = ScenarioNavigationPage.IsVisible && ScenarioNavigationPage.IsProfessionalImage
+            ? ScenarioNavigationPage.ProfessionalImageWorkspace?.ModelControls : null;
+        ProfessionalImageModelControlsHost.Content = controls;
+        ProfessionalImageModelControlsHost.Visibility = controls is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     internal bool ShowNeuroConstructorResult(string projectId, string? runId = null)

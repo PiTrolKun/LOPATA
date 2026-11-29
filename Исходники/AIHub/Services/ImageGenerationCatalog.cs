@@ -7,6 +7,7 @@ namespace AIHub.Services;
 public static class ImageGenerationCatalog
 {
     public const string BackgroundKind = "image_generation.simple";
+    internal const int PromptLengthLimit = 32000;
     private static readonly Dictionary<string, string> RetiredModelNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ["qwen-image-21-turbo-full"] = "Qwen-Image-2.1 Turbo · BF16 (Qwen)",
@@ -73,7 +74,7 @@ public static class ImageGenerationCatalog
     {
         var model = Get(request.ModelId);
         if (!Guid.TryParseExact(request.Id, "N", out _) || !Enum.IsDefined(request.OutputFormat)
-            || string.IsNullOrWhiteSpace(request.Prompt) || request.Prompt.Length > 32000
+            || string.IsNullOrWhiteSpace(request.Prompt) || request.Prompt.Length > PromptLengthLimit
             || request.Seeds.Length is < 1 or > 4 || request.Seeds.Any(s => s < 0 || s > int.MaxValue)
             || request.Width < 256 || request.Height < 256 || request.Width > model.MaximumSide || request.Height > model.MaximumSide
             || request.Width % 64 != 0 || request.Height % 64 != 0)

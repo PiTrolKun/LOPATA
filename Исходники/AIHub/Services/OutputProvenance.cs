@@ -16,6 +16,8 @@ public sealed record OutputProvenance
     // Deserializing every history entry must not repeatedly enter the native type loader.
     public string ProgramVersion { get; init; } = ApplicationBuildVersion.Value;
     public string Scenario { get; init; } = "";
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Author { get; init; }
     public DateTimeOffset ExportedUtc { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? CreatedUtc { get; init; }
     public double? GenerationSeconds { get; init; }

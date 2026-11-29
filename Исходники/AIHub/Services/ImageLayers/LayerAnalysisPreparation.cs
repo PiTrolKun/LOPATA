@@ -53,29 +53,7 @@ internal sealed class LayerAnalysisPreparation(ManagedModelLibraryStore library,
         var expected = ManagedModelCatalog.CreatePredefined(storage).Where(card => ids.Contains(card.ModelArtifactId)).ToArray();
         if (expected.Length != ids.Length) throw new InvalidDataException("ImageLayers.Components");
         await ComponentLicenseGate.EnsureAsync(Licenses(gemma, method, parts, extra, text), token);
-        if (expected.Length > 0)
-        {
-            using var transferGate = await ModelStorageWorkGate.Current.EnterWorkAsync(token);
-            using var acquisition = new ManagedModelAcquisitionService(library) { MaximumParallelConnections = parallel };
-            var ready = true;
-            foreach (var pinned in expected)
-            {
-                var previous = library.Load(pinned.ModelArtifactId);
-                if (previous is null || previous.Revision != pinned.Revision || !Directory.Exists(previous.InstallDirectory)
-                    || previous.Files.Count != pinned.Files.Count || pinned.Files.Any(file => !previous.Files.Any(existing =>
-                        existing.RelativePath == file.RelativePath && existing.SizeBytes == file.SizeBytes
-                        && existing.Sha256.Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))))
-                {
-                    if (string.IsNullOrEmpty(pinned.InstallDirectory)) throw new InvalidDataException("Generation.StorageRequired");
-                    library.Upsert(pinned);
-                }
-                var card = await acquisition.VerifyAsync(pinned.ModelArtifactId, progress, token);
-                if (card.Status != ManagedModelStatuses.Installed && download)
-                    card = await acquisition.DownloadAsync(pinned.ModelArtifactId, progress, token);
-                ready &= card.Status == ManagedModelStatuses.Installed;
-            }
-            if (!ready) return false;
-        }
+        if (expected.Length > 0 && !await PrepareModelsAsync(expected, download, progress, token)) return false;
         if (extra.UsesScene() && LlamaRuntimeSelector.InstalledBundles().Count == 0)
         {
             if (!download) return false;
@@ -84,14 +62,62 @@ internal sealed class LayerAnalysisPreparation(ManagedModelLibraryStore library,
             else
                 await new ComponentManager().DownloadAndInstallAsync(HardwareRuntimeCatalog.LlamaCpuId, null, token);
         }
-        if (useTorch)
-        {
-            var manager = new ComponentManager();
-            var cpu = manager.GetStatus().Single(component => component.Entry.Id == Cpu.Id);
-            if (!cpu.IsAvailable && download) cpu = await manager.DownloadAndInstallAsync(Cpu.Id, null, token);
-            if (!cpu.IsAvailable) return false;
-        }
+        if (useTorch && !await PrepareTorchAsync(download, token)) return false;
         var portrait = UsesPortrait(parts, extra, text);
         return useTorch && !portrait || await LayerRasterRuntime.PrepareAsync(download, progress, token, portrait);
+    }
+
+    internal async Task<bool> PrepareSamPointsAsync(bool download, IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
+    {
+        using var audit = ComponentAudit.CaptureOperation();
+        var sam = ManagedModelCatalog.CreatePredefined(storage)
+            .SingleOrDefault(card => card.ModelArtifactId == ManagedModelCatalog.ImageLayerSam2Id)
+            ?? throw new InvalidDataException("ImageLayers.Components");
+        await ComponentLicenseGate.EnsureAsync([sam.ModelArtifactId, .. Cpu.LicenseIds], token);
+        return await PrepareModelsAsync([sam], download, progress, token) && await PrepareTorchAsync(download, token);
+    }
+
+    private async Task<bool> PrepareModelsAsync(ManagedModelArtifactCard[] models, bool download,
+        IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
+    {
+        using var transferGate = await ModelStorageWorkGate.Current.EnterWorkAsync(token);
+        using var acquisition = new ManagedModelAcquisitionService(library) { MaximumParallelConnections = parallel };
+        var ready = true;
+        foreach (var pinned in models)
+        {
+            var previous = library.Load(pinned.ModelArtifactId);
+            if (previous is null || previous.Revision != pinned.Revision || !Directory.Exists(previous.InstallDirectory)
+                || previous.Files.Count != pinned.Files.Count || pinned.Files.Any(file => !previous.Files.Any(existing =>
+                    existing.RelativePath == file.RelativePath && existing.SizeBytes == file.SizeBytes
+                    && existing.Sha256.Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))))
+            {
+                if (string.IsNullOrEmpty(pinned.InstallDirectory)) throw new InvalidDataException("Generation.StorageRequired");
+                library.Upsert(pinned);
+            }
+            else
+            {
+                var newConsumers = pinned.Consumers.Where(consumer =>
+                    !previous.Consumers.Any(existing => string.Equals(existing.Id, consumer.Id, StringComparison.OrdinalIgnoreCase)))
+                    .ToArray();
+                if (newConsumers.Length > 0)
+                {
+                    previous.Consumers.AddRange(newConsumers);
+                    library.Upsert(previous);
+                }
+            }
+            var card = await acquisition.VerifyAsync(pinned.ModelArtifactId, progress, token);
+            if (card.Status != ManagedModelStatuses.Installed && download)
+                card = await acquisition.DownloadAsync(pinned.ModelArtifactId, progress, token);
+            ready &= card.Status == ManagedModelStatuses.Installed;
+        }
+        return ready;
+    }
+
+    private static async Task<bool> PrepareTorchAsync(bool download, CancellationToken token)
+    {
+        var manager = new ComponentManager();
+        var cpu = manager.GetStatus().Single(component => component.Entry.Id == Cpu.Id);
+        if (!cpu.IsAvailable && download) cpu = await manager.DownloadAndInstallAsync(Cpu.Id, null, token);
+        return cpu.IsAvailable;
     }
 }

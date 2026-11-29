@@ -9,9 +9,15 @@ internal static class LayerSamBatch
     internal static OutputModelUse Model => new(ManagedModelCatalog.ImageLayerSam2Id, ManagedModelCatalog.ImageLayerSam2Name,
         ManagedModelCatalog.ImageLayerSam2Revision, "pixel segmentation");
 
-    internal static async Task<LayerMask[]> RunAsync(ManagedModelLibraryStore library, LayerSource source, Rectangle area,
-        LayerMap[] targets, CancellationToken token)
+    internal static Task<LayerMask[]> RunAsync(ManagedModelLibraryStore library, LayerSource source, Rectangle area,
+        LayerMap[] targets, CancellationToken token) =>
+        RunWorkerAsync(library, source, area, "boxes.json", JsonSerializer.Serialize(targets.Select(target => target.Box)),
+            (folder, ct) => LayerRasterBatch.ReadMasksAsync(source, area, folder, targets.Length, ct), token);
+
+    internal static async Task<LayerMask[]> RunWorkerAsync(ManagedModelLibraryStore library, LayerSource source, Rectangle area,
+        string inputName, string input, Func<string, CancellationToken, Task<LayerMask[]>> readMasks, CancellationToken token)
     {
+        using var audit = ComponentAudit.CaptureOperation();
         var model = await ManagedModelRuntimeAudit.VerifyAsync(library, ManagedModelCatalog.ImageLayerSam2Id, token);
         var runtime = await ManagedPythonRuntime.ResolveAsync("cpu", token, probeCpuWithTorch: false);
         using var worker = typeof(LayerSamBatch).Assembly.GetManifestResourceStream("AIHub.ImageLayers.Sam2")
@@ -22,10 +28,9 @@ internal static class LayerSamBatch
         try
         {
             await File.WriteAllBytesAsync(Path.Combine(folder, "source.png"), source.Encode(area, forModel: false), token);
-            await File.WriteAllTextAsync(Path.Combine(folder, "boxes.json"),
-                JsonSerializer.Serialize(targets.Select(target => target.Box)), token);
+            await File.WriteAllTextAsync(Path.Combine(folder, inputName), input, token);
             await LayerRasterRuntime.RunAsync(runtime.Python, folder, code, [folder, model.InstallDirectory], token, "ImageLayers.Sam2");
-            return await LayerRasterBatch.ReadMasksAsync(source, area, folder, targets.Length, token);
+            return await readMasks(folder, token);
         }
         finally { Directory.Delete(folder, recursive: true); }
     }

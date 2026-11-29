@@ -1,4 +1,4 @@
-"""Build still-image masks from the frame and normalized target boxes."""
+"""Build still-image masks from a positive point or normalized target boxes."""
 
 import json
 import math
@@ -57,6 +57,29 @@ class Sam2Image:
         result[top:bottom, left:right] = mask
         return result, score
 
+    @torch.inference_mode()
+    def point_masks(self, image, point):
+        x, y = point
+        model_height, model_width = self.size
+        points = torch.tensor([[[[x * model_width / image.width, y * model_height / image.height]]]])
+        result = self.model(image_embeddings=self.embed(image), input_points=points,
+                            input_labels=torch.ones((1, 1, 1), dtype=torch.long), multimask_output=True)
+        scores = result.iou_scores[0, 0].tolist()
+        ranked = sorted((index for index, score in enumerate(scores) if math.isfinite(score)),
+                        key=lambda index: scores[index], reverse=True)
+        masks = []
+        for index in ranked:
+            logits = F.interpolate(result.pred_masks[0, 0, index][None, None],
+                                   (image.height, image.width), mode="bilinear", align_corners=False)
+            if not logits[0, 0, y, x] > 0:
+                continue
+            packed = np.packbits((logits[0, 0] > 0).numpy(), bitorder="little").tobytes()
+            if packed not in masks:
+                masks.append(packed)
+                if len(masks) == 3:
+                    break
+        return masks
+
 
 def main(folder, weights):
     torch.set_num_threads(min(os.cpu_count() or 1, 8))
@@ -64,10 +87,18 @@ def main(folder, weights):
     with Image.open(folder / "source.png") as opened:
         rgba = opened.convert("RGBA")
         image = Image.alpha_composite(Image.new("RGBA", rgba.size, (255, 255, 255, 255)), rgba).convert("RGB")
-    targets = json.loads((folder / "boxes.json").read_text(encoding="utf-8"))
+    point_file = folder / "point.json"
+    from_point = point_file.is_file()
+    prompts = json.loads((point_file if from_point else folder / "boxes.json").read_text(encoding="utf-8"))
     worker = Sam2Image(weights)
+    if from_point:
+        masks = worker.point_masks(image, prompts)
+        for index, mask in enumerate(masks):
+            (folder / f"output-{index}.bits").write_bytes(mask)
+        (folder / "points-count.txt").write_text(str(len(masks)), encoding="ascii")
+        return
     frame_embedding = None
-    for index, target in enumerate(targets):
+    for index, target in enumerate(prompts):
         box = [value * extent / 1000 for value, extent in zip(target, image.size * 2)]
         small = min(target[2] - target[0], target[3] - target[1]) < 50
         if small:

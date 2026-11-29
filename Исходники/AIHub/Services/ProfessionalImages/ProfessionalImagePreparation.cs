@@ -1,0 +1,97 @@
+using System.IO;
+using AIHub.Models;
+using AIHub.Services.ImageLayers;
+using AIHub.Services.VisualScenario;
+
+namespace AIHub.Services.ProfessionalImages;
+
+internal sealed record ProfessionalImagePreparationItem(string Id, string Name, string UseKey,
+    Func<bool, IProgress<ManagedModelDownloadProgress>?, CancellationToken, Task<bool>> Prepare);
+
+internal static class ProfessionalImagePreparation
+{
+    internal static IEnumerable<ProfessionalImagePreparationItem> Items(StorageSettings storage, int connections)
+    {
+        var components = new VisualComponents(storage, connections);
+        foreach (var id in ProfessionalImageExecutor.Profiles)
+        {
+            yield return new(id, ImageGenerationCatalog.DisplayName(id), "QwenUse", async (download, progress, token) =>
+            {
+                if (!ImageGenerationCatalog.SupportsEngineSet(ImageGenerationCatalog.Get(id), EngineSetSelection.ActiveId))
+                    throw new InvalidOperationException("Generation.Qwen.EngineSetRequired");
+                if (string.IsNullOrWhiteSpace(components.Root))
+                    throw new InvalidOperationException("Generation.StorageRequired");
+                if ((!download && !components.ArtistPresent(id))
+                    || await components.PrepareArtistAsync(id, images: true, download, progress, token) is null)
+                    return false;
+                return await VerifyImageRuntimeAsync(download, progress, token);
+            });
+        }
+
+        yield return new("SAM", ManagedModelCatalog.ImageLayerSam2Name, "SamUse", async (download, progress, token) =>
+        {
+            var library = new ManagedModelLibraryStore();
+            var card = library.Load(ManagedModelCatalog.ImageLayerSam2Id) ?? ManagedModelCatalog.CreatePredefined(storage)
+                .Single(item => item.ModelArtifactId == ManagedModelCatalog.ImageLayerSam2Id);
+            if (string.IsNullOrWhiteSpace(card.InstallDirectory))
+                throw new InvalidOperationException("Generation.StorageRequired");
+            if (!download && (!ManagedPythonRuntime.HasCpu || !card.Files.All(file =>
+                File.Exists(Path.Combine(card.InstallDirectory, file.RelativePath)))))
+                return false;
+            if (!await new LayerAnalysisPreparation(library, storage, connections).PrepareSamPointsAsync(download, progress, token))
+                return false;
+            return await PreparePythonAsync(download, [HardwareRuntimeCatalog.PythonCpuId], progress, token) is not null;
+        });
+        yield return new("JoyType", "JoyType-v1-1M", "JoyTypeUse",
+            (download, progress, token) => ProfessionalImageJoyType.PrepareAsync(download, connections, progress, token));
+    }
+
+    private static async Task<bool> VerifyImageRuntimeAsync(bool download, IProgress<ManagedModelDownloadProgress>? progress,
+        CancellationToken token)
+    {
+        var set = EngineSetSelection.ActiveId;
+        try { return await VerifyAsync(); }
+        catch (Exception error) when (download && error is (IOException or InvalidDataException))
+        {
+            await VisualComponents.DownloadEngineSetAsync(progress, token);
+            return await VerifyAsync();
+        }
+
+        async Task<bool> VerifyAsync()
+        {
+            if (SdRuntimeSelector.AvailableExecutable(set) is not { } executable) return false;
+            var directory = Path.GetDirectoryName(executable)!;
+            await NativeEngineBundleVerifier.VerifyFilesAsync("sd", Path.GetFileName(directory), directory, token, set);
+            return true;
+        }
+    }
+
+    internal static async Task<string?> PreparePythonAsync(bool download, IReadOnlyList<string> profiles,
+        IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
+    {
+        const string cpu = HardwareRuntimeCatalog.PythonCpuId;
+        var manager = new ComponentManager();
+        var installed = manager.GetStatus().Where(item => item.IsAvailable && profiles.Contains(item.Entry.Id)).ToArray();
+        foreach (var item in installed)
+        {
+            try
+            {
+                var directory = manager.GetInstallDirectory(item.Entry);
+                await PythonRuntimeBundleVerifier.VerifyAsync(HardwareRuntimeCatalog.PythonProfile(item.Entry.Id), directory, token);
+                return Path.Combine(directory, "python.exe");
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException)
+            {
+                ComponentAuditFailures.Report(error);
+            }
+        }
+        if (!download) return null;
+        var report = new Progress<ComponentDownloadProgress>(item => progress?.Report(new(item.ComponentId,
+            "Python · PyTorch CPU", item.DownloadedBytes, item.TotalBytes, item.BytesPerSecond, item.Stage)));
+        var runtime = await manager.DownloadAndInstallAsync(cpu, report, token, installed.Any(item => item.Entry.Id == cpu));
+        if (!runtime.IsAvailable) return null;
+        var root = manager.GetInstallDirectory(runtime.Entry);
+        await PythonRuntimeBundleVerifier.VerifyCpuAsync(root, token);
+        return Path.Combine(root, "python.exe");
+    }
+}

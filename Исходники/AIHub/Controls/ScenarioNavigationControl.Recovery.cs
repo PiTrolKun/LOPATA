@@ -8,6 +8,7 @@ public sealed partial class ScenarioNavigationControl
         IsNeuroConstructor ? ScenarioNavigationCatalog.NeuroConstructor :
         IsCharacterKnowledge ? ScenarioNavigationCatalog.CharacterKnowledge :
         IsImageLayers ? ScenarioNavigationCatalog.ImageLayers :
+        IsProfessionalImage ? ScenarioNavigationCatalog.ProfessionalImage :
         IsGameSounds ? ScenarioNavigationCatalog.GameSounds :
         IsOneC ? ScenarioNavigationCatalog.OneC :
         IsVisualConstructor ? ScenarioNavigationCatalog.VisualConstructor :

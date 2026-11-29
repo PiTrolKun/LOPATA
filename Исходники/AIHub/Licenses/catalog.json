@@ -6299,5 +6299,39 @@
       "texts/VideoConverter-Kvazaar-LICENSE.txt",
       "texts/VideoConverter-cpuinfo-LICENSE.txt"
     ]
+  },
+  {
+    "Id": "model.joytype-v1-1m",
+    "Name": "JoyType-v1-1M",
+    "Version": "6cfa61d973a5cef43ab6f88ed34dbe935c368bc2",
+    "Author": "JDH Algo",
+    "License": "Apache-2.0",
+    "Source": "https://huggingface.co/jdh-algo/JoyType-v1-1M/tree/6cfa61d973a5cef43ab6f88ed34dbe935c368bc2",
+    "Checked": "2026-11-29",
+    "Ru": "Официальные веса JoyType для оформления надписей. Скачиваются по запросу с Hugging Face.",
+    "En": "Official JoyType weights for text styling. Downloaded on request from Hugging Face.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "2DE4817777727392F252563E60B25F24B128ABEB68E44A0FF171408A599E1575",
+    "Texts": [
+      "texts/Apache-2.0.txt"
+    ]
+  },
+  {
+    "Id": "runtime.joytype-python",
+    "Name": "JoyType Python libraries",
+    "Version": "CPython 3.12 / Diffusers 0.29.2 / Transformers 4.42.3",
+    "Author": "Hugging Face, OpenCV, NumPy, Pillow and other upstream wheel contributors",
+    "License": "Apache-2.0; BSD-3-Clause; MIT; HPND; original upstream dependency notices",
+    "Source": "https://pypi.org/project/diffusers/0.29.2/",
+    "Checked": "2026-11-29",
+    "Ru": "Отдельный комплект библиотек для JoyType. Архивы PyPI закреплены по размерам и SHA-256. Исходные уведомления сохраняются в установленных библиотеках.",
+    "En": "Separate libraries for JoyType. PyPI archives are pinned by size and SHA-256. Original notices are retained in the installed libraries.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "0BAE665FF54807BCDD96FC1103FCC5660053FA022F5B2E852B20A0164E86B933",
+    "Texts": [
+      "texts/Apache-2.0.txt"
+    ]
   }
 ]

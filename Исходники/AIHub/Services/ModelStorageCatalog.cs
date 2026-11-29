@@ -47,6 +47,9 @@ internal static class ModelStorageCatalog
             imageGroups[miniMaxIndex] = group with { VideoEncoderCopy = VideoEncoderCopy(group, Registered(video, registered)) };
         }
         var visualIds = VisualScenario.VisualComponents.Artists.ToHashSet();
+        var professionalImageIds = ProfessionalImages.ProfessionalImageExecutor.Profiles.ToHashSet();
+        var segmentation = registered.GetValueOrDefault(ManagedModelCatalog.ImageLayerSam2Id);
+        var samGroup = segmentation is null ? null : Group(segmentation.ModelArtifactId, segmentation.DisplayName, [segmentation]);
         var videoImageIds = ImageGenerationCatalog.VideoWorkspaceModels.Select(model => model.Id).ToHashSet();
         var core = Installed(ManagedModelCatalog.CreateCore(root), registered);
         ModelStorageGroup[] coreGroups = core is null ? [] : [new(ManagedModelCatalog.CoreArtifactId, core.DisplayName, [core])];
@@ -65,6 +68,8 @@ internal static class ModelStorageCatalog
         var groups = new Dictionary<string, ModelStorageGroup[]>
         {
             [ScenarioNavigationCatalog.ImageGeneration] = imageGroups,
+            [ScenarioNavigationCatalog.ProfessionalImage] = [.. imageGroups.Where(group => professionalImageIds.Contains(group.Id)),
+                .. (samGroup is null ? Array.Empty<ModelStorageGroup>() : new[] { samGroup })],
             [ScenarioNavigationCatalog.VisualScenario] = imageGroups.Where(group => visualIds.Contains(group.Id)).ToArray(),
             [ScenarioNavigationCatalog.VideoGeneration] =
                 [.. imageGroups.Where(group => videoImageIds.Contains(group.Id)), .. videoBundles.OfType<ModelStorageGroup>()],

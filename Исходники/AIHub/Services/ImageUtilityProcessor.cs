@@ -55,8 +55,19 @@ public sealed partial class ImageUtilityProcessor : IImageUtilityProcessor
         return new(width, height, frames, fields[3]);
     }
 
-    public async Task<string> ProcessAsync(ImageUtilityItem item, ImageUtilityOptions options, string outputFolder,
-        IProgress<ImageUtilityProgress>? progress = null, CancellationToken token = default, Action? checkpoint = null)
+    public Task<string> ProcessAsync(ImageUtilityItem item, ImageUtilityOptions options, string outputFolder,
+        IProgress<ImageUtilityProgress>? progress = null, CancellationToken token = default, Action? checkpoint = null) =>
+        ProcessCoreAsync(item, options, outputFolder, progress, token, checkpoint, null);
+
+    internal Task<string> ExportComposedImageAsync(string source, string destination, ImageUtilityFormat format,
+        OutputProvenance provenance, CancellationToken token) =>
+        ProcessCoreAsync(new() { Source = source, DisplayName = Path.GetFileName(source) },
+            new() { FormatOnly = true, Format = format.Id }, Path.GetDirectoryName(destination)!, null, token, null,
+            (destination, provenance));
+
+    private async Task<string> ProcessCoreAsync(ImageUtilityItem item, ImageUtilityOptions options, string outputFolder,
+        IProgress<ImageUtilityProgress>? progress, CancellationToken token, Action? checkpoint,
+        (string Destination, OutputProvenance Provenance)? export)
     {
         using var auditOperation = ComponentAudit.CaptureOperation();
         var method = ImageUtilityCatalog.GetMethod(options.MethodId);
@@ -106,9 +117,12 @@ public sealed partial class ImageUtilityProcessor : IImageUtilityProcessor
             // Capture provenance alongside the used input, before a long model operation can
             // let an external writer replace the original file and its named streams.
             var sourceXmp = Path.Combine(scratch, "source.xmp");
-            try { await RunAsync([copiedSource + "[0]", "xmp:" + sourceXmp], token); }
-            catch (ImageUtilityException) { /* A source may have no XMP profile. */ }
-            var facts = await ImageUtilitySourceHistory.MergeAsync(ImageUtilityProvenance.Create(options, method),
+            if (export is null)
+            {
+                try { await RunAsync([copiedSource + "[0]", "xmp:" + sourceXmp], token); }
+                catch (ImageUtilityException) { /* A source may have no XMP profile. */ }
+            }
+            var facts = export?.Provenance ?? await ImageUtilitySourceHistory.MergeAsync(ImageUtilityProvenance.Create(options, method),
                 copiedSource, sourceXmp, item.LocalPath, token);
             var input = source;
             if (!options.FormatOnly && method.IsAi)
@@ -196,7 +210,14 @@ public sealed partial class ImageUtilityProcessor : IImageUtilityProcessor
             await using (var resultStream = File.OpenRead(temporaryOutput))
                 item.PreparedOutputSha256 = Convert.ToHexString(await SHA256.HashDataAsync(resultStream, token));
             var hasStream = Lopata.Collection.CollectionAlternateOrigin.Write(temporaryOutput, facts.Json(), item.PreparedOutputSha256);
-            var output = CommitWithoutOverwrite(temporaryOutput, folder, desiredName, format.Extension, item, checkpoint, options.NamingMode is "series" or "date");
+            var output = export?.Destination ?? CommitWithoutOverwrite(temporaryOutput, folder, desiredName, format.Extension,
+                item, checkpoint, options.NamingMode is "series" or "date");
+            if (export is not null)
+            {
+                Lopata.Updates.SafeUpdatePath.RejectLinks(output);
+                token.ThrowIfCancellationRequested();
+                File.Move(temporaryOutput, output, overwrite: true);
+            }
             item.OutputPath = output;
             var recorded = CollectionExportJournal.Record(output, facts.Scenario, item.PreparedOutputSha256);
             if (!recorded) progress?.Report(new("ImageUtility.Event.CollectionNotRecorded", [Path.GetFileName(output)], IsError: true));

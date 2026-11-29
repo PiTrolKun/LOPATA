@@ -11,7 +11,8 @@ public partial class MainWindow
             (ScenarioNavigationPage.Visibility == Visibility.Visible && (ScenarioNavigationPage.IsSongClip ||
                 ScenarioNavigationPage.IsLivingArcade || ScenarioNavigationPage.IsOneC || ScenarioNavigationPage.IsGameSounds
                 || ScenarioNavigationPage.IsVisualScenario || ScenarioNavigationPage.IsVisualConstructor || ScenarioNavigationPage.IsAnimatedAssets
-                || ScenarioNavigationPage.IsImageLayers || ScenarioNavigationPage.IsCharacterKnowledge));
+                || ScenarioNavigationPage.IsImageLayers || ScenarioNavigationPage.IsProfessionalImage
+                || ScenarioNavigationPage.IsCharacterKnowledge));
         if (ScenarioNavigationPage.Visibility == Visibility.Visible && ScenarioNavigationPage.IsLetItOutChat)
         {
             WorkStartPage.MaxWidth = double.PositiveInfinity;

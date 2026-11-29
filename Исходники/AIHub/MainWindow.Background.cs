@@ -1,6 +1,7 @@
 using System.Windows.Threading;
 using AIHub.Models;
 using AIHub.Services;
+using AIHub.Services.ProfessionalImages;
 
 namespace AIHub;
 
@@ -35,6 +36,7 @@ public partial class MainWindow
         _backgroundOperations.Register(Services.NeuroConstructor.NeuroService.PackageKindId, Services.NeuroConstructor.NeuroService.RestorePackageAsync);
         RegisterFinancialBackgroundOperation();
         RegisterImageGenerationBackgroundOperation();
+        RegisterProfessionalImageBackgroundOperation();
         RegisterVectorBackgroundOperation();
         RegisterImageUtilityBackgroundOperation();
         RegisterRagBookBackgroundOperation();
@@ -191,7 +193,7 @@ public partial class MainWindow
                 LastInspectorFailure: { } issue } && issue.Id != _shownBackgroundDiagnosis && ApplicationInspector.Explain(issue) is { } reason)
         {
             _shownBackgroundDiagnosis = issue.Id;
-            StatusText.Text = reason;
+            StatusText.Text = state.Detail == ProfessionalImageJoyType.Filtered ? L(ProfessionalImageJoyType.Filtered) : reason;
         }
         _applicationTray?.SetOperation(_backgroundOperations?.HasPending == true ? state?.Phase : null,
             _backgroundCountdown.IsActive ? _backgroundCountdown.Remaining(DateTimeOffset.UtcNow) : null);
@@ -279,6 +281,8 @@ public partial class MainWindow
     {
         OwnedProcessRegistry.Log("background_command_failed", "Application", detail: error.GetType().Name);
         if (error is InspectorDeferredException deferred) { StatusText.Text = deferred.Warning; return; }
+        if (error is BackgroundOperationFailedException { Message: ProfessionalImageJoyType.Filtered })
+        { StatusText.Text = L(ProfessionalImageJoyType.Filtered); return; }
         if (ApplicationInspector.Explain(GenerationInspectorAttempt.Evidence(error)) is { } explanation)
         { StatusText.Text = explanation; return; }
         StatusText.Text = L(error is BackgroundOperationWaitingException waiting ? waiting.Message : "Tray.OperationFailed");
@@ -474,6 +478,12 @@ public partial class MainWindow
                 RestoreFromTray(); ShowBackgroundScenarioPage(WorkStartPage);
                 OpenImageUtilityScenario(); ImageUtilityPage.Restore(notice.Project);
                 _backgroundOperations!.Acknowledge(notice.Id);
+                return;
+            }
+            if (notice.Kind is Services.ProfessionalImages.ProfessionalImageExecutor.BackgroundKind
+                or Services.ProfessionalImages.ProfessionalObjectWork.Kind or Services.ProfessionalImages.ProfessionalImageTextWork.Kind)
+            {
+                OpenProfessionalImageBackgroundResult(notice);
                 return;
             }
             if (notice.Kind is Controls.VisualScenario.VisualScenarioControl.DrawingKind or Services.VisualScenario.VisualAdvisor.ChatKind

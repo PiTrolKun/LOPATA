@@ -14,9 +14,11 @@ public partial class MainWindow
         var chat = ScenarioNavigationPage.LetItOutChat;
         if (chat?.IsVisible != true)
         {
+            if (ShowProfessionalPromptInput()) return;
             UpdateCoreMemoryIndicator(_debugChatWindow is null ? CoreMemoryStatus.Inactive() : _debugMemoryStatus);
             var description = CoreMemoryIndicatorPanel.ToolTip?.ToString() ?? "";
             System.Windows.Automation.AutomationProperties.SetName(CoreMemoryProgressBar, description);
+            System.Windows.Automation.AutomationProperties.SetName(CoreMemoryTrimButton, description);
             System.Windows.Automation.AutomationProperties.SetHelpText(CoreMemoryTrimButton, description);
             CoreMemoryTrimButton.IsEnabled = false; return;
         }

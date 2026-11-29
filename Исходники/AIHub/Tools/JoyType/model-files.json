@@ -1,0 +1,87 @@
+[
+  {
+    "Path": "controlnet/config.json",
+    "Size": 1212,
+    "Sha256": "7d36254f2f95d3cbcc4d1ebe3910ca657933ad80db72c5505a1a8c8059a2258a"
+  },
+  {
+    "Path": "controlnet/diffusion_pytorch_model.safetensors",
+    "Size": 1445157120,
+    "Sha256": "362c0647304771a4acaaa08ad5b0896ed28fa297074694d42e001d831eee6a71"
+  },
+  {
+    "Path": "feature_extractor/preprocessor_config.json",
+    "Size": 782,
+    "Sha256": "a2f7950d5ba5223d2f075482f2203e724c071d943708470d4a8d4612a711161d"
+  },
+  {
+    "Path": "model_index.json",
+    "Size": 651,
+    "Sha256": "86e14598463570bc7e7cc3d63cba378bdc176a8c02c6ca838d919771f028f7d0"
+  },
+  {
+    "Path": "safety_checker/config.json",
+    "Size": 690,
+    "Sha256": "367d7c274db2332778365edf54ed065a4ef19d9b6f6adcdbb1ac3627a421a2bc"
+  },
+  {
+    "Path": "safety_checker/model.safetensors",
+    "Size": 1215979664,
+    "Sha256": "fb351a5ded815c3ff744968ad9c6b218d071b9d313d04f35e813b84b4c0ffde8"
+  },
+  {
+    "Path": "scheduler/scheduler_config.json",
+    "Size": 374,
+    "Sha256": "06a038b4d168c3f62d2a63e1f28a3278696f768bb48ab86be8607bd0e71483fb"
+  },
+  {
+    "Path": "text_encoder/config.json",
+    "Size": 560,
+    "Sha256": "7474439db5eeb05ba75f41d72b39cd931823ae041fec30d2102826dc52f02797"
+  },
+  {
+    "Path": "text_encoder/model.safetensors",
+    "Size": 492265168,
+    "Sha256": "778d02eb9e707c3fbaae0b67b79ea0d1399b52e624fb634f2f19375ae7c047c3"
+  },
+  {
+    "Path": "tokenizer/merges.txt",
+    "Size": 524619,
+    "Sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"
+  },
+  {
+    "Path": "tokenizer/special_tokens_map.json",
+    "Size": 588,
+    "Sha256": "2cdb3b8331a60c92fc1e55a13e9fd61fd2293c5a51275fdcccd62b780052530e"
+  },
+  {
+    "Path": "tokenizer/tokenizer_config.json",
+    "Size": 705,
+    "Sha256": "6bdcee9ccce2a16ca2b4c0c5ed00b42c50ea225f4472a8c4c1e963a2902c2881"
+  },
+  {
+    "Path": "tokenizer/vocab.json",
+    "Size": 1059962,
+    "Sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349"
+  },
+  {
+    "Path": "unet/config.json",
+    "Size": 1731,
+    "Sha256": "2b0563754d4c456e4b7240ad1222e8816cf77021271e85c7e676681c1e0f5dfc"
+  },
+  {
+    "Path": "unet/diffusion_pytorch_model.safetensors",
+    "Size": 3438167536,
+    "Sha256": "bd03a5fe0e23c5aeca86c6e620690c64ed3a36672e44015a9f16abdc8c4fbef2"
+  },
+  {
+    "Path": "vae/config.json",
+    "Size": 601,
+    "Sha256": "172831d306bf8aee8bbcf54abbed73c0859fa59a10e5a55d12b33792198f975f"
+  },
+  {
+    "Path": "vae/diffusion_pytorch_model.safetensors",
+    "Size": 334643268,
+    "Sha256": "b4d2b5932bb4151e54e694fd31ccf51fca908223c9485bd56cd0e1d83ad94c49"
+  }
+]

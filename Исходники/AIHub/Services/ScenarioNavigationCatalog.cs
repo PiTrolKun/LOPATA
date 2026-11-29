@@ -32,6 +32,7 @@ public static class ScenarioNavigationCatalog
     public const string Island = "nabyscape_island";
     public const string MailHub = "smart_mail_hub";
     public const string ImageGeneration = "image_generation";
+    public const string ProfessionalImage = "professional_image";
     public const string VisualScenario = "visual_scenario";
     public const string AnimatedAssets = "animated_assets";
     public const string VideoGeneration = "video_generation";
@@ -118,6 +119,11 @@ public static class ScenarioNavigationCatalog
             tags: ["game_sounds", "game_sound_layers", "game_sound_projects", "game_sound_export"], related: [Music, LivingArcade]),
         Node(ImageGeneration, ScenarioNavigationKind.Scenario, "creation_images", "Generation.Title", "Generation.Description", "create",
             tags: ["image_generation", "image_variation", "generation_history", "image_autosave", "generation_model_switch", "generation_model_remove", "prompt_spelling", "prompt_assistant", "image_reference", "image_metadata", "image_resize", "minimax_h3_image", "image_generation_warmup"], related: [Images]),
+        Node(ProfessionalImage, ScenarioNavigationKind.Scenario, "creation_images", "ProfessionalImage.Title", "ProfessionalImage.Description", "create",
+            tags: [ProfessionalImage, "professional_image_edit", "professional_image_locks", "professional_image_variants", "professional_image_models",
+                "professional_image_selection", "professional_image_canvas_mouse", "professional_image_expand",
+                "professional_image_objects", "professional_image_tasks", "professional_image_layers", "professional_image_tools", "professional_image_palette", "professional_image_text"],
+            related: [ImageGeneration, VisualScenario]),
         Node(VisualScenario, ScenarioNavigationKind.Scenario, "creation_images", "Visual.Title", "Visual.Description", "create",
             tags: ["visual_scenario", "visual_scenario_references", "visual_sensenova_solo", "generation_model_remove"], related: [ImageGeneration]),
         Node(AnimatedAssets, ScenarioNavigationKind.Scenario, "creation_images", "Animation.Title", "Animation.Description", "smile",
@@ -258,6 +264,20 @@ public static class ScenarioNavigationCatalog
         Tag("vector_graphics", VectorGeneration), Tag("svg_generation", VectorGeneration),
         Tag("svg_viewer", VectorEditor), Tag("svg_editor", VectorEditor), Tag("svg_project", VectorEditor), Tag("svg_plasticity", VectorEditor),
         Tag("image_generation", ImageGeneration), Tag("image_variation", ImageGeneration), Tag("minimax_h3_image", ImageGeneration), Tag("image_generation_warmup", ImageGeneration),
+        new ScenarioNavigationTag(ProfessionalImage, "ProfessionalImage.Title", "ProfessionalImage.Description", ProfessionalImage),
+        new ScenarioNavigationTag("professional_image_edit", "ProfessionalImage.EditTag", "ProfessionalImage.EditTagDescription", ProfessionalImage),
+        new ScenarioNavigationTag("professional_image_locks", "ProfessionalImage.LocksTag", "ProfessionalImage.LocksTagDescription", ProfessionalImage),
+        new ScenarioNavigationTag("professional_image_variants", "ProfessionalImage.VariantsTag", "ProfessionalImage.VariantsTagDescription", ProfessionalImage),
+        new ScenarioNavigationTag("professional_image_models", "ProfessionalImage.ModelsTag", "ProfessionalImage.ModelsTagDescription", ProfessionalImage),
+        new ScenarioNavigationTag("professional_image_selection", "ProfessionalImage.ObjectSelectionTag", "ProfessionalImage.ObjectSelectionTagDescription", ProfessionalImage),
+        new ScenarioNavigationTag("professional_image_canvas_mouse", "ProfessionalImage.CanvasMouseTag", "ProfessionalImage.CanvasMouseTagDescription", ProfessionalImage),
+        new ScenarioNavigationTag("professional_image_expand", "ProfessionalImage.ExpandCanvasTag", "ProfessionalImage.ExpandCanvasTagDescription", ProfessionalImage),
+        new ScenarioNavigationTag("professional_image_tasks", "ProfessionalImage.TaskTag", "ProfessionalImage.TaskTagDescription", ProfessionalImage),
+        new ScenarioNavigationTag("professional_image_objects", "ProfessionalImage.ObjectLibrary", "ProfessionalImage.ObjectLibraryTagDescription", ProfessionalImage),
+        new ScenarioNavigationTag("professional_image_layers", "ProfessionalImage.Layers", "ProfessionalImage.LayersTagDescription", ProfessionalImage),
+        new ScenarioNavigationTag("professional_image_tools", "ProfessionalImage.ToolsTag", "ProfessionalImage.ToolsTagDescription", ProfessionalImage),
+        new ScenarioNavigationTag("professional_image_palette", "ProfessionalImage.PaletteTag", "ProfessionalImage.PaletteTagDescription", ProfessionalImage),
+        new ScenarioNavigationTag("professional_image_text", "ProfessionalImage.TextTool", "ProfessionalImage.TextTagDescription", ProfessionalImage),
         Tag("visual_scenario", VisualScenario), Tag("visual_scenario_references", VisualScenario),
         Tag("visual_sensenova_solo", VisualScenario),
         new ScenarioNavigationTag("animated_assets", "Animation.Title", "Animation.Description", AnimatedAssets),
