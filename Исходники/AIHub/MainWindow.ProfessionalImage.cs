@@ -13,7 +13,9 @@ public partial class MainWindow
 
     private void OpenProfessionalImagePreparation() =>
         ScenarioNavigationPage.ShowProfessionalImagePreparation(() => _userProfile.DisplayName, ProfessionalImageComponents,
-            ProfessionalImagePreparation.Items(_storageSettings, _appSettings.ModelDownloads.MaximumParallelConnections));
+            ProfessionalImagePreparation.Items(_storageSettings, _appSettings.ModelDownloads.MaximumParallelConnections,
+                new DelegateModelUsageGuard(id => _managedModelOperationActive || _backgroundOperations?.IsRunning == true
+                    || IsManagedModelActive(id))));
 
     private void RegisterProfessionalImageBackgroundOperation()
     {

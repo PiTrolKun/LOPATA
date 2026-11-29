@@ -13790,6 +13790,8 @@
   "ProfessionalImage.Preparation.Missing": "Требуется скачивание",
   "ProfessionalImage.Preparation.MissingProjector": "Модель установлена. Для правки нужен модуль обработки исходного изображения.",
   "ProfessionalImage.Preparation.DownloadProjector": "Скачать модуль правки",
+  "ProfessionalImage.Preparation.Remove": "Удалить модель",
+  "ProfessionalImage.Preparation.RemovalBusy": "Дождитесь завершения загрузки или другой операции с моделями.",
   "ProfessionalImage.Preparation.Canceled": "Подготовка отменена",
   "ProfessionalImage.Preparation.StorageRequired": "Укажите папку для моделей в настройках",
   "ProfessionalImage.Preparation.EngineRequired": "Выберите набор движков 002 в настройках",

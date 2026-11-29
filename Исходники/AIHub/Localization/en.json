@@ -13790,6 +13790,8 @@
   "ProfessionalImage.Preparation.Missing": "Download required",
   "ProfessionalImage.Preparation.MissingProjector": "Model installed. Editing requires the source image processor.",
   "ProfessionalImage.Preparation.DownloadProjector": "Download editing module",
+  "ProfessionalImage.Preparation.Remove": "Remove model",
+  "ProfessionalImage.Preparation.RemovalBusy": "Wait for downloads or other model operations to finish.",
   "ProfessionalImage.Preparation.Canceled": "Preparation canceled",
   "ProfessionalImage.Preparation.StorageRequired": "Set a model folder in Settings",
   "ProfessionalImage.Preparation.EngineRequired": "Select engine set 002 in Settings",

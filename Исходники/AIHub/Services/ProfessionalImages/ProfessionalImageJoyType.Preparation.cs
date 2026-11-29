@@ -72,9 +72,19 @@ internal static partial class ProfessionalImageJoyType
         IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
     {
         using var transfer = await ModelStorageWorkGate.Current.EnterWorkAsync(token);
-        const string source = "https://huggingface.co/" + ModelId;
         var library = new ManagedModelLibraryStore();
-        library.Upsert(new()
+        library.Upsert(ModelCard(files));
+        using var acquisition = new ManagedModelAcquisitionService(library) { MaximumParallelConnections = connections };
+        return (await acquisition.DownloadAsync(Component, progress, token)).Status == ManagedModelStatuses.Installed;
+    }
+
+    internal static async Task<ManagedModelArtifactCard> ReadModelCardAsync(CancellationToken token) =>
+        ModelCard(await ReadManifestAsync(Path.Combine(Tools, "model-files.json"), token));
+
+    private static ManagedModelArtifactCard ModelCard(PinnedTreeFile[] files)
+    {
+        const string source = "https://huggingface.co/" + ModelId;
+        return new()
         {
             ModelArtifactId = Component, DisplayName = "JoyType-v1-1M", Family = "JoyType",
             RepositoryId = ModelId, Revision = ModelRevision, Provider = "Hugging Face",
@@ -86,9 +96,7 @@ internal static partial class ProfessionalImageJoyType
                 RelativePath = file.Path, SizeBytes = file.Size, Sha256 = file.Sha256,
                 SourceUrl = $"{source}/resolve/{ModelRevision}/{file.Path}"
             }).ToList()
-        });
-        using var acquisition = new ManagedModelAcquisitionService(library) { MaximumParallelConnections = connections };
-        return (await acquisition.DownloadAsync(Component, progress, token)).Status == ManagedModelStatuses.Installed;
+        };
     }
 
     private static async Task InstallOverlayAsync(string python, IProgress<ManagedModelDownloadProgress>? progress,

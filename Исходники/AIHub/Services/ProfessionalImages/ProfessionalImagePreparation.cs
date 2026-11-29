@@ -8,13 +8,15 @@ namespace AIHub.Services.ProfessionalImages;
 internal enum ProfessionalImagePreparationState { Ready, Missing, MissingProjector }
 
 internal sealed record ProfessionalImagePreparationItem(string Id, string Name, string UseKey,
-    Func<bool, IProgress<ManagedModelDownloadProgress>?, CancellationToken, Task<ProfessionalImagePreparationState>> Prepare);
+    Func<bool, IProgress<ManagedModelDownloadProgress>?, CancellationToken, Task<ProfessionalImagePreparationState>> Prepare,
+    Func<CancellationToken, Task<bool>>? HasRemovableFiles = null,
+    Func<CancellationToken, Task<VisualModelRemovalPlan?>>? ReviewRemoval = null);
 
 internal static class ProfessionalImagePreparation
 {
-    internal static IEnumerable<ProfessionalImagePreparationItem> Items(StorageSettings storage, int connections)
+    internal static IEnumerable<ProfessionalImagePreparationItem> Items(StorageSettings storage, int connections, IModelUsageGuard guard)
     {
-        var components = new VisualComponents(storage, connections);
+        var components = new VisualComponents(storage, connections, guard);
         foreach (var id in ProfessionalImageExecutor.Profiles)
         {
             yield return new(id, ImageGenerationCatalog.DisplayName(id), "QwenUse", async (download, progress, token) =>
@@ -32,14 +34,17 @@ internal static class ProfessionalImagePreparation
                 if (id == VisualComponents.Base && await components.PrepareArtistProjectorAsync(download, progress, token) is null)
                     return ProfessionalImagePreparationState.MissingProjector;
                 return ProfessionalImagePreparationState.Ready;
-            });
+            }, token => Task.Run(() => components.HasRemovableFiles(id, artist: true), token),
+                token => Task.Run(() => components.ReviewRemoval(id, artist: true), token));
         }
 
+        var library = new ManagedModelLibraryStore();
+        var removal = new ManagedModelRemovalService(library, guard);
+        ManagedModelArtifactCard SamCard() => library.Load(ManagedModelCatalog.ImageLayerSam2Id)
+            ?? ManagedModelCatalog.CreatePredefined(storage).Single(item => item.ModelArtifactId == ManagedModelCatalog.ImageLayerSam2Id);
         yield return new("SAM", ManagedModelCatalog.ImageLayerSam2Name, "SamUse", async (download, progress, token) =>
         {
-            var library = new ManagedModelLibraryStore();
-            var card = library.Load(ManagedModelCatalog.ImageLayerSam2Id) ?? ManagedModelCatalog.CreatePredefined(storage)
-                .Single(item => item.ModelArtifactId == ManagedModelCatalog.ImageLayerSam2Id);
+            var card = SamCard();
             if (string.IsNullOrWhiteSpace(card.InstallDirectory))
                 throw new InvalidOperationException("Generation.StorageRequired");
             if (!download && (!ManagedPythonRuntime.HasCpu || !card.Files.All(file =>
@@ -49,10 +54,26 @@ internal static class ProfessionalImagePreparation
                 return ProfessionalImagePreparationState.Missing;
             return await PreparePythonAsync(download, [HardwareRuntimeCatalog.PythonCpuId], progress, token) is null
                 ? ProfessionalImagePreparationState.Missing : ProfessionalImagePreparationState.Ready;
-        });
+        }, token => Task.Run(() => HasRemovableFiles(SamCard()), token),
+            token => Task.Run(() => ReviewRemoval(SamCard(), removal), token));
         yield return new("JoyType", "JoyType-v1-1M", "JoyTypeUse",
             async (download, progress, token) => await ProfessionalImageJoyType.PrepareAsync(download, connections, progress, token)
-                ? ProfessionalImagePreparationState.Ready : ProfessionalImagePreparationState.Missing);
+                ? ProfessionalImagePreparationState.Ready : ProfessionalImagePreparationState.Missing,
+            async token => Directory.Exists(ProfessionalImageJoyType.ModelDirectory)
+                && HasRemovableFiles(await ProfessionalImageJoyType.ReadModelCardAsync(token)),
+            async token => ReviewRemoval(await ProfessionalImageJoyType.ReadModelCardAsync(token), removal));
+    }
+
+    private static bool HasRemovableFiles(ManagedModelArtifactCard card) =>
+        card.IsManaged && card.CanRemoveFiles && !card.IsSystem && !card.IsPinned
+        && Directory.Exists(card.InstallDirectory) && ManagedModelRemovalService.InspectScenarioFiles(card).Length > 0;
+
+    private static VisualModelRemovalPlan? ReviewRemoval(ManagedModelArtifactCard card, ManagedModelRemovalService removal)
+    {
+        removal.EnsureScenarioRemovalAllowed(card);
+        var files = ManagedModelRemovalService.InspectScenarioFiles(card);
+        return files.Length == 0 ? null : new(card.DisplayName, [card.DisplayName], [], files.Sum(file => file.Bytes),
+            () => removal.RemoveReviewedScenarioFiles(card, files));
     }
 
     private static async Task<bool> VerifyImageRuntimeAsync(bool download, IProgress<ManagedModelDownloadProgress>? progress,

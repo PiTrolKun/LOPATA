@@ -100,11 +100,39 @@ public sealed class ProfessionalImagePreparationTests
         Assert.AreEqual(Visibility.Collapsed, button.Visibility);
     }
 
+    [STATestMethod]
+    public void InstalledModelCanBeReviewedWithoutDeletingAfterCancellation()
+    {
+        var reviews = 0;
+        var removals = 0;
+        var page = new ProfessionalImagePreparationControl(key => key,
+            [
+                new("Base", "Qwen Base", "QwenUse", (_, _, _) => Task.FromResult(ProfessionalImagePreparationState.Ready),
+                    _ => Task.FromResult(true), _ =>
+                    {
+                        reviews++;
+                        return Task.FromResult<AIHub.Services.VisualScenario.VisualModelRemovalPlan?>(
+                            new("Qwen Base", ["Weights"], ["Shared VAE"], 512, () => { removals++; return 512; }));
+                    }),
+                new("JoyType", "JoyType", "JoyTypeUse", (_, _, _) => Task.FromResult(ProfessionalImagePreparationState.Missing))
+            ],
+            _ => false);
+        page.CheckAsync().GetAwaiter().GetResult();
+        var button = Action(page, "Remove.Base");
+        Assert.AreEqual(Visibility.Visible, button.Visibility);
+        Assert.AreEqual(Visibility.Collapsed, Action(page, "Remove.JoyType").Visibility);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.AreEqual(1, reviews);
+        Assert.AreEqual(0, removals);
+        Assert.IsTrue(button.IsEnabled);
+    }
+
     private static Button Action(ProfessionalImagePreparationControl page, string suffix)
     {
         var content = (StackPanel)((ScrollViewer)page.Content).Content;
         var buttons = content.Children.OfType<WrapPanel>().SelectMany(panel => panel.Children.OfType<Button>())
-            .Concat(content.Children.OfType<Border>().SelectMany(border => ((Grid)border.Child).Children.OfType<Button>()));
+            .Concat(content.Children.OfType<Border>().SelectMany(border =>
+                ((Grid)border.Child).Children.OfType<StackPanel>().SelectMany(panel => panel.Children.OfType<Button>())));
         return buttons.Single(button => AutomationProperties.GetAutomationId(button) == "ProfessionalImage.Preparation." + suffix);
     }
 }

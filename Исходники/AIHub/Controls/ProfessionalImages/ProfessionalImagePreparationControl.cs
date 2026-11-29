@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using AIHub.Models;
 using AIHub.Services;
 using AIHub.Services.ProfessionalImages;
+using AIHub.Services.VisualScenario;
 using Button = System.Windows.Controls.Button;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using ProgressBar = System.Windows.Controls.ProgressBar;
@@ -13,12 +14,16 @@ namespace AIHub.Controls.ProfessionalImages;
 
 internal sealed class ProfessionalImagePreparationControl : UserControl
 {
-    private sealed record Row(ProfessionalImagePreparationItem Item, TextBlock Use, TextBlock State, Button Download)
+    private enum Operation { Check, Download, Remove }
+
+    private sealed record Row(ProfessionalImagePreparationItem Item, TextBlock Use, TextBlock State, Button Download, Button Remove)
     {
         internal string StateKey { get; set; } = "Waiting";
+        internal bool CanRemove { get; set; }
     }
 
     private Func<string, string> _localize;
+    private readonly Func<VisualModelRemovalPlan, bool> _confirmRemoval;
     private readonly List<Row> _rows = [];
     private readonly TextBlock _title = new() { FontSize = 24, FontWeight = FontWeights.SemiBold };
     private readonly TextBlock _hint = new() { TextWrapping = TextWrapping.Wrap, Margin = new(0, 8, 0, 16) };
@@ -33,9 +38,10 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
     internal event Action? ContinueRequested;
 
     internal ProfessionalImagePreparationControl(Func<string, string> localize,
-        IEnumerable<ProfessionalImagePreparationItem> items)
+        IEnumerable<ProfessionalImagePreparationItem> items, Func<VisualModelRemovalPlan, bool>? confirmRemoval = null)
     {
         _localize = localize;
+        _confirmRemoval = confirmRemoval ?? ConfirmRemoval;
         Resources.MergedDictionaries.Add(new ResourceDictionary
         {
             Source = new Uri("/AIHub;component/Controls/SettingsResources.xaml", UriKind.Relative)
@@ -66,11 +72,15 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
             details.Children.Add(state);
             row.Children.Add(details);
             var download = Action("Download." + item.Id);
-            download.VerticalAlignment = VerticalAlignment.Center;
-            var entry = new Row(item, use, state, download);
-            download.Click += async (_, _) => await RunAsync(entry);
-            Grid.SetColumn(download, 1);
-            row.Children.Add(download);
+            var remove = Action("Remove." + item.Id);
+            var entry = new Row(item, use, state, download, remove);
+            download.Click += async (_, _) => await RunAsync(Operation.Download, entry);
+            remove.Click += async (_, _) => await RunAsync(Operation.Remove, entry);
+            var rowActions = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            rowActions.Children.Add(download);
+            rowActions.Children.Add(remove);
+            Grid.SetColumn(rowActions, 1);
+            row.Children.Add(rowActions);
             var card = new Border { Child = row, BorderThickness = new(1), CornerRadius = new(6), Margin = new(0, 0, 0, 8) };
             card.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
             card.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
@@ -102,7 +112,7 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
         Refresh();
     }
 
-    internal Task CheckAsync() => RunAsync();
+    internal Task CheckAsync() => RunAsync(Operation.Check);
 
     internal void Cancel()
     {
@@ -110,15 +120,22 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
         _operation?.Cancel();
     }
 
-    private async Task RunAsync(Row? download = null)
+    private async Task RunAsync(Operation action, Row? target = null)
     {
         if (_closed || _operation is not null) return;
+        if (action == Operation.Remove && target is not { CanRemove: true }) return;
         using var audit = ComponentAudit.CaptureOperation();
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(ApplicationBackgroundOperations.ExitToken);
         _operation = operation;
-        _status.Text = T(download is null ? "Checking" : "Downloading");
+        _status.Text = action switch
+        {
+            Operation.Download => T("Downloading"),
+            Operation.Remove => _localize("Music.Models.Remove.Preparing"),
+            _ => T("Checking")
+        };
         _progress.IsIndeterminate = true;
         Refresh();
+        string? outcome = null;
         try
         {
             var progress = new Progress<ManagedModelDownloadProgress>(item =>
@@ -129,11 +146,12 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
                     _progress.Value = Math.Clamp(100d * item.DownloadedBytes / item.TotalBytes, 0, 100);
                 _status.Text = T(_progress.IsIndeterminate ? "Checking" : "Downloading") + " · " + item.FileName;
             });
-            if (download is not null) await PrepareAsync(download, true, progress, operation.Token);
+            if (action == Operation.Download) await PrepareAsync(target!, true, progress, operation.Token);
+            if (action == Operation.Remove) outcome = await RemoveAsync(target!, operation.Token);
             foreach (var row in _rows)
             {
                 operation.Token.ThrowIfCancellationRequested();
-                if (row != download) await PrepareAsync(row, false, null, operation.Token);
+                if (action != Operation.Download || row != target) await PrepareAsync(row, false, null, operation.Token);
                 if (!_closed) Refresh();
             }
             _checked = true;
@@ -142,7 +160,7 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
         finally
         {
             _operation = null;
-            _status.Text = "";
+            _status.Text = outcome ?? "";
             if (!_closed) Refresh();
         }
     }
@@ -163,6 +181,50 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
                 _ => "Failed"
             };
         }
+        try { row.CanRemove = row.Item.HasRemovableFiles is { } inspect && await inspect(token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception error)
+        {
+            row.CanRemove = false;
+            ComponentAuditFailures.Report(error);
+        }
+    }
+
+    private async Task<string?> RemoveAsync(Row row, CancellationToken token)
+    {
+        var deleting = false;
+        try
+        {
+            var plan = await row.Item.ReviewRemoval!(token);
+            token.ThrowIfCancellationRequested();
+            if (plan is null) return _localize("Generation.Remove.Unavailable");
+            if (!_confirmRemoval(plan)) return null;
+            token.ThrowIfCancellationRequested();
+            using var lease = ModelStorageWorkGate.Current.TryBeginTransfer();
+            if (lease is null) return T("RemovalBusy");
+            deleting = true;
+            _status.Text = _localize("Music.Models.Remove.Removing");
+            var bytes = await Task.Run(plan.Remove, token);
+            return string.Format(_localize("Music.Models.Remove.Done"), ComponentCardViewModel.FormatBytes(bytes));
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception error)
+        {
+            OwnedProcessRegistry.Log("professional_model_remove_failed", row.Item.Id, detail: error.Message);
+            return _localize(deleting ? "Music.Models.Remove.PartialFailure" : "Music.Models.Remove.Blocked");
+        }
+    }
+
+    private bool ConfirmRemoval(VisualModelRemovalPlan plan)
+    {
+        if (Window.GetWindow(this) is not { } owner) return false;
+        var files = string.Join("\n", plan.Components.Select(name => "• " + name));
+        var message = string.Format(_localize("Generation.Remove.Confirm"), plan.Name, files,
+            ComponentCardViewModel.FormatBytes(plan.Bytes));
+        if (plan.Preserved.Length > 0)
+            message += "\n\n" + _localize("Music.Models.Remove.Shared") + "\n" + string.Join("\n", plan.Preserved);
+        return new ModelRemovalConfirmationDialog(owner, _localize("Generation.Remove.Title"), message,
+            _localize("Common.Cancel"), _localize("Music.Models.Remove.Action")).ShowDialog() == true;
     }
 
     private void Refresh()
@@ -182,6 +244,9 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
             row.Download.Content = T(row.StateKey == "MissingProjector" ? "DownloadProjector" : "Download");
             row.Download.Visibility = row.StateKey == "Ready" ? Visibility.Collapsed : Visibility.Visible;
             row.Download.IsEnabled = _checked && !busy && row.StateKey is not ("EngineRequired" or "StorageRequired");
+            row.Remove.Content = T("Remove");
+            row.Remove.Visibility = row.CanRemove ? Visibility.Visible : Visibility.Collapsed;
+            row.Remove.IsEnabled = _checked && !busy && row.Item.ReviewRemoval is not null;
         }
     }
 
