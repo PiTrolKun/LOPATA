@@ -15,6 +15,13 @@ $internal = [IO.File]::ReadAllText((Join-Path $root 'VERSION')).Trim() -replace 
 if (($Version -replace '-beta$', '') -ne $internal) { throw 'The release must use the current VERSION number.' }
 # poka-yoke: an ordinary release must have an authenticated predecessor for preservation.
 if (!$StandBuild -and !$PreviousManifestPath) { throw 'A production release requires -PreviousManifestPath. Use -StandBuild only for an isolated stand.' }
+if (!$StandBuild) {
+    foreach ($asset in @('LOPATA-Lopatomet-Demo.exe', 'project.zip')) {
+        if (!(Test-Path -LiteralPath (Join-Path $root "Runtime/ThrowingGamesDemo/$asset") -PathType Leaf)) {
+            throw "Missing bundled Lopatomet example asset: $asset"
+        }
+    }
+}
 $out = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 . (Join-Path $PSScriptRoot 'ReleaseBuildCheckpoint.ps1')
@@ -66,6 +73,13 @@ try {
             -p:PublishSingleFile=false -p:PublishReadyToRun=false "-p:AIHubVersion=$Version" "-p:DefineConstants=$constants"
         if($LASTEXITCODE){throw 'Application publish failed.'}
         if(!(Test-Path -LiteralPath (Join-Path $publish 'AIHub.dll'))){throw 'Application publish is incomplete.'}
+        if (!$StandBuild) {
+            foreach ($asset in @('LOPATA-Lopatomet-Demo.exe', 'project.zip')) {
+                if (!(Test-Path -LiteralPath (Join-Path $publish "Examples/ThrowingGames/$asset") -PathType Leaf)) {
+                    throw "Publish payload is missing the Lopatomet example asset: $asset"
+                }
+            }
+        }
         if ($islandCommit) { Add-IslandReleasePayload $publish $islandCommit $IslandForkDirectory }
         if($StandBuild){'Isolated stand. Never publish.' | Set-Content -LiteralPath (Join-Path $publish 'lopata-stand-build.marker') -Encoding utf8}
         Write-ReleaseBuildCheckpoint $appSnapshot @(Get-ReleaseBuildInventory $publish 'Updater/LOPATA.Updater.exe')

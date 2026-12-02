@@ -41,6 +41,9 @@
 
   <ItemGroup>
     <Content Include="Examples\SpeechAssets\*.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\Runtime\ThrowingGamesDemo\LOPATA-Lopatomet-Demo.exe;..\..\Runtime\ThrowingGamesDemo\project.zip"
+             Condition="Exists('..\..\Runtime\ThrowingGamesDemo\LOPATA-Lopatomet-Demo.exe') And Exists('..\..\Runtime\ThrowingGamesDemo\project.zip')"
+             Link="Examples\ThrowingGames\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Tools\OneC\*.md;Tools\OneC\contracts\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Tools\OneC\bsl-runtime-files.json" LogicalName="AIHub.OneCBslRuntime" />
     <Content Include="Tools\OfficeUnicode\characters.tsv.gz" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

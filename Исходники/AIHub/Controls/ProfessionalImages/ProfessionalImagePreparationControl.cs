@@ -14,7 +14,8 @@ namespace AIHub.Controls.ProfessionalImages;
 
 internal sealed class ProfessionalImagePreparationControl : UserControl
 {
-    internal sealed record Presentation(string AutomationPrefix, string TitleKey, string HintKey, string ContinueKey);
+    internal sealed record Presentation(string AutomationPrefix, string TitleKey, string HintKey, string ContinueKey,
+        bool Optional = false);
 
     private const string LocalizationPrefix = "ProfessionalImage.Preparation.";
     private static readonly Presentation DefaultPresentation = new("ProfessionalImage.Preparation",
@@ -109,11 +110,11 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
         _check.Click += async (_, _) => await CheckAsync();
         _continue.Click += (_, _) =>
         {
-            if (_checked && _operation is null && !_closed) ContinueRequested?.Invoke();
+            if ((_checked || _presentation.Optional) && _operation is null && !_closed) ContinueRequested?.Invoke();
         };
         Loaded += async (_, _) =>
         {
-            if (!_checked) await CheckAsync();
+            if (!_checked && !_presentation.Optional) await CheckAsync();
         };
         Refresh();
     }
@@ -188,7 +189,7 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
             ComponentAuditFailures.Report(error);
             row.StateKey = error.Message switch
             {
-                "Generation.StorageRequired" => "StorageRequired",
+                "Generation.StorageRequired" or "ThrowingGames.Music.StorageRequired" => "StorageRequired",
                 "Generation.Qwen.EngineSetRequired" => "EngineRequired",
                 _ => "Failed"
             };
@@ -248,10 +249,10 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
         _check.Content = T("Check");
         _check.IsEnabled = !busy;
         _continue.Content = _localize(_presentation.ContinueKey);
-        _continue.IsEnabled = _checked && !busy;
+        _continue.IsEnabled = (_checked || _presentation.Optional) && !busy;
         foreach (var row in _rows)
         {
-            row.Use.Text = T(row.Item.UseKey);
+            row.Use.Text = row.Item.UseKey.Contains('.') ? _localize(row.Item.UseKey) : T(row.Item.UseKey);
             row.State.Text = T(row.StateKey);
             row.Download.Content = T(row.StateKey == "MissingProjector" ? "DownloadProjector" : "Download");
             row.Download.Visibility = row.StateKey == "Ready" ? Visibility.Collapsed : Visibility.Visible;

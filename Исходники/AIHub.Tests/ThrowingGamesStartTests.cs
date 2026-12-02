@@ -44,9 +44,9 @@ public sealed class ThrowingGamesStartTests
         var preparation = (ProfessionalImagePreparationControl)navigation.Content;
         Assert.AreEqual("ThrowingGames.Preparation.Page", AutomationProperties.GetAutomationId(preparation));
         var enter = Find<Button>(preparation, "ThrowingGames.Preparation.Continue");
-        Assert.IsFalse(enter.IsEnabled);
+        Assert.IsTrue(enter.IsEnabled);
         Assert.IsTrue(ScenarioNavigationTests.LogicalDescendants(preparation).OfType<TextBlock>()
-            .Any(text => text.Text == localizer.T("ThrowingGames.Preparation.Empty")));
+            .Any(text => text.Text == localizer.T("ThrowingGames.Preparation.Hint")));
         Assert.IsFalse(ScenarioNavigationTests.LogicalDescendants(preparation).OfType<FrameworkElement>()
             .Any(item => AutomationProperties.GetAutomationId(item).StartsWith("ThrowingGames.Preparation.State.", StringComparison.Ordinal)));
         Assert.AreEqual(Visibility.Collapsed, Find<Button>(preparation, "ThrowingGames.Preparation.Check").Visibility);
@@ -57,7 +57,8 @@ public sealed class ThrowingGamesStartTests
         Click(enter);
         var start = (ThrowingGamesStartControl)navigation.Content;
         Assert.AreEqual("Создание лопатомёта", AutomationProperties.GetName(start));
-        Assert.IsFalse(Find<Button>(start, "ThrowingGames.Start.TryDemo").IsEnabled);
+        Assert.IsTrue(Find<Button>(start, "ThrowingGames.Start.TryDemo").IsEnabled);
+        Assert.IsTrue(Find<Button>(start, "ThrowingGames.Start.OpenExample").IsEnabled);
         Assert.IsFalse(Find<Button>(start, "ThrowingGames.Start.ContinueProject").IsEnabled);
         Click(Find<Button>(start, "ThrowingGames.Start.NewProject"));
         Assert.IsEmpty(Directory.EnumerateFiles(results, "*", SearchOption.AllDirectories).ToArray());
@@ -150,6 +151,49 @@ public sealed class ThrowingGamesStartTests
         Assert.IsFalse(navigation.IsThrowingGames);
         Assert.AreEqual(ScenarioNavigationCatalog.Creation, navigation.SelectedDirectionId);
         Assert.IsNotNull(Find<Button>(navigation, "Navigation.throwing_games"));
+    }
+
+    [STATestMethod]
+    public void OptionalComponentsCanBeCheckedAndPreparedWithoutBlockingEntry()
+    {
+        using var fixture = new VideoPreparationTests.TestFiles();
+        var storage = new ManagedWorkStorage(fixture.File("profile"), () => new());
+        var navigation = new ScenarioNavigationControl();
+        var localizer = new LocalizationService();
+        localizer.Load("ru");
+        navigation.Configure(localizer.T);
+        var checkedCount = 0;
+        var installed = false;
+        var item = new AIHub.Services.ProfessionalImages.ProfessionalImagePreparationItem(
+            "example-terrain", "Test terrain", "ThrowingGames.Preparation.TerrainUse",
+            (download, _, _) =>
+            {
+                checkedCount++;
+                installed |= download;
+                return Task.FromResult(installed
+                    ? AIHub.Services.ProfessionalImages.ProfessionalImagePreparationState.Ready
+                    : AIHub.Services.ProfessionalImages.ProfessionalImagePreparationState.Missing);
+            });
+
+        navigation.ShowThrowingGamesPreparation(() => { }, () => null, new(storage), requirements: [item]);
+        var preparation = (ProfessionalImagePreparationControl)navigation.Content;
+        preparation.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        Assert.AreEqual(0, checkedCount);
+        var enter = Find<Button>(preparation, "ThrowingGames.Preparation.Continue");
+        Assert.IsTrue(enter.IsEnabled);
+
+        preparation.CheckAsync().GetAwaiter().GetResult();
+        var state = Find<TextBlock>(preparation, "ThrowingGames.Preparation.State.example-terrain");
+        Assert.AreEqual(localizer.T("ProfessionalImage.Preparation.Missing"), state.Text);
+        Assert.IsTrue(enter.IsEnabled);
+        var download = Find<Button>(preparation, "ThrowingGames.Preparation.Download.example-terrain");
+        Assert.IsTrue(download.IsEnabled);
+        Click(download);
+        Assert.IsTrue(installed);
+        Assert.AreEqual(localizer.T("ProfessionalImage.Preparation.Ready"), state.Text);
+        Assert.AreEqual(Visibility.Collapsed, download.Visibility);
+        Click(enter);
+        Assert.IsInstanceOfType<ThrowingGamesStartControl>(navigation.Content);
     }
 
     private static T Find<T>(DependencyObject root, string id) where T : DependencyObject =>

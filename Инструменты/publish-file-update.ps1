@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$PackageDirectory,
     [string]$MiniInstallerDirectory,
+    [string]$LopatometDemoExe,
     [switch]$Publish,
     [switch]$ResumeDraft
 )
@@ -44,6 +45,17 @@ if ($MiniInstallerDirectory) {
     }
     $assets += $miniExe.FullName
     $assets += Join-Path $miniFolder 'mini-installer.build.json'
+}
+if ($LopatometDemoExe) {
+    $demo = Get-Item -LiteralPath (Resolve-Path -LiteralPath $LopatometDemoExe).Path
+    $demoName = 'LOPATA-Lopatomet-Demo.exe'
+    $entries = @($bundle.Manifest.files | Where-Object { $_.root -eq 'app' -and $_.path -eq "Examples/ThrowingGames/$demoName" })
+    if ($demo.PSIsContainer -or $demo.Name -cne $demoName -or $entries.Count -ne 1 -or
+        $demo.Length -ne $entries[0].size -or
+        (Get-FileHash -LiteralPath $demo.FullName).Hash.ToLowerInvariant() -ne $entries[0].sha256) {
+        throw 'The demo attachment must be the same executable as the signed application payload.'
+    }
+    $assets += $demo.FullName
 }
 $version = $receipt.version; $tag = "v$version"
 $notes = @($bundle.Manifest.notes | Where-Object version -eq $version)

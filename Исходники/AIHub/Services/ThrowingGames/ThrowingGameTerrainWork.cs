@@ -137,6 +137,27 @@ internal sealed class ThrowingGameTerrainWork
         return terrain with { SourcePath = scene.SourcePath, HeightPath = height, DistancePath = distance };
     }
 
+    internal static void RebaseExampleTerrain(string root, string sourceId, string projectId)
+    {
+        if (!Directory.Exists(root)) return;
+        foreach (var sceneDirectory in SavedDirectories(root).ToArray())
+        {
+            foreach (var resultDirectory in SavedDirectories(sceneDirectory))
+            {
+                var path = Path.Combine(resultDirectory, ReceiptName);
+                var receipt = ReadJson<Receipt>(path);
+                if (receipt.Scene.ProjectId != sourceId || Key(receipt.Scene) != Path.GetFileName(sceneDirectory))
+                    throw new InvalidDataException("Invalid example terrain identity.");
+                var scene = receipt.Scene with { ProjectId = projectId };
+                var destination = Path.Combine(root, Key(scene), Path.GetFileName(resultDirectory));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.WriteAllText(path, JsonSerializer.Serialize(receipt with { Scene = scene }, Json));
+                Directory.Move(resultDirectory, destination);
+            }
+            Directory.Delete(sceneDirectory);
+        }
+    }
+
     private static IEnumerable<string> SavedDirectories(string root) => Directory.Exists(root)
         ? Directory.EnumerateDirectories(root).Where(path => IsHex(Path.GetFileName(path), 64))
         : [];

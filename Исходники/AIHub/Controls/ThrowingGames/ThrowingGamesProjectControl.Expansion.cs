@@ -389,7 +389,7 @@ internal sealed partial class ThrowingGamesProjectControl
         UpdateStageNext();
     }
 
-    private bool IsStageBusy => _saving || _expanding || _perspectiveBusy || IsRefinementBusy || IsTerrainBusy
+    private bool IsStageBusy => _resettingExample || _saving || _expanding || _perspectiveBusy || IsRefinementBusy || IsTerrainBusy
         || IsCollisionBusy || _sideAssemblyLoading || _calibrationLoading || _objectZonesLoading || _launcherLoading || _roundTargetLoading
         || _audioWorkspace?.MusicBusy == true || _exportEditor?.IsBusy == true;
 

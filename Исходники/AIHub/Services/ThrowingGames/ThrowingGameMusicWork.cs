@@ -21,10 +21,11 @@ internal sealed record ThrowingGameMusicModels(string Root, ManagedModelArtifact
         return new(root, core, new AppSettingsStore().LoadOrCreate().ModelDownloads.MaximumParallelConnections);
     }
 
-    internal async Task<bool> PrepareAsync(bool download, IProgress<ManagedModelDownloadProgress> progress, CancellationToken token)
+    internal async Task<bool> PrepareAsync(bool download, IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
     {
         using var preparation = new VideoModelPreparation { ParallelConnections = Connections };
-        var core = await GameSoundModels.PrepareAsync(Core, GameSoundPlacement.Auto, Connections, download, progress, token);
+        var core = await GameSoundModels.PrepareAsync(Core, GameSoundPlacement.Auto, Connections, download,
+            progress ?? new Progress<ManagedModelDownloadProgress>(), token);
         var music = await preparation.PrepareAsync(Root, new("music", []), download, progress, token);
         return core && music;
     }

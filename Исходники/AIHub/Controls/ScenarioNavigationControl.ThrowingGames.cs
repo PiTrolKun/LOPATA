@@ -6,6 +6,7 @@ using AIHub.Controls.ProfessionalImages;
 using AIHub.Controls.ThrowingGames;
 using AIHub.Services;
 using AIHub.Services.ThrowingGames;
+using AIHub.Services.ProfessionalImages;
 using AIHub.Services.VisualScenario;
 using MessageBox = System.Windows.MessageBox;
 
@@ -29,7 +30,8 @@ public sealed partial class ScenarioNavigationControl
 
     internal void ShowThrowingGamesPreparation(Action navigateHome, Func<string?> getAuthor,
         ThrowingGameProjects? projects = null, Func<ThrowingGameExpansion>? createExpansion = null,
-        Func<VisualComponents>? createRefinementComponents = null)
+        Func<VisualComponents>? createRefinementComponents = null,
+        IEnumerable<ProfessionalImagePreparationItem>? requirements = null)
     {
         if (IsThrowingGames) return;
         _throwingGamesHome = navigateHome;
@@ -38,9 +40,9 @@ public sealed partial class ScenarioNavigationControl
         _createThrowingGameExpansion = createExpansion;
         _createThrowingGameRefinementComponents = createRefinementComponents;
 
-        var page = new ProfessionalImagePreparationControl(_localize, [],
+        var page = new ProfessionalImagePreparationControl(_localize, requirements ?? [],
             presentation: new("ThrowingGames.Preparation", "ThrowingGames.Preparation.Title",
-                "ThrowingGames.Preparation.Empty", "ThrowingGames.Preparation.Continue"));
+                "ThrowingGames.Preparation.Hint", "ThrowingGames.Preparation.Continue", Optional: true));
         page.ContinueRequested += () =>
         {
             if (!ReferenceEquals(Content, page)) return;
@@ -57,7 +59,7 @@ public sealed partial class ScenarioNavigationControl
     private void ShowThrowingGamesStart(bool? canContinue = null)
     {
         var page = new ThrowingGamesStartControl(_localize, CreateThrowingGameProject, ListThrowingGameProjects,
-            () => GoBack(), NavigateThrowingGamesHome, canContinue: false);
+            () => GoBack(), NavigateThrowingGamesHome, canContinue: false, PlayThrowingGameExample, OpenThrowingGameExample);
         Content = page;
         StateChanged?.Invoke();
         page.CanContinue = canContinue ?? ReadThrowingGameProjects().Count > 0;
@@ -119,9 +121,16 @@ public sealed partial class ScenarioNavigationControl
 
     private void ShowThrowingGameProject(ThrowingGameProject project)
     {
-        Content = new ThrowingGamesProjectControl(_localize, () => GoBack(), NavigateThrowingGamesHome,
+        var editor = new ThrowingGamesProjectControl(_localize, () => GoBack(), NavigateThrowingGamesHome,
             project, _throwingGamesProjects!, createExpansion: _createThrowingGameExpansion, metadataAuthor: _throwingGamesAuthor,
             createRefinementComponents: _createThrowingGameRefinementComponents);
+        editor.ExampleReset += async restored =>
+        {
+            if (!ReferenceEquals(Content, editor)) return;
+            ShowThrowingGameProject(restored);
+            if (Content is ThrowingGamesProjectControl reset) await reset.RestoreEditorStepAsync();
+        };
+        Content = editor;
         StateChanged?.Invoke();
     }
 

@@ -53,8 +53,11 @@ internal sealed class ThrowingGameExpansion(VisualComponents components)
         }
     }
 
-    internal async Task<bool> PrepareAsync(bool download, CancellationToken token) =>
-        await components.PrepareArtistAsync(VisualComponents.Turbo, images: true, download, null, token) is not null;
+    internal Task<bool> PrepareAsync(bool download, CancellationToken token) => PrepareAsync(download, null, token);
+
+    internal async Task<bool> PrepareAsync(bool download, IProgress<ManagedModelDownloadProgress>? progress,
+        CancellationToken token) =>
+        await components.PrepareArtistAsync(VisualComponents.Turbo, images: true, download, progress, token) is not null;
 
     internal ThrowingGamePerspectiveWork CreatePerspectiveWork() => new(components);
 

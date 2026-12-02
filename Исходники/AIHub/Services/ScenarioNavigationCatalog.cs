@@ -45,6 +45,7 @@ public static class ScenarioNavigationCatalog
     public const string ThrowingGamesStartScreen = "throwing_games_start_screen";
     public const string ThrowingGamesExport = "throwing_games_export";
     public const string ThrowingGamesPlay = "throwing_games_play";
+    public const string ThrowingGamesExample = "throwing_games_example";
     public const string ThrowingGamesCalibration = "throwing_games_calibration";
     public const string ThrowingGamesCalibrationGravity = "throwing_games_calibration_gravity";
     public const string ThrowingGamesCalibrationShot = "throwing_games_calibration_shot";
@@ -240,6 +241,7 @@ public static class ScenarioNavigationCatalog
         new ScenarioNavigationTag(ThrowingGamesStartScreen, "ThrowingGames.StartScreen.Title", "ThrowingGames.StartScreen.Description", ThrowingGames),
         new ScenarioNavigationTag(ThrowingGamesExport, "ThrowingGames.Export.Title", "ThrowingGames.Export.Description", ThrowingGames),
         new ScenarioNavigationTag(ThrowingGamesPlay, "ThrowingGames.ProjectHub.Game", "ThrowingGames.Game.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesExample, "ThrowingGames.Start.OpenExample", "ThrowingGames.Start.ExampleDescription", ThrowingGames),
         new ScenarioNavigationTag(ThrowingGamesCalibration, "ThrowingGames.Calibration.Title", "ThrowingGames.Calibration.Description", ThrowingGames),
         new ScenarioNavigationTag(ThrowingGamesCalibrationGravity, "ThrowingGames.Calibration.GravityTab", "ThrowingGames.Calibration.GravityDescription", ThrowingGames),
         new ScenarioNavigationTag(ThrowingGamesCalibrationShot, "ThrowingGames.Calibration.Shot.Toggle", "ThrowingGames.Calibration.Shot.Description", ThrowingGames),

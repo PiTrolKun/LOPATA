@@ -148,6 +148,7 @@ internal sealed partial class ThrowingGamesProjectControl : UserControl
         savePanel.Children.Add(_save);
         savePanel.Children.Add(_status);
         savePanel.Children.Add(_refinementExport);
+        if (project.ExampleId == ThrowingGameExample.Id) savePanel.Children.Add(CreateResetExampleButton());
         _world.Changed += () =>
         {
             _checkedPendingImage = null;
@@ -197,6 +198,7 @@ internal sealed partial class ThrowingGamesProjectControl : UserControl
         }
         AutomationProperties.SetName(this, _heading.Text);
         if (_save is not null) _save.Content = localize("ThrowingGames.Project.Save");
+        if (_resetExample is not null) _resetExample.Content = localize("ThrowingGames.Project.ResetExample");
         if (_status is not null) _status.Text = localize(_statusKey);
         _world?.Configure(localize);
         _gameLayout?.Configure(localize);

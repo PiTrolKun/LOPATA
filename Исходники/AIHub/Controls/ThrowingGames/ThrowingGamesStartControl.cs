@@ -18,7 +18,7 @@ internal sealed class ThrowingGamesStartControl : UserControl
     private readonly Action<Func<string, string>> _configure;
 
     internal ThrowingGamesStartControl(Func<string, string> localize, Action<string?> startNew, Action continueProject,
-        Action back, Action home, bool canContinue)
+        Action back, Action home, bool canContinue, Action tryDemo, Action openExample)
     {
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
@@ -133,19 +133,14 @@ internal sealed class ThrowingGamesStartControl : UserControl
         CanContinue = canContinue;
         secondaryActions.Children.Add(_continue);
 
-        var demoLabels = new StackPanel();
-        var demoTitle = new TextBlock { TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
-        demoLabels.Children.Add(demoTitle);
-        var soonLabel = CreateText("UiSmallFontSize", secondary: true);
-        soonLabel.Margin = new Thickness(0, 4, 0, 0);
-        demoLabels.Children.Add(soonLabel);
-        var demo = CreateButton("TryDemo", content: demoLabels);
-        demo.IsEnabled = false;
+        var demo = CreateButton("TryDemo", tryDemo);
         demo.MinHeight = 70;
         demo.Margin = new Thickness(6, 6, 6, 0);
-        demo.Opacity = 0.66;
-        ToolTipService.SetShowOnDisabled(demo, true);
         secondaryActions.Children.Add(demo);
+        var example = CreateButton("OpenExample", openExample);
+        example.MinHeight = 70;
+        example.Margin = new Thickness(6, 6, 6, 0);
+        secondaryActions.Children.Add(example);
         actions.Children.Add(secondaryActions);
 
         var body = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
@@ -179,12 +174,10 @@ internal sealed class ThrowingGamesStartControl : UserControl
             SetLabel(backButton, translate("Literary.Back"));
             SetLabel(homeButton, translate("Literary.Home"));
 
-            demoTitle.Text = translate("ThrowingGames.Start.TryDemo");
-            var soon = translate("Navigation.Soon");
-            soonLabel.Text = soon;
-            demo.ToolTip = soon;
-            AutomationProperties.SetName(demo, demoTitle.Text);
-            AutomationProperties.SetHelpText(demo, soon);
+            SetLabel(demo, translate("ThrowingGames.Start.TryDemo"));
+            demo.ToolTip = translate("ThrowingGames.Start.DemoDescription");
+            AutomationProperties.SetHelpText(demo, (string)demo.ToolTip);
+            SetLabel(example, translate("ThrowingGames.Start.OpenExample"));
         };
         Configure(localize);
     }

@@ -24,6 +24,8 @@ internal sealed record ThrowingGameProject
     public JsonObject Scene { get; init; } = new();
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? AutomaticNumber { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExampleId { get; init; }
 
     [JsonIgnore]
     public DateTimeOffset CreatedUtc => Provenance.CreatedUtc.GetValueOrDefault();
@@ -300,7 +302,7 @@ internal sealed partial class ThrowingGameProjects(ManagedWorkStorage? storage =
 
     private static IEnumerable<(string Id, string Path)> ProjectFiles(ManagedWorkStorage work)
     {
-        foreach (var id in work.Jobs(Family))
+        foreach (var id in work.Jobs(Family).Concat(RecoverableExampleIds(work)).Distinct(StringComparer.Ordinal))
         {
             if (!IsProjectId(id)) continue;
             string path;
@@ -328,6 +330,7 @@ internal sealed partial class ThrowingGameProjects(ManagedWorkStorage? storage =
             throw new InvalidDataException("Некорректный путь к проекту.");
 
         SafeUpdatePath.RejectLinks(directory);
+        RecoverExampleReset(directory, id);
         var files = Directory.EnumerateFiles(directory, "*" + Extension).Take(2).ToArray();
         if (files.Length != 1)
             throw new InvalidDataException("В папке проекта ожидается один файл " + Extension + ".");

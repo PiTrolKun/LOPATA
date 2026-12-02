@@ -1,5 +1,6 @@
 using System.Windows;
 using AIHub.Services;
+using AIHub.Services.ProfessionalImages;
 using AIHub.Services.ThrowingGames;
 
 namespace AIHub;
@@ -35,7 +36,12 @@ public partial class MainWindow
                         () => BackToStartButton_Click(this, new RoutedEventArgs()),
                         () => _userProfile.DisplayName,
                         createExpansion: CreateThrowingGameExpansion,
-                        createRefinementComponents: ProfessionalImageComponents);
+                        createRefinementComponents: ProfessionalImageComponents,
+                        requirements: ThrowingGamePreparation.Items(_storageSettings,
+                            _appSettings.ModelDownloads.MaximumParallelConnections,
+                            new DelegateModelUsageGuard(id => _managedModelOperationActive
+                                || _backgroundOperations?.IsRunning == true || IsManagedModelActive(id)),
+                            CreateThrowingGameExpansion));
                     break;
                 case ScenarioNavigationCatalog.OneC:
                     ScenarioNavigationPage.ShowOneC(this);
