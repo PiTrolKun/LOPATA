@@ -31,8 +31,11 @@ public sealed record ImageGenerationRequest(string Id, string ModelId, string Pr
     public string? EngineSetId { get; init; }
     public AIHub.Services.ImageLora.ImageLoraUse[] Loras { get; init; } = [];
     public string[] ReferenceImages { get; init; } = [];
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ImageGenerationInitialization? Initialization { get; init; }
     public string? OutputName { get; init; }
 }
+public sealed record ImageGenerationInitialization(string ImagePath, double Strength);
 public sealed record ImageGenerationRuntimeReceipt(string? EngineSetId, string RuntimeVersion,
     string BackendCommit, string Backend, string ComponentId)
 {

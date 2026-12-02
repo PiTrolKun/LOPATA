@@ -53,6 +53,12 @@ public sealed class ImageGenerationNativeWorker : IImageGenerationWorker
         {
             Arg("--prompt-file", promptFile); Arg("--output", output);
             Arg("--width", request.Width); Arg("--height", request.Height); Arg("--seed", request.Seeds[index]);
+            if (request.Initialization is { } initialization)
+            {
+                Lopata.Updates.SafeUpdatePath.RejectLinks(initialization.ImagePath);
+                Arg("--init-img", initialization.ImagePath);
+                Arg("--strength", initialization.Strength);
+            }
         }
         else
         {
@@ -144,8 +150,9 @@ public sealed class ImageGenerationNativeWorker : IImageGenerationWorker
             }
         }
         await File.WriteAllTextAsync(Path.Combine(request.SessionDirectory, request.Id + "_" + index + ".runtime.log"), result.Log, token);
-        string? failure = null;
-        if (model.RequiresGpu)
+        string? failure = result.ExitCode != 0 && ImageGenerationNativeFiles.ReportsUnreadableImage(result.Log)
+            ? ImageGenerationNativeFiles.InputUnreadable : null;
+        if (failure is null && model.RequiresGpu)
         {
             if (result.Placement == ImageGenerationGpuPlacement.GpuUnavailable)
                 failure = "Generation.Qwen.GpuUnavailable";
@@ -201,7 +208,7 @@ public sealed class ImageGenerationNativeWorker : IImageGenerationWorker
     }
 
     internal static bool CanUseServer(ImageGenerationRequest request, SdRuntimeSelection selection) =>
-        request.Loras.Length == 0 && selection.SupportsModernArguments
+        request.Initialization is null && request.Loras.Length == 0 && selection.SupportsModernArguments
         && File.Exists(Path.Combine(selection.Directory, "sd-server.exe"));
 
     private static async Task<SdRuntimeSelection> SelectVerifiedRuntimeAsync(ImageGenerationRequest request,
@@ -284,8 +291,9 @@ public sealed class ImageGenerationNativeWorker : IImageGenerationWorker
         }
         using var preview = _previewFrames is not null && selection.SupportsModernArguments
             ? ImageGenerationLivePreview.TryCreate() : null;
+        using var files = await ImageGenerationNativeFiles.PrepareAsync(request, promptFile, output, token);
         using var process = OwnedProcessRegistry.Shared.Start(
-            ManagedCommand(request, index, cards, promptFile, output, selection, preview?.OutputPattern), "ImageGeneration");
+            ManagedCommand(files.Request, index, cards, files.Prompt, files.Output, selection, preview?.OutputPattern), "ImageGeneration");
         inspection?.Attach(process);
         using var stopPreview = preview is null ? null : new CancellationTokenSource();
         var watchPreview = preview?.WatchAsync(_previewFrames!, stopPreview!.Token) ?? Task.CompletedTask;
@@ -310,6 +318,7 @@ public sealed class ImageGenerationNativeWorker : IImageGenerationWorker
                 Stop(process);
             await exit;
             var outputLog = await stdout + Environment.NewLine + await stderr;
+            if (process.ExitCode == 0) files.PublishOutput(token);
             if (rejected.Task.IsCompletedSuccessfully) placement = rejected.Task.Result;
             var model = ImageGenerationCatalog.Get(request.ModelId);
             var log = $"Backend: {selection.Revision}; engineSet={(selection.PackageRevision is null ? selection.EngineSetId : "dedicated")}; version={selection.Version}; runtime={selection.ComponentId}; backend={selection.Backend}; executable={selection.Executable}\nExit: 0x{process.ExitCode:X8}\n"

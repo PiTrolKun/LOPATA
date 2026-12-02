@@ -40,6 +40,69 @@ public sealed class ProfessionalImageExecutorTests
     }
 
     [TestMethod]
+    public async Task SceneObjectFitsOffCenterAreaWithoutSendingSourceToWorker()
+    {
+        using var stand = new ExecutorStand();
+        var source = stand.ImportSource();
+        var area = new ProfessionalImageRegion(6, 1, 6, 8);
+        stand.Worker.TransparentBorder = true;
+        var job = new ProfessionalImageJob(Guid.NewGuid().ToString("N"), stand.Project.Id, stand.Project.Folder,
+            ProfessionalImageOperation.Edit, VisualComponents.Turbo, "A coral ceramic vase", 256, 256, 29, [],
+            EngineSetId: "002", SourceVersionId: source.Id, Restriction: area, SubmittedAt: DateTimeOffset.UtcNow,
+            EditorPreset: "PlaceOverlay", WithoutBackground: true, FitSceneObjectToArea: true);
+
+        var result = await stand.Executor.RunAsync(job, stand.Cards, null, default);
+
+        Assert.IsNotNull(result.Request);
+        Assert.HasCount(0, result.Request.ReferenceImages);
+        var reopened = stand.Store.Open(stand.Project.Folder, makeCurrent: false);
+        Assert.AreEqual(source.Id, reopened.CurrentVersionId);
+        var candidate = reopened.Candidates.Single();
+        Assert.AreEqual(job.Id, candidate.Id);
+        Assert.AreEqual(source.Id, candidate.SourceVersionId);
+        Assert.AreEqual(area, candidate.AllowedRegion);
+        Assert.AreEqual((area.Width, area.Height), (candidate.Width, candidate.Height));
+        Assert.IsTrue(candidate.TransparentLayer);
+        using var crop = SKBitmap.Decode(stand.Store.GetAssetPath(reopened, candidate));
+        Assert.AreEqual((byte)0, crop.GetPixel(0, 4).Alpha);
+        Assert.AreEqual(SKColors.Coral, crop.GetPixel(1, 4));
+        Assert.AreEqual(SKColors.Coral, crop.GetPixel(4, 4));
+        Assert.AreEqual((byte)0, crop.GetPixel(5, 4).Alpha);
+
+        var preview = stand.Store.PreviewAcceptance(reopened, candidate);
+        Assert.AreEqual((source.Width, source.Height), (preview.Bitmap.PixelWidth, preview.Bitmap.PixelHeight));
+        Assert.AreEqual(32, preview.ChangedPixels);
+        var stride = source.Width * 4;
+        var pixels = new byte[stride * source.Height];
+        preview.Bitmap.CopyPixels(pixels, stride, 0);
+        for (var y = 0; y < source.Height; y++)
+            for (var x = 0; x < source.Width; x++)
+            {
+                var offset = y * stride + x * 4;
+                var color = new SKColor(pixels[offset + 2], pixels[offset + 1], pixels[offset], pixels[offset + 3]);
+                var expected = x is >= 7 and < 11 && y is >= 1 and < 9 ? SKColors.Coral : SKColors.CadetBlue;
+                Assert.AreEqual(expected, color, $"Unexpected preview color at ({x}, {y})");
+            }
+
+        var applied = stand.Store.Accept(reopened, candidate);
+        var layers = ProfessionalImageStore.LayersFor(applied);
+        Assert.HasCount(2, layers);
+        Assert.AreEqual(ProfessionalImageStore.LayersFor(source).Single(), layers[1]);
+        var added = stand.Store.ReadMoveLayers(reopened, applied).FirstVisible;
+        Assert.IsNotNull(added);
+        Assert.AreEqual(layers[0], added.Layer);
+        Assert.AreEqual(new ProfessionalImageRegion(7, 1, 4, 8), added.Content);
+        Assert.IsNull(added.Replace);
+
+        var repeated = await stand.Executor.RunAsync(job, stand.Cards, null, default);
+        Assert.AreEqual(candidate.Id, repeated.Candidate?.Id);
+        Assert.AreEqual(1, stand.Worker.Calls);
+        var afterRetry = stand.Store.Open(stand.Project.Folder, makeCurrent: false);
+        Assert.HasCount(1, afterRetry.Candidates);
+        Assert.AreEqual(applied.Id, afterRetry.CurrentVersionId);
+    }
+
+    [TestMethod]
     public async Task ToolResultAppliesOnceAndNeverOverwritesAnUpdatedBasis()
     {
         using var stand = new ExecutorStand();

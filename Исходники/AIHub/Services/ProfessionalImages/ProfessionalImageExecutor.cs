@@ -21,7 +21,7 @@ internal sealed record ProfessionalImageJob(string Id, string ProjectId, string 
     string[]? ReferenceRoles = null, ProfessionalImageObjectOrigin?[]? ReferenceOrigins = null,
     ProfessionalImageExpansion? Expansion = null, string? EditorPreset = null, ProfessionalImageMove? ObjectMove = null,
     bool WithoutBackground = false, bool AllowPinnedSelection = false,
-    bool ApplyOnCompletion = false, string? BasisAtSubmissionId = null);
+    bool ApplyOnCompletion = false, string? BasisAtSubmissionId = null, bool FitSceneObjectToArea = false);
 
 internal sealed record ProfessionalImageRun(ProfessionalImageCandidate? Candidate, string Path, ImageGenerationRequest? Request,
     ImageGenerationRuntimeReceipt? Receipt, IReadOnlyDictionary<string, string> Components, ProfessionalImageVersion? MovedVersion = null);
@@ -93,7 +93,8 @@ internal sealed class ProfessionalImageExecutor(VisualComponents components, Pro
         }
         if (job.EngineSetId != EngineSetSelection.ActiveId)
             throw new BackgroundOperationWaitingException("Generation.Qwen.EngineSetRequired");
-        var cards = await PrepareAsync(job.ModelId, job.Operation, false, null, token, job.ReferenceImages.Length > 0);
+        var renderOperation = job.FitSceneObjectToArea ? ProfessionalImageOperation.Generate : job.Operation;
+        var cards = await PrepareAsync(job.ModelId, renderOperation, false, null, token, job.ReferenceImages.Length > 0);
         if (cards is null) throw new BackgroundOperationWaitingException("Generation.DownloadRequired");
         await RunAsync(job, cards, null, state, token);
     }
@@ -146,7 +147,7 @@ internal sealed class ProfessionalImageExecutor(VisualComponents components, Pro
                 throw new BackgroundOperationFailedException("Generation.InvalidInput");
             if (job.Restriction is { MaskSha256: not null } mask)
                 _ = store.ReadMask(project, mask, source.Width, source.Height);
-            references = [store.GetAssetPath(project, source), .. references];
+            if (!job.FitSceneObjectToArea) references = [store.GetAssetPath(project, source), .. references];
         }
         var sessionDirectory = Path.Combine(Path.GetFullPath(job.ProjectFolder), "runtime");
         var revision = cards.FirstOrDefault(card => card.Files.Any(file => file.Purpose == "diffusion"))?.Revision;
@@ -203,7 +204,7 @@ internal sealed class ProfessionalImageExecutor(VisualComponents components, Pro
     {
         var width = job.Expansion?.Width ?? source?.Width ?? request.Width;
         var height = job.Expansion?.Height ?? source?.Height ?? request.Height;
-        if (width != request.Width || height != request.Height)
+        if (!job.FitSceneObjectToArea && (width != request.Width || height != request.Height))
         {
             var normalizedPath = Path.Combine(request.SessionDirectory, job.Id + ".canvas.png");
             SafeUpdatePath.RejectLinks(path);
@@ -232,7 +233,7 @@ internal sealed class ProfessionalImageExecutor(VisualComponents components, Pro
             return new(null, store.GetAssetPath(project, version), request, receipt, provenance.Components, version);
         }
         var candidate = store.AddCandidate(project, source, path, provenance, job.Restriction, job.Id,
-            expansion: job.Expansion, transparentLayer: job.WithoutBackground);
+            expansion: job.Expansion, transparentLayer: job.WithoutBackground, fitForegroundToArea: job.FitSceneObjectToArea);
         if (job.ApplyOnCompletion)
         {
             token.ThrowIfCancellationRequested();
@@ -254,6 +255,9 @@ internal sealed class ProfessionalImageExecutor(VisualComponents components, Pro
         var source = project.Versions.FirstOrDefault(version => version.Id == job.SourceVersionId);
         if (job.Operation == ProfessionalImageOperation.Edit && source is null)
             throw new BackgroundOperationFailedException("Visual.MissingImage");
+        if (job.FitSceneObjectToArea && (source is null || job.Restriction is null || !job.WithoutBackground ||
+            job.EditorPreset != "PlaceOverlay" || job.Expansion is not null || job.ObjectMove is not null))
+            throw new BackgroundOperationFailedException("Generation.InvalidInput");
         if (job.ObjectMove is not null &&
             (source is null || job.ReferenceImages.Length != 0 || job.Restriction is not null || job.Expansion is not null || job.WithoutBackground
                 || (job.Width, job.Height) != Fit(job.ModelId, source.Width, source.Height)))
@@ -359,14 +363,15 @@ internal sealed class ProfessionalImageExecutor(VisualComponents components, Pro
         if (job.WithoutBackground) parameters["withoutBackground"] = "true";
         if (job.AllowPinnedSelection) parameters["allowPinnedSelection"] = "true";
         var hashes = new string[references.Length];
-        var start = job.Operation == ProfessionalImageOperation.Edit ? 1 : 0;
+        var start = job.Operation == ProfessionalImageOperation.Edit && !job.FitSceneObjectToArea ? 1 : 0;
         if (start == 1) parameters["referenceRole/0"] = job.ObjectMove is null ? "source" : "background-restoration-marker";
-        if ((job.Expansion is not null || job.ObjectMove is not null) && source is not null)
+        if ((job.Expansion is not null || job.ObjectMove is not null || job.FitSceneObjectToArea) && source is not null)
         {
             parameters["sourceVersionId"] = source.Id;
             parameters["sourceAssetSha256"] = source.Asset.Sha256;
         }
         if (job.Expansion is { } expansion) parameters["expansion"] = JsonSerializer.Serialize(expansion);
+        if (job.FitSceneObjectToArea) parameters["sceneObjectFitToArea"] = "true";
         if (job.ReferenceRoles is { } roles)
             for (var index = 0; index < roles.Length; index++)
                 parameters[$"referenceRole/{index + start}"] = roles[index];

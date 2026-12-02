@@ -9,8 +9,10 @@ internal sealed partial class ProfessionalImageView
 {
     private const string MoveObjectModelKey = "Edit.MoveObject";
 
-    private void RefreshMoveObjectModelMenu() =>
-        RefreshModelMenu(ProfessionalImageOperation.Edit, _applyObjectPlacement, MoveObjectModelKey);
+    private void RefreshMoveObjectModelMenu()
+    {
+        if (!_sceneRefinement) RefreshModelMenu(ProfessionalImageOperation.Edit, _applyObjectPlacement, MoveObjectModelKey);
+    }
 
     private async Task ApplyObjectPlacementAsync()
     {
@@ -52,6 +54,7 @@ internal sealed partial class ProfessionalImageView
             var executor = new ProfessionalImageExecutor(_components(), _store);
             var cards = await PrepareImageModelAsync(executor, modelId, operation, attempt.Token);
             if (cards is null) return;
+            if (SaveSceneSetupBeforeWork is { } saveScene) await saveScene();
 
             var name = T("MoveObjectVersion");
             var move = new ProfessionalImageMove(draft.Selection, draft.Target, name,

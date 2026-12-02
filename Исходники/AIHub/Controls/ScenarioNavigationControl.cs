@@ -92,6 +92,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
 
     public bool GoBack()
     {
+        if (GoBackFromThrowingGames()) return true;
         if (IsAnimatedAssetsPreparation)
         {
             BackFromAnimatedAssetsPreparation();
@@ -181,6 +182,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
         IsVideoPreparation = false;
         IsLetItOutChat = false;
         LeaveImageLayers();
+        LeaveThrowingGames();
         PlaceholderScenarioId = null;
         _tagReturnDirection = null;
         SelectedDirectionId = null;
@@ -209,6 +211,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
         IsVideoPreparation = false;
         IsLetItOutChat = false;
         LeaveImageLayers();
+        LeaveThrowingGames();
         PlaceholderScenarioId = null;
         SelectedDirectionId = id;
         IsSandboxLanding = false;
@@ -245,6 +248,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
             if (!LeaveProfessionalImage()) return;
             Render();
         }
+        if (id != ScenarioNavigationCatalog.ThrowingGames) LeaveThrowingGames();
         LeaveSpeechAssets();
         if (id == ScenarioNavigationCatalog.LivingArcade)
         {
@@ -435,6 +439,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
 
     private void Render()
     {
+        if (RenderThrowingGames()) return;
         if (IsAnimatedAssetsPreparation)
         {
             _animationPreparation!.Configure(_localize);

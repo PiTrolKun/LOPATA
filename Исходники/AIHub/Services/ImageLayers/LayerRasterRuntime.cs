@@ -53,16 +53,22 @@ internal static class LayerRasterRuntime
                         ct => RuntimeFileAudit.PresenceInventoryAsync(directory, identity, ct), async ct =>
                         {
                             var files = await BookSmartRuntimeManifest.ExpectedFilesAsync(artifacts, Cache, native, ct);
-                            await PinnedFileTreeVerifier.VerifyAsync(directory, files, ct);
+                            await PinnedFileTreeVerifier.VerifyAsync(directory, files, ct,
+                                pythonCacheQuarantineDirectory: Path.Combine(AppDataPaths.BaseDirectory, "Python", "BytecodeQuarantine", license),
+                                cacheQuarantined: path => OwnedProcessRegistry.Log("python_bytecode_quarantined", license, detail: Path.GetFileName(path)));
                             await ProbeAsync(python, portrait, ct);
                             await RuntimeFileAudit.SaveInventoryAsync(directory, identity, files.Select(file => file.Path), ct);
                         }, token);
                     return true;
                 }
-                catch (IOException) when (download) { }
-                catch (InvalidDataException) when (download) { }
-                catch (IOException) { return false; }
-                catch (InvalidDataException) { return false; }
+                catch (Exception error) when (error is IOException or InvalidDataException)
+                {
+                    var detail = error.Message.Replace(directory, "<runtime>", StringComparison.OrdinalIgnoreCase)
+                        .Replace(Cache, "<downloads>", StringComparison.OrdinalIgnoreCase)
+                        .Replace(native, "<runtime-prerequisite>", StringComparison.OrdinalIgnoreCase);
+                    OwnedProcessRegistry.Log("image_layers_runtime_verification_failed", license, detail: detail);
+                    if (!download) return false;
+                }
             }
 
             Directory.CreateDirectory(Cache);

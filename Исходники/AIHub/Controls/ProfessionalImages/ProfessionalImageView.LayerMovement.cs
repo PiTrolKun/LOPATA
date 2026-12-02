@@ -51,7 +51,9 @@ internal sealed partial class ProfessionalImageView
 
     private void RefreshLayerMovement()
     {
-        if ((!CanEditGeometry || ObjectPlacementIsDraft || !(ObjectToolActive || TransformActive || WarpActive || LayerSelectionToolActive)) ||
+        var needsLayerLookup = _sceneRefinement ? SelectedTask.Kind == EditTask.Manual && SceneObjectIds.Count > 0
+            : ObjectToolActive || TransformActive || WarpActive || LayerSelectionToolActive;
+        if ((!CanEditGeometry || ObjectPlacementIsDraft || !needsLayerLookup) ||
             _project is not { CurrentVersion: { } version } project)
         {
             ReleaseLayerDrag();

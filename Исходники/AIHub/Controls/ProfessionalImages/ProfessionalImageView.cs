@@ -51,8 +51,9 @@ internal sealed partial class ProfessionalImageView : UserControl
 
     internal ProfessionalImageView(Func<string, string>? localize = null, Func<string?>? metadataAuthor = null,
         Func<VisualComponents>? components = null, ProfessionalImageStore? store = null,
-        ProfessionalImageObjectLibrary? library = null)
+        ProfessionalImageObjectLibrary? library = null, bool sceneRefinement = false)
     {
+        _sceneRefinement = sceneRefinement;
         if (localize is null)
         {
             var language = new LocalizationService();
@@ -68,8 +69,8 @@ internal sealed partial class ProfessionalImageView : UserControl
         {
             Source = new Uri("/AIHub;component/Controls/SettingsResources.xaml", UriKind.Relative)
         });
-        _import = ButtonFor("Import", OpenImportMenu);
-        ConfigureImportMenu();
+        _import = ButtonFor("Import", _sceneRefinement ? ImportLayer : OpenImportMenu);
+        if (!_sceneRefinement) ConfigureImportMenu();
         _export = ButtonFor("Export", () => RunUiAsync(ExportAsync));
         _toolAction = ButtonFor("ToolAction", ApplyCanvasTool);
         _clear = ButtonFor("ClearRegion", () => { ClearSelection(); DrawRegions(); UpdateCommands(); });
@@ -106,8 +107,8 @@ internal sealed partial class ProfessionalImageView : UserControl
         ConfigureSelection();
         ConfigureLayers();
         _prompt.TextChanged += (_, _) => { if (Content is not null && !_switchingProjectTool) UpdateCommands(); };
-        Content = BuildLayout();
-        Safe(() => SetProject(_store.Current()));
+        Content = _sceneRefinement ? BuildSceneRefinementLayout() : BuildLayout();
+        Safe(() => SetProject(_sceneRefinement ? null : _store.Current()));
         Loaded += (_, _) => SubscribeBackground(true);
         Unloaded += (_, _) =>
         {
@@ -122,7 +123,7 @@ internal sealed partial class ProfessionalImageView : UserControl
     internal bool OpenBackgroundResult(string projectPath, string? operationId = null)
     {
         if (!CanLeave()) return false;
-        var project = _store.Open(projectPath);
+        var project = _store.Open(projectPath, makeCurrent: !_sceneRefinement);
         SetProject(project);
         return operationId is null || ShowCompletedEdit(project, operationId);
     }
@@ -168,6 +169,7 @@ internal sealed partial class ProfessionalImageView : UserControl
         _withoutBackground.IsChecked = false;
         _collapsedLayers.Clear();
         ResetTaskPresets();
+        if (_sceneRefinement) SetSceneSelectionMode();
         Refresh();
         RefreshBackground();
     }
@@ -234,6 +236,7 @@ internal sealed partial class ProfessionalImageView : UserControl
         UpdateCanvasMouseHint();
         SetLaunchActivity(launchButton);
         RefreshPromptInput();
+        if (_sceneRefinement) UpdateSceneRefinement(ready);
     }
 
 }

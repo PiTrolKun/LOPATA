@@ -102,28 +102,32 @@ internal sealed partial class ProfessionalImageStore
 
     internal ProfessionalImageCandidate AddCandidate(ProfessionalImageProject project, ProfessionalImageVersion? sourceVersion,
         string path, ProfessionalImageProvenance provenance, ProfessionalImageRegion? allowedRect = null, string? candidateId = null,
-        ProfessionalImageExpansion? expansion = null, bool transparentLayer = false)
+        ProfessionalImageExpansion? expansion = null, bool transparentLayer = false, bool fitForegroundToArea = false)
     {
         lock (project.Gate)
         {
             var id = candidateId ?? NewId();
             if (!Guid.TryParseExact(id, "N", out _)) throw new InvalidDataException("ProfessionalImages.InvalidProject");
             var source = sourceVersion is null ? null : FindVersion(project, sourceVersion.Id);
+            if (fitForegroundToArea && (!transparentLayer || source is null || allowedRect is null || expansion is not null))
+                throw new InvalidDataException("ProfessionalImages.InvalidRegion");
             if (expansion is null) ValidateStoredSelection(project, source?.Asset, allowedRect);
             else ValidateCandidateExpansion(source, allowedRect, expansion);
             if (project.Candidates.FirstOrDefault(item => item.Id == id) is { } existing)
             {
                 if (existing.SourceVersionId != source?.Id || existing.AllowedRegion != allowedRect || existing.Expansion != expansion ||
                     existing.TransparentLayer != transparentLayer ||
+                    (existing.Provenance.Parameters.GetValueOrDefault("sceneObjectFitToArea") == "true") != fitForegroundToArea ||
                     existing.Provenance.Operation != provenance.Operation || existing.Provenance.ModelId != provenance.ModelId)
                     throw new InvalidDataException("ProfessionalImages.InvalidProject");
                 GetAssetPath(project, existing);
                 return existing;
             }
             var raster = ReadRaster(path);
-            ValidateCandidateSize(source, allowedRect, expansion, raster.Width, raster.Height);
+            if (!fitForegroundToArea) ValidateCandidateSize(source, allowedRect, expansion, raster.Width, raster.Height);
             if (transparentLayer && !NormalizeTransparentBackground(raster.Pixels))
                 throw new BackgroundOperationFailedException("ProfessionalImage.TransparencyMissing");
+            if (fitForegroundToArea) raster = FitSceneObject(raster, allowedRect!);
             var candidate = new ProfessionalImageCandidate(id, source?.Id, raster.Name, DateTimeOffset.UtcNow, WriteAsset(project, raster),
                 allowedRect, Snapshot(provenance)) { Expansion = expansion, TransparentLayer = transparentLayer };
             Commit(project, project.Document with { Candidates = Append(project.Candidates, candidate) });

@@ -20,6 +20,38 @@ public static class ScenarioNavigationCatalog
     public const string OneC = "onec";
     public const string VisualConstructor = "visual_constructor";
     public const string GameSounds = "game_sounds";
+    public const string GameCreation = "creation_games";
+    public const string ThrowingGames = "throwing_games";
+    public const string ThrowingGamesWorldSetup = "throwing_games_world_setup";
+    public const string ThrowingGamesWorldExpansion = "throwing_games_world_expansion";
+    public const string ThrowingGamesPerspective = "throwing_games_perspective";
+    public const string ThrowingGamesRefine = "throwing_games_refine";
+    public const string ThrowingGamesTerrain = "throwing_games_terrain";
+    public const string ThrowingGamesCollision = "throwing_games_collision";
+    public const string ThrowingGamesSidePlaneSuggestion = "throwing_games_side_plane_suggestion";
+    public const string ThrowingGamesSideAssembly = "throwing_games_side_assembly";
+    public const string ThrowingGamesSideRepair = "throwing_games_side_repair";
+    public const string ThrowingGamesSidePlacement = "throwing_games_side_placement";
+    public const string ThrowingGamesSideFloorEdges = "throwing_games_side_floor_edges";
+    public const string ThrowingGamesObjectZones = "throwing_games_object_zones";
+    public const string ThrowingGamesProjectile = "throwing_games_projectile";
+    public const string ThrowingGamesLauncher = "throwing_games_launcher";
+    public const string ThrowingGamesCannon = "throwing_games_cannon";
+    public const string ThrowingGamesRoundTarget = "throwing_games_round_target";
+    public const string ThrowingGamesParts = "throwing_games_parts";
+    public const string ThrowingGamesIntegratedStand = "throwing_games_integrated_stand";
+    public const string ThrowingGamesCamera = "throwing_games_camera";
+    public const string ThrowingGamesAudio = "throwing_games_audio";
+    public const string ThrowingGamesStartScreen = "throwing_games_start_screen";
+    public const string ThrowingGamesExport = "throwing_games_export";
+    public const string ThrowingGamesPlay = "throwing_games_play";
+    public const string ThrowingGamesCalibration = "throwing_games_calibration";
+    public const string ThrowingGamesCalibrationGravity = "throwing_games_calibration_gravity";
+    public const string ThrowingGamesCalibrationShot = "throwing_games_calibration_shot";
+    public const string ThrowingGamesDirectedShot = "throwing_games_directed_shot";
+    public const string ThrowingGamesTargetShot = "throwing_games_target_shot";
+    public const string ThrowingGamesExpansionWishes = "throwing_games_expansion_wishes";
+    public const string ThrowingGamesLayoutHistory = "throwing_games_layout_history";
     public const string VibeCoding = "creation_vibe_coding";
     public const string SpeechAssets = "speech_assets";
     public const string Literary = "literary";
@@ -103,9 +135,19 @@ public static class ScenarioNavigationCatalog
             tags: ["image_resize", "image_upscale", "image_convert", "image_batch", "image_shell"], related: [ImageGeneration]),
         Node("creation_video", ScenarioNavigationKind.Group, Creation, "Navigation.Video", "", "create"),
         Node("creation_images", ScenarioNavigationKind.Group, Creation, "Navigation.Images", "", "create"),
+        Node(GameCreation, ScenarioNavigationKind.Group, Creation, "ThrowingGames.Group", "", "gamepad"),
         Node("creation_music", ScenarioNavigationKind.Group, Creation, "GameSounds.AudioGroup", "", "create"),
         Node("creation_literature", ScenarioNavigationKind.Group, Creation, "Navigation.Literature", "", "create"),
         Node(VibeCoding, ScenarioNavigationKind.Group, Creation, "OneC.Group", "", "create"),
+        Node(ThrowingGames, ScenarioNavigationKind.Scenario, GameCreation, "ThrowingGames.Start.Title", "ThrowingGames.Start.Description", "gamepad",
+            tags: [ThrowingGames, ThrowingGamesWorldSetup, ThrowingGamesPerspective, ThrowingGamesWorldExpansion,
+                ThrowingGamesExpansionWishes, ThrowingGamesLayoutHistory, ThrowingGamesRefine, ThrowingGamesTerrain,
+                ThrowingGamesCollision, ThrowingGamesSidePlaneSuggestion, ThrowingGamesSideAssembly, ThrowingGamesSideRepair, ThrowingGamesSidePlacement,
+                ThrowingGamesSideFloorEdges, ThrowingGamesObjectZones, ThrowingGamesProjectile, ThrowingGamesLauncher, ThrowingGamesCannon,
+                ThrowingGamesRoundTarget, ThrowingGamesParts, ThrowingGamesIntegratedStand, ThrowingGamesCamera, ThrowingGamesAudio,
+                ThrowingGamesStartScreen, ThrowingGamesExport, ThrowingGamesPlay, ThrowingGamesCalibration,
+                ThrowingGamesCalibrationGravity,
+                ThrowingGamesCalibrationShot, ThrowingGamesDirectedShot, ThrowingGamesTargetShot]),
         Node(OneC, ScenarioNavigationKind.Scenario, VibeCoding, "OneC.Title", "OneC.Description", "create", tags: ["onec_assistance", "onec_projects", "onec_checks"]),
         Node(VisualConstructor, ScenarioNavigationKind.Scenario, VibeCoding, "VisualConstructor.Title", "VisualConstructor.Description", "create",
             tags: ["visual_constructor", "wpf_project", "build_exe", "constructor_forms", "constructor_transitions", "constructor_actions", "constructor_gemma", "constructor_preview_scale", "constructor_research"]),
@@ -174,6 +216,37 @@ public static class ScenarioNavigationCatalog
         new ScenarioNavigationTag("onec_assistance", "OneC.Title", "OneC.Description", OneC),
         new ScenarioNavigationTag("onec_projects", "OneC.Projects", "OneC.ProjectsDescription", OneC),
         new ScenarioNavigationTag("onec_checks", "OneC.CheckFile", "OneC.CheckerPreparationHint", OneC),
+        new ScenarioNavigationTag(ThrowingGames, "ThrowingGames.Start.Title", "ThrowingGames.Start.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesWorldSetup, "ThrowingGames.World.Title", "ThrowingGames.World.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesWorldExpansion, "ThrowingGames.Layout.Title", "ThrowingGames.Layout.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesPerspective, "ThrowingGames.Perspective.Title", "ThrowingGames.Perspective.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesRefine, "ThrowingGames.World.RefineWithAi", "ThrowingGames.Refine.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesTerrain, "ThrowingGames.Terrain.Title", "ThrowingGames.Terrain.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesCollision, "ThrowingGames.Collision.Title", "ThrowingGames.Collision.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesSidePlaneSuggestion, "ThrowingGames.SideCollision.Suggest", "ThrowingGames.SideCollision.SuggestionDescription", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesSideAssembly, "ThrowingGames.SideAssembly.Title", "ThrowingGames.SideAssembly.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesSideRepair, "ThrowingGames.SideAssembly.Repair", "ThrowingGames.SideAssembly.RepairDescription", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesSidePlacement, "ThrowingGames.SideAssembly.Placement", "ThrowingGames.SideAssembly.PlacementDescription", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesSideFloorEdges, "ThrowingGames.SideAssembly.FloorEdges", "ThrowingGames.SideAssembly.FloorEdgesHint", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesObjectZones, "ThrowingGames.ObjectZones.Title", "ThrowingGames.ObjectZones.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesProjectile, "ThrowingGames.Projectile.Title", "ThrowingGames.Projectile.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesLauncher, "ThrowingGames.Launcher.Title", "ThrowingGames.Launcher.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesCannon, "ThrowingGames.Cannon.Title", "ThrowingGames.Cannon.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesRoundTarget, "ThrowingGames.RoundTarget.Title", "ThrowingGames.RoundTarget.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesParts, "ThrowingGames.Parts.Title", "ThrowingGames.Parts.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesIntegratedStand, "ThrowingGames.IntegratedStand.Title", "ThrowingGames.IntegratedStand.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesCamera, "ThrowingGames.Camera.Title", "ThrowingGames.Camera.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesAudio, "ThrowingGames.ProjectHub.Audio", "ThrowingGames.ProjectHub.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesStartScreen, "ThrowingGames.StartScreen.Title", "ThrowingGames.StartScreen.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesExport, "ThrowingGames.Export.Title", "ThrowingGames.Export.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesPlay, "ThrowingGames.ProjectHub.Game", "ThrowingGames.Game.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesCalibration, "ThrowingGames.Calibration.Title", "ThrowingGames.Calibration.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesCalibrationGravity, "ThrowingGames.Calibration.GravityTab", "ThrowingGames.Calibration.GravityDescription", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesCalibrationShot, "ThrowingGames.Calibration.Shot.Toggle", "ThrowingGames.Calibration.Shot.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesDirectedShot, "ThrowingGames.Calibration.DirectedShot.Toggle", "ThrowingGames.Calibration.DirectedShot.Description", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesTargetShot, "ThrowingGames.Calibration.DirectedShot.TargetTitle", "ThrowingGames.Calibration.DirectedShot.TargetDescription", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesExpansionWishes, "ThrowingGames.Layout.ExpansionWishes", "ThrowingGames.Layout.ExpansionWishesDescription", ThrowingGames),
+        new ScenarioNavigationTag(ThrowingGamesLayoutHistory, "ThrowingGames.Layout.History", "ThrowingGames.Layout.HistoryDescription", ThrowingGames),
         new ScenarioNavigationTag("visual_constructor", "VisualConstructor.Title", "VisualConstructor.Description", VisualConstructor),
         new ScenarioNavigationTag("wpf_project", "VisualConstructor.ProjectTag", "VisualConstructor.ProjectTagDescription", VisualConstructor),
         new ScenarioNavigationTag("build_exe", "VisualConstructor.ExportTag", "VisualConstructor.ExportTagDescription", VisualConstructor),

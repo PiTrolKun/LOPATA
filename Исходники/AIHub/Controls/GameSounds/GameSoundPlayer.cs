@@ -51,6 +51,13 @@ internal sealed class GameSoundPlayer : IDisposable
         finally { if (ReferenceEquals(_rendering, load)) _rendering = null; }
     }
 
+    internal void PlayPcm(byte[] pcm)
+    {
+        Invalidate();
+        _prepared = pcm;
+        PlayPrepared(loop: false);
+    }
+
     private void PlayPrepared(bool loop)
     {
         if (_prepared is not { Length: > 0 }) throw new InvalidDataException("GameSounds.NoLayers");

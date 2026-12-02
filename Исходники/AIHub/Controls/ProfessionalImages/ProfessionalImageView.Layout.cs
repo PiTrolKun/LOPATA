@@ -72,28 +72,7 @@ internal sealed partial class ProfessionalImageView
             (_pin, '\uE718'), (_unpin, '\uE77A'), (_appearance, '\uE77B'), (_clear, '\uE711'),
             (_saveObject, '\uE74E'), (_openLibrary, '\uE8B7')), 1, 0);
 
-        _empty.Text = T("CanvasEmpty");
-        _empty.Margin = new(20);
-        _empty.TextAlignment = TextAlignment.Center;
-        _imageFrame.Background = AlphaBackdrop();
-        _imageFrame.Children.Add(_canvasImage);
-        ConfigureObjectPlacementOverlay();
-        AutomationProperties.SetAutomationId(_overlay, "ProfessionalImage.ProtectionOverlay");
-        _imageFrame.Children.Add(_overlay);
-        _workspace.Children.Add(_imageFrame);
-        _workSurface.Children.Add(_empty);
-        _fit.Child = _workspace;
-        _workSurface.Children.Add(_fit);
-        _workSurface.Children.Add(_actual);
-        ConfigureFrame();
-        ConfigureLayerMovement();
-        ConfigureLayerFlash();
-        ConfigureGeometryOverlays();
-        var surface = new Border { Child = _workSurface, ClipToBounds = true, CornerRadius = new(8), BorderThickness = new(1),
-            Padding = new(7) };
-        AutomationProperties.SetAutomationId(surface, "ProfessionalImage.Canvas");
-        surface.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
-        surface.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        var surface = BuildWorkSurface();
         var canvas = new DockPanel { Margin = new(8, 0, 0, 0) };
         var canvasHeader = BuildCanvasHeader();
         DockPanel.SetDock(canvasHeader, Dock.Top);
@@ -128,6 +107,33 @@ internal sealed partial class ProfessionalImageView
         ModelControls = BuildModelControls();
         Add(root, BuildNavigationFooter(), 2, 0, 4);
         return root;
+    }
+
+    private Border BuildWorkSurface()
+    {
+        _empty.Text = T("CanvasEmpty");
+        _empty.Margin = new(20);
+        _empty.TextAlignment = TextAlignment.Center;
+        _imageFrame.Background = AlphaBackdrop();
+        _imageFrame.Children.Add(_canvasImage);
+        ConfigureObjectPlacementOverlay();
+        AutomationProperties.SetAutomationId(_overlay, "ProfessionalImage.ProtectionOverlay");
+        _imageFrame.Children.Add(_overlay);
+        _workspace.Children.Add(_imageFrame);
+        _workSurface.Children.Add(_empty);
+        _fit.Child = _workspace;
+        _workSurface.Children.Add(_fit);
+        _workSurface.Children.Add(_actual);
+        ConfigureFrame();
+        ConfigureLayerMovement();
+        ConfigureLayerFlash();
+        ConfigureGeometryOverlays();
+        var surface = new Border { Child = _workSurface, ClipToBounds = true, CornerRadius = new(8), BorderThickness = new(1),
+            Padding = new(7) };
+        AutomationProperties.SetAutomationId(surface, "ProfessionalImage.Canvas");
+        surface.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
+        surface.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        return surface;
     }
 
     private GridSplitter BuildRightPanelSplitter(ColumnDefinition panel)

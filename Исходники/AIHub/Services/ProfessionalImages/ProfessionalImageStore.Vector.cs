@@ -30,7 +30,7 @@ internal sealed partial class ProfessionalImageStore
     private const int MaximumSvgBytes = 16 * 1024 * 1024;
 
     internal async Task<ProfessionalImageVersion> ImportSvgAsync(ProfessionalImageProject project, string path,
-        bool asLayer, CancellationToken token)
+        bool asLayer, CancellationToken token, bool keepCanvas = false)
     {
         var basis = project.CurrentVersion;
         using var input = OpenRead(path);
@@ -40,8 +40,10 @@ internal sealed partial class ProfessionalImageStore
         if (bytes.Length > MaximumSvgBytes) throw new InvalidDataException("Vector.Error.InvalidSvg");
         var x = asLayer ? basis?.OriginX ?? 0 : 0;
         var y = asLayer ? basis?.OriginY ?? 0 : 0;
-        var vector = new ProfessionalImageVector(Convert.ToHexStringLower(SHA256.HashData(bytes)), width, height, X: x, Y: y);
-        var initial = new ProfessionalImageRegion(x, y, width, height);
+        var fitted = keepCanvas && asLayer && basis is not null ? FitImportedLayer(width, height, basis.Canvas) : new(0, 0, width, height);
+        var vector = new ProfessionalImageVector(Convert.ToHexStringLower(SHA256.HashData(bytes)), width, height,
+            M11: fitted.Width / (double)width, M22: fitted.Height / (double)height, X: x, Y: y);
+        var initial = fitted.Translate(x, y);
         var canvas = asLayer && basis is not null ? basis.Canvas.Include(initial) : new ProfessionalImageCanvas(x, y, width, height);
         var name = Path.GetFileName(path);
         var raster = await RenderVectorAsync(project, vector, svg, initial, name, token);

@@ -187,7 +187,9 @@ internal sealed partial class ProfessionalImageView
 
     private void RefreshToolExecutor()
     {
-        if (ToolUsesModel)
+        if (_sceneRefinement)
+            _toolAction.ContextMenu = null;
+        else if (ToolUsesModel)
             RefreshModelMenu(ToolOperation, _toolAction);
         else
         {

@@ -84,6 +84,7 @@ internal sealed partial class ProfessionalImageView
             }
             var source = PreviewSource(project);
             if (source is null) return;
+            if (SaveSceneSetupBeforeWork is { } saveScene) await saveScene();
             var work = new ProfessionalObjectWork(_store);
             var state = await Task.Run(() => work.Capture(project, source, selectedCandidate, x, y, T("ObjectSelectionTag")), attempt.Token);
             _status.Text = T("SelectingObject");

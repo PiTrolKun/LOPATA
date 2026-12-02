@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title description">
+  <title id="title">Лопатомёт</title>
+  <desc id="description">Две длинные лопаты перекрещены перед ЭЛТ-монитором. Полотна выступают над углами корпуса, рукоятки стоят у подставки.</desc>
+  <defs>
+    <linearGradient id="case" x1=".16" y1="0" x2=".83" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#f8f2e3"/>
+      <stop offset=".46" stop-color="#dfd7c6"/>
+      <stop offset="1" stop-color="#a79e88"/>
+    </linearGradient>
+    <linearGradient id="side" x1="0" x2="1" y1="0" y2=".51" gradientUnits="objectBoundingBox">
+      <stop stop-color="#e1d7bc"/>
+      <stop offset=".58" stop-color="#968e76"/>
+      <stop offset="1" stop-color="#524f40"/>
+    </linearGradient>
+    <linearGradient id="stand" x1=".36" y1="0" x2=".54" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#716a55"/>
+      <stop offset=".54" stop-color="#ded4b9"/>
+      <stop offset="1" stop-color="#a19a82"/>
+    </linearGradient>
+    <linearGradient id="bezel" x1="0" y1="0" x2=".4" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#6b6654"/>
+      <stop offset=".42" stop-color="#aca38e"/>
+      <stop offset="1" stop-color="#fff5df"/>
+    </linearGradient>
+    <radialGradient id="glass" cx=".49" cy=".5" r=".65">
+      <stop stop-color="#010906"/>
+      <stop offset=".56" stop-color="#09291b"/>
+      <stop offset="1" stop-color="#03110c"/>
+    </radialGradient>
+    <linearGradient id="steel" x1="0" y1=".03" x2="1" y2=".84" gradientUnits="objectBoundingBox">
+      <stop stop-color="#fbfff6"/>
+      <stop offset=".44" stop-color="#d1e6d9"/>
+      <stop offset="1" stop-color="#8cb7a6"/>
+    </linearGradient>
+    <linearGradient id="grip" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#e8a65a"/>
+      <stop offset=".5" stop-color="#ffd48d"/>
+      <stop offset="1" stop-color="#bc753a"/>
+    </linearGradient>
+    <pattern id="rain" patternUnits="userSpaceOnUse" width="47" height="61">
+      <path d="M5-7V28M5 38V51M15 5V48M27 21V66M37-3V40M43 40V61"
+            fill="none" stroke="#38df83" stroke-width="2.5" stroke-dasharray="3 4" opacity=".39"/>
+      <path d="M5 20v4M15 10v7M27 31v6M37 1v6M43 43v6"
+            fill="none" stroke="#8affab" stroke-width="2.5" opacity=".48"/>
+    </pattern>
+    <path id="screen" d="M40 53C64 44 185 44 205 53C212 58 215 145 207 156C192 169 55 170 40 158C32 151 31 63 40 53Z"/>
+    <clipPath id="screen-mask"><use xlink:href="#screen"/></clipPath>
+    <g id="shovel-blade" stroke="#071a14" stroke-width="4" stroke-linejoin="round">
+      <path d="M-19-20H19Q24-20 23-15L20-1Q18 9 0 17Q-18 9-20-1L-23-15Q-24-20-19-20Z"
+            fill="url(#steel)"/>
+      <path d="M0-11V9M-16-15H16" fill="none" stroke="#f4fff5" stroke-width="2.2"
+            stroke-linecap="round" opacity=".69"/>
+    </g>
+    <path id="shovel-grip" d="M-12-11H12Q18-11 18-6L15 7Q14 12 9 12H-9Q-14 12-15 7L-18-6Q-18-11-12-11Z
+                              M-8-4L-6 5H6L8-4Z"
+          fill="url(#grip)" fill-rule="evenodd" stroke="#071a14" stroke-width="3.5" stroke-linejoin="round"/>
+  </defs>
+
+  <g id="monitor" transform="translate(1 9) scale(.92)">
+    <g stroke="#34352a" stroke-linejoin="round">
+      <path d="M63 214L84 196H166L191 215L206 226Q210 236 193 239Q135 246 65 239Q48 236 52 228Z"
+            fill="url(#stand)" stroke-width="4"/>
+      <path d="M59 225Q126 233 200 225" fill="none" stroke="#f2e6c9" stroke-width="2.5" opacity=".73"/>
+      <path d="M82 201H171L169 220Q133 225 79 218Z" fill="#6c6654" stroke-width="3"/>
+      <path d="M30 33C83 19 186 14 216 27Q237 32 241 51L247 154Q252 168 244 189L235 204Q227 212 195 214L37 206Z"
+            fill="url(#side)" stroke-width="4"/>
+      <path d="M226 48L234 161Q236 176 233 185M241 160L232 168"
+            fill="none" stroke="#d7ccae" stroke-width="2" opacity=".63"/>
+      <path d="M24 33C55 20 171 19 205 27Q222 31 225 47L229 192Q229 203 216 207C185 215 49 216 23 207Q9 204 9 192L11 55Q11 39 24 33Z"
+            fill="url(#case)" stroke-width="4"/>
+      <path d="M17 59Q14 42 27 37C56 25 174 24 205 33Q218 37 219 47"
+            fill="none" stroke="#fff9e9" stroke-width="2.5" stroke-linecap="round" opacity=".83"/>
+  </g>
+
+    <path d="M31 47C54 36 183 36 211 47Q222 52 220 121L217 157Q216 171 199 174C165 181 62 181 38 173Q25 169 24 151L24 69Q24 52 31 47Z"
+          fill="url(#bezel)" stroke="#aeaa96" stroke-width="2"/>
+    <use xlink:href="#screen" fill="url(#glass)" stroke="#131a11" stroke-width="3"/>
+    <g clip-path="url(#screen-mask)">
+      <path d="M32 44H215V168H32Z" fill="url(#rain)" opacity=".8"/>
+      <g fill="none" stroke-linecap="round">
+        <path d="M103 146C73 125 82 88 110 77C140 65 173 83 178 107C182 129 158 150 132 147C104 144 92 126 101 111C109 98 129 97 139 108"
+              stroke="#2cbb72" stroke-width="9" opacity=".32"/>
+        <path d="M148 74C177 84 179 110 164 129C148 149 108 150 89 128C71 107 85 86 109 81C137 76 157 93 154 110C152 123 139 132 125 125"
+              stroke="#4eee86" stroke-width="3.2" opacity=".63"/>
+        <path d="M88 130C74 109 92 81 122 77C145 74 164 87 166 104M160 120C148 140 124 146 104 135C92 128 91 112 102 103C111 95 126 97 134 104"
+              stroke="#8fffaf" stroke-width="1.5" opacity=".62"/>
+      </g>
+      <path d="M34 59Q114 36 211 55L211 68Q134 48 34 71Z" fill="#eafff0" opacity=".08"/>
+  </g>
+
+    <path d="M11 184Q111 190 227 183" fill="none" stroke="#847d67" stroke-width="2"/>
+    <path d="M14 187Q111 193 226 186" fill="none" stroke="#f6edda" stroke-width="1.4" opacity=".76"/>
+    <circle cx="34" cy="197" r="6.8" fill="#164e32" stroke="#eee5cd" stroke-width="2"/>
+    <circle cx="35" cy="195.5" r="2.6" fill="#8fff9e"/>
+    <circle cx="50" cy="198.5" r="2.45" fill="#6cc77c" stroke="#386149" stroke-width="1"/>
+    <g fill="#4a493c" stroke="#e8dfc7" stroke-width="1.35">
+      <circle cx="151" cy="199" r="4.3"/>
+      <circle cx="165" cy="199" r="4.3"/>
+      <circle cx="179" cy="198.6" r="4.3"/>
+    </g>
+    <path d="M194 194H207Q211 194 211 198Q211 202 207 202H194Z"
+          fill="#c6bdab" stroke="#78745f" stroke-width="1.35"/>
+  </g>
+
+  <g fill="#121712" opacity=".28" aria-hidden="true">
+    <ellipse cx="38" cy="241.5" rx="17" ry="3.1"/>
+    <ellipse cx="177" cy="243" rx="17" ry="3.1"/>
+  </g>
+  <g id="crossed-shovels" stroke-linecap="round">
+    <g transform="translate(43 32) rotate(-35)">
+      <path d="M0 10V229" fill="none" stroke="#071a14" stroke-width="14"/>
+      <path d="M0 10V229" fill="none" stroke="#d89a57" stroke-width="7.5"/>
+      <path d="M-2 23V220" fill="none" stroke="#ffce88" stroke-width="1.5"/>
+      <use xlink:href="#shovel-blade"/>
+      <use xlink:href="#shovel-grip" transform="translate(0 233)"/>
+    </g>
+    <g transform="translate(221 32) rotate(44)">
+      <path d="M0 10V261" fill="none" stroke="#071a14" stroke-width="14"/>
+      <path d="M0 10V261" fill="none" stroke="#e4a561" stroke-width="7.5"/>
+      <path d="M-2 23V252" fill="none" stroke="#ffd394" stroke-width="1.5"/>
+      <use xlink:href="#shovel-blade"/>
+      <use xlink:href="#shovel-grip" transform="translate(0 265)"/>
+    </g>
+  </g>
+</svg>

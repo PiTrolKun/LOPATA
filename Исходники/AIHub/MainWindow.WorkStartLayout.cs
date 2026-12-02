@@ -12,7 +12,7 @@ public partial class MainWindow
                 ScenarioNavigationPage.IsLivingArcade || ScenarioNavigationPage.IsOneC || ScenarioNavigationPage.IsGameSounds
                 || ScenarioNavigationPage.IsVisualScenario || ScenarioNavigationPage.IsVisualConstructor || ScenarioNavigationPage.IsAnimatedAssets
                 || ScenarioNavigationPage.IsImageLayers || ScenarioNavigationPage.IsProfessionalImage
-                || ScenarioNavigationPage.IsCharacterKnowledge));
+                || ScenarioNavigationPage.IsCharacterKnowledge || ScenarioNavigationPage.HasThrowingGamesNavigation));
         if (ScenarioNavigationPage.Visibility == Visibility.Visible && ScenarioNavigationPage.IsLetItOutChat)
         {
             WorkStartPage.MaxWidth = double.PositiveInfinity;

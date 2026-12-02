@@ -293,6 +293,52 @@ public sealed class ImageGenerationTests
     }
 
     [TestMethod]
+    public async Task NativeCliStagesLongInputsAndPublishesTheOutputAtTheOriginalPath()
+    {
+        var request = Request("qwen-image-21-turbo-int8");
+        var deep = Path.Combine(_root, new string('a', 110), new string('b', 110));
+        Directory.CreateDirectory(deep);
+        var reference = Path.Combine(deep, "scene.png");
+        var prompt = Path.Combine(deep, "prompt.txt");
+        var output = Path.Combine(deep, "frame.pending.png");
+        byte[] sourceBytes = [11, 27, 91, 220];
+        File.WriteAllBytes(reference, sourceBytes);
+        File.WriteAllText(prompt, request.Prompt);
+        request = request with { ReferenceImages = [reference], Initialization = new(reference, .82) };
+
+        string[] temporary;
+        using (var files = await ImageGenerationNativeFiles.PrepareAsync(request, prompt, output, CancellationToken.None))
+        {
+            temporary = [files.Prompt, files.Request.ReferenceImages.Single(), files.Request.Initialization!.ImagePath, files.Output];
+            Assert.IsTrue(reference.Length >= 260 && temporary.All(path => path.Length < 260));
+            CollectionAssert.AreEqual(sourceBytes, File.ReadAllBytes(temporary[1]));
+            CollectionAssert.AreEqual(sourceBytes, File.ReadAllBytes(temporary[2]));
+            Assert.AreEqual(request.Prompt, File.ReadAllText(files.Prompt));
+            Assert.AreEqual(.82, files.Request.Initialization.Strength);
+            Assert.AreEqual(reference, request.ReferenceImages.Single());
+            Assert.AreEqual(request.SessionDirectory, files.Request.SessionDirectory);
+            Assert.IsFalse(ImageGenerationReferences.NeedsPreparation(files.Request));
+
+            File.WriteAllBytes(files.Output, [4, 5, 6]);
+            Assert.IsFalse(File.Exists(output));
+            files.PublishOutput(CancellationToken.None);
+            CollectionAssert.AreEqual(new byte[] { 4, 5, 6 }, File.ReadAllBytes(output));
+        }
+        Assert.IsTrue(temporary.All(path => !File.Exists(path)));
+        CollectionAssert.AreEqual(sourceBytes, File.ReadAllBytes(reference));
+    }
+
+    [TestMethod]
+    public void NativeInputReadErrorsAreDistinguishedFromGpuAndComponentFailures()
+    {
+        Assert.IsTrue(ImageGenerationNativeFiles.ReportsUnreadableImage(
+            "[E] load image from 'H:\\world\\scene.png' failed --- media_io.cpp:545"));
+        Assert.IsFalse(ImageGenerationNativeFiles.ReportsUnreadableImage("[E] VK_ERROR_OUT_OF_DEVICE_MEMORY"));
+        Assert.IsFalse(ComponentAuditFailures.IsEligible(new BackgroundOperationFailedException(ImageGenerationNativeFiles.InputUnreadable)));
+        Assert.IsFalse(ComponentAuditFailures.IsEligible(new BackgroundOperationFailedException(ImageGenerationNativeFiles.PathTooLong)));
+    }
+
+    [TestMethod]
     public void LivePreviewKeepsTheLastCompleteFrameAndCleansAttemptFiles()
     {
         using var preview = ImageGenerationLivePreview.TryCreate();

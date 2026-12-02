@@ -22,6 +22,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Reference Include="Microsoft.NET.HostModel" HintPath="$(MSBuildToolsPath)\Microsoft.NET.HostModel.dll" Private="true" />
+    <EmbeddedResource Include="Assets\lopatomet.ico" LogicalName="AIHub.ThrowingGames.ExportIcon" />
     <Content Include="Assets\ExternalAgents\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <NeuroRuntimeFile Include="NeuroConstructor\runtime\**\*" Exclude="NeuroConstructor\runtime\**\__pycache__\**;NeuroConstructor\runtime\**\*.pyc;NeuroConstructor\runtime\**\*.egg-info\**;NeuroConstructor\runtime\build\**;NeuroConstructor\runtime\dist\**">
       <RuntimePath>%(RecursiveDir)%(Filename)%(Extension)</RuntimePath>
@@ -30,6 +32,12 @@
     <EmbeddedResource Include="$(IntermediateOutputPath)neuro-runtime.sha256" LogicalName="AIHub.NeuroConstructor.RuntimeFiles" />
     <Content Include="Assets\VoiceNotifications\*.json;Assets\VoiceNotifications\*.zip" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <Target Name="EmbedThrowingGameSingleFileHost" BeforeTargets="AssignTargetPaths" DependsOnTargets="_GetAppHostPaths" Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <EmbeddedResource Include="$(SingleFileHostSourcePath)" LogicalName="AIHub.ThrowingGames.SingleFileHost" Condition="Exists('$(SingleFileHostSourcePath)')" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <Content Include="Examples\SpeechAssets\*.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -51,6 +59,7 @@
     <EmbeddedResource Include="Tools\image-lora-signatures.json" LogicalName="AIHub.ImageLoraSignatures" />
     <EmbeddedResource Include="Content\ChatComposer.js" LogicalName="AIHub.ChatComposerScript" />
     <EmbeddedResource Include="Content\LetItOutSystem.txt" LogicalName="AIHub.LetItOutSystem" />
+    <EmbeddedResource Include="Content\ThrowingGameTargetSound.json" LogicalName="AIHub.ThrowingGames.TargetSound" />
     <Content Include="Tools\VideoNarrators\**\*" Exclude="Tools\VideoNarrators\**\__pycache__\**;Tools\VideoNarrators\**\*.pyc" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\VideoNarratorSamples\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\LivingArcade\Library\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

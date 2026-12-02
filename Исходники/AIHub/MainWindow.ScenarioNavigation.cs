@@ -1,5 +1,6 @@
 using System.Windows;
 using AIHub.Services;
+using AIHub.Services.ThrowingGames;
 
 namespace AIHub;
 
@@ -28,6 +29,13 @@ public partial class MainWindow
             {
                 case ScenarioNavigationCatalog.GameSounds:
                     await ScenarioNavigationPage.OpenGameSoundsAsync(this, () => _localizationService.CurrentLanguageCode);
+                    break;
+                case ScenarioNavigationCatalog.ThrowingGames:
+                    ScenarioNavigationPage.ShowThrowingGamesPreparation(
+                        () => BackToStartButton_Click(this, new RoutedEventArgs()),
+                        () => _userProfile.DisplayName,
+                        createExpansion: CreateThrowingGameExpansion,
+                        createRefinementComponents: ProfessionalImageComponents);
                     break;
                 case ScenarioNavigationCatalog.OneC:
                     ScenarioNavigationPage.ShowOneC(this);
@@ -129,6 +137,8 @@ public partial class MainWindow
         };
     }
 
+    private ThrowingGameExpansion CreateThrowingGameExpansion() => new(ProfessionalImageComponents());
+
     private void PrepareScenarioNavigation(string id)
     {
         CapturePage.Visibility = Visibility.Collapsed;
@@ -153,12 +163,13 @@ public partial class MainWindow
         if (ScenarioNavigationPage.IsShorts && ScenarioNavigationPage.Shorts is { } shorts) ConfigureShorts(shorts);
         BackFromWorkStartButton.Visibility = ScenarioNavigationPage.IsVideoPreparation || ScenarioNavigationPage.IsSongClip
             || ScenarioNavigationPage.IsLetItOutChat || ScenarioNavigationPage.IsLivingArcade || ScenarioNavigationPage.IsVisualConstructor
-            || ScenarioNavigationPage.IsProfessionalImage
+            || ScenarioNavigationPage.IsProfessionalImage || ScenarioNavigationPage.HasThrowingGamesNavigation
             ? Visibility.Collapsed : Visibility.Visible;
         if (ScenarioNavigationPage.IsAnimatedAssets || ScenarioNavigationPage.IsAnimatedAssetsPreparation
             || ScenarioNavigationPage.IsImageLayers || ScenarioNavigationPage.IsProfessionalImage || ScenarioNavigationPage.IsProfessionalImagePreparation
             || ScenarioNavigationPage.IsCharacterKnowledge || ScenarioNavigationPage.IsNeuroConstructor
-            || ScenarioNavigationPage.IsVisualConstructor) { StatusText.Text = ""; return; }
+            || ScenarioNavigationPage.IsVisualConstructor || ScenarioNavigationPage.IsThrowingGames)
+        { StatusText.Text = ""; return; }
         if (ScenarioNavigationPage.IsVisualScenario || ScenarioNavigationPage.IsShorts || ScenarioNavigationPage.IsVideoPreparation || ScenarioNavigationPage.IsSongClip || ScenarioNavigationPage.IsLetItOutChat || ScenarioNavigationPage.IsLivingArcade) { StatusText.Text = ""; return; }
         if (ScenarioNavigationPage.PlaceholderScenarioId is not null) { StatusText.Text = L("Navigation.Soon"); return; }
         if (RagBooksPageHost.Visibility == Visibility.Visible) { StatusText.Text = ""; return; }

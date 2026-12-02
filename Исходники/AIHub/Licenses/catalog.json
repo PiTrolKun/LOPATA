@@ -6367,5 +6367,38 @@
     "Source": "https://github.com/salute-developers/GigaAM/tree/e9bbf2e773eedd217c6f0d3b89b9728c41332b7d",
     "Ru": "Веса, токенизаторы и детектор речи GigaAM для локального распознавания исполнения песни и таймингов.",
     "En": "GigaAM weights, tokenizers and voice activity detector for offline song transcription and timing."
+  },
+  {
+    "Id": "model-throwing-games-terrain-moge",
+    "Name": "MoGe-2 ViT-S Normal",
+    "Version": "26b477f41595707c5db6770294c0d1721e8ed4ed",
+    "Author": "Microsoft Research / Ruicheng Wang",
+    "License": "MIT (weights and MoGe); Apache-2.0 (DINOv2); MIT (utils3d)",
+    "Source": "https://huggingface.co/Ruicheng/moge-2-vits-normal/commit/26b477f41595707c5db6770294c0d1721e8ed4ed",
+    "Checked": "2026-11-30",
+    "Ru": "Исполнитель карты глубины. ЛОПАТА загружает закреплённые веса и файлы исполнения из официальных репозиториев. Лицензии исходного кода приведены в репозиториях microsoft/MoGe и EasternJournalist/utils3d.",
+    "En": "Depth map inference. LOPATA downloads pinned weights and runtime files from the upstream repositories. See microsoft/MoGe and EasternJournalist/utils3d for the original license notices.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "79A16621928C2BF0ED04659218C55C01075E950507F40BB3332FB4C873D3E1DC",
+    "Texts": [
+      "texts/MIT.txt",
+      "texts/Apache-2.0.txt"
+    ]
+  },
+  {
+    "Id": "model-throwing-games-terrain-sky",
+    "Name": "SegFormer B0 ADE20K",
+    "Version": "489d5cd81a0b59fab9b7ea758d3548ebe99677da",
+    "Author": "NVIDIA",
+    "License": "NVIDIA Source Code License — research and evaluation only",
+    "Source": "https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512/tree/489d5cd81a0b59fab9b7ea758d3548ebe99677da",
+    "Checked": "2026-11-30",
+    "Ru": "Определяет небо и типы видимых поверхностей. Карточка весов отсылает к условиям NVIDIA для исследования и оценки. Перед использованием прочитайте https://github.com/NVlabs/SegFormer/blob/master/LICENSE.",
+    "En": "Identifies sky and visible surface classes. The weights card refers to NVIDIA's terms for research and evaluation. Read https://github.com/NVlabs/SegFormer/blob/master/LICENSE before use.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "6AE39ADDD01DE6B1B8BDE2CF677D43A5CD733424B8D186DE3F95D1C51FEE23F9",
+    "Texts": []
   }
 ]

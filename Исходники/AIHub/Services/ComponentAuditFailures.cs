@@ -22,6 +22,7 @@ public static class ComponentAuditFailures
         foreach (var current in errors)
         {
             if (IsWorkConflict(current.Message) || current.Message == "Background.Stop.InProgress") return false;
+            if (ImageGenerationNativeFiles.IsFileFailure(current.Message)) return false;
             // A rejected literal-preservation response is a known model-output error, not an installation failure.
             if (current.Message is "VideoPrep.TranslationLiteralLost" or "VideoPrep.AiContextLimit" or "VideoPrep.ShotsInvalidReply"
                 or "VideoPrep.ShotsDuplicateReply" or "VideoPrep.ShotsQualityFailed" or "LetItOut.ModelChanged") return false;

@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Text.Json.Schema;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using AIHub.Services.ThrowingGames;
 using Lopata.Updates;
 
 namespace AIHub.Services.ExternalAgents;
@@ -32,12 +34,18 @@ internal static partial class AgentProjects
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = false,
-        TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(),
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { DescribePartPrimitiveDraft } },
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         RespectNullableAnnotations = true,
         RespectRequiredConstructorParameters = true,
         NumberHandling = JsonNumberHandling.Strict,
-        AllowDuplicateProperties = false
+        AllowDuplicateProperties = false,
+        Converters =
+        {
+            new JsonStringEnumConverter<ThrowingGamePartShape>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
+            new JsonStringEnumConverter<ThrowingGameMusicEra>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
+            new JsonStringEnumConverter<ThrowingGameEffect>(JsonNamingPolicy.CamelCase, allowIntegerValues: false)
+        }
     };
 
     private static readonly ProjectType[] Scenarios = [
@@ -49,6 +57,8 @@ internal static partial class AgentProjects
         new(ScenarioNavigationCatalog.Shorts, ["Shorts.Projects.Manage"], "Prepare a description for a vertical video. Duration in seconds is 1–179.", typeof(ShortDraft)),
         new(ScenarioNavigationCatalog.VisualScenario, ["Visual.Projects"], "Provide the final image prompt for review before drawing.", typeof(VisualDraft)),
         new(ScenarioNavigationCatalog.GameSounds, ["GameSounds.Projects"], "Describe a sound effect and whether it loops.", typeof(SoundDraft)),
+        new(ScenarioNavigationCatalog.ThrowingGames, ["ThrowingGames.Start.ContinueProject"],
+            "Prepare a throwing-game project with optional projectile, top-view thrower, round target and assembled parts. Target diameter uses shovel lengths, center softness is a percentage, and points are per hit. Supply up to 64 parts with 1–64 primitives each. Part mass is in kilograms. Primitive dimensions and offsets within the part are in metres and rotation is in degrees. Part and primitive softness use percentages. A null primitive softness inherits the part's softness. Place and decorate the target in LOPATA. Set the optional music volume to 0–100 percent and choose a music era. Add or generate tracks in LOPATA. Sound effects use defaults unless a procedural recipe is supplied. Optional effects flyby, aimLock and domino can be disabled. Import sound files in LOPATA.", typeof(ThrowingGameDraft), ".LOPATAGUN"),
         new(ScenarioNavigationCatalog.SpeechAssets, ["SpeechAssets.Projects"], "Provide one utterance per line. Takes are generated on user request.", typeof(SpeechDraft)),
         new(ScenarioNavigationCatalog.OneC, ["OneC.Projects", "OneC.OpenProject"], "Provide a task description. Optional source code is a reference material.", typeof(OneCDraft)),
         new(ScenarioNavigationCatalog.CharacterKnowledge, ["CharacterKnowledge.Base"], "Each entry needs an input and an output. Type is chat_example, thought, character_trait, knowledge_or_memory or habit.", typeof(KnowledgeDraft)),

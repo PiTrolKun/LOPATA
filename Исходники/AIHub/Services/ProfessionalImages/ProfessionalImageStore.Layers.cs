@@ -9,18 +9,29 @@ internal sealed partial class ProfessionalImageStore
     internal static IReadOnlyList<ProfessionalImageLayer> LayersFor(ProfessionalImageVersion version) =>
         version.Layers ?? [new(version.Id, version.Name, version.Asset, version.OriginX, version.OriginY)];
 
-    internal ProfessionalImageVersion ImportLayer(ProfessionalImageProject project, string path) =>
-        ImportLayer(project, ReadRaster(path));
+    internal ProfessionalImageVersion ImportLayer(ProfessionalImageProject project, string path, bool keepCanvas = false) =>
+        ImportLayer(project, ReadRaster(path), keepCanvas);
 
-    internal ProfessionalImageVersion ImportLayer(ProfessionalImageProject project, LayerSource source)
+    internal ProfessionalImageVersion ImportLayer(ProfessionalImageProject project, LayerSource source, bool keepCanvas = false)
     {
         lock (project.Gate)
         {
             if (project.CurrentVersion is not { } current) return Import(project, source);
+            if (keepCanvas && (source.Width > current.Width || source.Height > current.Height))
+            {
+                var target = FitImportedLayer(source.Width, source.Height, current.Canvas);
+                source = ProfessionalImageTransform.Rasterize(source, null, target, 0, current.Width, current.Height).Raster;
+            }
             var layer = new ProfessionalImageLayer(NewId(), source.Name, WriteAsset(project, source), current.OriginX, current.OriginY);
             var canvas = current.Canvas.Include(new(current.OriginX, current.OriginY, source.Width, source.Height));
             return SaveLayerLayout(project, current, [layer, .. LayersFor(current)], canvas);
         }
+    }
+
+    private static ProfessionalImageRegion FitImportedLayer(int width, int height, ProfessionalImageCanvas canvas)
+    {
+        var scale = Math.Min(1d, Math.Min(canvas.Width / (double)width, canvas.Height / (double)height));
+        return new(0, 0, Math.Max(1, (int)Math.Round(width * scale)), Math.Max(1, (int)Math.Round(height * scale)));
     }
 
     internal ProfessionalImageVersion KeepSelectionWithoutBackground(ProfessionalImageProject project,

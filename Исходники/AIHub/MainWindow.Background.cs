@@ -2,6 +2,7 @@ using System.Windows.Threading;
 using AIHub.Models;
 using AIHub.Services;
 using AIHub.Services.ProfessionalImages;
+using AIHub.Services.ThrowingGames;
 
 namespace AIHub;
 
@@ -37,6 +38,20 @@ public partial class MainWindow
         RegisterFinancialBackgroundOperation();
         RegisterImageGenerationBackgroundOperation();
         RegisterProfessionalImageBackgroundOperation();
+        _backgroundOperations.Register(ThrowingGameExpansion.BackgroundKind,
+            (state, token) => CreateThrowingGameExpansion().RestoreAsync(state, token));
+        _backgroundOperations.Register(ThrowingGamePerspectiveWork.BackgroundKind,
+            (state, token) => CreateThrowingGameExpansion().CreatePerspectiveWork().RestoreAsync(state, token));
+        _backgroundOperations.Register(ThrowingGameProjectileTextureWork.BackgroundKind,
+            (state, token) => CreateThrowingGameExpansion().CreateProjectileTextureWork().RestoreAsync(state, token));
+        _backgroundOperations.Register(ThrowingGameRoundTargetImageWork.BackgroundKind,
+            (state, token) => CreateThrowingGameExpansion().CreateRoundTargetImageWork().RestoreAsync(state, token));
+        _backgroundOperations.Register(ThrowingGameRoundTargetImageWork.PartTextureKind,
+            (state, token) => CreateThrowingGameExpansion().CreatePartTextureWork().RestoreAsync(state, token));
+        _backgroundOperations.Register(ThrowingGameSideRepairWork.BackgroundKind,
+            (state, token) => CreateThrowingGameExpansion().CreateSideRepairWork().RestoreAsync(state, token));
+        _backgroundOperations.Register(ThrowingGameTerrainWork.BackgroundKind,
+            (state, token) => new ThrowingGameTerrainWork().RestoreAsync(state, token));
         RegisterVectorBackgroundOperation();
         RegisterImageUtilityBackgroundOperation();
         RegisterRagBookBackgroundOperation();
@@ -191,7 +206,8 @@ public partial class MainWindow
     {
         var state = _backgroundOperations?.State;
         if (IsActive && state is { Phase: BackgroundOperationPhase.Waiting or BackgroundOperationPhase.Paused or BackgroundOperationPhase.Failed,
-                LastInspectorFailure: { } issue } && issue.Id != _shownBackgroundDiagnosis && ApplicationInspector.Explain(issue) is { } reason)
+                LastInspectorFailure: { } issue } && issue.Id != _shownBackgroundDiagnosis &&
+            (ImageGenerationNativeFiles.IsFileFailure(state.Detail) ? L(state.Detail!) : ApplicationInspector.Explain(issue)) is { } reason)
         {
             _shownBackgroundDiagnosis = issue.Id;
             StatusText.Text = state.Detail == ProfessionalImageJoyType.Filtered ? L(ProfessionalImageJoyType.Filtered) : reason;
@@ -282,6 +298,8 @@ public partial class MainWindow
     {
         OwnedProcessRegistry.Log("background_command_failed", "Application", detail: error.GetType().Name);
         if (error is InspectorDeferredException deferred) { StatusText.Text = deferred.Warning; return; }
+        if (ImageGenerationNativeFiles.IsFileFailure(error.Message))
+        { StatusText.Text = L(error.Message); return; }
         if (error is BackgroundOperationFailedException { Message: ProfessionalImageJoyType.Filtered })
         { StatusText.Text = L(ProfessionalImageJoyType.Filtered); return; }
         if (ApplicationInspector.Explain(GenerationInspectorAttempt.Evidence(error)) is { } explanation)
@@ -481,10 +499,101 @@ public partial class MainWindow
                 _backgroundOperations!.Acknowledge(notice.Id);
                 return;
             }
+            if (notice.Kind == ThrowingGameTerrainWork.BackgroundKind)
+            {
+                if (_backgroundOperations!.LoadResult(notice.Id) is { } state &&
+                    ThrowingGameTerrainWork.TryGetResult(state) is { } terrain)
+                {
+                    RestoreFromTray();
+                    ShowBackgroundScenarioPage(WorkStartPage);
+                    ScenarioNavigationPage.OpenScenario(ScenarioNavigationCatalog.ThrowingGames);
+                    if (await ScenarioNavigationPage.TryShowThrowingGameTerrainAsync(terrain))
+                        _backgroundOperations.Acknowledge(notice.Id);
+                }
+                return;
+            }
+            if (notice.Kind == ThrowingGamePerspectiveWork.BackgroundKind)
+            {
+                if (_backgroundOperations!.LoadResult(notice.Id) is { } state &&
+                    ThrowingGamePerspectiveWork.TryGetResult(state) is { } perspective)
+                {
+                    RestoreFromTray();
+                    ShowBackgroundScenarioPage(WorkStartPage);
+                    ScenarioNavigationPage.OpenScenario(ScenarioNavigationCatalog.ThrowingGames);
+                    await ScenarioNavigationPage.TryShowThrowingGamePerspectiveAsync(perspective);
+                }
+                return;
+            }
+            if (notice.Kind == ThrowingGameExpansion.BackgroundKind)
+            {
+                if (_backgroundOperations!.LoadResult(notice.Id) is { } state &&
+                    ThrowingGameExpansion.TryGetResult(state) is { } expansion)
+                {
+                    RestoreFromTray();
+                    ShowBackgroundScenarioPage(WorkStartPage);
+                    ScenarioNavigationPage.OpenScenario(ScenarioNavigationCatalog.ThrowingGames);
+                    if (await ScenarioNavigationPage.TryShowThrowingGameExpansionAsync(expansion))
+                        _backgroundOperations.Acknowledge(notice.Id);
+                }
+                return;
+            }
+            if (notice.Kind == ThrowingGameProjectileTextureWork.BackgroundKind && notice.Project is { } projectileProject)
+            {
+                var state = _backgroundOperations!.LoadResult(notice.Id);
+                if (ThrowingGameProjectileTextureWork.TryGetResult(state, projectileProject) is { } textures)
+                {
+                    RestoreFromTray();
+                    ShowBackgroundScenarioPage(WorkStartPage);
+                    ScenarioNavigationPage.OpenScenario(ScenarioNavigationCatalog.ThrowingGames);
+                    ScenarioNavigationPage.TryShowProjectileTextures(projectileProject, textures);
+                }
+                return;
+            }
+            if (notice.Kind == ThrowingGameRoundTargetImageWork.BackgroundKind && notice.Project is { } targetProject)
+            {
+                var state = _backgroundOperations!.LoadResult(notice.Id);
+                if (ThrowingGameRoundTargetImageWork.TryGetResult(state, targetProject) is { } face)
+                {
+                    RestoreFromTray();
+                    ShowBackgroundScenarioPage(WorkStartPage);
+                    ScenarioNavigationPage.OpenScenario(ScenarioNavigationCatalog.ThrowingGames);
+                    ScenarioNavigationPage.TryShowRoundTargetImage(targetProject, face);
+                }
+                return;
+            }
+            if (notice.Kind == ThrowingGameRoundTargetImageWork.PartTextureKind && notice.Project is { } partProject)
+            {
+                var state = _backgroundOperations!.LoadResult(notice.Id);
+                if (ThrowingGameRoundTargetImageWork.TryGetPartTextureResult(state, partProject) is { } texture)
+                {
+                    RestoreFromTray();
+                    if (!ScenarioNavigationPage.IsThrowingGames)
+                        ScenarioNavigationPage.OpenScenario(ScenarioNavigationCatalog.ThrowingGames);
+                    if (ScenarioNavigationPage.TryShowPartTexture(partProject, texture))
+                        ShowBackgroundScenarioPage(WorkStartPage);
+                    else
+                        _fileViewerService.Open(this, texture, _appSettings.FileViewer, _isDarkTheme, _localizationService);
+                }
+                return;
+            }
+            if (notice.Kind == ThrowingGameSideRepairWork.BackgroundKind && notice.Project is { } repairProject)
+            {
+                if (ThrowingGameSideRepairWork.TryGetResult(_backgroundOperations!.LoadResult(notice.Id), repairProject) is { } repair)
+                {
+                    RestoreFromTray();
+                    if (!ScenarioNavigationPage.IsThrowingGames)
+                        ScenarioNavigationPage.OpenScenario(ScenarioNavigationCatalog.ThrowingGames);
+                    if (await ScenarioNavigationPage.TryShowThrowingGameSideRepairAsync(repairProject, repair))
+                        ShowBackgroundScenarioPage(WorkStartPage);
+                    else
+                        _fileViewerService.Open(this, repair.Path, _appSettings.FileViewer, _isDarkTheme, _localizationService);
+                }
+                return;
+            }
             if (notice.Kind is Services.ProfessionalImages.ProfessionalImageExecutor.BackgroundKind
                 or Services.ProfessionalImages.ProfessionalObjectWork.Kind or Services.ProfessionalImages.ProfessionalImageTextWork.Kind)
             {
-                OpenProfessionalImageBackgroundResult(notice);
+                await OpenProfessionalImageBackgroundResultAsync(notice);
                 return;
             }
             if (notice.Kind is Controls.VisualScenario.VisualScenarioControl.DrawingKind or Services.VisualScenario.VisualAdvisor.ChatKind

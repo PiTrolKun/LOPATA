@@ -1,3 +1,23 @@
+## 2026-12-02 — Standalone Lopatomet game export
+
+EXE export uses the single-file app host and bundler from Microsoft's .NET SDK.
+The exported runtime includes Microsoft.NETCore.App and Microsoft.WindowsDesktop.App.
+[.NET SDK license](https://github.com/dotnet/sdk/blob/main/LICENSE.txt) · [.NET runtime license](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT) · [WPF license](https://github.com/dotnet/wpf/blob/main/LICENSE.TXT)
+
+## 2026-12-01 — Throwing Games target sound
+
+The procedural synthesizer uses a C# adaptation of the MT19937 recurrence,
+single-word initialization, and 53-bit output used by the reference renderer.
+[MT19937 notice and license](Исходники/AIHub/Licenses/texts/ThrowingGame-MT19937-LICENSE.txt).
+
+## 2026-11-30 — Throwing Games terrain analysis
+
+Terrain analysis uses MoGe-2 ViT-S Normal weights (MIT), pinned MoGe code
+(MIT with Apache-2.0 DINOv2), and utils3d (MIT). SegFormer B0 ADE20K weights
+are subject to NVIDIA's terms for research and evaluation. The app acquires
+these components from the upstream repositories after consent.
+[Component licenses](Исходники/AIHub/Licenses/catalog.json) · [NVIDIA terms](https://github.com/NVlabs/SegFormer/blob/master/LICENSE)
+
 ## 2026-11-26 — Video converter and video upscale runtime
 
 The bundled LGPL 2.1+ FFmpeg revision `8.1.3-video-upscale-5` includes software

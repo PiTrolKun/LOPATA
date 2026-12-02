@@ -125,8 +125,11 @@ internal sealed partial class ProfessionalImageView
     private void UpdateCanvasMouseHint()
     {
         var hasImage = _canvasImage.Source is not null;
-        UpdateTextControls();
-        UpdateStrokeControls(hasImage);
+        if (!_sceneRefinement)
+        {
+            UpdateTextControls();
+            UpdateStrokeControls(hasImage);
+        }
         _panTool.IsEnabled = hasImage;
         _selectTool.IsEnabled = hasImage && _viewVersion is null && !ObjectPlacementIsDraft;
         _objectTool.IsEnabled = AllowsCanvasExpansion && hasImage;
@@ -134,7 +137,7 @@ internal sealed partial class ProfessionalImageView
         _warpTool.IsEnabled = CanEditGeometry && !ObjectPlacementIsDraft;
         _warpControls.Visibility = WarpActive ? Visibility.Visible : Visibility.Collapsed;
         if (!WarpActive) _warpRing.Visibility = Visibility.Collapsed;
-        if (hasImage && _viewVersion is not null && !PanToolActive)
+        if (!_sceneRefinement && hasImage && _viewVersion is not null && !PanToolActive)
             _panTool.IsChecked = true;
         else if (hasImage && ObjectToolActive && !_objectTool.IsEnabled)
             _selectTool.IsChecked = true;
@@ -174,7 +177,7 @@ internal sealed partial class ProfessionalImageView
         {
             if (ObjectToolActive) ScaleObjectPlacement(e.Delta);
             else if (TransformActive && ObjectPlacementIsDraft) ScaleObjectPlacement(e.Delta);
-            else if (PanToolActive || LayerSelectionToolActive || StrokeToolActive || TransformActive || WarpActive) ZoomCanvasAt(pointer, e.Delta);
+            else if (_sceneRefinement || PanToolActive || LayerSelectionToolActive || StrokeToolActive || TransformActive || WarpActive) ZoomCanvasAt(pointer, e.Delta);
             else ScaleSelectedFrame(e.Delta);
         });
     }
@@ -189,7 +192,7 @@ internal sealed partial class ProfessionalImageView
         {
             if (ObjectToolActive) ResetObjectPlacementScale();
             else if (TransformActive && ObjectPlacementIsDraft) ResetObjectPlacementScale();
-            else if (PanToolActive || LayerSelectionToolActive || StrokeToolActive || TransformActive || WarpActive) ResetCanvasWheelZoom();
+            else if (_sceneRefinement || PanToolActive || LayerSelectionToolActive || StrokeToolActive || TransformActive || WarpActive) ResetCanvasWheelZoom();
             else RestoreSelectedFrame();
         });
     }

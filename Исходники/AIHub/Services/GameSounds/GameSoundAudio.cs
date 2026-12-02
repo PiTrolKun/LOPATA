@@ -71,6 +71,22 @@ internal static class GameSoundAudio
         return await DecodePcmAsync(path, format, token);
     }
 
+    internal static async Task<byte[]> ImportPcmAsync(string path, CancellationToken token)
+    {
+        var fullPath = Path.GetFullPath(path);
+        var format = FormatFromPath(fullPath)
+            ?? (Path.GetExtension(fullPath).Equals(".flac", StringComparison.OrdinalIgnoreCase) ? (MusicAudioFormat?)MusicAudioFormat.Flac : null)
+            ?? throw new InvalidDataException("GameSounds.InvalidAudio");
+        if (format == MusicAudioFormat.Wav)
+        {
+            try { return await Task.Run(() => ReadWavePcm(fullPath, token), token).ConfigureAwait(false); }
+            catch (InvalidDataException) { /* Transcode other WAV sample formats with the shared audio runtime. */ }
+        }
+        using var audit = ComponentAudit.CaptureOperation();
+        await Runtime.PrepareAsync(token).ConfigureAwait(false);
+        return await DecodePcmAsync(fullPath, format, token).ConfigureAwait(false);
+    }
+
     internal static MusicAudioFormat? FormatFromPath(string path)
     {
         var extension = Path.GetExtension(path);

@@ -110,6 +110,7 @@ internal sealed partial class ProfessionalImageView
         if (operation == ProfessionalImageOperation.Edit && (source is null || !AllowsCanvasExpansion) ||
             operation != ToolOperation || !ToolUsesModel) return;
         var task = SelectedTask.Kind;
+        var fitSceneObjectToArea = _sceneRefinement && task == EditTask.PlaceOverlay;
         var withoutBackground = task == EditTask.PlaceOverlay ||
             (task is EditTask.Create or EditTask.Manual && _withoutBackground.IsChecked == true);
         if (TaskSelectionIssue(task) is { } issue)
@@ -180,15 +181,18 @@ internal sealed partial class ProfessionalImageView
             }
             restriction = expansion.Place(outsideArea);
         }
-        var appearance = source is null ? null : ActiveAppearance(project, source);
+        var appearance = source is null || fitSceneObjectToArea ? null : ActiveAppearance(project, source);
         var limit = VisualComponents.ImageLimit(modelId);
-        int referenceCount = project.References.Count + (source is null ? 0 : 1) + (appearance is null ? 0 : 1);
+        int referenceCount = project.References.Count + (source is null || fitSceneObjectToArea ? 0 : 1) + (appearance is null ? 0 : 1);
         if (referenceCount > limit)
         {
             _status.Text = string.Format(_localize("Visual.ImageLimit"), limit);
             return;
         }
-        var (width, height) = ProfessionalImageExecutor.Fit(modelId, targetWidth, targetHeight);
+        var (width, height) = fitSceneObjectToArea && restriction is { } objectArea
+            ? ProfessionalImageExecutor.Fit(modelId, objectArea.Width, objectArea.Height,
+                Math.Clamp(Math.Max(objectArea.Width, objectArea.Height), 512, 1024))
+            : ProfessionalImageExecutor.Fit(modelId, targetWidth, targetHeight);
         var subject = task == EditTask.Background ? _region : null;
         LayerMask? background = null;
         if (source is not null && subject is not null)
@@ -220,7 +224,9 @@ internal sealed partial class ProfessionalImageView
             List<string> roles = [];
             List<ProfessionalImageObjectOrigin?> origins = [];
             var instructions = prompt;
-            if (source is not null)
+            if (fitSceneObjectToArea)
+                instructions += "\nCreate only the requested object, centered and fully visible. Keep its entire silhouette inside the image with a little transparent space around it. Use a transparent background with no scene, floor or other objects.";
+            else if (source is not null)
             {
                 if (task == EditTask.FullBody)
                     instructions += "\nUse image 1 as the identity and appearance reference. Recompose the whole image with the camera farther back. Keep recognizable facial features while changing the scale and framing so the complete person and both feet fit with natural proportions.";
@@ -252,19 +258,22 @@ internal sealed partial class ProfessionalImageView
                 references.Add(_store.GetAssetPath(project, reference));
                 roles.Add(reference.Role);
                 origins.Add(reference.ObjectOrigin);
-                var imageNumber = references.Count + (source is null ? 0 : 1);
+                var imageNumber = references.Count + (source is null || fitSceneObjectToArea ? 0 : 1);
                 instructions += FormattableString.Invariant($"\nImage {imageNumber} is an object reference for the requested content.");
             }
             var hasReferences = references.Count > 0;
-            var cards = await PrepareImageModelAsync(executor, modelId, operation, attempt.Token, hasReferences);
+            var renderOperation = fitSceneObjectToArea ? ProfessionalImageOperation.Generate : operation;
+            var cards = await PrepareImageModelAsync(executor, modelId, renderOperation, attempt.Token, hasReferences);
             if (cards is null) return;
+            if (SaveSceneSetupBeforeWork is { } saveScene) await saveScene();
             var job = new ProfessionalImageJob(_jobId, project.Id, project.RootFolder, operation, modelId, instructions,
                 width, height, RandomNumberGenerator.GetInt32(int.MaxValue), references.ToArray(), _metadataAuthor(),
                 SourceVersionId: source?.Id, Restriction: restriction, OriginalPrompt: prompt, ReferenceRoles: roles.ToArray(),
                 ReferenceOrigins: origins.ToArray(), Expansion: expansion,
                 EditorPreset: task is EditTask.Manual or EditTask.Create ? null : task.ToString(),
                 WithoutBackground: withoutBackground, AllowPinnedSelection: allowPinnedSelection,
-                ApplyOnCompletion: true, BasisAtSubmissionId: basisAtSubmission);
+                ApplyOnCompletion: !_sceneRefinement, BasisAtSubmissionId: basisAtSubmission,
+                FitSceneObjectToArea: fitSceneObjectToArea);
             _status.Text = T("Running") + " " + ModelName(modelId);
             _preparingLaunchButton = null;
             await executor.RunAsync(job, cards, null, attempt.Token, T("Title"));

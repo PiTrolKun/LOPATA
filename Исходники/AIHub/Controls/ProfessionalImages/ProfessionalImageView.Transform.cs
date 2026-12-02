@@ -61,7 +61,8 @@ internal sealed partial class ProfessionalImageView
     private ProfessionalImageLayerPixels[] TransformSelection()
     {
         if (ObjectPlacementIsDraft || _layerMovement is not { } movement) return [];
-        var selected = movement.SelectedLayers(SelectedLayerIds(), includeWhole: !CanPlaceObject);
+        var selected = movement.SelectedLayers(SelectedLayerIds(), includeWhole: _sceneRefinement || !CanPlaceObject);
+        if (_sceneRefinement) return selected.Where(IsSceneObjectLayer).ToArray();
         if (selected.Length > 0 || CanPlaceObject) return selected;
         return (movement.DefaultTarget ?? movement.FirstVisible) is { } fallback
             ? movement.SelectedLayers(movement.CanvasTargets([fallback.Layer.Id]), includeWhole: true) : [];
@@ -72,7 +73,7 @@ internal sealed partial class ProfessionalImageView
         if (_transformDrag is { } drag) return (drag.Target, drag.Angle);
         if (ObjectPlacementIsDraft && _objectPlacement is { } pending) return (pending.Target, pending.Angle);
         if (ProfessionalImageLayerMovement.Enclose(TransformSelection()) is { } bounds) return (bounds, 0);
-        return CanPlaceObject && (_objectPlacement?.Target ?? _region) is { } area ? (area, 0) : null;
+        return !_sceneRefinement && CanPlaceObject && (_objectPlacement?.Target ?? _region) is { } area ? (area, 0) : null;
     }
 
     private void DrawTransformHandles()
@@ -138,22 +139,32 @@ internal sealed partial class ProfessionalImageView
         var layers = Array.Empty<ProfessionalImageLayerPixels>();
         ProfessionalImageRegion? initial = null;
         var flat = default(ObjectPlacementDraft);
-        var hit = onHandle || ObjectPlacementIsDraft ? null : LayerUnder(pointer);
+        var hit = onHandle || ObjectPlacementIsDraft ? null : LayerUnder(pointer, includeWhole: _sceneRefinement,
+            preferSelected: !_sceneRefinement);
+        if (_sceneRefinement && hit is not null && !IsSceneObjectLayer(hit)) hit = null;
         if (movement is not null && hit is not null)
         {
+            if (_sceneRefinement && _region is not null)
+            {
+                ClearSelection();
+                DrawRegions();
+            }
             var target = movement.CanvasTarget(hit.Layer.Id);
-            if (!visible.Any(layer => movement.CanvasTarget(layer.Layer.Id) == target))
+            if (_sceneRefinement) visible = [hit];
+            else if (!visible.Any(layer => movement.CanvasTarget(layer.Layer.Id) == target))
                 visible = movement.SelectedLayers(movement.CanvasTargets([target]), includeWhole: true);
         }
         if (movement is not null && _project is { } project &&
             ProfessionalImageLayerMovement.Enclose(visible) is { } bounds &&
-            (onHandle || hit is not null || !CanPlaceObject && FrameScreenBounds(bounds, image).Contains(pointer)))
+            (onHandle || hit is not null || !_sceneRefinement && !CanPlaceObject && FrameScreenBounds(bounds, image).Contains(pointer)))
         {
             initial = bounds;
-            layers = _store.ReadGeometryLayers(project, movement, visible);
-            SelectCanvasLayers(movement.CanvasTargets(visible.Select(layer => layer.Layer.Id)));
+            layers = _sceneRefinement ? visible.Select(ProfessionalImageLayerMovement.Trim).ToArray()
+                : _store.ReadGeometryLayers(project, movement, visible);
+            if (_sceneRefinement) SelectLayerRows(visible.Select(layer => layer.Layer.Id));
+            else SelectCanvasLayers(movement.CanvasTargets(visible.Select(layer => layer.Layer.Id)));
         }
-        else if ((onHandle || TransformPose() is { } area && ContainsTransformedFrame(area.Bounds, area.Angle, image, pointer)) &&
+        else if (!_sceneRefinement && (onHandle || TransformPose() is { } area && ContainsTransformedFrame(area.Bounds, area.Angle, image, pointer)) &&
                  TryPrepareObjectPlacement())
         {
             flat = _objectPlacement;

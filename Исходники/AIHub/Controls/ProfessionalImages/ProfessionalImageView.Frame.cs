@@ -40,6 +40,7 @@ internal sealed partial class ProfessionalImageView
     private bool _showCanvasMargins;
 
     private bool AllowsCanvasExpansion => _candidate is null && _viewVersion is null && _project?.CurrentVersion is not null;
+    private bool CanSelectOutsideCanvas => !_sceneRefinement && AllowsCanvasExpansion;
     private bool CanMarkPixels => _region is { } region && _canvasImage.Source is BitmapSource bitmap &&
         region.Fits(bitmap.PixelWidth, bitmap.PixelHeight);
     private bool IsExpansionSelection => AllowsCanvasExpansion && _region is not null && !CanMarkPixels;
@@ -90,7 +91,7 @@ internal sealed partial class ProfessionalImageView
 
     private void UpdateWorkspace()
     {
-        _fit.Margin = AllowsCanvasExpansion ? new Thickness(FitCanvasMargin) : default;
+        _fit.Margin = CanSelectOutsideCanvas ? new Thickness(FitCanvasMargin) : default;
         if (_canvasImage.Source is not BitmapSource bitmap)
         {
             _workspace.Width = _workspace.Height = 0;
@@ -101,13 +102,13 @@ internal sealed partial class ProfessionalImageView
             bounds.Union(new Rect(expansion.X, expansion.Y, expansion.Width, expansion.Height));
         if (_actual.Visibility == Visibility.Visible)
         {
-            if (AllowsCanvasExpansion)
+            if (CanSelectOutsideCanvas)
                 bounds.Inflate(ActualCanvasMargin, ActualCanvasMargin);
             bounds = new Rect(bounds.Left - _actualZoomPadding.Left, bounds.Top - _actualZoomPadding.Top,
                 bounds.Width + _actualZoomPadding.Left + _actualZoomPadding.Right,
                 bounds.Height + _actualZoomPadding.Top + _actualZoomPadding.Bottom);
         }
-        else if (AllowsCanvasExpansion && _showCanvasMargins)
+        else if (CanSelectOutsideCanvas && _showCanvasMargins)
             bounds.Inflate(bitmap.PixelWidth, bitmap.PixelHeight);
         Canvas.SetLeft(_imageFrame, -bounds.Left);
         Canvas.SetTop(_imageFrame, -bounds.Top);
@@ -141,7 +142,8 @@ internal sealed partial class ProfessionalImageView
     private void DrawFrameSelection()
     {
         var image = ImageScreenBounds();
-        if (LayerSelectionToolActive || ObjectPlacementIsDraft || _region is not { MaskSha256: null } region ||
+        if (LayerSelectionToolActive || ObjectPlacementIsDraft ||
+            _region is not { MaskSha256: null } region ||
             image.IsEmpty || image.Width <= 0 || image.Height <= 0)
         {
             _frameOverlay.Visibility = Visibility.Collapsed;
@@ -220,7 +222,9 @@ internal sealed partial class ProfessionalImageView
         {
             var pointer = e.GetPosition(_workSurface);
             Safe(() => e.Handled = TransformActive ? BeginTransform(pointer) : BeginWarp(pointer));
-            return;
+            if (!_sceneRefinement || e.Handled) return;
+            SetSceneSelectionMode();
+            UpdateCommands();
         }
         if (StrokeToolActive)
         {
@@ -251,7 +255,7 @@ internal sealed partial class ProfessionalImageView
         var screen = e.GetPosition(_workSurface);
         if (_frameMode == FrameMode.ObjectOnly && !image.Contains(screen)) return;
         var grip = _frameMode == FrameMode.ObjectOnly ? FrameGrip.New : FrameGripAt(screen, image);
-        if (!SelectionViewport().Contains(screen) || !AllowsCanvasExpansion && !image.Contains(screen) && grip == FrameGrip.New) return;
+        if (!SelectionViewport().Contains(screen) || !CanSelectOutsideCanvas && !image.Contains(screen) && grip == FrameGrip.New) return;
         if (!_workSurface.CaptureMouse()) return;
         _workSurface.Focus();
         _frameDrag = new FrameDrag(grip, ToImagePixels(screen, image), screen, _region);
@@ -270,7 +274,7 @@ internal sealed partial class ProfessionalImageView
             MoveTextCanvasGesture(e.GetPosition(_workSurface));
             return;
         }
-        if (TransformActive || WarpActive)
+        if (TransformActive && (_transformDrag is not null || !_sceneRefinement) && _frameDrag is null || WarpActive)
         {
             var pointer = e.GetPosition(_workSurface);
             if (TransformActive) Safe(() => DragTransform(pointer));
@@ -332,7 +336,7 @@ internal sealed partial class ProfessionalImageView
         }
         var grip = FrameGripAt(screen, image);
         _workSurface.Cursor = _attempt is null && Pending is null && _viewVersion is null && SelectionViewport().Contains(screen) &&
-            (AllowsCanvasExpansion || image.Contains(screen) || grip != FrameGrip.New) ? GripCursor(grip) : null;
+            (CanSelectOutsideCanvas || image.Contains(screen) || grip != FrameGrip.New) ? GripCursor(grip) : null;
     }
 
     private Point ToImagePixels(Point point, Rect image) => new(
@@ -351,7 +355,7 @@ internal sealed partial class ProfessionalImageView
         var current = ToImagePixels(new Point(Math.Clamp(screen.X, viewport.Left, viewport.Right),
             Math.Clamp(screen.Y, viewport.Top, viewport.Bottom)), image);
         var region = ChangeFrame(drag.Previous, drag.Grip, drag.Start, current,
-            AllowsCanvasExpansion ? null : new Size(_imageFrame.Width, _imageFrame.Height));
+            CanSelectOutsideCanvas ? null : new Size(_imageFrame.Width, _imageFrame.Height));
         if (_region == region) return;
         _region = region;
         DrawFrameSelection();
@@ -477,6 +481,12 @@ internal sealed partial class ProfessionalImageView
         ReleaseFrameDrag();
         e.Handled = true;
         if (_frameMode == FrameMode.ObjectOnly && drag.DidDrag) return;
+        if (_sceneRefinement && !drag.DidDrag && image.Contains(screen))
+        {
+            var selected = false;
+            Safe(() => selected = SelectSceneObjectAt(screen));
+            if (selected) return;
+        }
         var objectClick = _frameMode != FrameMode.FrameOnly && !drag.DidDrag && drag.Grip == FrameGrip.New && image.Contains(screen);
         if (drag.DidDrag)
         {

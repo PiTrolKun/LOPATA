@@ -174,10 +174,11 @@ internal sealed partial class ProfessionalImageView
         try
         {
             var version = Path.GetExtension(dialog.FileName).Equals(".svg", StringComparison.OrdinalIgnoreCase)
-                ? await _store.ImportSvgAsync(project, dialog.FileName, asLayer, attempt.Token)
-                : asLayer ? _store.ImportLayer(project, dialog.FileName) : _store.Import(project, dialog.FileName);
+                ? await _store.ImportSvgAsync(project, dialog.FileName, asLayer, attempt.Token, keepCanvas: _sceneRefinement)
+                : asLayer ? _store.ImportLayer(project, dialog.FileName, keepCanvas: _sceneRefinement) : _store.Import(project, dialog.FileName);
             ShowAccepted();
-            SelectLayerRows([ProfessionalImageStore.LayersFor(version)[0].Id]);
+            if (_sceneRefinement) ChooseSceneTool(EditTask.Manual);
+            else SelectLayerRows([ProfessionalImageStore.LayersFor(version)[0].Id]);
             _status.Text = T(asLayer ? "LayerImported" : "Imported");
         }
         finally
@@ -280,8 +281,9 @@ internal sealed partial class ProfessionalImageView
         if (partial && region is null) return;
         if (allowCommit)
         {
-            _store.Accept(project, candidate, region);
+            var version = _store.Accept(project, candidate, region);
             ShowAccepted();
+            if (_sceneRefinement && candidate.TransparentLayer) SelectNewSceneLayer(version);
             _status.Text = T("ResultApplied");
             return;
         }
@@ -332,7 +334,7 @@ internal sealed partial class ProfessionalImageView
         try
         {
             var processor = new ImageUtilityProcessor();
-            var formats = (processor.IsAvailable ? await processor.GetFormatsAsync(attempt.Token) : [])
+            var formats = (!_sceneRefinement && processor.IsAvailable ? await processor.GetFormatsAsync(attempt.Token) : [])
                 .Where(format => format.Id != "png").Prepend(ImageUtilityFormats.Get("png")).ToArray();
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
@@ -346,7 +348,8 @@ internal sealed partial class ProfessionalImageView
             var chosen = ImageUtilityFormats.Get(Path.GetExtension(destination).TrimStart('.'));
             if (!formats.Any(format => format.Id == chosen.Id))
                 throw new InvalidDataException("ImageUtility.Error.Format");
-            await ProfessionalImageExport.WriteAsync(_store, project, version, destination, _metadataAuthor(), processor, attempt.Token);
+            await ProfessionalImageExport.WriteAsync(_store, project, version, destination, _metadataAuthor(), processor,
+                attempt.Token, scenario: _sceneRefinement ? "throwing-games/scene-refinement" : ProfessionalImageExecutor.Scenario);
             _status.Text = T("Exported");
         }
         catch (ImageUtilityException error)

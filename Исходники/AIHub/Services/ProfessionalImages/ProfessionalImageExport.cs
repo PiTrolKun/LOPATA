@@ -13,7 +13,8 @@ internal static class ProfessionalImageExport
         "unknown";
 
     internal static void Write(ProfessionalImageStore store, ProfessionalImageProject project,
-        ProfessionalImageVersion version, string destination, string? author)
+        ProfessionalImageVersion version, string destination, string? author,
+        string scenario = ProfessionalImageExecutor.Scenario)
     {
         destination = ValidateDestination(project, destination);
         if (!Path.GetExtension(destination).Equals(".png", StringComparison.OrdinalIgnoreCase))
@@ -44,7 +45,7 @@ internal static class ProfessionalImageExport
             ["LOPATA"] = JsonSerializer.Serialize(new
             {
                 Schema = 1, Program = "LOPATA", ProgramVersion = Version, Author = creator,
-                Scenario = ProfessionalImageExecutor.Scenario, Operation = "export-png",
+                Scenario = scenario, Operation = "export-png",
                 CreatedAt = version.CreatedAt, ExportedAt = exportedAt, version.Width, version.Height,
                 version.Id, Lineage = lineage,
                 Layers = ProfessionalImageLayerTree.Entries(ProfessionalImageStore.LayersFor(version)).Select(entry => new
@@ -66,14 +67,15 @@ internal static class ProfessionalImageExport
     }
 
     internal static async Task WriteAsync(ProfessionalImageStore store, ProfessionalImageProject project,
-        ProfessionalImageVersion version, string destination, string? author, ImageUtilityProcessor processor, CancellationToken token)
+        ProfessionalImageVersion version, string destination, string? author, ImageUtilityProcessor processor, CancellationToken token,
+        string scenario = ProfessionalImageExecutor.Scenario)
     {
         destination = ValidateDestination(project, destination);
         var format = ImageUtilityFormats.Get(Path.GetExtension(destination).TrimStart('.'));
         if (format.Id == "png")
         {
             token.ThrowIfCancellationRequested();
-            Write(store, project, version, destination, author);
+            Write(store, project, version, destination, author, scenario);
             return;
         }
         var models = store.GetLineage(project, version).Where(step => step.Provenance is not null)
@@ -82,7 +84,7 @@ internal static class ProfessionalImageExport
             .Distinct().ToArray();
         var facts = new OutputProvenance
         {
-            Scenario = ProfessionalImageExecutor.Scenario + "/export-" + format.Id,
+            Scenario = scenario + "/export-" + format.Id,
             Author = ImageGenerationMetadata.Author(author),
             CreatedUtc = version.CreatedAt,
             ModelHistory = models.Length > 0 ? "recorded-project-history" : "not-applicable",

@@ -79,6 +79,10 @@ public static class ImageGenerationCatalog
             || request.Width < 256 || request.Height < 256 || request.Width > model.MaximumSide || request.Height > model.MaximumSide
             || request.Width % 64 != 0 || request.Height % 64 != 0)
             throw new ArgumentException("Generation.InvalidInput");
+        if (request.Initialization is { } initialization &&
+            (!(initialization.Strength is > 0 and <= 1) || !Path.IsPathFullyQualified(initialization.ImagePath)
+                || !File.Exists(initialization.ImagePath)))
+            throw new ArgumentException("Generation.InvalidInput");
         if (request.ReferenceImages.Length > 0)
         {
             if (!VisualScenario.VisualComponents.Artists.Contains(request.ModelId)

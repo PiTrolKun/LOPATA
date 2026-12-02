@@ -14,6 +14,12 @@ namespace AIHub.Controls.ProfessionalImages;
 
 internal sealed class ProfessionalImagePreparationControl : UserControl
 {
+    internal sealed record Presentation(string AutomationPrefix, string TitleKey, string HintKey, string ContinueKey);
+
+    private const string LocalizationPrefix = "ProfessionalImage.Preparation.";
+    private static readonly Presentation DefaultPresentation = new("ProfessionalImage.Preparation",
+        LocalizationPrefix + "Title", LocalizationPrefix + "Hint", LocalizationPrefix + "Continue");
+
     private enum Operation { Check, Download, Remove }
 
     private sealed record Row(ProfessionalImagePreparationItem Item, TextBlock Use, TextBlock State, Button Download, Button Remove)
@@ -24,13 +30,14 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
 
     private Func<string, string> _localize;
     private readonly Func<VisualModelRemovalPlan, bool> _confirmRemoval;
+    private readonly Presentation _presentation;
     private readonly List<Row> _rows = [];
     private readonly TextBlock _title = new() { FontSize = 24, FontWeight = FontWeights.SemiBold };
     private readonly TextBlock _hint = new() { TextWrapping = TextWrapping.Wrap, Margin = new(0, 8, 0, 16) };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ProgressBar _progress = new() { Maximum = 100, Height = 8, Margin = new(0, 6, 0, 12) };
-    private readonly Button _check = Action("Check");
-    private readonly Button _continue = Action("Continue");
+    private readonly Button _check;
+    private readonly Button _continue;
     private CancellationTokenSource? _operation;
     private bool _checked;
     private bool _closed;
@@ -38,15 +45,19 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
     internal event Action? ContinueRequested;
 
     internal ProfessionalImagePreparationControl(Func<string, string> localize,
-        IEnumerable<ProfessionalImagePreparationItem> items, Func<VisualModelRemovalPlan, bool>? confirmRemoval = null)
+        IEnumerable<ProfessionalImagePreparationItem> items, Func<VisualModelRemovalPlan, bool>? confirmRemoval = null,
+        Presentation? presentation = null)
     {
         _localize = localize;
         _confirmRemoval = confirmRemoval ?? ConfirmRemoval;
+        _presentation = presentation ?? DefaultPresentation;
+        _check = Action("Check");
+        _continue = Action("Continue");
         Resources.MergedDictionaries.Add(new ResourceDictionary
         {
             Source = new Uri("/AIHub;component/Controls/SettingsResources.xaml", UriKind.Relative)
         });
-        AutomationProperties.SetAutomationId(this, "ProfessionalImage.Preparation.Page");
+        AutomationProperties.SetAutomationId(this, AutomationId("Page"));
         var content = new StackPanel { MaxWidth = 860, Margin = new(24) };
         _title.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
         _status.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
@@ -67,7 +78,7 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
             var state = new TextBlock { Margin = new(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
             use.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
             state.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
-            AutomationProperties.SetAutomationId(state, "ProfessionalImage.Preparation.State." + item.Id);
+            AutomationProperties.SetAutomationId(state, AutomationId("State." + item.Id));
             details.Children.Add(use);
             details.Children.Add(state);
             row.Children.Add(details);
@@ -90,6 +101,7 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
         content.Children.Add(_status);
         content.Children.Add(_progress);
         var actions = new WrapPanel();
+        _check.Visibility = _rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         actions.Children.Add(_check);
         actions.Children.Add(_continue);
         content.Children.Add(actions);
@@ -229,13 +241,13 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
 
     private void Refresh()
     {
-        _title.Text = T("Title");
-        _hint.Text = T("Hint");
+        _title.Text = _localize(_presentation.TitleKey);
+        _hint.Text = _localize(_presentation.HintKey);
         var busy = _operation is not null;
         _progress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         _check.Content = T("Check");
         _check.IsEnabled = !busy;
-        _continue.Content = T("Continue");
+        _continue.Content = _localize(_presentation.ContinueKey);
         _continue.IsEnabled = _checked && !busy;
         foreach (var row in _rows)
         {
@@ -250,12 +262,14 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
         }
     }
 
-    private string T(string key) => _localize("ProfessionalImage.Preparation." + key);
+    private string T(string key) => _localize(LocalizationPrefix + key);
 
-    private static Button Action(string id)
+    private string AutomationId(string suffix) => _presentation.AutomationPrefix + "." + suffix;
+
+    private Button Action(string id)
     {
         var button = new Button { HorizontalAlignment = HorizontalAlignment.Left, Margin = new(0, 4, 8, 4), Padding = new(14, 8, 14, 8) };
-        AutomationProperties.SetAutomationId(button, "ProfessionalImage.Preparation." + id);
+        AutomationProperties.SetAutomationId(button, AutomationId(id));
         return button;
     }
 }

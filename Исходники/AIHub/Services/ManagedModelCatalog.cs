@@ -50,6 +50,7 @@ public static partial class ManagedModelCatalog
             CreateImageLayerModNet(modelsRoot),
             CreateImageLayerFlorence(modelsRoot),
             CreateImageLayerText(modelsRoot),
+            .. ThrowingGames.ThrowingGameTerrainRuntime.CreateCards(modelsRoot),
             CreateKokoroEnglish(modelsRoot),
             CreateKokoroRussian(modelsRoot),
             .. ImageGenerationCatalog.CreateCards(modelsRoot),
