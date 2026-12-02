@@ -29,6 +29,10 @@ public sealed class ExternalAgentVideoOptionsTests
             options.GetProperty("deno").GetProperty("properties").GetProperty("resolution").GetProperty("enum")
                 .EnumerateArray().Select(e => e.GetInt32()).ToArray());
         Assert.IsTrue(song.GetProperty("modelOperations").EnumerateArray().Any(op => op.ValueEquals("deno-accelerated")));
+        Assert.IsTrue(song.GetProperty("modelOperations").EnumerateArray().Any(op => op.ValueEquals("deno-turbo")));
+        Assert.IsTrue(Description(ScenarioNavigationCatalog.Shorts).GetProperty("modelOperations")
+            .EnumerateArray().Any(op => op.ValueEquals("generate/from-song-turbo")));
+        Assert.AreEqual("boolean", options.GetProperty("deno").GetProperty("properties").GetProperty("turbo").GetProperty("type").GetString());
     }
 
     [TestMethod]
@@ -49,6 +53,9 @@ public sealed class ExternalAgentVideoOptionsTests
         Assert.AreEqual(SongClipDeno.Mode, denoProject.Settings.Motion.Mode);
         Assert.AreEqual(new SongClipDenoSettings(2160, 3840) { Accelerate = true }, denoProject.Settings.Deno);
         Assert.IsTrue(denoProject.ExternalAgentProject);
+        var turbo = Save(ScenarioNavigationCatalog.SongClip,
+            """{"title":"Turbo","prompt":"Fade in","variant":"deno","deno":{"turbo":true}}""", folder.Path);
+        Assert.AreEqual(new SongClipDenoSettings { Turbo = true }, store.Load(Text(turbo, "projectId")).Settings.Deno);
     }
 
     [TestMethod]
@@ -60,12 +67,15 @@ public sealed class ExternalAgentVideoOptionsTests
         {
             ("", new ShortsGenerationProfile(false,false,false)),
             (",\"variant\":\"deno\",\"accelerate\":true", new(false,true,true)),
-            (",\"fromSong\":true", new(true,true,true))
+            (",\"fromSong\":true", new(true,true,true)),
+            (",\"variant\":\"deno\",\"turbo\":true", new(false,true,true,true)),
+            (",\"fromSong\":true,\"turbo\":true", new(true,true,true,true))
         })
         {
             var result = Save(ScenarioNavigationCatalog.Shorts, "{\"title\":\"Draft\",\"prompt\":\"A desk\"" + settings + "}", folder.Path);
             var project = store.Load(Text(result, "projectId"));
             Assert.AreEqual(expected, ShortsGenerationProfile.FromDraft(project.Workspace));
+            if (expected is { Turbo: true, FromSong: false }) Assert.IsFalse(project.Workspace.AccelerateDeno);
             Assert.IsTrue(project.ExternalAgentProject);
         }
     }
@@ -97,12 +107,34 @@ public sealed class ExternalAgentVideoOptionsTests
     [DataRow("song_clip", "\"variant\":\"deno\",\"deno\":{\"resolution\":720}")]
     [DataRow("song_clip", "\"variant\":\"montage\",\"deno\":{}")]
     [DataRow("shorts", "\"variant\":\"standard\",\"accelerate\":true")]
+    [DataRow("shorts", "\"variant\":\"standard\",\"turbo\":true")]
     [DataRow("shorts", "\"fromSong\":true,\"accelerate\":false")]
     public void UnsupportedCombinationsAreRejectedBeforeSaving(string scenario, string options)
     {
         using var folder = new ProjectFolder();
         Assert.ThrowsExactly<InvalidDataException>(() => Save(scenario, "{\"title\":\"Draft\",\"prompt\":\"A desk\"," + options + "}", folder.Path));
         Assert.IsFalse(Directory.EnumerateFileSystemEntries(folder.Path).Any());
+    }
+
+    [TestMethod]
+    public void H3WorkspaceOffersAndSavesDenoTurbo()
+    {
+        var description = Description(ScenarioNavigationCatalog.VideoGeneration);
+        Assert.IsTrue(description.GetProperty("modelOperations").EnumerateArray()
+            .Any(op => op.ValueEquals(VideoH3Catalog.ModelId + "/deno-turbo")));
+        var options = description.GetProperty("dataSchema").GetProperty("properties");
+        Assert.AreEqual("boolean", options.GetProperty("deno").GetProperty("properties").GetProperty("turbo").GetProperty("type").GetString());
+        using var folder = new ProjectFolder();
+        var saved = Save(ScenarioNavigationCatalog.VideoGeneration,
+            """{"title":"Draft","idea":"A desk","deno":{"turbo":true}}""", folder.Path);
+        var project = VideoPreparationArchive.Load(Text(saved, "path"), Path.Combine(folder.Path, "opened"));
+        var settings = VideoH3WorkspaceState.Get(project, VideoH3Catalog.ModelId)!.Settings;
+        Assert.IsTrue(settings.DenoTurbo);
+        Assert.IsFalse(settings.DenoAccelerate);
+        var cards = VideoH3DenoProfile.FromSettings(settings)!.AdditionalCards(folder.Path, lite: false);
+        Assert.IsTrue(cards.Any(card => card.ModelArtifactId == SongClipDenoComponents.SolTorchId));
+        Assert.IsTrue(cards.Any(card => card.ModelArtifactId == SongClipDenoComponents.SolSageId));
+        Assert.IsTrue(SongClipAutomaticPreparation.NeedsDownload(cards));
     }
 
     private static JsonElement Description(string scenario) => JsonSerializer.SerializeToElement(AgentProjects.Describe(scenario), AgentProtocol.Json);

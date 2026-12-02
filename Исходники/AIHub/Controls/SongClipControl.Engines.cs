@@ -15,7 +15,8 @@ public sealed partial class SongClipControl
 {
     private readonly WrapPanel _glitchOptions = new();
     private readonly WrapPanel _motionOptions = new();
-    private readonly CheckBox _denoAccelerate = new();
+    private readonly CheckBox _denoAccelerate = new(), _denoTurbo = new();
+    private bool _denoManualAcceleration;
     private TextBlock? _referenceHeading, _referenceUse, _promptHeading;
     private string _deviceSummary = "";
     private bool IsMotion => _project.Model == "h3_music_context";
@@ -50,21 +51,51 @@ public sealed partial class SongClipControl
 
     private FrameworkElement BuildDenoOptions()
     {
-        _denoAccelerate.Content = _l("SongClip.DenoAccelerate");
-        _denoAccelerate.ToolTip = _l("SongClip.DenoAccelerateHint");
-        _denoAccelerate.Margin = new(4, 4, 0, 8);
-        _denoAccelerate.Padding = new(5, 3, 0, 3);
-        _denoAccelerate.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
-        _denoAccelerate.SetResourceReference(CheckBox.ForegroundProperty, "TextPrimaryBrush");
-        AutomationProperties.SetAutomationId(_denoAccelerate, "SongClip.DenoAccelerate");
-        AutomationProperties.SetHelpText(_denoAccelerate, (string)_denoAccelerate.ToolTip);
-        void Save(object sender, RoutedEventArgs e)
+        var row = new WrapPanel();
+        foreach (var (option, id) in new[] { (_denoAccelerate, "DenoAccelerate"), (_denoTurbo, "DenoTurbo") })
         {
-            if (IsDeno && !_loading && !_busy && !OwnOperation) Checkpoint();
+            var key = "SongClip." + id;
+            option.Content = _l(key);
+            option.ToolTip = _l(key + "Hint");
+            option.Margin = new(4, 4, 24, 8);
+            option.Padding = new(5, 3, 0, 3);
+            option.SetResourceReference(CheckBox.ForegroundProperty, "TextPrimaryBrush");
+            AutomationProperties.SetAutomationId(option, key);
+            AutomationProperties.SetHelpText(option, (string)option.ToolTip);
+            row.Children.Add(option);
         }
-        _denoAccelerate.Checked += Save;
-        _denoAccelerate.Unchecked += Save;
-        return _denoAccelerate;
+        ToolTipService.SetShowOnDisabled(_denoAccelerate, true);
+        _denoAccelerate.Checked += SaveManualAcceleration;
+        _denoAccelerate.Unchecked += SaveManualAcceleration;
+        _denoTurbo.Checked += ApplyTurbo;
+        _denoTurbo.Unchecked += ApplyTurbo;
+        return row;
+    }
+
+    private void SaveManualAcceleration(object sender, RoutedEventArgs e)
+    {
+        if (_loading || _busy || OwnOperation || !IsDeno || _denoTurbo.IsChecked == true) return;
+        _denoManualAcceleration = _denoAccelerate.IsChecked == true;
+        Checkpoint();
+    }
+
+    private void ApplyTurbo(object sender, RoutedEventArgs e)
+    {
+        if (_loading || _busy || OwnOperation || !IsDeno) return;
+        _loading = true;
+        try { UpdateDenoAcceleration(); }
+        finally { _loading = false; }
+        RefreshActions();
+        Checkpoint();
+    }
+
+    private void UpdateDenoAcceleration()
+    {
+        var turbo = _denoTurbo.IsChecked == true;
+        _denoAccelerate.IsChecked = turbo || _denoManualAcceleration;
+        var hint = _l(turbo ? "SongClip.DenoAccelerateWithTurbo" : "SongClip.DenoAccelerateHint");
+        _denoAccelerate.ToolTip = hint;
+        AutomationProperties.SetHelpText(_denoAccelerate, hint);
     }
 
     private void CaptureMotionSettings()
@@ -79,7 +110,7 @@ public sealed partial class SongClipControl
         _infiniteOptions.Visibility = IsInfiniteTalk&&!SongClipVariantCatalog.IsRetiredModel(_project.Model) ? Visibility.Visible : Visibility.Collapsed;
         _glitchOptions.Visibility = HasSceneReferences ? Visibility.Collapsed : Visibility.Visible;
         _motionOptions.Visibility = IsMotion && !IsDeno ? Visibility.Visible : Visibility.Collapsed;
-        _denoAccelerate.Visibility = IsDeno ? Visibility.Visible : Visibility.Collapsed;
+        _denoAccelerate.Visibility = _denoTurbo.Visibility = IsDeno ? Visibility.Visible : Visibility.Collapsed;
         RefreshModePresentation();
         var hint = _l(ReferenceHintKey);
         if (_referenceHeading is not null)
@@ -156,6 +187,7 @@ public sealed partial class SongClipControl
                     : Format("MotionCached", Number("index"), Number("total")),
                 "complete" => _l("SongClip.MotionVerify"),
                 "deno-pass" => Format("DenoPass", Number("index"), Number("width"), Number("height"), Number("steps")),
+                "deno-codecopsd" => Format("DenoCodecOpsdShot", Number("index"), Number("references"), Number("kept"), Number("total")),
                 "deno-accelerated" when Number("calls") > 0 => Format("DenoAcceleratedShot", Number("index")),
                 "deno-finish-progress" => Format("DenoFinishProgress", Number("index"), Number("total")),
                 "deno-finish-complete" => _l("SongClip.Finalizing"),

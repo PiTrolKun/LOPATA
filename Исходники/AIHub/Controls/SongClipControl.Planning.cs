@@ -51,7 +51,7 @@ public sealed partial class SongClipControl
         _project.References = references; _project.Reference = references.FirstOrDefault()?.File ?? "";
         if (_project.Settings.Motion.Mode == SongClipModes.Montage && _project.Settings.Montage is null)
             _project.Settings = _project.Settings with { Montage = new SongClipMontageSettings() };
-        return new SongClipAttempt(Guid.NewGuid().ToString("N"), _project.Id,
+        var attempt = new SongClipAttempt(Guid.NewGuid().ToString("N"), _project.Id,
             _project.Song, _project.Reference, _project.Name, _project.Lyrics, _project.Timings,
             _project.Settings with { Seed = _project.Settings.Seed < 0
                 ? Random.Shared.NextInt64(0, int.MaxValue) : _project.Settings.Seed }, _root, _connections)
@@ -59,5 +59,6 @@ public sealed partial class SongClipControl
             Model = _project.Model, PlanningVersion = 1, TimingVersion = 1,
             References = references.ToArray()
         };
+        return SongClipDenoCodecOpsd.SelectForNewAttempt(attempt);
     }
 }

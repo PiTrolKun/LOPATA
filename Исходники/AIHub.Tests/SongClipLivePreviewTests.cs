@@ -63,6 +63,8 @@ public sealed class SongClipLivePreviewTests
     [DataRow("song_clip_geek.py", "--analyze", null)]
     [DataRow("song_clip_deno.py", null, "song_clip_deno_preview.py")]
     [DataRow("song_clip_deno_sol.py", null, "song_clip_deno_preview.py")]
+    [DataRow("song_clip_deno_turbo.py", null, "song_clip_deno_preview.py")]
+    [DataRow("song_clip_deno_codecopsd.py", null, "song_clip_deno_preview.py")]
     [DataRow("song_clip_deno_finish.py", null, null)]
     public void PreviewAdapterWrapsOnlySamplingAndKeepsTheOriginalRequest(string script, string? action, string? adapter)
     {

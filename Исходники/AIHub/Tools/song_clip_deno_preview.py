@@ -76,8 +76,13 @@ class PreviewSampler:
 
 def main():
     worker, source = sys.argv[1:]
-    if worker == "song_clip_deno_sol.py":
+    run_codec = None
+    if worker == "song_clip_deno_codecopsd.py":
+        from song_clip_deno_codecopsd import CodecOpsdDeno as Deno, montage, run_codec_montage as run_codec
+    elif worker == "song_clip_deno_sol.py":
         from song_clip_deno_sol import AcceleratedDeno as Deno, montage
+    elif worker == "song_clip_deno_turbo.py":
+        from song_clip_deno_turbo import TurboDeno as Deno, montage
     elif worker == "song_clip_deno.py":
         from song_clip_deno import DenoMontage as Deno, montage
     else:
@@ -97,8 +102,11 @@ def main():
     faulthandler.enable(file=sys.stderr)
     try:
         request = json.loads(Path(source).read_text(encoding="utf-8-sig"))
-        montage.NativeMontage = DenoWithPreview
-        montage.run(request, source)
+        if run_codec is not None:
+            run_codec(request, source, worker=DenoWithPreview)
+        else:
+            montage.NativeMontage = DenoWithPreview
+            montage.run(request, source)
     except Exception as error:
         montage.emit("error", fraction=0, message=str(error), type=type(error).__name__)
         logging.exception("Deno RTX generation failed")

@@ -14,7 +14,7 @@ internal static class ShortsDenoFinish
         var profile = job.Description?.Deno ?? throw new InvalidDataException("Shorts.InvalidJob");
         var python = await ManagedPythonRuntime.ResolveAsync("cuda", token, log: report);
         var runtime = await SongClipDenoComponents.PrepareRuntimeAsync(job.ModelsRoot, job.Connections,
-            python, profile.Accelerate, report, token);
+            python, profile.UsesAcceleration, report, token);
         var adapter = H3MontageBinding.AdapterFiles(deno: true);
         await RuntimeFileAudit.VerifyAsync("SongClip.Deno.Adapter", Path.Combine(AppContext.BaseDirectory, "Tools"),
             ApplicationBuildVersion.Value, adapter, token, report);

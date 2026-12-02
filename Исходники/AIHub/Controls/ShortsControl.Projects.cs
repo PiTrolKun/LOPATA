@@ -166,7 +166,8 @@ internal sealed partial class ShortsControl
                     JobId: job.Id, OutputPath: job.Output, ExcerptFrames: job.ExcerptFrames, FadeEnding: job.FadeEnding)
                 {
                     UseDeno = job.Description?.Deno is not null,
-                    AccelerateDeno = job.Description?.Deno?.Accelerate == true
+                    AccelerateDeno = job.Description?.Deno?.Accelerate == true,
+                    TurboDeno = ShortsGenerationProfile.FromJob(job).Turbo
                 };
                 var recovered = _projects.Restore(draft);
                 ActivateProject(recovered, recovered.Workspace);

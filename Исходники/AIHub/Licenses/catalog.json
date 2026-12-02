@@ -6400,5 +6400,25 @@
     "Delivery": "download",
     "Terms": "6AE39ADDD01DE6B1B8BDE2CF677D43A5CD733424B8D186DE3F95D1C51FEE23F9",
     "Texts": []
+  },
+  {
+    "Id": "song-clip-deno-codecopsd",
+    "Name": "CodecOPSD H3 Ref2VA · Windows",
+    "Version": "windows-1",
+    "Author": "CodecOPSD Authors, MiniMax, FFmpeg and LOPATA contributors",
+    "License": "CodecOPSD License / MiniMax H3 Community License / LGPL-2.1-or-later",
+    "Source": "https://github.com/PiTrolKun/LOPATA/releases/tag/codecopsd-windows-1",
+    "Checked": "2026-12-03",
+    "Ru": "Экспериментальный комплект для локального исследования. Коммерческое использование кода CodecOPSD и его производных требует отдельного разрешения авторов. Веса загружаются напрямую у авторов, действуют территориальные ограничения и правила использования MiniMax H3. Исполняемый файл декодера FFmpeg распространяется с соответствующими исходниками, патчем и инструкцией сборки. Кодировщик получают из оригинального пакета PyPI.",
+    "En": "Experimental bundle for local research. Commercial use of CodecOPSD code and its derivatives requires separate permission from its authors. Weights are acquired directly from upstream and are subject to the territorial and use restrictions of MiniMax H3. The FFmpeg decoder executable is published with corresponding source, patch and build instructions. The encoder comes from the original PyPI package.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "8FE53FB4FFCF013278CDF70A39BEB7EE5B6B5D12F595950035DE90C6275BF939",
+    "Texts": [
+      "texts/codecopsd-LICENSE.txt",
+      "texts/codecopsd-decoder-LGPL.txt",
+      "texts/codecopsd-decoder-NOTICE.txt",
+      "texts/video-h3-model-LICENSE.txt"
+    ]
   }
 ]

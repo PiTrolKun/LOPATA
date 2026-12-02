@@ -49,7 +49,16 @@ internal sealed partial class VideoH3WorkspaceControl
         _resolution.SelectedItem = _resolution.Items.OfType<Choice>().Single(c => c.Id == ResolutionChoice);
         Hint(basic, "H3FpsHint");
         if (UsesDeno)
-            Preset(basic, "H3Steps", S.DenoSteps == 0 ? 30 : S.DenoSteps, [8, 12, 16, 20, 24, 30, 32, 40, 50], v => S.DenoSteps = (int)v);
+        {
+            var steps = S.DenoTurbo ? VideoH3DenoProfile.TurboSteps : S.DenoSteps == 0 ? 30 : S.DenoSteps;
+            Preset(basic, "H3Steps", steps, [8, 12, 16, 20, 24, 30, 32, 40, 50],
+                v => S.DenoSteps = (int)v).IsEnabled = !S.DenoTurbo;
+            var accelerationHint = S.DenoTurbo ? "SongClip.DenoAccelerateWithTurbo" : "SongClip.DenoAccelerateHint";
+            Check(basic, "H3DenoAccelerate", S.DenoTurbo || S.DenoAccelerate,
+                v => S.DenoAccelerate = v, enabled: !S.DenoTurbo, hint: _l(accelerationHint));
+            Check(basic, "H3DenoTurbo", S.DenoTurbo, v => { S.DenoTurbo = v; BuildSettings(); },
+                hint: T("H3DenoTurboHint"));
+        }
         else
             Preset(basic, "H3Steps", S.Steps, [8, 12, 16, 20, 24, 32, 40, 50], v => S.Steps = (int)v);
         Number(basic, "H3Seed", S.Seed, -1, 9007199254740991, v => S.Seed = (long)v, true); Hint(basic, "H3SeedHint");
@@ -74,9 +83,7 @@ internal sealed partial class VideoH3WorkspaceControl
         Pick(engine, "H3Scheduler", S.Scheduler, ["simple", "beta"], v => S.Scheduler = v, true);
         Preset(engine, "H3VideoShift", S.VideoShift, [1, 3, 6, 8, 10, 12, 16, 20, 30, 40], v => S.VideoShift = (int)v);
         Preset(engine, "H3AudioShift", S.AudioShift, [1, 2, 3, 6, 8, 12, 20, 40], v => S.AudioShift = (int)v);
-        if (UsesDeno)
-            Check(engine, "H3DenoAccelerate", S.DenoAccelerate, v => S.DenoAccelerate = v, hint: _l("SongClip.DenoAccelerateHint"));
-        else
+        if (!UsesDeno)
             Pick(engine, "H3Attention", S.Attention, Lite ? ["pytorch"] : ["pytorch", "sage"], v => S.Attention = v, true);
         if (!Lite && !UsesDeno)
         {

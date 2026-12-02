@@ -14,6 +14,8 @@ public sealed class VideoH3Settings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool DenoAccelerate { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DenoTurbo { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int DenoSteps { get; set; }
     public double TargetSeconds { get; set; }
     public double ClipSeconds { get; set; } = 5;

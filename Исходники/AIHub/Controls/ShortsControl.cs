@@ -498,7 +498,7 @@ internal sealed partial class ShortsControl : UserControl
             if (!await PrepareMissingComponentsAsync(retry ? previous!.ModelsRoot : _root, retry ? previous!.Connections : _connections, profile, token))
                 return;
             var job = retry ? previous! : await ShortsJob.CreateAsync(draft with { OutputPath = output, ProjectId = _project.Id },
-                _root, _connections, token);
+                _root, _connections, token, managedCodecOpsd: profile.ManagedCodecOpsd);
             RecordProjectJob(draft, job);
             await RunAsync(job, null, token);
         }

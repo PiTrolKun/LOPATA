@@ -15,21 +15,25 @@ internal static partial class AgentProjects
     private const string Standard = "standard";
     internal const string DenoOperation = "deno";
     internal const string AcceleratedDenoOperation = "deno-accelerated";
+    internal const string TurboDenoOperation = "deno-turbo";
     internal static readonly IReadOnlyDictionary<string, ShortsGenerationProfile> ShortsOperations =
         new Dictionary<string, ShortsGenerationProfile>(StringComparer.Ordinal)
         {
             ["generate"] = new(false, false, false),
             ["generate/deno"] = new(false, true, false),
             ["generate/deno-accelerated"] = new(false, true, true),
-            ["generate/from-song"] = new(true, true, true)
+            ["generate/deno-turbo"] = new(false, true, true, true),
+            ["generate/from-song"] = new(true, true, true),
+            ["generate/from-song-turbo"] = new(true, true, true, true)
         };
 
-    private static ShortsGenerationProfile ShortsProfile(bool fromSong, string? variant, bool? accelerate)
+    private static ShortsGenerationProfile ShortsProfile(bool fromSong, string? variant, bool? accelerate, bool turbo)
     {
         var selected = variant ?? (fromSong ? DenoOperation : Standard);
         if (selected == DenoOperation && (!fromSong || accelerate != false))
-            return ShortsGenerationProfile.FromDraft(new ShortsDraft(FromSong: fromSong) { UseDeno = true, AccelerateDeno = accelerate == true });
-        if (selected == Standard && !fromSong && accelerate != true) return default;
+            return ShortsGenerationProfile.FromDraft(new ShortsDraft(FromSong: fromSong)
+                { UseDeno = true, AccelerateDeno = accelerate == true, TurboDeno = turbo });
+        if (selected == Standard && !fromSong && accelerate != true && !turbo) return default;
         throw new InvalidDataException("Use standard or deno for a description. Shorts from a song use deno with acceleration.");
     }
 
@@ -38,13 +42,14 @@ internal static partial class AgentProjects
         public int Resolution { get; init; } = 1080;
         public string Orientation { get; init; } = "landscape";
         public bool Accelerate { get; init; }
+        public bool Turbo { get; init; }
 
         internal SongClipDenoSettings Resolve()
         {
             if (!Orientations.Contains(Orientation) || !DenoResolutions.Contains(Resolution))
                 throw new InvalidDataException("deno requires a supported resolution and orientation. Read project_instructions.");
             return SongClipDeno.Sizes.Single(size => Math.Min(size.Width, size.Height) == Resolution
-                && (size.Width < size.Height) == (Orientation == "portrait")) with { Accelerate = Accelerate };
+                && (size.Width < size.Height) == (Orientation == "portrait")) with { Accelerate = Accelerate, Turbo = Turbo };
         }
     }
 
@@ -63,6 +68,7 @@ internal static partial class AgentProjects
                 Choices(properties["variant"]!, [Standard, DenoOperation], allowNull: true);
                 properties["fromSong"]!["description"] = "The user selects source audio in LOPATA. Song shorts use Deno with acceleration.";
                 properties["accelerate"]!["description"] = "For Deno. The default is on for song shorts and off for a description.";
+                properties["turbo"]!["description"] = "For Deno. Enables SOL and 12 refinement steps. Fast motion may look worse.";
                 break;
             case ScenarioNavigationCatalog.VideoGeneration:
                 Choices(properties["model"]!, VideoGeneratorPlan.AvailableCandidates.Select(c => c.Id), allowNull: true);
@@ -111,6 +117,7 @@ internal static partial class AgentProjects
             Numbers(nested["resolution"]!, DenoResolutions);
             Choices(nested["orientation"]!, Orientations);
             nested["accelerate"]!["description"] = "Optional speed-up. Lip movement may shift by one or two frames.";
+            nested["turbo"]!["description"] = "Enables SOL and 12 refinement steps. Fast motion may look worse. The accelerate field is the preference used when turbo is off.";
         }
     }
 }

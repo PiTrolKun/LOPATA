@@ -1,0 +1,57 @@
+[
+  {
+    "Path": "native_reference_layout.py",
+    "Size": 6647,
+    "Sha256": "274C6F3A0801E09A48E189BE4A4035A0DEF5F391F06F7A3D8A71E8D6BD281607"
+  },
+  {
+    "Path": "native_reference_lora.py",
+    "Size": 5913,
+    "Sha256": "FD0AE14DB9437B29A3689CCF9E79C4640CC5B4AE93CC3B5250465799E888842F"
+  },
+  {
+    "Path": "packed_lora_transport.py",
+    "Size": 7872,
+    "Sha256": "3A0933271E72B50C14EE376942D09805DBEF96E4C6E5995E24BB8AB9A34D6D1E"
+  },
+  {
+    "Path": "sol_reference_lora.py",
+    "Size": 4599,
+    "Sha256": "B541A25E7FE66128D47B66D8F715AD4B2C6A1D617E98C4792011F01C23BDB9FA"
+  },
+  {
+    "Path": "picture_diagnostic.py",
+    "Size": 8980,
+    "Sha256": "478DCA34716903426DD84FF683DD274A310423CCE5C596628135A2460D5AC388"
+  },
+  {
+    "Path": "encoder/imageio_ffmpeg/binaries/ffmpeg-win-x86_64-v7.1.exe",
+    "Size": 87638016,
+    "Sha256": "2CE797A0F88D7F067180338FB227F7B1928EA727BD9A4D7A1D022F7C52AF71A3"
+  },
+  {
+    "Path": "ffmpeg-build/ffmpeg.exe",
+    "Size": 2452992,
+    "Sha256": "A0A65B8C4FD70926A2A21F45F4CB4653D48236656022ACD31C3EF07F69DC47D6"
+  },
+  {
+    "Path": "weights/codecopsd_minimax_h3_ref2va.safetensors",
+    "Size": 2620463888,
+    "Sha256": "6836D3496613F806E2C3BD69B81E267C9F8741A0BB9EF24AD1EA3692ED1B79C8"
+  },
+  {
+    "Path": "licenses/CodecOPSD.txt",
+    "Size": 2064,
+    "Sha256": "15DE2857E0ED1A23D96F74F651B8A8262CE2D6AC84596172B70C128DC8B9624B"
+  },
+  {
+    "Path": "licenses/Decoder-NOTICE.txt",
+    "Size": 1069,
+    "Sha256": "5C4EF02B978087086057E5D1C98A828440DAF099E90192C43D04152D86C1743A"
+  },
+  {
+    "Path": "licenses/Decoder-LGPL-2.1.txt",
+    "Size": 26526,
+    "Sha256": "B634AB5640E258563C536E658CAD87080553DF6F34F62269A21D554844E58BFE"
+  }
+]

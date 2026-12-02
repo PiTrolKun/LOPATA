@@ -92,7 +92,8 @@ public sealed partial class SongClipControl:UserControl
         _project.Name=_name.Text;_project.Lyrics=_lyrics.Text;_project.Timings=_timings.Text;_project.Settings.Prompt=_prompt.Text;
         if(_size.SelectedItem is FrameSize size)
         {
-            if(IsDeno) _project.Settings.Deno = new(size.Width, size.Height) { Accelerate = _denoAccelerate.IsChecked == true };
+            if(IsDeno) _project.Settings.Deno = new(size.Width, size.Height)
+                { Accelerate = _denoManualAcceleration, Turbo = _denoTurbo.IsChecked == true };
             else { _project.Settings.Width=size.Width; _project.Settings.Height=size.Height; }
         }
         if(_steps.SelectedItem is int steps)_project.Settings.Steps=steps;
@@ -105,7 +106,9 @@ public sealed partial class SongClipControl:UserControl
         try{
             _name.Text=_project.Name;_lyrics.Text=_project.Lyrics;_timings.Text=_project.Timings;_prompt.Text=_project.Settings.Prompt;
             LoadOutputSize();
-            _denoAccelerate.IsChecked = _project.Settings.Deno?.Accelerate == true;
+            _denoManualAcceleration = _project.Settings.Deno?.Accelerate == true;
+            _denoTurbo.IsChecked = _project.Settings.Deno?.Turbo == true;
+            UpdateDenoAcceleration();
             _steps.SelectedItem=_project.Settings.Steps;_interval.SelectedItem=_project.Settings.Interval;
             LoadMotionSettings();RefreshEnginePresentation();
             RefreshReference();
@@ -191,7 +194,9 @@ public sealed partial class SongClipControl:UserControl
         if(!TryValidateStartAttempt(attempt))return;
         if (!SongClipAutomaticPreparation.PrepareIfNeeded(attempt, variant =>
             new SongClipDownloadWindow(Window.GetWindow(this), _l, attempt.ModelsRoot, attempt.Connections,
-                variant.Model, variant.Mode, autoDownload: true, denoAccelerated: SongClipDeno.Accelerated(attempt)).ShowDialog() == true)) return;
+                variant.Model, variant.Mode, autoDownload: !attempt.ManagedCodecOpsd,
+                requestedCards: attempt.ManagedCodecOpsd ? SongClipAutomaticPreparation.CardsFor(attempt, variant) : null,
+                denoAccelerated: SongClipDeno.Accelerated(attempt)).ShowDialog() == true)) return;
         _cancel=CancellationTokenSource.CreateLinkedTokenSource(token);_busy=true;_stopRequested=false;_deviceSummary="";SetInputs(false);RefreshActions();_started=DateTimeOffset.UtcNow;_fraction=0;_clock.Start();_progressTimer.Start();
         var preview = SongClipVariantCatalog.CanGenerateModel(attempt.Model) ? BeginLivePreview(SongClipModes.IsDeno(attempt)) : null;
         try{

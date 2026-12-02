@@ -132,6 +132,7 @@ internal sealed partial class VideoH3WorkspaceControl
             }
             else if (!detail.Contains('/')) Notify(T("H3Generating") + " · " + detail);
         }
+        else if (line == "VideoPrep.H3DenoTurboActive") Notify(_l(line));
         else if (line.StartsWith("[Prepare]", StringComparison.Ordinal) || line.StartsWith("[Download]", StringComparison.Ordinal)) Notify(T("H3PreparingRuntime"));
     }
     private double Elapsed => _elapsedBefore + _activeClock.Elapsed.TotalSeconds;

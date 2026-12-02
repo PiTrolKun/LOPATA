@@ -16,7 +16,7 @@ internal static class H3MontageRunner
         var s = attempt.Settings;
         var deno = SongClipModes.IsDeno(attempt);
         var m = deno ? SongClipDeno.Generation(s) : s.Montage ?? new();
-        var validSize = deno ? SongClipDeno.Sizes.Contains(SongClipDeno.Output(s) with { Accelerate = false })
+        var validSize = deno ? SongClipDeno.Sizes.Contains(SongClipDeno.Output(s) with { Accelerate = false, Turbo = false })
             : s.Width is >= 256 and <= 3840 && s.Height is >= 256 and <= 2160 && s.Width % 2 == 0 && s.Height % 2 == 0;
         if (!SongClipModes.IsMontage(attempt) || attempt.Model != H3MusicRunner.ModelId || attempt.PlanningVersion != 1
             || s.Fps != 24 || !validSize
@@ -61,12 +61,17 @@ internal static class H3MontageRunner
             await SongClipResources.CheckH3AudioAsync(store.Resolve(attempt.ProjectId, attempt.Song), token);
         void Log(string message) => progress(0, message);
         var accelerated = SongClipDeno.Accelerated(attempt);
+        var turbo = SongClipDeno.IsTurbo(attempt);
+        var codecOpsd = SongClipDenoCodecOpsd.IsSelected(attempt);
+        if (turbo) Log("SongClip.DenoTurboActive");
         var deno = SongClipModes.IsDeno(attempt)
             ? await SongClipDenoComponents.PrepareAsync(attempt.ModelsRoot, attempt.Connections, token, Log, accelerated) : null;
         var environment = deno?.Montage
             ?? await H3MontageComponents.PrepareAsync(attempt.ModelsRoot, attempt.Connections, token, Log);
         await RuntimeFileAudit.VerifyAsync(deno is null ? "SongClip.H3Montage.Adapter" : "SongClip.Deno.Adapter", Path.Combine(AppContext.BaseDirectory, "Tools"),
-            ApplicationBuildVersion.Value, H3MontageBinding.AdapterFiles(deno is not null, accelerated), token);
+            ApplicationBuildVersion.Value, H3MontageBinding.AdapterFiles(deno is not null, accelerated, turbo, codecOpsd), token);
+        if (codecOpsd)
+            await SongClipDenoCodecOpsd.VerifyAsync(attempt, token, Log);
         var payload = Request(attempt, store, job, environment, deno);
         var final = Path.Combine(job, "clip.mp4");
         var plan = await PreparePlanAsync(attempt, store, job, payload, environment.Motion.H3.Python.Python,
@@ -80,10 +85,18 @@ internal static class H3MontageRunner
         }
         else { token.ThrowIfCancellationRequested(); SongClipStore.Atomic(request, payload); }
         var receiptPath = Path.Combine(job, "worker-result.json");
-        var worker = accelerated ? SongClipDeno.AcceleratedWorker : deno is not null ? SongClipDeno.Worker : null;
-        await H3MusicRunner.RunWorkerAsync(environment.Motion.H3.Python.Python, request, job,
-            (value, message) => progress(.08 + (deno is null ? .90 : .82) * value, message), token,
-            montage: true, verify: File.Exists(receiptPath), worker: worker, preview: preview);
+        var worker = codecOpsd ? SongClipDenoCodecOpsd.Worker : turbo ? SongClipDeno.TurboWorker
+            : accelerated ? SongClipDeno.AcceleratedWorker : deno is not null ? SongClipDeno.Worker : null;
+        try
+        {
+            await H3MusicRunner.RunWorkerAsync(environment.Motion.H3.Python.Python, request, job,
+                (value, message) => progress(.08 + (deno is null ? .90 : .82) * value, message), token,
+                montage: true, verify: File.Exists(receiptPath), worker: worker, preview: preview);
+        }
+        catch (IOException error) when (turbo && error.Message == "SongClip.DenoAccelerateUnavailable")
+        {
+            throw new IOException("SongClip.DenoTurboUnavailable", error);
+        }
         using var receipt = JsonDocument.Parse(await File.ReadAllTextAsync(receiptPath, token));
         await H3MontageReceipt.ValidateAsync(receipt.RootElement, request, attempt, store, plan, token);
         var models = H3MusicRunner.Facts(environment.Cards).Concat(plan.Assistants)
@@ -112,7 +125,7 @@ internal static class H3MontageRunner
         }
         var facts = new OutputProvenance {
             Scenario = "song-to-clip/h3_music_context", CreatedUtc = DateTimeOffset.UtcNow, GenerationSeconds = elapsed(),
-            ModelHistory = accelerated ? "recorded-inference; deno; acceleration enabled"
+            ModelHistory = turbo ? "recorded-inference; deno; turbo; 12 steps" : accelerated ? "recorded-inference; deno; acceleration enabled"
                 : deno is null ? "recorded-inference; montage" : "recorded-inference; deno", Models = expectedModels
         };
         var staging = Path.Combine(job, "clip.installing.mp4"); progress(.99, "SongClip.Finalizing");
@@ -178,21 +191,30 @@ internal static class H3MontageRunner
         catch { await session.DisposeAsync(); throw; }
     }
 
-    private static JsonObject Request(SongClipAttempt attempt, SongClipStore store, string job, H3MontageEnvironment environment,
+    internal static JsonObject Request(SongClipAttempt attempt, SongClipStore store, string job, H3MontageEnvironment environment,
         SongClipDenoEnvironment? deno)
     {
         var h3 = environment.Motion.H3; var settings = attempt.Settings;
         var montage = deno is null ? settings.Montage ?? new() : SongClipDeno.Generation(settings);
         var intermediate = deno is null ? new(settings.Width, settings.Height) : SongClipDeno.Intermediate(settings);
         var accelerated = SongClipDeno.Accelerated(attempt);
+        var turbo = SongClipDeno.IsTurbo(attempt);
+        var codecOpsd = SongClipDenoCodecOpsd.IsSelected(attempt);
         var names = VideoH3Profile.Models(false);
         var pins = environment.Cards.ToDictionary(card => card.ModelArtifactId, card => card.Revision);
         if (deno is not null)
         {
-            var adapters = H3MontageBinding.AdapterFiles(true, accelerated);
+            var adapters = H3MontageBinding.AdapterFiles(true, accelerated, turbo, codecOpsd);
             pins.Add("lopata-deno-adapter", adapters.Single(file => file.Path == SongClipDeno.Worker).Sha256);
             if (accelerated)
                 pins.Add("lopata-deno-sol-adapter", adapters.Single(file => file.Path == SongClipDeno.AcceleratedWorker).Sha256);
+            if (turbo)
+                pins.Add("lopata-deno-turbo-adapter", adapters.Single(file => file.Path == SongClipDeno.TurboWorker).Sha256);
+            if (codecOpsd)
+            {
+                pins.Add("lopata-codecopsd-adapter", adapters.Single(file => file.Path == SongClipDenoCodecOpsd.Worker).Sha256);
+                pins.Add("lopata-codecopsd-local-bundle", SongClipDenoCodecOpsd.Revision);
+            }
         }
         var request = JsonSerializer.SerializeToNode(new {
             generationMode = "montage", libraries = h3.Libraries, comfy = h3.Comfy, motionSource = environment.Motion.MotionSource,
@@ -221,6 +243,8 @@ internal static class H3MontageRunner
             if (accelerated)
                 request["deno"]!["torch"] = deno.AcceleratedTorch
                     ?? throw new InvalidDataException("Missing accelerated Deno runtime.");
+            if (codecOpsd)
+                request["deno"]!["codecOpsd"] = SongClipDenoCodecOpsd.DirectoryFor(attempt);
         }
         return request;
     }

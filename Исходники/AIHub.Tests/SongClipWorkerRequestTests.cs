@@ -3,13 +3,94 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using AIHub.Models;
+using AIHub.Services;
+using AIHub.Services.Shorts;
 using AIHub.Services.SongClip;
+using AIHub.Services.VideoPreparation;
 
 namespace AIHub.Tests;
 
 [TestClass]
 public sealed class SongClipWorkerRequestTests
 {
+    [TestMethod]
+    [DataRow(false, 3, true, false)]
+    [DataRow(true, 2, true, false)]
+    [DataRow(true, 3, false, false)]
+    [DataRow(true, 3, true, true)]
+    [DataRow(true, 5, true, true)]
+    public void CodecOpsdRequiresTurboAndMoreThanTwoUserReferences(bool turbo, int count, bool selected, bool expected)
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var settings = new SongClipSettings { Motion = new() { Mode = SongClipDeno.Mode }, Deno = new() { Turbo = turbo } };
+        var references = Enumerable.Range(1, count).Select(i => new SongClipReference($"attachments/ref-{i}.png", "object", $"Object {i}")).ToArray();
+        var attempt = new SongClipAttempt(Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"),
+            "attachments/song.wav", references[0].File, "CodecOPSD fixture", "", "", settings, files.Root, 8)
+            { Model = H3MusicRunner.ModelId, PlanningVersion = 1, References = references, CodecOpsd = selected };
+        Assert.AreEqual(turbo && count > 2, SongClipDenoCodecOpsd.Eligible(attempt));
+        Assert.AreEqual(expected, SongClipDenoCodecOpsd.IsSelected(attempt));
+        Assert.AreEqual(expected, H3MontageBinding.AdapterFiles(true, turbo, turbo, expected)
+            .Any(file => file.Path == SongClipDenoCodecOpsd.Worker));
+        var managed = SongClipDenoCodecOpsd.SelectForNewAttempt(attempt with { CodecOpsd = false }, managed: true);
+        var variant = SongClipVariantCatalog.Current(H3MusicRunner.ModelId, SongClipDeno.Mode);
+        var applies = turbo && count > 2;
+        Assert.AreEqual(applies, managed.ManagedCodecOpsd);
+        Assert.AreEqual(applies, SongClipAutomaticPreparation.CardsFor(managed, variant)
+            .Any(card => card.ModelArtifactId == SongClipDenoCodecOpsd.ComponentId));
+        if (applies)
+        {
+            var card = SongClipDenoCodecOpsd.Card(files.Root);
+            Assert.AreEqual(card.InstallDirectory, SongClipDenoCodecOpsd.DirectoryFor(managed));
+            Assert.AreEqual(SongClipDenoCodecOpsd.DirectoryPath, SongClipDenoCodecOpsd.DirectoryFor(attempt));
+            Assert.IsTrue(SongClipAutomaticPreparation.NeedsDownload([card]));
+            Assert.IsTrue(card.Files.Single(file => file.RelativePath.EndsWith(".safetensors", StringComparison.Ordinal))
+                .SourceUrl.StartsWith("https://huggingface.co/HikariDawn/CodecOPSD-H3-Ref2VA/resolve/", StringComparison.Ordinal));
+        }
+        var songShort = new ShortsJob(managed.Id, true, 15, files.Root, 8, "", DateTimeOffset.UtcNow, managed, null);
+        Assert.AreEqual(applies, ShortsGenerationProfile.FromJob(songShort).Cards(files.Root)
+            .Any(card => card.ModelArtifactId == SongClipDenoCodecOpsd.ComponentId));
+        Assert.IsFalse(new ShortsGenerationProfile(false, true, true, true, true).Cards(files.Root)
+            .Any(card => card.ModelArtifactId == SongClipDenoCodecOpsd.ComponentId));
+    }
+
+    [TestMethod]
+    [DataRow(3840, 2160, false, false)]
+    [DataRow(2160, 3840, true, false)]
+    [DataRow(3840, 2160, false, true)]
+    [DataRow(2160, 3840, true, true)]
+    public void DenoRequestUsesTheSelectedProfileAndPins(int width, int height, bool manual, bool turbo)
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var store = new SongClipStore(files.Root);
+        var settings = new SongClipSettings { Motion = new() { Mode = SongClipDeno.Mode },
+            Deno = new(width, height) { Accelerate = manual, Turbo = turbo } };
+        var attempt = new SongClipAttempt(Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"),
+            "attachments/song.wav", "", "Deno fixture", "", "", settings, files.Root, 8)
+            { Model = H3MusicRunner.ModelId, PlanningVersion = 1, References = [] };
+        var python = new ManagedPythonSelection(null!, PythonRuntimeProfile.Cuda126, "python.exe", "cuda", 0, "");
+        var cards = new[] { "video-h3-models", "video-h3-preview-model", "video-h3-upscale-model" }
+            .Select(id => new ManagedModelArtifactCard { ModelArtifactId = id, InstallDirectory = files.Root }).ToArray();
+        var h3 = new VideoH3Environment(python, "libs", "comfy", "timeline", "upscaler", "", "", cards);
+        var montage = new H3MontageEnvironment(new(h3, "motion", []), "any-song", "analysis", []);
+        var deno = new SongClipDenoEnvironment(montage, "vfx", "attention", "torch");
+        var request = H3MontageRunner.Request(attempt, store, files.Root, montage, deno);
+        var config = request["deno"]!;
+        var pins = request["pins"]!.AsObject();
+        var accelerated = manual || turbo;
+
+        Assert.AreEqual(width, config["width"]!.GetValue<int>());
+        Assert.AreEqual(height, config["height"]!.GetValue<int>());
+        Assert.AreEqual(width < height ? 576 : 1024, request["width"]!.GetValue<int>());
+        Assert.AreEqual(width < height ? 1024 : 576, request["height"]!.GetValue<int>());
+        Assert.AreEqual(turbo ? 12 : 30, request["steps"]!.GetValue<int>());
+        Assert.AreEqual(accelerated ? "torch" : null, config["torch"]?.GetValue<string>());
+        Assert.AreEqual(accelerated, pins.ContainsKey("lopata-deno-sol-adapter"));
+        Assert.AreEqual(turbo, pins.ContainsKey("lopata-deno-turbo-adapter"));
+        Assert.AreEqual("2A5CC90FFEED708CDDD1C0EB3FBAE37040ABADD72E1B758ADFA068FBA9380175",
+            pins["lopata-deno-adapter"]!.GetValue<string>());
+    }
+
     [TestMethod]
     [DataRow("glitchframe")]
     [DataRow("h3_music_context")]

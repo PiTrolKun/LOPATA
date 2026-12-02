@@ -10,21 +10,26 @@ internal sealed record VideoH3DenoProfile(bool Accelerate)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Output { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Turbo { get; init; }
+    internal bool UsesAcceleration => Accelerate || Turbo;
     internal int Width => 288;
     internal int Height => 512;
-    internal int Steps => 30;
+    internal int Steps => Turbo ? TurboSteps : 30;
+    internal const int TurboSteps = 12;
     internal const string Worker = "h3_deno.py";
     internal const string Resource = "AIHub.H3Deno";
 
     internal static VideoH3DenoProfile? FromSettings(VideoH3Settings settings) => settings.DenoOutput == 0 ? null
-        : new(settings.DenoAccelerate) { Output = settings.DenoOutput };
+        : new(settings.DenoAccelerate) { Output = settings.DenoOutput, Turbo = settings.DenoTurbo };
 
     internal VideoH3DenoPass[] Passes(VideoH3Settings settings)
     {
         var (wide, high) = settings.Aspect == "9:16" ? (false, true) : (settings.Aspect == "16:9", false);
-        var (first, third) = settings.Steps == 30 ? (20, 5)
-            : (Math.Clamp((int)Math.Round(settings.Steps * 2 / 3d), 1, settings.Steps - 2), Math.Max(1, settings.Steps / 6));
-        return [Pass(first, 512, 288), Pass(settings.Steps - first - third, 768, 448), Pass(third, 1024, 576)];
+        var total = Turbo ? TurboSteps : settings.Steps;
+        var (first, third) = total == 30 ? (20, 5)
+            : (Math.Clamp((int)Math.Round(total * 2 / 3d), 1, total - 2), Math.Max(1, total / 6));
+        return [Pass(first, 512, 288), Pass(total - first - third, 768, 448), Pass(third, 1024, 576)];
 
         VideoH3DenoPass Pass(int count, int w, int h)
         {
@@ -37,7 +42,7 @@ internal sealed record VideoH3DenoProfile(bool Accelerate)
 
     internal void Apply(VideoH3Settings settings)
     {
-        settings.Steps = settings.DenoSteps == 0 ? Steps : settings.DenoSteps;
+        settings.Steps = Turbo || settings.DenoSteps == 0 ? Steps : settings.DenoSteps;
         var first = Passes(settings)[0];
         settings.Width = first.Width;
         settings.Height = first.Height;
@@ -47,15 +52,15 @@ internal sealed record VideoH3DenoProfile(bool Accelerate)
         settings.Turbo = "off";
         settings.ContentLoraFile = "";
         settings.OutputHeight = 0; // The assembled source goes to the RTX finisher once.
-        if (Accelerate) settings.VramReserveGb = Math.Max(4, settings.VramReserveGb);
+        if (UsesAcceleration) settings.VramReserveGb = Math.Max(4, settings.VramReserveGb);
     }
 
     internal static ManagedModelArtifactCard LatentCard(string root) =>
         VideoH3Catalog.Cards(root).Single(card => card.ModelArtifactId == "video-h3-upscale-model");
 
     internal ManagedModelArtifactCard[] AdditionalCards(string root, bool lite) => lite
-        ? [LatentCard(root), .. SongClipDenoComponents.Cards(root, Accelerate)]
-        : SongClipDenoComponents.Cards(root, Accelerate);
+        ? [LatentCard(root), .. SongClipDenoComponents.Cards(root, UsesAcceleration)]
+        : SongClipDenoComponents.Cards(root, UsesAcceleration);
 
     internal static PinnedTreeFile Pin()
     {

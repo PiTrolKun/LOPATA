@@ -225,7 +225,7 @@ internal static class H3MusicRunner
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
         var script = Path.Combine(AppContext.BaseDirectory, "Tools", worker ?? (montage ? "song_clip_montage.py" : "song_clip_motion.py"));
-        var usesH3Runtime = worker is null or SongClipDeno.Worker or SongClipDeno.AcceleratedWorker or "song_clip_geek.py";
+        var usesH3Runtime = worker is null or SongClipDeno.Worker or SongClipDeno.AcceleratedWorker or SongClipDeno.TurboWorker or SongClipDenoCodecOpsd.Worker or "song_clip_geek.py";
         string[] arguments = action is not null ? [script, action, request] : analyze ? [script, "--analyze", request]
             : verify ? [script, "--verify", request] : [script, request];
         ManagedPythonLaunch.ScriptArguments(info, previewArguments ?? arguments,
@@ -235,7 +235,7 @@ internal static class H3MusicRunner
         var glitch = worker == "song_clip_glitch.py";
         if (geek)
             info.Environment["LOPATA_GEEK_PROGRAM_VERSION"] = ApplicationBuildVersion.Value;
-        var label = geek ? "SongClip.Geekatplay" : glitch ? "SongClip.Glitchframe" : worker is SongClipDeno.Worker or SongClipDeno.AcceleratedWorker or SongClipDeno.FinishWorker
+        var label = geek ? "SongClip.Geekatplay" : glitch ? "SongClip.Glitchframe" : worker is SongClipDeno.Worker or SongClipDeno.AcceleratedWorker or SongClipDeno.TurboWorker or SongClipDenoCodecOpsd.Worker or SongClipDeno.FinishWorker
             ? "SongClip.Deno" : montage ? "SongClip.H3Montage" : "SongClip.H3Motion";
         using var process = await ApplicationInspector.StartWorkerAsync(info, label, token,
             backend: "python", inspect: !verify && !analyze);

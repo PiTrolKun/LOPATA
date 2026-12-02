@@ -84,6 +84,7 @@ internal static partial class AgentProjects
                     VideoH3WorkspaceState.Resolution(settings, model == VideoH3LiteCatalog.ModelId ? .4 : .98);
                     settings.OutputHeight = settings.DenoOutput = deno.Resolution;
                     settings.DenoAccelerate = output.Accelerate;
+                    settings.DenoTurbo = output.Turbo;
                 }
                 VideoGeneratorPlan.SaveChoice(project, new(model, settings.Width, settings.Height, 24, settings.Seed, ""));
             }

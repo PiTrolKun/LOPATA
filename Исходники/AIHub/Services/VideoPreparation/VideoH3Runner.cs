@@ -36,8 +36,10 @@ internal static class VideoH3Runner
         _ = VideoH3WorkspaceState.Get(project, job.ModelId);
         var environment = await VideoH3Runtime.PrepareAsync(job.ModelsRoot, job.Connections, token, log, library, lite,
             device: job.Deno is null ? "auto" : "cuda", deno: job.Deno is not null);
-        var deno = job.Deno is { } profile
-            ? await SongClipDenoComponents.PrepareRuntimeAsync(job.ModelsRoot, job.Connections, environment.Python, profile.Accelerate, log, token)
+        var profile = job.Deno;
+        if (profile?.Turbo == true) log("VideoPrep.H3DenoTurboActive");
+        var deno = profile is not null
+            ? await SongClipDenoComponents.PrepareRuntimeAsync(job.ModelsRoot, job.Connections, environment.Python, profile.UsesAcceleration, log, token)
             : null;
         await VideoRuntime.PrepareAsync(token);
         var directory = DirectoryFor(job.Run.Id); var output = Path.Combine(directory, "output"); Directory.CreateDirectory(output);
@@ -53,8 +55,13 @@ internal static class VideoH3Runner
         if (job.FinalizeOnly)
             await VerifyFinalizationModels(job.Run, output, models, token);
         var facts = new OutputProvenance { Scenario = "video-generation/minimax-h3", Models = models,
-            ModelHistory = deno is null ? "recorded-inference" : job.Deno!.Accelerate
-                ? "recorded-inference; deno; acceleration enabled" : "recorded-inference; deno" };
+            ModelHistory = profile switch
+            {
+                { Turbo: true } => "recorded-inference; deno; turbo (SOL, 12 steps)",
+                { Accelerate: true } => "recorded-inference; deno; acceleration enabled",
+                not null => "recorded-inference; deno",
+                _ => "recorded-inference"
+            } };
 
         var payload = new
         {
@@ -176,9 +183,11 @@ internal static class VideoH3Runner
             await process.WaitForExitAsync(CancellationToken.None); await stderr; token.ThrowIfCancellationRequested();
             if (process.ExitCode == unchecked((int)0xC0000005))
                 throw new VideoH3WorkerCrashException("VideoPrep.H3RuntimeFailed: native access violation\n" + errors);
+            if (workerError == "SongClip.DenoAccelerateUnavailable" && profile?.Turbo == true)
+                workerError = "SongClip.DenoTurboUnavailable";
             if (process.ExitCode != 0 || !done)
                 throw new IOException(workerError?.StartsWith("VideoPrep.", StringComparison.Ordinal) == true
-                    || workerError is "SongClip.DenoGpuRequired" or "SongClip.DenoAccelerateUnavailable" ? workerError
+                    || workerError is "SongClip.DenoGpuRequired" or "SongClip.DenoAccelerateUnavailable" or "SongClip.DenoTurboUnavailable" ? workerError
                     : "VideoPrep.H3RuntimeFailed: " + workerError + "\n" + errors);
             ApplicationInspector.WorkerFinished(process);
             if (finishDeno && !probeOnly && complete)

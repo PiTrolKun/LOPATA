@@ -44,6 +44,11 @@ public sealed class ShortsTests
         Assert.IsTrue(deno.Contains(SongClipDenoComponents.VfxId));
         Assert.IsFalse(deno.Contains(SongClipDenoComponents.SolTorchId));
         Assert.IsFalse(deno.Contains(H3MontageComponents.SourceId));
+        var turbo = ShortsGenerationProfile.FromDraft(new(Prompt: "A ticking clock") { UseDeno = true, TurboDeno = true });
+        var turboCards = ShortsComponents.Cards(root, turbo, library);
+        Assert.IsTrue(turboCards.Any(card => card.ModelArtifactId == SongClipDenoComponents.SolTorchId));
+        Assert.IsTrue(turboCards.Any(card => card.ModelArtifactId == SongClipDenoComponents.SolSageId));
+        Assert.IsTrue(SongClipAutomaticPreparation.NeedsDownload(turboCards));
         Assert.IsTrue(SongClipAutomaticPreparation.NeedsDownload(cards));
     }
 
@@ -61,22 +66,38 @@ public sealed class ShortsTests
         var standard = Find<RadioButton>(control, "Variant.Standard");
         var deno = Find<RadioButton>(control, "Variant.Deno");
         var accelerate = Find<CheckBox>(control, "Variant.Accelerate");
+        var turbo = Find<CheckBox>(control, "Variant.Turbo");
         Assert.IsTrue(standard.IsChecked);
         Assert.AreEqual(System.Windows.Visibility.Collapsed, accelerate.Visibility);
+        Assert.AreEqual(System.Windows.Visibility.Collapsed, turbo.Visibility);
         deno.IsChecked = true;
         Assert.IsFalse(standard.IsChecked);
         Assert.AreEqual(System.Windows.Visibility.Visible, accelerate.Visibility);
         Assert.IsFalse(accelerate.IsChecked);
         StringAssert.Contains((string)accelerate.ToolTip, "1–2");
+        StringAssert.Contains((string)turbo.ToolTip, "Быстрые движения могут выглядеть хуже");
+        turbo.IsChecked = true;
+        Assert.IsTrue(accelerate.IsChecked);
+        Assert.IsFalse(accelerate.IsEnabled);
+        turbo.IsChecked = false;
+        Assert.IsFalse(accelerate.IsChecked);
+        Assert.IsTrue(accelerate.IsEnabled);
         accelerate.IsChecked = true;
         Find<ComboBox>(control, "Mode").SelectedIndex = 1;
         Assert.AreEqual(System.Windows.Visibility.Collapsed, deno.Visibility);
         Assert.AreEqual(System.Windows.Visibility.Collapsed, accelerate.Visibility);
+        Assert.AreEqual(System.Windows.Visibility.Visible, turbo.Visibility);
+        StringAssert.Contains((string)turbo.ToolTip, "Быстрые движения могут выглядеть хуже");
+        turbo.IsChecked = true;
         Find<ComboBox>(control, "Mode").SelectedIndex = 0;
         control.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.FrameworkElement.UnloadedEvent));
 
         var reopened = new ShortsControl(localize.T, projects: store);
         Assert.IsTrue(Find<RadioButton>(reopened, "Variant.Deno").IsChecked);
+        Assert.IsTrue(Find<CheckBox>(reopened, "Variant.Accelerate").IsChecked);
+        var restoredTurbo = Find<CheckBox>(reopened, "Variant.Turbo");
+        Assert.IsTrue(restoredTurbo.IsChecked);
+        restoredTurbo.IsChecked = false;
         Assert.IsTrue(Find<CheckBox>(reopened, "Variant.Accelerate").IsChecked);
     });
 

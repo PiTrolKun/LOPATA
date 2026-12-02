@@ -108,6 +108,10 @@ internal sealed record SongClipAttempt(string Id, string ProjectId, string Song,
     // Null denotes the exact historical single-reference contract.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SongClipReference[]? References { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CodecOpsd { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ManagedCodecOpsd { get; init; }
 }
 
 /// <summary>Small atomic workspace documents, immutable per-attempt inputs and owned binary attachments.</summary>

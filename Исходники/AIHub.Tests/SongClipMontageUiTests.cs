@@ -164,6 +164,53 @@ public sealed class SongClipMontageUiTests
     });
 
     [TestMethod]
+    [DataRow("ru", false)]
+    [DataRow("en", true)]
+    public Task DenoTurboForcesAccelerationAndRestoresTheSavedManualChoice(string language, bool manual) => OnUi(() =>
+    {
+        using var fixture = new Fixture(language);
+        var project = fixture.Project();
+        var control = fixture.Control(project);
+        var turbo = Find<CheckBox>(control, "DenoTurbo");
+        var acceleration = Find<CheckBox>(control, "DenoAccelerate");
+        Assert.AreEqual(Visibility.Collapsed, turbo.Visibility);
+        Assert.IsTrue(control.SelectVariant(SongClipDeno.Mode));
+        Assert.AreEqual(Visibility.Visible, turbo.Visibility);
+        Assert.AreEqual(language == "ru" ? "Турбо-ускорение" : "Turbo acceleration", turbo.Content);
+        StringAssert.Contains((string)turbo.ToolTip, language == "ru" ? "Быстрые движения могут выглядеть хуже" : "Fast motion may look worse");
+        Assert.AreEqual(false, turbo.IsChecked);
+        Assert.IsFalse(JsonSerializer.Serialize(fixture.Store.Load(project.Id).Settings.Deno).Contains("Turbo", StringComparison.Ordinal));
+        acceleration.IsChecked = manual;
+
+        turbo.IsChecked = true;
+        Assert.AreEqual(true, acceleration.IsChecked);
+        Assert.IsFalse(acceleration.IsEnabled);
+        Assert.IsTrue(ToolTipService.GetShowOnDisabled(acceleration));
+        Assert.AreEqual(fixture.Localize.T("SongClip.DenoAccelerateWithTurbo"), acceleration.ToolTip);
+        var size = Find<ComboBox>(control, "Size");
+        size.SelectedItem = size.Items.Cast<object>().Single(item => item.ToString() == "2160 × 3840");
+        var saved = fixture.Store.Load(project.Id);
+        Assert.AreEqual(new SongClipDenoSettings(2160, 3840) { Accelerate = manual, Turbo = true }, saved.Settings.Deno);
+        var reopened = fixture.Control(saved);
+        var reopenedTurbo = Find<CheckBox>(reopened, "DenoTurbo");
+        var reopenedAcceleration = Find<CheckBox>(reopened, "DenoAccelerate");
+        Assert.AreEqual(true, reopenedTurbo.IsChecked);
+        Assert.AreEqual(true, reopenedAcceleration.IsChecked);
+        Assert.IsFalse(reopenedAcceleration.IsEnabled);
+        var attempt = reopened.SelectStartAttempt();
+        H3MontageRunner.ValidateSettings(attempt);
+        Assert.IsTrue(SongClipDeno.IsTurbo(attempt));
+        Assert.IsTrue(SongClipDeno.Accelerated(attempt));
+
+        reopenedTurbo.IsChecked = false;
+        Assert.AreEqual(manual, reopenedAcceleration.IsChecked);
+        Assert.IsTrue(reopenedAcceleration.IsEnabled);
+        Assert.AreEqual(new SongClipDenoSettings(2160, 3840) { Accelerate = manual }, fixture.Store.Load(project.Id).Settings.Deno);
+        Assert.IsTrue(SongClipDeno.IsTurbo(attempt), "Changing the draft must preserve the prepared attempt.");
+        Assert.AreEqual(manual, SongClipDeno.Accelerated(reopened.SelectStartAttempt()));
+    });
+
+    [TestMethod]
     [DataRow("ru")]
     [DataRow("en")]
     public Task MontageJournalShowsDiskSpaceBeforeAndAfterFirstShot(string language) => OnUi(() =>

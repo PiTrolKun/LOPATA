@@ -13,6 +13,7 @@ internal sealed record ShortsProgress(ShortsStage Stage = ShortsStage.Prepare, s
         if (message is "Shorts.Upscaling" or "Shorts.Dlss" or "Shorts.SoftwareScale")
             return new(ShortsStage.Upscale, message);
         if (message == "Shorts.Exporting") return new(ShortsStage.Save, message);
+        if (message is "VideoPrep.H3DenoTurboActive" or "SongClip.DenoTurboActive") return this with { Detail = message };
         if (message == "SongClip.DenoFinishing") return new(ShortsStage.Upscale, message);
         if (message == "SongClip.PlanReady") return new(ShortsStage.Prepare, message);
         if (message == "SongClip.Finalizing") return new(ShortsStage.Generate, "SongClip.MotionVerify");

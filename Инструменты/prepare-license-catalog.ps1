@@ -187,7 +187,7 @@ foreach($entryFile in @('neuroconstructor-entries.json','image-generation-entrie
   foreach($e in @(Get-Content $scenarioEntries -Raw | ConvertFrom-Json)){ $entries.Add($e) }
  }
 }
-foreach($entryFile in @('music-studio-002-entries.json','native-engine-002-entries.json','music-lora-entries.json','image-lora-entries.json','image-lora-entries.json','music-stems-entries.json','music-cover-entries.json','music-midi-entries.json','dictation-entries.json','svg-entries.json','video-narrator-entries.json','video-ltx-entries.json','video-h3lite-entries.json','video-converter-entries.json')) {
+foreach($entryFile in @('music-studio-002-entries.json','native-engine-002-entries.json','music-lora-entries.json','image-lora-entries.json','image-lora-entries.json','music-stems-entries.json','music-cover-entries.json','music-midi-entries.json','dictation-entries.json','svg-entries.json','video-narrator-entries.json','video-ltx-entries.json','video-h3lite-entries.json','video-converter-entries.json','video-codecopsd-entries.json')) {
  $engineEntries=Join-Path $dest $entryFile
  if(Test-Path -LiteralPath $engineEntries) {
   foreach($entry in @(Get-Content -LiteralPath $engineEntries -Raw | ConvertFrom-Json)) { $entries.Add($entry) }

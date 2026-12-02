@@ -57,7 +57,7 @@ internal sealed partial class VideoH3WorkspaceControl
         var label = Label(T(key)); label.Margin = new Thickness(0, 0, 6, 0); label.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(label); Grid.SetColumn(input, 1); row.Children.Add(input); parent.Children.Add(row);
     }
-    private void Preset(StackPanel p, string key, double value, double[] options, Action<double> set, string? zeroKey = null)
+    private ComboBox Preset(StackPanel p, string key, double value, double[] options, Action<double> set, string? zeroKey = null)
     {
         var values = options.Append(value).Distinct().Order().ToArray();
         var b = Pick(p, key, value.ToString(CultureInfo.InvariantCulture), values.Select(v => v.ToString(CultureInfo.InvariantCulture)),
@@ -65,12 +65,13 @@ internal sealed partial class VideoH3WorkspaceControl
         for (var i = 0; i < values.Length; i++)
             b.Items[i] = new Choice(values[i].ToString(CultureInfo.InvariantCulture), values[i] == 0 && zeroKey is not null ? T(zeroKey) : values[i].ToString("0.###", CultureInfo.CurrentCulture));
         b.SelectedItem = b.Items.OfType<Choice>().Single(c => c.Id == value.ToString(CultureInfo.InvariantCulture));
+        return b;
     }
     private void Check(StackPanel p, string key, bool value, Action<bool> set, bool enabled = true, string? hint = null)
     {
         var b = new CheckBox { Content = Label(T(key)), IsChecked = value, IsEnabled = enabled, MinHeight = 28, Margin = new Thickness(0, 2, 0, 2) };
         b.SetResourceReference(ForegroundProperty, "TextPrimaryBrush"); AutomationProperties.SetAutomationId(b, "VideoH3.Workspace." + key);
-        if (hint is not null) { b.ToolTip = hint; AutomationProperties.SetHelpText(b, hint); }
+        if (hint is not null) { b.ToolTip = hint; AutomationProperties.SetHelpText(b, hint); ToolTipService.SetShowOnDisabled(b, true); }
         b.Checked += (_, _) => { set(true); Changed(); }; b.Unchecked += (_, _) => { set(false); Changed(); }; p.Children.Add(b);
     }
     private void Number(StackPanel p, string key, double value, double min, double max, Action<double> set, bool integer = false, string? draftId = null)

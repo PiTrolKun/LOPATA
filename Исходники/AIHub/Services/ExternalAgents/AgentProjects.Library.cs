@@ -149,15 +149,16 @@ internal static partial class AgentProjects
         public bool FromSong { get; init; }
         public string? Variant { get; init; }
         public bool? Accelerate { get; init; }
+        public bool Turbo { get; init; }
         internal override object Create(Scenario scenario)
         {
             RequireText(Prompt, "prompt");
             if (Seconds is < 1 or > ShortsJob.MaximumSeconds) throw new InvalidDataException("seconds must be 1–179.");
-            var profile = ShortsProfile(FromSong, Variant, Accelerate);
+            var profile = ShortsProfile(FromSong, Variant, Accelerate, Turbo);
             var store = DestinationDirectory is { } directory ? new ShortsProjects(directory) : ShortsProjects.Default;
             var content = new ShortsDraft(FromSong: FromSong, Seconds: Seconds, Prompt: Prompt)
             {
-                UseDeno = profile.Deno, AccelerateDeno = profile.Accelerate
+                UseDeno = profile.Deno, AccelerateDeno = Accelerate ?? FromSong, TurboDeno = profile.Turbo
             };
             var draft = store.New(content) with { ExternalAgentProject = true };
             var project = store.SaveWorkspace(store.Rename(draft, Title), content, manual: true);

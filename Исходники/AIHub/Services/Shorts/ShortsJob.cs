@@ -19,6 +19,8 @@ internal sealed record ShortsDraft(bool FromSong = false, int Seconds = 15, stri
     public bool UseDeno { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AccelerateDeno { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TurboDeno { get; init; }
     internal ShortsReference[] Images => References ?? [];
     internal double SongSeconds => (ExcerptFrames ?? Seconds * ShortsJob.Fps) / (double)ShortsJob.Fps;
 }
@@ -59,7 +61,8 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
 
     internal void Save() => SongClipStore.Atomic(JobFile(Id), this);
 
-    internal static async Task<ShortsJob> CreateAsync(ShortsDraft draft, string modelsRoot, int connections, CancellationToken token)
+    internal static async Task<ShortsJob> CreateAsync(ShortsDraft draft, string modelsRoot, int connections, CancellationToken token,
+        bool? managedCodecOpsd = null)
     {
         Validate(draft);
         var profile = ShortsGenerationProfile.FromDraft(draft);
@@ -97,15 +100,16 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
                     Width = Width, Height = Height, Fps = Fps,
                     Prompt = "Create a vertical music video for this excerpt. Cut to the rhythm. Each supplied image represents the named song performer.",
                     Motion = new() { Mode = SongClipDeno.Mode },
-                    Deno = new(Width, Height) { Accelerate = true }
+                    Deno = new(Width, Height) { Accelerate = true, Turbo = profile.Turbo }
                 }, modelsRoot, connections)
             { Model = H3MusicRunner.ModelId, PlanningVersion = SongClipVisualProtocol.Version,
                 TimingVersion = 1, ConfirmedTiming = confirmed, References = [.. owned] };
+            song = SongClipDenoCodecOpsd.SelectForNewAttempt(song, managedCodecOpsd ?? profile.ManagedCodecOpsd);
             Assets.EnsureAttemptSnapshot(song);
         }
         else
         {
-            var deno = profile.Deno ? new VideoH3DenoProfile(profile.Accelerate) : null;
+            var deno = profile.Deno ? new VideoH3DenoProfile(draft.AccelerateDeno) { Turbo = profile.Turbo } : null;
             var settings = new VideoH3Settings
             {
                 Aspect = "9:16", Width = deno?.Width ?? NativeWidth, Height = deno?.Height ?? NativeHeight,

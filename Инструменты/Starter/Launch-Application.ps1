@@ -5,7 +5,15 @@ function Get-LopataApplicationProcess {
     foreach ($candidate in Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($expected)) -ErrorAction SilentlyContinue) {
         try {
             $candidate.Refresh()
-            if ($candidate.SessionId -ne $session -or $candidate.Path -ine $expected) { continue }
+            if ($candidate.SessionId -ne $session) { continue }
+            $path = $candidate.Path
+            if ([string]::IsNullOrEmpty($path)) {
+                # Windows PowerShell x86 cannot read the main module of an x64 process.
+                $process = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $($candidate.Id)" `
+                    -Property ExecutablePath -ErrorAction SilentlyContinue
+                $path = $process.ExecutablePath
+            }
+            if ($path -ine $expected) { continue }
             if (!$Visible -or ($candidate.MainWindowHandle -ne [IntPtr]::Zero -and $candidate.Responding)) { return $candidate }
         } catch [InvalidOperationException] { }
         catch [System.ComponentModel.Win32Exception] { } # Another user's process may be inaccessible.

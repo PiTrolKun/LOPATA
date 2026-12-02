@@ -10,12 +10,19 @@ internal static class SongClipAutomaticPreparation
         SongClipVariantCatalog.Files(cards).Any(file => !File.Exists(file.Path)
             || new FileInfo(file.Path).Length != file.File.SizeBytes);
 
+    internal static ManagedModelArtifactCard[] CardsFor(SongClipAttempt attempt, SongClipVariant variant)
+    {
+        var cards = SongClipVariantCatalog.Cards(variant.Id, attempt.ModelsRoot, SongClipDeno.Accelerated(attempt));
+        return attempt.ManagedCodecOpsd && SongClipDenoCodecOpsd.IsSelected(attempt)
+            ? [.. cards, SongClipDenoCodecOpsd.Card(attempt.ModelsRoot)] : cards;
+    }
+
     internal static bool PrepareIfNeeded(SongClipAttempt attempt, Func<SongClipVariant, bool> prepare)
     {
         var variant = SongClipVariantCatalog.Current(attempt.Model, attempt.Settings.Motion.Mode);
         if (variant.Model != attempt.Model || !variant.Available || variant.Retired)
             throw new InvalidOperationException("SongClip.Pending");
-        var cards = SongClipVariantCatalog.Cards(variant.Id, attempt.ModelsRoot, SongClipDeno.Accelerated(attempt));
+        var cards = CardsFor(attempt, variant);
         if (cards.Length == 0) throw new InvalidDataException("SongClip.DownloadRequired");
         return !NeedsDownload(cards) || prepare(variant);
     }
