@@ -25,8 +25,10 @@ public sealed class MusicLoraNativeTests
         var both = catalog.Select(d => new MusicLoraUse(d.Id, d.Revision, .7)).ToArray();
         Assert.IsTrue(await MusicLoraAssets.PrepareAsync(root, both, false, null, default));
         var settings = MusicModelVariants.Defaults(MusicStudioRuntime.Variation); settings.Values["cot"] = 2;
+        var profile = Environment.GetEnvironmentVariable("LOPATA_ENGINE_MAINTENANCE_SET") == "003"
+            ? MusicStudioRuntime.Maintenance : MusicStudioRuntime.Current;
         var request = new MusicYueRequest("dream pop, soft drums, female vocal", "[Verse]\nWe follow sparks across the rain\nAnd find our way back home again", 918, 514, 8) {
-            Expert = settings, StudioRuntimeRevision = MusicStudioRuntime.Current.Revision, StudioRuntimePack = MusicStudioRuntime.Current.Pack };
+            Expert = settings, StudioRuntimeRevision = profile.Revision, StudioRuntimePack = profile.Pack };
         var worker = new MusicStudioWorker(); var log = new List<string>();
         worker.Log += line => { lock (log) log.Add(DateTimeOffset.Now.ToString("o") + " " + line); };
         var cases = new[] { ("off", Array.Empty<MusicLoraUse>()), ("one", both.Take(1).ToArray()), ("two", both), ("off-again", Array.Empty<MusicLoraUse>()) };

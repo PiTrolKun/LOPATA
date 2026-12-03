@@ -21,8 +21,10 @@ public sealed class MusicScorePhysicalTests
         settings.Values["semantic_sampling.min_tokens"]=200;settings.Values["semantic_sampling.max_tokens"]=400;
         var lyrics="[Verse]\nЛАПАТА поёт.\n[Chorus]\nМузыка живёт.";
         var worker=new MusicStudioWorker();worker.Log+=line=>File.AppendAllText(Path.Combine(output!,"native.log"),line+"\n");
+        var profile = Environment.GetEnvironmentVariable("LOPATA_ENGINE_MAINTENANCE_SET") == "003"
+            ? MusicStudioRuntime.Maintenance : MusicStudioRuntime.Current;
         var request=new MusicYueRequest("simple acoustic pop, 120 bpm",lyrics,7321,8321,8){Expert=settings,
-            StudioRuntimeRevision=MusicStudioRuntime.Current.Revision,StudioRuntimePack=MusicStudioRuntime.Current.Pack,FollowScoreSections=true};
+            StudioRuntimeRevision=profile.Revision,StudioRuntimePack=profile.Pack,FollowScoreSections=true};
         var model=MusicModelVariants.Artifact(models!,MusicStudioRuntime.Variation,MusicComponentCatalog.ModelId);
         var decoder=MusicModelVariants.Artifact(models!,MusicStudioRuntime.Variation,MusicComponentCatalog.DecoderId);
         var plan=Path.Combine(output!,"generated.abc");
