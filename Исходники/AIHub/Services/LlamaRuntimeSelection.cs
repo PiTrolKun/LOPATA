@@ -33,11 +33,11 @@ public static class LlamaRuntimeSelector
             var entry = ComponentCatalog.Find(id)!;
             var flavor = id == HardwareRuntimeCatalog.LlamaCpuId ? "cpu" : "vulkan";
             var setDirectory = EngineSetSelection.ResolveDirectory(setId, "llama", flavor);
-            var folder = setId == NativeRuntimeReleasePolicy.UpdatedSet || HardwareRuntimeBundleVerifier.HasCompleteLayout(id, setDirectory)
+            var folder = NativeRuntimeReleasePolicy.UsesManagedNative(setId) || HardwareRuntimeBundleVerifier.HasCompleteLayout(id, setDirectory)
                 ? setDirectory : manager.GetInstallDirectory(entry);
             if (File.Exists(Path.Combine(folder, "llama-server.exe")))
-                result.Add(new(folder, flavor == "cpu" ? "CPU" : "Vulkan", setId == NativeRuntimeReleasePolicy.UpdatedSet
-                    ? ["runtime.llama-engine-002", "runtime.llama-msvc", .. (flavor == "vulkan" ? new[] { "runtime.llama-vulkan-loader" } : [])]
+                result.Add(new(folder, flavor == "cpu" ? "CPU" : "Vulkan", NativeRuntimeReleasePolicy.UsesManagedNative(setId)
+                    ? [$"runtime.llama-engine-{setId}", "runtime.llama-msvc", .. (flavor == "vulkan" ? new[] { "runtime.llama-vulkan-loader" } : [])]
                     : entry.LicenseIds) { ComponentId = id, EngineSetId = setId });
         }
         return result;
@@ -65,8 +65,8 @@ public static class LlamaRuntimeSelector
             await ComponentLicenseGate.EnsureAsync(bundle.LicenseIds, token);
             try
             {
-                if (bundle.EngineSetId == NativeRuntimeReleasePolicy.UpdatedSet)
-                    await NativeEngineBundleVerifier.VerifyExecutableAsync("llama", bundle.Backend.ToLowerInvariant(), bundle.Directory, token);
+                if (NativeRuntimeReleasePolicy.UsesManagedNative(bundle.EngineSetId))
+                    await NativeEngineBundleVerifier.VerifyExecutableAsync("llama", bundle.Backend.ToLowerInvariant(), bundle.Directory, token, bundle.EngineSetId);
                 else if (bundle.ComponentId is { } id)
                     await HardwareRuntimeBundleVerifier.VerifyExecutableAsync(id, bundle.Directory, token);
                 else

@@ -1,0 +1,20 @@
+[
+  {
+    "Id": "runtime.imagemagick-71236",
+    "Name": "ImageMagick portable Q16 HDRI",
+    "Version": "7.1.2-36",
+    "Author": "ImageMagick",
+    "License": "ImageMagick License",
+    "Source": "https://github.com/ImageMagick/ImageMagick/releases/tag/7.1.2-36",
+    "Checked": "2026-12-03",
+    "Ru": "Сведения о лицензии указаны поставщиком. Соблюдайте условия оригинальной лицензии. Проверка всех вложенных частей отдельно не завершена.",
+    "En": "License information is declared by the provider. Follow the original license terms. Review of all bundled parts is not complete.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "",
+    "Texts": [
+      "texts/imagemagick-7.1.2-36-LICENSE.txt",
+      "texts/imagemagick-7.1.2-36-NOTICE.txt"
+    ]
+  }
+]

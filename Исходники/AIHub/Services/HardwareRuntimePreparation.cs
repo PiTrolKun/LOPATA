@@ -17,7 +17,7 @@ public sealed partial class HardwareRuntimePreparation(ComponentManager manager)
         NativeRuntimeReleasePolicy.ValidateSetId(setId);
         return setId == NativeRuntimeReleasePolicy.LegacySet || new[] { ("llama", "cpu"), ("llama", "vulkan"),
             ("sd", "cpu"), ("sd", "vulkan"), ("sd", "cuda12") }.All(item => NativeEngineBundleVerifier.HasCompleteLayout(
-                item.Item1, item.Item2, EngineSetSelection.ResolveDirectory(setId, item.Item1, item.Item2)));
+                item.Item1, item.Item2, EngineSetSelection.ResolveDirectory(setId, item.Item1, item.Item2), setId));
     }
 
     private static bool HasPackagedLegacyNativeLayout() => new[]
@@ -41,7 +41,7 @@ public sealed partial class HardwareRuntimePreparation(ComponentManager manager)
                 NvidiaDriverCapabilities.ReadComputeMajors), token) : [];
         token.ThrowIfCancellationRequested();
         var ids = HardwareRuntimeCatalog.RequiredComponents(inventory, cudaMajors);
-        if (setId == NativeRuntimeReleasePolicy.UpdatedSet || HasPackagedLegacyNativeLayout())
+        if (NativeRuntimeReleasePolicy.UsesManagedNative(setId) || HasPackagedLegacyNativeLayout())
             ids = ids.Where(id => !HardwareRuntimeBundleVerifier.IsManaged(id)).ToArray();
         return manager.BuildPlanForComponents(ids, "Hardware runtime preparation; engineSet=" + setId);
     }

@@ -103,7 +103,7 @@ public sealed class MusicGenerationJobs(string? directory)
             throw new InvalidDataException("Music repeat requires the original variation.");
         var engineSetId = repeatSource is null ? EngineSetSelection.ActiveId : repeatSource.EngineSetId;
         var studioProfile = settings.Variation != MusicStudioRuntime.Variation ? null : repeatSource is null
-            ? new[] { MusicStudioRuntime.Legacy, MusicStudioRuntime.Current }.Single(p => p.EngineSetId == engineSetId)
+            ? MusicStudioRuntime.ProfileForSet(engineSetId!)
             : MusicStudioRuntime.ResolveProfile(repeatSource.RuntimeRevision, repeatSource.RuntimePack);
         outputSettings?.Validate();
         if (separateTracks && (outputSettings is null || wishes?.Instrumental == true)) throw new InvalidDataException("Invalid separation request.");

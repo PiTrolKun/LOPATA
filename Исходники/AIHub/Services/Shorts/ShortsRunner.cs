@@ -226,7 +226,7 @@ internal static class ShortsRunner
         }
 
         var step = ShortsComponents.DlssStep();
-        var project = new UpscaleProject { Source = source, Steps = [step] };
+        var project = new UpscaleProject { Source = source, Steps = [step], VisualEnhancerVersion = job.VisualEnhancerVersion };
         var cards = UpscaleComponents.Cards(job.ModelsRoot, project);
         if (SongClipAutomaticPreparation.NeedsDownload(cards))
         {

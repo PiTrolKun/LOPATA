@@ -56,12 +56,15 @@ internal static class UpscaleCatalog
     {
         var pipeline = p.Steps.Any(s => s.Enabled && s.Engine == UpscaleEngine.Deno)
             ? "encoded-parts-2/deno-1" : "encoded-parts-2";
+        if (p.VisualEnhancerVersion == UpscaleComponents.VisualEnhancerCurrent && p.Steps.Any(s => s.Enabled && UpscaleComponents.UsesVisualEnhancer(s.Engine)))
+            pipeline += "/visual-enhancer-27.5";
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             JsonSerializer.Serialize(new { Pipeline = pipeline, p.SourceSha256, p.Steps, p.Codec, p.BitrateMbps, p.CpuThreads, p.ChunkSeconds }))));
     }
     internal static void Validate(UpscaleProject p, bool allowEmptyChain = false)
     {
         if (!Guid.TryParseExact(p.Id, "N", out _) || p.Schema != 1 || !Enum.IsDefined(p.Mode) || p.Media is null || p.Steps is null || p.Steps.Count > 64 || p.Media.Fps is <= 0 or > 1000 || !double.IsFinite(p.Media.Fps)
+            || p.VisualEnhancerVersion is not (null or "21.0" or UpscaleComponents.VisualEnhancerCurrent)
             || !double.IsFinite(p.PreviewStart) || !double.IsFinite(p.PreviewLength) || p.PreviewStart < 0 || p.PreviewLength is <= 0 or > 5
             || !System.Text.RegularExpressions.Regex.IsMatch(p.Media.Rate, "^[0-9]{1,8}/[1-9][0-9]{0,7}$"))
             throw new InvalidDataException("VideoUpscale.InvalidProject");

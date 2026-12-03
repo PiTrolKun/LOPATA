@@ -13,7 +13,8 @@ internal static class ShortsComponents
         Parameters = new() { ["upscale_dlss_mode"] = "Performance" }
     };
 
-    private static UpscaleProject DlssProject() => new() { Steps = [DlssStep()] };
+    private static UpscaleProject DlssProject(ShortsGenerationProfile profile) => new()
+        { Steps = [DlssStep()], VisualEnhancerVersion = profile.VisualEnhancerVersion };
 
     private static ManagedModelArtifactCard[] GenerationCards(string root, ShortsGenerationProfile profile, ManagedModelLibraryStore library)
     {
@@ -28,7 +29,7 @@ internal static class ShortsComponents
     internal static ManagedModelArtifactCard[] Cards(string root, ShortsGenerationProfile profile, ManagedModelLibraryStore? library = null)
     {
         var generation = GenerationCards(root, profile, library ?? new());
-        return profile.Deno ? generation : [.. generation, .. UpscaleComponents.Cards(root, DlssProject())];
+        return profile.Deno ? generation : [.. generation, .. UpscaleComponents.Cards(root, DlssProject(profile))];
     }
 
     internal static async Task<bool> NeedsPreparationAsync(string root, int connections, ShortsGenerationProfile profile, CancellationToken token)
@@ -36,7 +37,7 @@ internal static class ShortsComponents
         if (SongClipAutomaticPreparation.NeedsDownload(Cards(root, profile))) return true;
         if (profile.Deno) return false;
         using var upscale = new UpscaleComponents(connections);
-        return !await upscale.PrepareAsync(root, DlssProject(), false, null, token);
+        return !await upscale.PrepareAsync(root, DlssProject(profile), false, null, token);
     }
 
     internal static async Task<bool> PrepareAsync(string root, int connections, ShortsGenerationProfile profile, bool download,
@@ -64,7 +65,7 @@ internal static class ShortsComponents
 
         if (profile.Deno) return ready;
         using var upscale = new UpscaleComponents(connections);
-        var dlssReady = await upscale.PrepareAsync(root, DlssProject(), download, progress, token);
+        var dlssReady = await upscale.PrepareAsync(root, DlssProject(profile), download, progress, token);
         return ready && dlssReady;
     }
 

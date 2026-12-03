@@ -46,6 +46,73 @@ public sealed class VideoUpscaleTests
         p.PreviewLength = 5; p.Steps[0].Mix = .5; Assert.AreNotEqual(before, UpscaleCatalog.Fingerprint(p));
         Assert.Throws<InvalidDataException>(() => UpscaleStore.ProjectPath("../../escape"));
     }
+
+    [TestMethod]
+    public void VisualEnhancerUpdatesKeepTheSavedProjectAndItsPriorPartsCompatible()
+    {
+        var saved = JsonSerializer.Deserialize<UpscaleProject>("""{"Steps":[{"Engine":6}]}""")!;
+        var root = Path.GetFullPath("models");
+        var originalFingerprint = UpscaleCatalog.Fingerprint(saved);
+        var original = UpscaleComponents.Cards(root, saved).Single();
+        Assert.AreEqual(UpscaleComponents.VisualEnhancerLegacyId, original.ModelArtifactId);
+        Assert.AreEqual("21.0", original.Revision);
+        Assert.AreEqual(originalFingerprint, UpscaleCatalog.Fingerprint(UpscaleStore.Clone(saved)));
+
+        var updated = UpscaleStore.Clone(saved);
+        updated.VisualEnhancerVersion = UpscaleComponents.VisualEnhancerCurrent;
+        var current = UpscaleComponents.Cards(root, updated).Single();
+        Assert.AreEqual(UpscaleComponents.VisualEnhancerCurrentId, current.ModelArtifactId);
+        Assert.AreNotEqual(original.InstallDirectory, current.InstallDirectory);
+        Assert.AreNotEqual(originalFingerprint, UpscaleCatalog.Fingerprint(updated));
+        Assert.AreEqual("27.5", UpscaleStore.Clone(updated).VisualEnhancerVersion);
+    }
+
+    [TestMethod, TestCategory("InstalledRuntime")]
+    public async Task VisualEnhancerMaintenanceArchiveWorksThroughTheNativeApplicationPipeline()
+    {
+        var archive = Environment.GetEnvironmentVariable("LOPATA_MAINTENANCE_VISUAL_ENHANCER_ARCHIVE");
+        var stand = Environment.GetEnvironmentVariable("LOPATA_UPDATE_STAND_ROOT");
+        if (archive is null || stand is null)
+        {
+            Assert.Inconclusive("The verified archive and an isolated profile are required.");
+            return;
+        }
+        Assert.AreEqual(Path.GetFullPath(stand), AppDataPaths.BaseDirectory);
+        var folder = Path.Combine(stand, "ve-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        using var storage = UpscaleStore.UseTestRoot(Path.Combine(folder, "projects"));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(8));
+        var token = timeout.Token;
+        var gate = ComponentLicenseGate.ConfirmAsync;
+        ComponentLicenseGate.ConfirmAsync = (_, _) => Task.CompletedTask;
+        try
+        {
+            await UpscaleFfmpeg.PrepareAsync(token);
+            var source = Path.Combine(folder, "source.mkv");
+            await UpscaleFfmpeg.RunAsync(false, ["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24:duration=1",
+                "-f", "lavfi", "-i", "sine=duration=1", "-c:v", "ffv1", "-c:a", "pcm_s16le", "-shortest", source], token);
+            var project = new UpscaleProject { Source = source, SourceLength = new FileInfo(source).Length,
+                SourceSha256 = await UpscaleMediaTools.Hash(source, token), Media = await UpscaleMediaTools.Describe(source, token),
+                Steps = [UpscaleCatalog.New(UpscaleEngine.DlssSr, 1280, 720)],
+                VisualEnhancerVersion = UpscaleComponents.VisualEnhancerCurrent };
+            var card = UpscaleComponents.Cards(folder, project).Single();
+            Directory.CreateDirectory(card.InstallDirectory);
+            File.Copy(archive, Path.Combine(card.InstallDirectory, card.Files.Single().RelativePath));
+            using var preparation = new UpscaleComponents();
+            Assert.IsTrue(await preparation.PrepareAsync(folder, project, false, null, token));
+            var output = Path.Combine(folder, "output.mp4");
+            var job = UpscalePipeline.Create(project, false, output);
+            Assert.AreEqual(output, await new UpscalePipeline().Start(job, folder, new InlineProgress(_ => {}), token));
+            await UpscaleMediaTools.Check(output, 24, 1280, 720, token);
+            using var probe = await UpscaleFfmpeg.ProbeAsync(output, token);
+            Assert.AreEqual(2, probe.RootElement.GetProperty("streams").GetArrayLength());
+            var restored = UpscaleStore.Load<UpscaleJob>(UpscaleStore.JobPath(job));
+            Assert.AreEqual("27.5", restored.Project.VisualEnhancerVersion);
+            Assert.IsTrue(JsonSerializer.Serialize(restored.Components).Contains(UpscaleComponents.VisualEnhancerCurrentId, StringComparison.Ordinal));
+        }
+        finally { ComponentLicenseGate.ConfirmAsync = gate; }
+    }
+
     [TestMethod]
     public void AtomicProjectCanRecoverPreviousRecord()
     {

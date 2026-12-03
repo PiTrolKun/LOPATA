@@ -52,6 +52,7 @@ internal sealed class UpscaleProject
     public int CpuThreads { get; set; }
     public double ChunkSeconds { get; set; } = 5;
     public string Workspace { get; set; } = "";
+    public string? VisualEnhancerVersion { get; set; }
     public string? LastJob { get; set; }
     public DateTimeOffset Modified { get; set; } = DateTimeOffset.UtcNow;
 }

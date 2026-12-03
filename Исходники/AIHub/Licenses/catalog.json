@@ -321,11 +321,11 @@
   {
     "Id": "runtime.whisper.cpu",
     "Name": "whisper.cpp CPU runtime",
-    "Version": "1.9.1",
+    "Version": "1.9.6-b5907",
     "Author": "ggml-org/whisper.cpp",
     "License": "MIT",
-    "Source": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.1/whisper-bin-x64.zip",
-    "Checked": "2026-09-05",
+    "Source": "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
+    "Checked": "2026-12-03",
     "Ru": "Сведения о лицензии указаны поставщиком. Соблюдайте условия оригинальной лицензии. Проверка всех вложенных частей отдельно не завершена.",
     "En": "License information is declared by the provider. Follow the original license terms. Review of all bundled parts is not complete.",
     "Basic": true,
@@ -336,11 +336,11 @@
   {
     "Id": "runtime.whisper.cuda124",
     "Name": "whisper.cpp CUDA 12.4 accelerator",
-    "Version": "1.9.1",
+    "Version": "1.9.6-b5907",
     "Author": "ggml-org/whisper.cpp",
     "License": "MIT and NVIDIA redistributable terms",
-    "Source": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.1/whisper-cublas-12.4.0-bin-x64.zip",
-    "Checked": "2026-09-05",
+    "Source": "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cuda-12.4.0-x64.zip",
+    "Checked": "2026-12-03",
     "Ru": "Сведения о лицензии указаны поставщиком. Соблюдайте условия оригинальной лицензии. Проверка всех вложенных частей отдельно не завершена.",
     "En": "License information is declared by the provider. Follow the original license terms. Review of all bundled parts is not complete.",
     "Basic": true,
@@ -6419,6 +6419,94 @@
       "texts/codecopsd-decoder-LGPL.txt",
       "texts/codecopsd-decoder-NOTICE.txt",
       "texts/video-h3-model-LICENSE.txt"
+    ]
+  },
+  {
+    "Id": "runtime.llama-engine-003",
+    "Name": "llama.cpp v1.1.0 / b12774 · engine set 003",
+    "Version": "b12774-lopata1",
+    "Author": "ggml, LLVM and third-party authors",
+    "License": "MIT; Apache-2.0 with LLVM exceptions; retained dependency notices",
+    "Source": "https://github.com/ggml-org/llama.cpp/tree/171527522610996f5f0acf12334e185156ca8f44",
+    "Checked": "2026-12-03",
+    "Basic": false,
+    "Delivery": "bundled/download",
+    "Texts": [
+      "texts/engine-set-003-llama-NOTICES.txt"
+    ],
+    "Ru": "Официальные исполнители llama.cpp для CPU и Vulkan, build 12774. Исходные лицензии, условия LLVM OpenMP и заголовки сторонних частей приложены к исполнителям. Microsoft Runtime и загрузчик Vulkan описаны отдельно.",
+    "En": "Official llama.cpp CPU and Vulkan executors, build 12774. Original licenses, LLVM OpenMP terms and third-party source notices accompany the executors. Microsoft Runtime and the Vulkan loader have separate license entries.",
+    "Terms": "9E2B3A6EE04FF4F8CD8E7AF588CE17E39C86190AF68364D47AD30F49E93E0879"
+  },
+  {
+    "Id": "runtime.sd-engine-003",
+    "Name": "stable-diffusion.cpp master-1173 · engine set 003",
+    "Version": "95bb623-lopata1",
+    "Author": "leejet, GGML and third-party authors",
+    "License": "MIT; BSD; retained dependency notices",
+    "Source": "https://github.com/leejet/stable-diffusion.cpp/tree/95bb623c301d6d7ececcc70c474bec8958afe36f",
+    "Checked": "2026-12-03",
+    "Basic": false,
+    "Delivery": "bundled/download",
+    "Texts": [
+      "texts/engine-set-003-sd-NOTICES.txt"
+    ],
+    "Ru": "Официальные исполнители master-1173 для CPU, Vulkan и CUDA 12. Поставка содержит исходные лицензии и заголовки сторонних частей. Для NVIDIA CUDA действуют условия того же комплекта библиотек, что и в наборе 002.",
+    "En": "Official master-1173 executors for CPU, Vulkan and CUDA 12. The payload retains original licenses and third-party source notices. The NVIDIA CUDA redistributables use the same license as the identical files in engine set 002.",
+    "Terms": "E586012455A225D88CB99F17DEFF9976D677DEF41E73C65EAE7094FFE5984B64"
+  },
+  {
+    "Id": "svg-renderer-050",
+    "Name": "resvg · static SVG renderer",
+    "Version": "0.50.0",
+    "Author": "resvg authors and contributors; dependency authors",
+    "License": "Apache-2.0 OR MIT; third-party notices",
+    "Source": "https://github.com/linebender/resvg/releases/tag/v0.50.0",
+    "Checked": "2026-12-03",
+    "Basic": false,
+    "Delivery": "bundled",
+    "Terms": "13B540E0DAC3D9C096575E9D9A45FB86189E7E48C8BAE13F933FD52906975A0F",
+    "Ru": "Отрисовка статической векторной графики на CPU. resvg распространяется на выбор по MIT или Apache-2.0. Включены оригинальные тексты и уведомления зависимостей из закреплённого исходного архива. Поддерживается безопасное подмножество статического SVG; внешний контент, скрипты и анимация не выполняются.",
+    "En": "CPU rendering of static vector graphics. resvg is available under MIT or Apache-2.0 at your option. Original license texts and dependency notices from the pinned source archive are included. A safe subset of static SVG is supported; external content, scripts and animation are not executed.",
+    "Texts": [
+      "texts/svg-resvg-050-LICENSE-MIT.txt",
+      "texts/svg-resvg-050-LICENSE-APACHE.txt",
+      "texts/svg-resvg-050-THIRD-PARTY-NOTICES.txt"
+    ]
+  },
+  {
+    "Id": "runtime.imagemagick-71236",
+    "Name": "ImageMagick portable Q16 HDRI",
+    "Version": "7.1.2-36",
+    "Author": "ImageMagick",
+    "License": "ImageMagick License",
+    "Source": "https://github.com/ImageMagick/ImageMagick/releases/tag/7.1.2-36",
+    "Checked": "2026-12-03",
+    "Ru": "Сведения о лицензии указаны поставщиком. Соблюдайте условия оригинальной лицензии. Проверка всех вложенных частей отдельно не завершена.",
+    "En": "License information is declared by the provider. Follow the original license terms. Review of all bundled parts is not complete.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "01F4157007DE903350057AF0CD1B923219D82C0B98CFF4E5E2279FB718E2164C",
+    "Texts": [
+      "texts/imagemagick-7.1.2-36-LICENSE.txt",
+      "texts/imagemagick-7.1.2-36-NOTICE.txt"
+    ]
+  },
+  {
+    "Id": "video-upscale-visual-enhancer-275",
+    "Name": "Visual Enhancer CLI",
+    "Version": "27.5",
+    "Author": "Merserk",
+    "License": "Merserk Source License; third-party terms",
+    "Source": "https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v27.5",
+    "Checked": "2026-12-03",
+    "Ru": "Проприетарный внешний исполнитель, который ЛОПАТА загружает с официального канала автора. Применяются условия автора и вложенных компонентов.",
+    "En": "Proprietary external tool downloaded from the author's official channel. The author's terms and bundled third-party terms apply.",
+    "Basic": false,
+    "Delivery": "optional-download",
+    "Terms": "9E8DC33F553069D669F4C588AFF5D852407E77BFFB793A9D46A327C25C4BA984",
+    "Texts": [
+      "texts/video-upscale-ve-275-LICENSE.txt"
     ]
   }
 ]

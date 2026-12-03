@@ -1,0 +1,17 @@
+[
+  {
+    "Id": "video-upscale-visual-enhancer-275",
+    "Name": "Visual Enhancer CLI",
+    "Version": "27.5",
+    "Author": "Merserk",
+    "License": "Merserk Source License; third-party terms",
+    "Source": "https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v27.5",
+    "Checked": "2026-12-03",
+    "Ru": "Проприетарный внешний исполнитель, который ЛОПАТА загружает с официального канала автора. Применяются условия автора и вложенных компонентов.",
+    "En": "Proprietary external tool downloaded from the author's official channel. The author's terms and bundled third-party terms apply.",
+    "Basic": false,
+    "Delivery": "optional-download",
+    "Terms": "",
+    "Texts": ["texts/video-upscale-ve-275-LICENSE.txt"]
+  }
+]

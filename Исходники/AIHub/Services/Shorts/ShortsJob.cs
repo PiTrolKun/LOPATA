@@ -37,6 +37,8 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
     internal const int MaximumSeconds = 179;
     internal static IReadOnlyList<int> DurationPresets { get; } = Array.AsReadOnly(new[] { 15, 30, 60, 90, 120, 150, MaximumSeconds });
     internal const int FadeSeconds = 1;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string? VisualEnhancerVersion { get; init; }
     internal int OutputFrames => (FromSong ? ExcerptFrames : null) ?? Seconds * Fps;
     internal double OutputSeconds => OutputFrames / (double)Fps;
     private const int FastPassSeconds = 5, FastSteps = 8;
@@ -126,7 +128,8 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
                 VideoH3Catalog.ModelId, settings, [item], deno);
         }
         var job = new ShortsJob(id, draft.FromSong, draft.Seconds, modelsRoot, connections, output, DateTimeOffset.UtcNow, song, description,
-            ExcerptFrames: draft.FromSong ? draft.ExcerptFrames : null, FadeEnding: draft.FadeEnding, ProjectId: draft.ProjectId);
+            ExcerptFrames: draft.FromSong ? draft.ExcerptFrames : null, FadeEnding: draft.FadeEnding, ProjectId: draft.ProjectId)
+            { VisualEnhancerVersion = profile.VisualEnhancerVersion };
         job.Save();
         return job;
     }

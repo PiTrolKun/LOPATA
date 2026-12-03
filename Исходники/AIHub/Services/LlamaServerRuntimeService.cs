@@ -446,7 +446,7 @@ public sealed partial class LlamaServerRuntimeService : IDisposable
         AddArgument(startInfo, "--parallel");
         AddArgument(startInfo, "1");
         if ((_poetryGpuAdmission is not null || _requireFullPoetryPrompt)
-            && selection.Bundle.EngineSetId == NativeRuntimeReleasePolicy.UpdatedSet)
+            && NativeRuntimeReleasePolicy.UsesManagedNative(selection.Bundle.EngineSetId))
         {
             // Retain weights, not previous video prompts or recurrent-state checkpoints.
             AddArgument(startInfo, "--ctx-checkpoints"); AddArgument(startInfo, "0");

@@ -7322,6 +7322,8 @@
   "EngineSets.NewTitle": "New engine set",
   "EngineSets.LegacyDescription": "Previous verified set. Use it to return to the behavior before this update.",
   "EngineSets.CurrentDescription": "Updated image and chat engines, Studio 3.6 preserving previous audio settings. Includes the optional AB2 solver.",
+  "EngineSets.MaintenanceDescription": "New versions of the chat and image engines. Compatible models and settings are kept.",
+  "EngineSets.MaintenanceLimit": "Hardware modes depend on the graphics card and available memory.",
   "EngineSets.LegacyLimit": "AB2 is not supported. Expand the component list below for exact versions.",
   "EngineSets.CurrentLimit": "Tested on Windows with NVIDIA and CPU. Specific AMD hardware issues require testing on an affected PC.",
   "EngineSets.Status.Active": "Engines: {0}",

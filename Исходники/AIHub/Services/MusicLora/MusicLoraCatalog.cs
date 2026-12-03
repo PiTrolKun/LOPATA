@@ -58,7 +58,7 @@ public static class MusicLoraCatalog
     public static IReadOnlyList<MusicLoraDefinition> All => Data.Value.Concat(MusicLoraSearchStore.Registered()
         .Where(d => !Data.Value.Any(b => b.Id == d.Id))).ToArray();
     public static MusicLoraDefinition Find(string id) => All.SingleOrDefault(x => x.Id == id) ?? throw new InvalidDataException("Music.Lora.Invalid");
-    public static MusicLoraDefinition[] For(string variation) => variation == MusicStudioRuntime.Variation && EngineSetSelection.ActiveId != "002"
+    public static MusicLoraDefinition[] For(string variation) => variation == MusicStudioRuntime.Variation && !NativeRuntimeReleasePolicy.UsesManagedNative(EngineSetSelection.ActiveId)
         ? [] : All.Where(x => x.Variation == variation).ToArray();
     public static MusicLoraUse[] Capture(MusicLoraSelection selection, string variation)
     {

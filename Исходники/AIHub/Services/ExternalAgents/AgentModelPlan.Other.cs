@@ -47,9 +47,12 @@ internal static partial class AgentModelPlan
                 using (var editor = new VideoModelPreparation { ParallelConnections = connections })
                     return await editor.PrepareAsync(root, need, download, progress, token);
             case ScenarioNavigationCatalog.Shorts:
-                return await ShortsComponents.PrepareAsync(root, connections, AgentProjects.ShortsOperations[operation], download, progress, token);
+                var profile = AgentProjects.ShortsOperations[operation];
+                if (!profile.Deno) profile = profile with { VisualEnhancerVersion = UpscaleComponents.VisualEnhancerCurrent };
+                return await ShortsComponents.PrepareAsync(root, connections, profile, download, progress, token);
             case ScenarioNavigationCatalog.VideoUpscale:
-                var project = new UpscaleProject { Steps = [UpscaleCatalog.New(Enum.Parse<UpscaleEngine>(operation))] };
+                var project = new UpscaleProject { Steps = [UpscaleCatalog.New(Enum.Parse<UpscaleEngine>(operation))],
+                    VisualEnhancerVersion = UpscaleComponents.VisualEnhancerCurrent };
                 using (var upscale = new UpscaleComponents(connections))
                     return await upscale.PrepareAsync(root, project, download, progress, token);
             case ScenarioNavigationCatalog.VectorEditor:

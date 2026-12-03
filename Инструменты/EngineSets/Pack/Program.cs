@@ -1,9 +1,11 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Lopata.Updates;
 
 // Local packaging only. This tool never uploads artifacts or changes the active engine set.
-if (args.Length != 5) throw new ArgumentException("Usage: EngineSetPack <project-root> <output-directory> <catalog-path> <public-release-version> <source-commit>");
+if (args.Length is not (5 or 6))
+    throw new ArgumentException("Usage: EngineSetPack <project-root> <output-directory> <catalog-path> <public-release-version> <source-commit> [new-set-metadata.json]");
 var project = Path.GetFullPath(args[0]);
 var output = Path.GetFullPath(args[1]);
 var catalogPath = Path.GetFullPath(args[2]);
@@ -16,20 +18,51 @@ var privateKeyPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialF
     "LOPATA-Publishing", "Keys", "file-updates-p256.pem");
 using var key = ECDsa.Create();
 key.ImportFromPem(File.ReadAllText(privateKeyPath));
+if (args.Length == 6)
+{
+    var catalog = JsonNode.Parse(File.ReadAllBytes(catalogPath))?.AsObject() ?? throw new InvalidDataException("Missing engine set catalog.");
+    var entries = catalog["sets"]?.AsArray() ?? throw new InvalidDataException("Missing prior engine sets.");
+    var metadata = JsonNode.Parse(File.ReadAllBytes(args[5]))?.AsObject() ?? throw new InvalidDataException("Missing new set metadata.");
+    var id = metadata["id"]?.GetValue<string>() ?? "";
+    if (id.Length != 3 || id.Any(ch => ch is < '0' or > '9') || id == "000" || catalog["schemaVersion"]?.GetValue<int>() != 1
+        || entries.Count == 0 || entries.Any(entry => string.CompareOrdinal(entry?["id"]?.GetValue<string>(), id) >= 0)
+        || metadata.ContainsKey("manifest"))
+        throw new InvalidDataException("The release must append a new engine set with a higher ID.");
+    foreach (var entry in entries)
+    {
+        var existing = entry?["manifest"]?.Deserialize<SignedManifest>(UpdateManifest.JsonOptions)
+            ?? throw new InvalidDataException("Missing signed predecessor engine set.");
+        existing.Verify(keys);
+    }
+    var directory = Path.Combine(project, "Runtime", "EngineSets", id);
+    RequirePayload(directory, id);
+    var manifest = await UpdatePackageBuilder.BuildAsync(new Dictionary<string, string> { ["app"] = directory },
+        output, release, commit, [new(release, DateTimeOffset.UtcNow, "Pinned LOPATA engine set " + id)]);
+    var signed = SignedManifest.Sign(manifest, "lopata-file-updates-1", key);
+    signed.Verify(keys);
+    WriteSignedFile(id, signed);
+    metadata["manifest"] = JsonSerializer.SerializeToNode(signed, UpdateManifest.JsonOptions);
+    entries.Add(metadata);
+    catalog["recommendedId"] = id;
+    var temporary = catalogPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+    File.WriteAllBytes(temporary, JsonSerializer.SerializeToUtf8Bytes(catalog, UpdateManifest.JsonOptions));
+    File.Move(temporary, catalogPath, overwrite: true);
+    Console.WriteLine(JsonSerializer.Serialize(new { id, files = manifest.Files.Length,
+        packages = manifest.Packages.Length, bytes = manifest.Files.Sum(file => file.Size), published = false }));
+    return;
+}
+
 var sets = new List<object>();
 UpdateManifest? previous = null;
 foreach (var id in new[] { "001", "002" })
 {
     var directory = Path.Combine(project, "Runtime", "EngineSets", id);
-    foreach (var required in new[] { "llama/cpu/llama-server.exe", "llama/vulkan/llama-server.exe",
-        "sd/cpu/sd-cli.exe", "sd/vulkan/sd-cli.exe", "sd/cuda12/sd-cli.exe", "studio/native/music-server.exe" })
-        if (!File.Exists(Path.Combine(directory, required))) throw new InvalidDataException("Incomplete engine set: " + id + "/" + required);
+    RequirePayload(directory, id);
     var manifest = await UpdatePackageBuilder.BuildAsync(new Dictionary<string, string> { ["app"] = directory },
         output, release, commit, [new(release, DateTimeOffset.UtcNow, "Pinned LOPATA engine set " + id)], previous);
     var signed = SignedManifest.Sign(manifest, "lopata-file-updates-1", key);
     signed.Verify(keys);
-    File.WriteAllBytes(Path.Combine(output, "engine-set-" + id + ".signed.json"),
-        JsonSerializer.SerializeToUtf8Bytes(signed, UpdateManifest.JsonOptions));
+    WriteSignedFile(id, signed);
     var legacy = id == "001";
     sets.Add(new
     {
@@ -54,3 +87,14 @@ foreach (var id in new[] { "001", "002" })
 Directory.CreateDirectory(Path.GetDirectoryName(catalogPath)!);
 File.WriteAllBytes(catalogPath, JsonSerializer.SerializeToUtf8Bytes(
     new { schemaVersion = 1, recommendedId = "002", sets }, UpdateManifest.JsonOptions));
+
+static void RequirePayload(string directory, string id)
+{
+    foreach (var required in new[] { "llama/cpu/llama-server.exe", "llama/vulkan/llama-server.exe",
+        "sd/cpu/sd-cli.exe", "sd/vulkan/sd-cli.exe", "sd/cuda12/sd-cli.exe", "studio/native/music-server.exe" })
+        if (!File.Exists(Path.Combine(directory, required))) throw new InvalidDataException("Incomplete engine set: " + id + "/" + required);
+}
+
+void WriteSignedFile(string id, SignedManifest signed) =>
+    File.WriteAllBytes(Path.Combine(output, "engine-set-" + id + ".signed.json"),
+        JsonSerializer.SerializeToUtf8Bytes(signed, UpdateManifest.JsonOptions));

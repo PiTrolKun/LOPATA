@@ -51,6 +51,7 @@ public sealed class ComponentCatalogEntry
     public string FileName { get; init; } = string.Empty;
 
     public string Sha256 { get; init; } = string.Empty;
+    public bool PinArchiveVersion { get; init; }
 
     public long DownloadSizeBytes { get; init; }
 

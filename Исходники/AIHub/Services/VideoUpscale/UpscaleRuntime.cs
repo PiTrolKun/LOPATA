@@ -44,7 +44,7 @@ internal static class UpscaleRuntime
                     foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) {
                         var relative = Path.GetRelativePath(root, f).Replace('\\', '/');
                         // Upstream CLI creates its own logs/outputs; those are data, never audited runtime payloads.
-                        if (card.ModelArtifactId == "video-upscale-visual-enhancer" && (relative.StartsWith("logs/", StringComparison.Ordinal) || relative.StartsWith("outputs/", StringComparison.Ordinal))) continue;
+                        if (UpscaleComponents.IsVisualEnhancer(card.ModelArtifactId) && (relative.StartsWith("logs/", StringComparison.Ordinal) || relative.StartsWith("outputs/", StringComparison.Ordinal))) continue;
                         if (!expected.Contains(Path.GetFullPath(f))) throw new InvalidDataException("Unexpected upscale runtime file: " + relative);
                     }
                     await RuntimeFileAudit.SaveInventoryAsync(root, identity, expected.Select(f => Path.GetRelativePath(root, f)), ct);

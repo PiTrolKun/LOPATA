@@ -18,6 +18,10 @@ public sealed class ImageEngineSetNativeIntegrationTests
     [DataRow("002", "krea", false)]
     [DataRow("002", "qwen-image-21-turbo-int8", false)]
     [DataRow("002", "qwen-image-21-base-gguf", false)]
+    [DataRow("003", "z-image", true)]
+    [DataRow("003", "krea", false)]
+    [DataRow("003", "qwen-image-21-turbo-int8", false)]
+    [DataRow("003", "qwen-image-21-base-gguf", false)]
     public async Task ActualWorkerPreservesTheCapturedEngineAndPublishedMetadata(string setId, string modelId, bool pause)
     {
         var modelRoot = Environment.GetEnvironmentVariable("AIHUB_IMAGE_NATIVE_MODEL_ROOT");

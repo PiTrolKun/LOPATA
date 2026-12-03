@@ -9,7 +9,7 @@ internal sealed record SdRuntimeSelection(string ComponentId, string Directory, 
     public string Backend { get; init; } = "cpu";
     public string? PackageVersion { get; init; }
     public string? PackageRevision { get; init; }
-    public bool SupportsModernArguments => PackageRevision is not null || EngineSetId == NativeRuntimeReleasePolicy.UpdatedSet;
+    public bool SupportsModernArguments => PackageRevision is not null || NativeRuntimeReleasePolicy.UsesManagedNative(EngineSetId);
     public string Version => PackageVersion ?? NativeRuntimeReleasePolicy.SdVersion(EngineSetId);
     public string Revision => PackageRevision ?? NativeRuntimeReleasePolicy.SdRevision(EngineSetId);
     public string Executable => Path.Combine(Directory, "sd-cli.exe");
@@ -27,10 +27,10 @@ internal static class SdRuntimeSelector
             var id = backend == "cpu" ? HardwareRuntimeCatalog.SdCpuId
                 : backend == "vulkan" ? HardwareRuntimeCatalog.SdVulkanId : "runtime.sd.cuda12";
             var setDirectory = EngineSetSelection.ResolveDirectory(setId, "sd", backend);
-            var directory = setId == NativeRuntimeReleasePolicy.UpdatedSet || backend == "cuda12"
+            var directory = NativeRuntimeReleasePolicy.UsesManagedNative(setId) || backend == "cuda12"
                 || HardwareRuntimeBundleVerifier.HasCompleteLayout(id, setDirectory) ? setDirectory
                 : manager.GetInstallDirectory(ComponentCatalog.Find(id)!);
-            if (setId == NativeRuntimeReleasePolicy.UpdatedSet || backend == "cuda12" ? NativeEngineBundleVerifier.HasCompleteLayout("sd", backend, directory, setId)
+            if (NativeRuntimeReleasePolicy.UsesManagedNative(setId) || backend == "cuda12" ? NativeEngineBundleVerifier.HasCompleteLayout("sd", backend, directory, setId)
                 : HardwareRuntimeBundleVerifier.HasCompleteLayout(id, directory)) return Path.Combine(directory, "sd-cli.exe");
         }
         return null;
@@ -52,15 +52,15 @@ internal static class SdRuntimeSelector
                 : backend == "vulkan" ? HardwareRuntimeCatalog.SdVulkanId : "runtime.sd.cuda12";
             var entry = ComponentCatalog.Find(id);
             var setDirectory = EngineSetSelection.ResolveDirectory(setId, "sd", backend);
-            var directory = setId == NativeRuntimeReleasePolicy.UpdatedSet || backend == "cuda12"
+            var directory = NativeRuntimeReleasePolicy.UsesManagedNative(setId) || backend == "cuda12"
                 || HardwareRuntimeBundleVerifier.HasCompleteLayout(id, setDirectory) ? setDirectory
                 : manager.GetInstallDirectory(entry!);
-            if (setId == NativeRuntimeReleasePolicy.UpdatedSet || backend == "cuda12")
+            if (NativeRuntimeReleasePolicy.UsesManagedNative(setId) || backend == "cuda12")
             {
                 if (!NativeEngineBundleVerifier.HasCompleteLayout("sd", backend, directory, setId)) continue;
-                await ComponentLicenseGate.EnsureAsync([setId == NativeRuntimeReleasePolicy.LegacySet ? "generation-runtime" : "runtime.sd-engine-002", "runtime.sd-msvc",
+                await ComponentLicenseGate.EnsureAsync([setId == NativeRuntimeReleasePolicy.LegacySet ? "generation-runtime" : $"runtime.sd-engine-{setId}", "runtime.sd-msvc",
                     .. (backend == "vulkan" ? new[] { "runtime.llama-vulkan-loader" }
-                        : backend == "cuda12" && setId == NativeRuntimeReleasePolicy.UpdatedSet ? ["runtime.sd-cuda128-002"] : [])], token);
+                        : backend == "cuda12" && NativeRuntimeReleasePolicy.UsesManagedNative(setId) ? ["runtime.sd-cuda128-002"] : [])], token);
                 await NativeEngineBundleVerifier.VerifyExecutableAsync("sd", backend, directory, token, setId);
             }
             else

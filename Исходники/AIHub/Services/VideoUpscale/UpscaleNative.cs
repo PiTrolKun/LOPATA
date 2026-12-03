@@ -48,7 +48,7 @@ internal static class UpscaleNative
             info.Environment["TRITON_CACHE_DIR"] = Path.Combine(cache, "triton"); info.Environment["TORCHINDUCTOR_CACHE_DIR"] = Path.Combine(cache, "torch");
             await Execute(info, token, log, output + ".log", "FlashVSR", step.Get("device", "auto"));
         } else {
-            var root = UpscaleRuntime.Expanded(cards.Single(c => c.ModelArtifactId == "video-upscale-visual-enhancer"));
+            var root = UpscaleRuntime.Expanded(cards.Single(c => UpscaleComponents.IsVisualEnhancer(c.ModelArtifactId)));
             var executable = Directory.EnumerateFiles(root, "VE_CLI.exe", SearchOption.AllDirectories).Single();
             var media = await UpscaleMediaTools.Describe(input, token);
             var stage = step.Engine switch {

@@ -54,7 +54,7 @@ public static class LetItOutChatPreparation
                 state = await LetItOutModel.CheckAsync(storage, ct);
                 coreReady = state.Availability == CoreModelAvailability.Installed;
             }
-            if (coreReady && runtime is null && setId == NativeRuntimeReleasePolicy.UpdatedSet)
+            if (coreReady && runtime is null && NativeRuntimeReleasePolicy.UsesManagedNative(setId))
             {
                 await PrepareRuntimeAsync(setId, connections, progress, ct);
                 progress.Report(new("CheckingRuntime"));
@@ -73,14 +73,14 @@ public static class LetItOutChatPreparation
             CoreModelAvailability.StorageNotConfigured or CoreModelAvailability.ModelsFolderUnavailable => "StorageRequired",
             _ when !coreReady && !state.HasEnoughSpace => "SpaceRequired",
             _ when !coreReady => "Missing",
-            _ when setId != NativeRuntimeReleasePolicy.UpdatedSet => "EngineRequired",
+            _ when !NativeRuntimeReleasePolicy.UsesManagedNative(setId) => "EngineRequired",
             _ when runtime is null => "RuntimeMissing",
             _ => "Ready"
         };
         return new(coreReady && runtime is not null ? state.ModelPath : null, coreReady, runtime is not null,
             LetItOutModel.TotalBytes + runtimeBytes, coreBytes + runtimeBytes, status,
-            runtime?.Bundle.Backend, CanDownload: (!coreReady && canPrepareCore) || coreReady && runtime is null && setId == NativeRuntimeReleasePolicy.UpdatedSet,
-            RepairsEngineSet: runtime is null && setId == NativeRuntimeReleasePolicy.UpdatedSet);
+            runtime?.Bundle.Backend, CanDownload: (!coreReady && canPrepareCore) || coreReady && runtime is null && NativeRuntimeReleasePolicy.UsesManagedNative(setId),
+            RepairsEngineSet: runtime is null && NativeRuntimeReleasePolicy.UsesManagedNative(setId));
     }
 
     internal static async Task DownloadCoreAsync(CoreModelCheckResult state, int connections,
@@ -110,7 +110,7 @@ public static class LetItOutChatPreparation
     private static async Task<LlamaRuntimeSelection?> FindRuntimeAsync(string setId, CancellationToken token)
     {
         RequireSameSet(setId);
-        if (setId != NativeRuntimeReleasePolicy.UpdatedSet) return null;
+        if (!NativeRuntimeReleasePolicy.UsesManagedNative(setId)) return null;
         try
         {
             var selected = await LlamaRuntimeSelector.SelectAsync(0, false, Log, token);
@@ -125,7 +125,7 @@ public static class LetItOutChatPreparation
         }
     }
 
-    private static long RuntimeDownloadBytes(string setId) => setId == NativeRuntimeReleasePolicy.UpdatedSet
+    private static long RuntimeDownloadBytes(string setId) => NativeRuntimeReleasePolicy.UsesManagedNative(setId)
         ? EngineSetService.Shared.GetCatalog().Single(s => s.Id == setId).DownloadBytes
         : ComponentCatalog.ResolveDependencies(LegacyRuntimeIds).Sum(entry => entry.DownloadSizeBytes);
 
@@ -134,7 +134,7 @@ public static class LetItOutChatPreparation
     {
         RequireSameSet(setId);
         progress.Report(new("DownloadingRuntime"));
-        if (setId == NativeRuntimeReleasePolicy.UpdatedSet)
+        if (NativeRuntimeReleasePolicy.UsesManagedNative(setId))
         {
             var engineSets = EngineSetService.Shared;
             var definition = engineSets.GetCatalog().Single(set => set.Id == setId);

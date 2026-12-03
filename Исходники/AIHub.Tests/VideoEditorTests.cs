@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using AIHub.Services;
 using AIHub.Services.VideoEditor;
+using AIHub.Services.VectorGraphics;
 
 namespace AIHub.Tests;
 
@@ -104,7 +105,7 @@ public sealed class VideoEditorTests
             Assert.AreEqual(srt ? 2 : 0, Directory.GetFiles(root, "результат*.srt").Length);
             if (extension == ".mkv") { var imported = await VideoImport.ReadAsync(output, root, CancellationToken.None); Assert.HasCount(2, imported.SubtitleStreams); Assert.IsFalse(imported.SubtitleStreams.First(s => s.Name.Contains("forced")).Forced); Assert.IsTrue(imported.SubtitleStreams.First(s => s.Name.Contains("short")).Forced); }
             Assert.AreEqual(before, Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(source))));
-            Assert.IsTrue(requested.Contains("video.ffmpeg")); Assert.IsTrue(requested.Contains("svg-renderer"));
+            Assert.IsTrue(requested.Contains("video.ffmpeg")); Assert.IsTrue(requested.Contains(VectorRenderer.TermsId));
             var frame = Path.Combine(root, "frame.rgba"); await VideoRuntime.RunAsync(false, ["-v", "error", "-n", "-i", output, "-frames:v", "1", "-pix_fmt", "rgba", "-f", "rawvideo", frame], CancellationToken.None);
             var pixels = await File.ReadAllBytesAsync(frame); var red = (40 * 320 + 220) * 4; var blue = (100 * 320 + 100) * 4;
             Assert.IsTrue(pixels[red] > 180 && pixels[red + 2] < 80, "SVG must remain a red overlay in final output");

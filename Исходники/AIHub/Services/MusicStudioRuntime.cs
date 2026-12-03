@@ -16,8 +16,15 @@ public static class MusicStudioRuntime
         "9125be3cf9ba720ac439a81cd09ff8bcc2a00368", "1141479c725b803a3649c900fd3e6fcb27f6f595", "studio-win-x64", false);
     public static readonly MusicStudioProfile Current = new("002", "v3.6.0-lopata-paths-1",
         "c3e214f3a65f3f56c18e107127ebd2ebad5150ad", "c8516dbf44d660cca40d3f420c67063e37ec8258", "studio-3.6.0-win-x64", true);
-    public static MusicStudioProfile SelectedProfile => EngineSetSelection.ActiveId switch {
-        "001" => Legacy, "002" => Current, _ => throw new InvalidDataException("Unsupported Studio engine set.") };
+    public static readonly MusicStudioProfile Maintenance = Current with {
+        EngineSetId = NativeRuntimeReleasePolicy.MaintenanceSet, Pack = "studio-3.6.0-set-003-win-x64" };
+    private static readonly MusicStudioProfile[] Profiles = [Legacy, Current, Maintenance];
+    public static MusicStudioProfile SelectedProfile => ProfileForSet(EngineSetSelection.ActiveId);
+    public static MusicStudioProfile ProfileForSet(string setId) => setId switch {
+        NativeRuntimeReleasePolicy.LegacySet => Legacy,
+        NativeRuntimeReleasePolicy.UpdatedSet => Current,
+        NativeRuntimeReleasePolicy.MaintenanceSet => Maintenance,
+        _ => throw new InvalidDataException("Unsupported Studio engine set.") };
     public static string Revision => SelectedProfile.Revision;
     public static string SourceRevision => SelectedProfile.SourceRevision;
     public static string EngineRevision => SelectedProfile.EngineRevision;
@@ -25,10 +32,10 @@ public static class MusicStudioRuntime
     public static string Pack => SelectedProfile.Pack;
     public static string DirectoryPath => SelectedProfile.DirectoryPath;
     internal static string ProfileDirectory(MusicStudioProfile profile) => EngineSetSelection.ResolveDirectory(profile.EngineSetId, "studio", "native");
-    public static MusicStudioProfile ResolveProfile(string revision, string pack) => new[] { Legacy, Current }
+    public static MusicStudioProfile ResolveProfile(string revision, string pack) => Profiles
         .SingleOrDefault(p => p.Revision == revision && p.Pack == pack)
         ?? throw new InvalidDataException("Unsupported Studio runtime contract.");
-    public static bool IsSupported(string revision, string pack) => new[] { Legacy, Current }.Any(p => p.Revision == revision && p.Pack == pack);
+    public static bool IsSupported(string revision, string pack) => Profiles.Any(p => p.Revision == revision && p.Pack == pack);
     public static bool Available => File.Exists(Path.Combine(DirectoryPath, "manifest.json"));
     public static IReadOnlyList<ManagedModelArtifactCard> Cards(string root) => [.. MusicComponentCatalog.CreateCards(root), Companion(root)];
     private static ManagedModelArtifactCard Companion(string root) => new() {

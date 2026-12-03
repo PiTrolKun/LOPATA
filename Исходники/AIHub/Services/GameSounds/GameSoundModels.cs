@@ -20,7 +20,7 @@ internal static class GameSoundModels
         if (RuntimeReady()) return true;
         if (!download) return false;
         var setId = EngineSetSelection.ActiveId;
-        if (setId == NativeRuntimeReleasePolicy.UpdatedSet)
+        if (NativeRuntimeReleasePolicy.UsesManagedNative(setId))
         {
             var sets = EngineSetService.Shared;
             var definition = sets.GetCatalog().Single(s => s.Id == setId);

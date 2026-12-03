@@ -30,7 +30,8 @@ public static class ImageGenerationCatalog
     internal static bool IsRetiredArtifact(string? id) => id is not null && id.StartsWith("generation-", StringComparison.OrdinalIgnoreCase)
         && RetiredModelNames.ContainsKey(id["generation-".Length..]);
     internal static bool SupportsEngineSet(ImageGenerationModel model, string engineSet) =>
-        model.RequiredEngineSet is null || model.RequiredEngineSet == engineSet;
+        model.RequiredEngineSet is null || model.RequiredEngineSet == engineSet
+        || model.RequiredEngineSet == NativeRuntimeReleasePolicy.UpdatedSet && NativeRuntimeReleasePolicy.UsesManagedNative(engineSet);
 
     private static ImageGenerationManifest Load()
     {

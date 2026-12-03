@@ -45,7 +45,7 @@ internal sealed partial class VisualComponents(StorageSettings settings, int par
     internal bool AdvisorPresent(string id)
     {
         if (id == VisualSenseNova.Id) return VisualSenseNova.Present(Root);
-        if (id == Gemma && EngineSetSelection.ActiveId != NativeRuntimeReleasePolicy.UpdatedSet) return false;
+        if (id == Gemma && !NativeRuntimeReleasePolicy.UsesManagedNative(EngineSetSelection.ActiveId)) return false;
         if (!File.Exists(id == Literary ? LiteraryModelLocation.DownloadPath : AdvisorPath(id))
             && (id != Literary || !File.Exists(AdvisorPath(id)) && !File.Exists(LiteraryModelLocation.ConfigurationPath)))
             return false;
@@ -77,7 +77,7 @@ internal sealed partial class VisualComponents(StorageSettings settings, int par
         if (string.IsNullOrWhiteSpace(Root)) throw new InvalidOperationException("Generation.StorageRequired");
         if (id == VisualSenseNova.Id)
             return (await VisualSenseNova.PrepareAsync(Root, _library, parallel, download, progress, token))?.InstallDirectory;
-        if (id == Gemma && EngineSetSelection.ActiveId != NativeRuntimeReleasePolicy.UpdatedSet)
+        if (id == Gemma && !NativeRuntimeReleasePolicy.UsesManagedNative(EngineSetSelection.ActiveId))
             throw new InvalidOperationException("LetItOut.Preparation.EngineRequired");
         string path;
         if (id == Literary)
@@ -104,7 +104,7 @@ internal sealed partial class VisualComponents(StorageSettings settings, int par
         }
         if (LlamaRuntimeSelector.InstalledBundles().Count > 0) return path;
         if (!download) return null;
-        if (EngineSetSelection.ActiveId == NativeRuntimeReleasePolicy.UpdatedSet)
+        if (NativeRuntimeReleasePolicy.UsesManagedNative(EngineSetSelection.ActiveId))
         {
             await DownloadEngineSetAsync(progress, token);
         }
@@ -171,7 +171,9 @@ internal sealed partial class VisualComponents(StorageSettings settings, int par
     internal static async Task DownloadEngineSetAsync(IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
     {
         var sets = EngineSetService.Shared;
-        var selected = sets.GetCatalog().Single(set => set.Id == NativeRuntimeReleasePolicy.UpdatedSet);
+        var active = EngineSetSelection.ActiveId;
+        var id = NativeRuntimeReleasePolicy.UsesManagedNative(active) ? active : EngineSetSelection.RecommendedId;
+        var selected = sets.GetCatalog().Single(set => set.Id == id);
         await ComponentLicenseGate.EnsureAsync(selected.LicenseIds, token);
         using var installation = ComponentAudit.Installation();
         await sets.DownloadAsync(selected.Id, progress, token);

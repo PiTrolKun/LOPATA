@@ -8,6 +8,12 @@ namespace AIHub.Services.VideoUpscale;
 
 internal sealed class UpscaleComponents : IDisposable
 {
+    internal const string VisualEnhancerLegacyId = "video-upscale-visual-enhancer";
+    internal const string VisualEnhancerCurrentId = "video-upscale-visual-enhancer-275";
+    internal const string VisualEnhancerCurrent = "27.5";
+
+    internal static bool IsVisualEnhancer(string id) => id is VisualEnhancerLegacyId or VisualEnhancerCurrentId;
+
     internal const string FlashRevision = "ac60d1e3a5dc0a6a24c4057b672e22b588145cce";
     internal const string WeightRevision = "46b79520946ac67dec94d1566490690953c7debc";
     internal const string IntRevision = "56c806f1357d90c8a0b4b054e21bcefe3cb9ac1d";
@@ -37,11 +43,25 @@ internal sealed class UpscaleComponents : IDisposable
         }
         if (project.Steps.Any(s => s.Enabled && s.Engine == UpscaleEngine.Deno))
             cards.Add(SongClipDenoComponents.VfxCard(root));
-        if (project.Steps.Any(s => s.Enabled && s.Engine is not (UpscaleEngine.Scale or UpscaleEngine.Flash or UpscaleEngine.Deno)))
-            cards.Add(Card(root, "video-upscale-visual-enhancer", "Visual Enhancer CLI · NVIDIA RTX/VFX/NR", "21.0",
-                [new() { RelativePath = "Visual.Enhancer.v21.0.zip", SourceUrl = "https://github.com/Merserk/dlss5-visual-enhancer/releases/download/v21.0/Visual.Enhancer.v21.0.zip", SizeBytes = 824005214, Sha256 = "a28ea3ae0f3c3fcaa5100fdc0025b60f26236ac2b30107e7e5fad0cb0d25573d", Purpose = "runtime" }], "Visual Enhancer custom licence; NVIDIA proprietary components", "https://github.com/Merserk/dlss5-visual-enhancer"));
+        if (project.Steps.Any(s => s.Enabled && UsesVisualEnhancer(s.Engine)))
+        {
+            var (id, version, bytes, sha) = project.VisualEnhancerVersion switch
+            {
+                null or "21.0" => (VisualEnhancerLegacyId, "21.0", 824005214L, "a28ea3ae0f3c3fcaa5100fdc0025b60f26236ac2b30107e7e5fad0cb0d25573d"),
+                VisualEnhancerCurrent => (VisualEnhancerCurrentId, VisualEnhancerCurrent, 790356165L, "45907fa5bc39356426363fec88423b26c3e57c9f242c5d9338035da6ba5474d7"),
+                _ => throw new InvalidDataException("VideoUpscale.InvalidProject")
+            };
+            const string page = "https://github.com/Merserk/dlss5-visual-enhancer";
+            var file = $"Visual.Enhancer.v{version}.zip";
+            cards.Add(Card(root, id, "Visual Enhancer CLI · NVIDIA RTX/VFX/NR", version,
+                [new() { RelativePath = file, SourceUrl = $"{page}/releases/download/v{version}/{file}", SizeBytes = bytes, Sha256 = sha, Purpose = "runtime" }],
+                "Visual Enhancer custom licence; NVIDIA proprietary components", page));
+        }
         return cards;
     }
+
+    internal static bool UsesVisualEnhancer(UpscaleEngine engine) =>
+        engine is UpscaleEngine.NeuralRendering or UpscaleEngine.RtxVideo or UpscaleEngine.DlssSr or UpscaleEngine.VfxVsr or UpscaleEngine.VfxUpscale;
     private static ManagedModelArtifactCard Card(string root, string id, string name, string revision, List<ManagedModelArtifactFile> files, string license, string page) => new() {
         ModelArtifactId = id, Family = "Video upscale", DisplayName = name, Role = ManagedModelRoles.Tool, Provider = "Upstream", RepositoryId = page,
         Revision = revision, License = license, SourcePage = page, Format = "Pinned runtime / weights", IsManaged = true, CanRemoveFiles = true,

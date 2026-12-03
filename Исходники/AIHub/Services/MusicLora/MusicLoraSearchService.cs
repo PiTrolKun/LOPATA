@@ -16,7 +16,7 @@ internal sealed partial class MusicLoraSearchService
     private static readonly HashSet<string> Licenses = new(StringComparer.OrdinalIgnoreCase) {
         "mit", "apache-2.0", "cc0-1.0", "cc-by-4.0", "cc-by-sa-4.0", "cc-by-nc-4.0", "cc-by-nc-sa-4.0", "bsd-3-clause", "bsd-2-clause" };
     internal static bool Supported(string variation) => variation == MusicAceCatalog.Variation
-        || variation == MusicStudioRuntime.Variation && EngineSetSelection.ActiveId == "002";
+        || variation == MusicStudioRuntime.Variation && NativeRuntimeReleasePolicy.UsesManagedNative(EngineSetSelection.ActiveId);
     private static string S(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
     private static long? N(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? n : null;
     private static string[] Strings(JsonElement e) => e.ValueKind == JsonValueKind.String ? [e.GetString()!]

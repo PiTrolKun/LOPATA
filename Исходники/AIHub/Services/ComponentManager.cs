@@ -376,6 +376,7 @@ public sealed partial class ComponentManager
             {
                 Directory.Move(temporaryDirectory, installDirectory);
                 ComponentAudit.Invalidate(installDirectory);
+                record.Version = entry.Version;
                 record.InstallPath = installDirectory;
                 record.InstalledAt = DateTimeOffset.Now;
                 record.Status = ComponentInstallStatuses.Installed;
@@ -398,6 +399,13 @@ public sealed partial class ComponentManager
                 {
                     Directory.Move(previousDirectory, installDirectory);
                 }
+                record.Version = current.Record.Version;
+                record.InstallPath = current.Record.InstallPath;
+                record.InstalledAt = current.Record.InstalledAt;
+                record.VerifiedAt = current.Record.VerifiedAt;
+                record.ComputedSha256 = current.Record.ComputedSha256;
+                Upsert(state, record);
+                _stateStore.Save(state);
                 throw;
             }
         }
@@ -585,6 +593,10 @@ public sealed partial class ComponentManager
             || FindExpectedArtifact(installPath, entry.HealthCheckRelativePath));
         if (healthy && HardwareRuntimeBundleVerifier.IsManaged(entry.Id))
             healthy = HardwareRuntimeBundleVerifier.HasCompleteLayout(entry.Id, installPath);
+        if (healthy && entry.PinArchiveVersion)
+            healthy = record.Version == entry.Version
+                && string.Equals(record.ComputedSha256, entry.Sha256, StringComparison.OrdinalIgnoreCase)
+                && ManagedModelPathIdentity.SameDirectory(installPath, GetInstallDirectory(entry));
         if (healthy && entry.DeliveryKind == ComponentDeliveryKinds.PythonProfile)
             healthy = record.Version == entry.Version && record.VerifiedAt is not null
                 && record.ComputedSha256.Equals(entry.Sha256, StringComparison.OrdinalIgnoreCase)

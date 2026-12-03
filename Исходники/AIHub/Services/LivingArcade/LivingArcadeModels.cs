@@ -78,7 +78,7 @@ public static class LivingArcadeModels
                 await ManagedModelRuntimeAudit.VerifyAsync(store, card.ModelArtifactId, ct);
             }
             missing.Clear(); remaining = 0;
-            if (!runtimeReady && set == NativeRuntimeReleasePolicy.UpdatedSet)
+            if (!runtimeReady && NativeRuntimeReleasePolicy.UsesManagedNative(set))
             {
                 progress.Report(new("Arcade.Preparation.Runtime"));
                 var engines = EngineSetService.Shared;
@@ -104,7 +104,7 @@ public static class LivingArcadeModels
         return new(paths, modelsReady, runtimeReady, total, remaining,
             !hasSpace && !modelsReady ? "Arcade.Preparation.SpaceRequired" : !modelsReady ? "Arcade.Preparation.Missing"
                 : !runtimeReady ? "Arcade.Preparation.EngineRequired" : "Arcade.Preparation.Ready",
-            hasSpace && (!modelsReady || !runtimeReady && set == NativeRuntimeReleasePolicy.UpdatedSet));
+            hasSpace && (!modelsReady || !runtimeReady && NativeRuntimeReleasePolicy.UsesManagedNative(set)));
     }
 
     internal static async Task VerifyForUseAsync(LivingArcadeModelPaths paths, CancellationToken token)
@@ -125,7 +125,7 @@ public static class LivingArcadeModels
 
     private static async Task<bool> RuntimeAvailableAsync(string set, CancellationToken token)
     {
-        if (set != NativeRuntimeReleasePolicy.UpdatedSet) return false;
+        if (!NativeRuntimeReleasePolicy.UsesManagedNative(set)) return false;
         try
         {
             var selected = await LlamaRuntimeSelector.SelectAsync(0, false, _ => { }, token);

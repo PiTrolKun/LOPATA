@@ -6,7 +6,7 @@ namespace AIHub.Services.VectorGraphics;
 
 public static class VectorRenderer
 {
-    public const string ComponentId = "runtime.svg.resvg", TermsId = "svg-renderer", Revision = "0.47.0";
+    public const string ComponentId = "runtime.svg.resvg", TermsId = "svg-renderer-050", Revision = "0.50.0";
     public static string DirectoryPath => Path.Combine(AppContext.BaseDirectory, "VectorRuntime");
     internal static IReadOnlyList<PinnedTreeFile> Inventory()
     {

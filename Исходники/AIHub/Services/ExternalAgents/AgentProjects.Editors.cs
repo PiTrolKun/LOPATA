@@ -100,7 +100,8 @@ internal static partial class AgentProjects
             steps[0].Width = Width;
             steps[0].Height = Height;
             if (Algorithm is not null) steps[0].Algorithm = Algorithm;
-            var project = new UpscaleProject { Name = Title, Mode = mode, Steps = steps, ExternalAgentProject = true };
+            var project = new UpscaleProject { Name = Title, Mode = mode, Steps = steps, ExternalAgentProject = true,
+                VisualEnhancerVersion = UpscaleComponents.VisualEnhancerCurrent };
             project.Workspace = UpscaleStore.Work(project.Id);
             UpscaleCatalog.Validate(project);
             UpscaleStore.SaveProject(project);

@@ -7,7 +7,8 @@ namespace AIHub.Services.MusicScore;
 
 public static class MusicScorePipeline
 {
-    public static bool Supported(string variation) => variation==MusicStudioRuntime.Variation && EngineSetSelection.ActiveId=="002";
+    public static bool Supported(string variation) => variation == MusicStudioRuntime.Variation
+        && NativeRuntimeReleasePolicy.UsesManagedNative(EngineSetSelection.ActiveId);
     public static void Validate(MusicScoreWorkspace? scores,string variation,MusicExpertSettings expert,MusicAudioTask? audio,MusicMelody? melody,string lyrics) {
         if(scores is null)return;scores.Validate();
         if(!scores.Enabled&&!scores.FollowSections&&!scores.LyricTiming)return;
@@ -24,7 +25,7 @@ public static class MusicScorePipeline
     public static async Task<MusicGenerationJob> CaptureAsync(MusicGenerationJobs jobs,MusicGenerationJob job,MusicScoreWorkspace source,CancellationToken token) {
         Validate(source,job.Variation,job.Expert,job.AudioTask,job.Melody,job.Lyrics);
         if(!source.Enabled&&!source.FollowSections&&!source.LyricTiming)return job;
-        if(job.EngineSetId!="002")throw new InvalidDataException("Music.Score.Unsupported");
+        if (!NativeRuntimeReleasePolicy.UsesManagedNative(job.EngineSetId)) throw new InvalidDataException("Music.Score.Unsupported");
         var versions=source.Enabled ? source.Selected.Select(id=>source.Versions.Single(v=>v.Id==id)).ToArray() : [];
         var binding=MusicScoreVersion.Bind(job.Style,job.Lyrics,job.Expert.Cot,job.Loras);
         if(!source.Keep&&versions.Any(v=>v.InputHash!=binding))throw new InvalidDataException("Music.Score.InputChanged");

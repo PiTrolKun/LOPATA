@@ -123,7 +123,7 @@ public sealed partial class OmniLlamaRuntimeService(ManagedModelLibraryStore lib
                 StandardErrorEncoding = Encoding.UTF8, StandardOutputEncoding = Encoding.UTF8
             };
             foreach (var arg in OmniLlamaProtocol.Arguments(model, projector, _port, _selectedRuntime.DeviceId, _selectedRuntime.UsesGpu)) info.ArgumentList.Add(arg);
-            if (_minimumImageTokens > 0 && _selectedRuntime.Bundle.EngineSetId == NativeRuntimeReleasePolicy.UpdatedSet)
+            if (_minimumImageTokens > 0 && NativeRuntimeReleasePolicy.UsesManagedNative(_selectedRuntime.Bundle.EngineSetId))
             {
                 info.ArgumentList.Add("--image-min-tokens");
                 info.ArgumentList.Add(_minimumImageTokens.ToString(CultureInfo.InvariantCulture));

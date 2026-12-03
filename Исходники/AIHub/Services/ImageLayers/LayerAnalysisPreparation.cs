@@ -37,7 +37,7 @@ internal sealed class LayerAnalysisPreparation(ManagedModelLibraryStore library,
         ];
 
     internal static LayerMaskMethod ChooseMethod(bool gemma) =>
-        !gemma && EngineSetSelection.ActiveId == NativeRuntimeReleasePolicy.UpdatedSet
+        !gemma && NativeRuntimeReleasePolicy.UsesManagedNative(EngineSetSelection.ActiveId)
             ? LayerMaskMethod.Sam2 : LayerMaskMethod.ModelContours;
 
     internal async Task<bool> PrepareAsync(bool gemma, bool download,
@@ -48,7 +48,7 @@ internal sealed class LayerAnalysisPreparation(ManagedModelLibraryStore library,
         using var audit = ComponentAudit.CaptureOperation();
         var ids = Models(gemma, method, parts, extra, text);
         var useTorch = UsesTorch(gemma, method, extra);
-        if (gemma && EngineSetSelection.ActiveId != NativeRuntimeReleasePolicy.UpdatedSet)
+        if (gemma && !NativeRuntimeReleasePolicy.UsesManagedNative(EngineSetSelection.ActiveId))
             throw new InvalidOperationException("LetItOut.Preparation.EngineRequired");
         var expected = ManagedModelCatalog.CreatePredefined(storage).Where(card => ids.Contains(card.ModelArtifactId)).ToArray();
         if (expected.Length != ids.Length) throw new InvalidDataException("ImageLayers.Components");
@@ -57,7 +57,7 @@ internal sealed class LayerAnalysisPreparation(ManagedModelLibraryStore library,
         if (extra.UsesScene() && LlamaRuntimeSelector.InstalledBundles().Count == 0)
         {
             if (!download) return false;
-            if (EngineSetSelection.ActiveId == NativeRuntimeReleasePolicy.UpdatedSet)
+            if (NativeRuntimeReleasePolicy.UsesManagedNative(EngineSetSelection.ActiveId))
                 await VisualScenario.VisualComponents.DownloadEngineSetAsync(progress, token);
             else
                 await new ComponentManager().DownloadAndInstallAsync(HardwareRuntimeCatalog.LlamaCpuId, null, token);

@@ -46,7 +46,7 @@ public sealed partial class LlamaServerRuntimeService
         Action<string> log, CancellationToken token, bool forceCpu)
     {
         var setId = EngineSetSelection.ActiveId;
-        if (setId != NativeRuntimeReleasePolicy.UpdatedSet)
+        if (!NativeRuntimeReleasePolicy.UsesManagedNative(setId))
             throw new LetItOutMemoryException("LetItOut.Preparation.EngineRequired");
         var policy = await Task.Run(() => LetItOutMemoryPolicy.Read(model.Path, metadata, LetItOutContextPolicy.Minimum), token);
         if (_letItOutProjector is not null)

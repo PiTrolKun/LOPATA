@@ -1,0 +1,32 @@
+[
+  {
+    "Id": "runtime.llama-engine-003",
+    "Name": "llama.cpp v1.1.0 / b12774 · engine set 003",
+    "Version": "b12774-lopata1",
+    "Author": "ggml, LLVM and third-party authors",
+    "License": "MIT; Apache-2.0 with LLVM exceptions; retained dependency notices",
+    "Source": "https://github.com/ggml-org/llama.cpp/tree/171527522610996f5f0acf12334e185156ca8f44",
+    "Checked": "2026-12-03",
+    "Basic": false,
+    "Delivery": "bundled/download",
+    "Texts": ["texts/engine-set-003-llama-NOTICES.txt"],
+    "Ru": "Официальные исполнители llama.cpp для CPU и Vulkan, build 12774. Исходные лицензии, условия LLVM OpenMP и заголовки сторонних частей приложены к исполнителям. Microsoft Runtime и загрузчик Vulkan описаны отдельно.",
+    "En": "Official llama.cpp CPU and Vulkan executors, build 12774. Original licenses, LLVM OpenMP terms and third-party source notices accompany the executors. Microsoft Runtime and the Vulkan loader have separate license entries.",
+    "Terms": ""
+  },
+  {
+    "Id": "runtime.sd-engine-003",
+    "Name": "stable-diffusion.cpp master-1173 · engine set 003",
+    "Version": "95bb623-lopata1",
+    "Author": "leejet, GGML and third-party authors",
+    "License": "MIT; BSD; retained dependency notices",
+    "Source": "https://github.com/leejet/stable-diffusion.cpp/tree/95bb623c301d6d7ececcc70c474bec8958afe36f",
+    "Checked": "2026-12-03",
+    "Basic": false,
+    "Delivery": "bundled/download",
+    "Texts": ["texts/engine-set-003-sd-NOTICES.txt"],
+    "Ru": "Официальные исполнители master-1173 для CPU, Vulkan и CUDA 12. Поставка содержит исходные лицензии и заголовки сторонних частей. Для NVIDIA CUDA действуют условия того же комплекта библиотек, что и в наборе 002.",
+    "En": "Official master-1173 executors for CPU, Vulkan and CUDA 12. The payload retains original licenses and third-party source notices. The NVIDIA CUDA redistributables use the same license as the identical files in engine set 002.",
+    "Terms": ""
+  }
+]

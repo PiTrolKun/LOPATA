@@ -1,16 +1,18 @@
 using AIHub.Models;
 using AIHub.Services.SongClip;
 using AIHub.Services.VideoPreparation;
+using AIHub.Services.VideoUpscale;
 
 namespace AIHub.Services.Shorts;
 
 internal readonly record struct ShortsGenerationProfile(bool FromSong, bool Deno, bool Accelerate, bool Turbo = false,
-    bool ManagedCodecOpsd = false)
+    bool ManagedCodecOpsd = false, string? VisualEnhancerVersion = null)
 {
     internal static ShortsGenerationProfile FromDraft(ShortsDraft draft) =>
         draft.FromSong ? new(true, true, true, draft.TurboDeno,
                 SongClipDenoCodecOpsd.NeedsManagedBundle(draft.TurboDeno, draft.Images.Length))
-            : new(false, draft.UseDeno, draft.UseDeno && (draft.AccelerateDeno || draft.TurboDeno), draft.UseDeno && draft.TurboDeno);
+            : new(false, draft.UseDeno, draft.UseDeno && (draft.AccelerateDeno || draft.TurboDeno), draft.UseDeno && draft.TurboDeno,
+                VisualEnhancerVersion: draft.UseDeno ? null : UpscaleComponents.VisualEnhancerCurrent);
 
     internal static ShortsGenerationProfile FromJob(ShortsJob job) =>
         job.FromSong
@@ -19,7 +21,8 @@ internal readonly record struct ShortsGenerationProfile(bool FromSong, bool Deno
                 job.Song is { } turbo && SongClipDeno.IsTurbo(turbo),
                 job.Song is { ManagedCodecOpsd: true } codec && SongClipDenoCodecOpsd.IsSelected(codec))
             : new(false, job.Description?.Deno is not null,
-                job.Description?.Deno?.UsesAcceleration == true, job.Description?.Deno?.Turbo == true);
+                job.Description?.Deno?.UsesAcceleration == true, job.Description?.Deno?.Turbo == true,
+                VisualEnhancerVersion: job.VisualEnhancerVersion);
 
     internal ManagedModelArtifactCard[] Cards(string root)
     {
