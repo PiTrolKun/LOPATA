@@ -48,8 +48,12 @@ public sealed partial class QdrantRuntime
         try
         {
             if (!IsReady) throw new InvalidOperationException("Qdrant is not ready.");
-            using var result = await RequestAsync(HttpMethod.Post, "collections/" + LiteraryCollection(id) + "/points/count", new { exact = true }, ct);
-            return result.RootElement.GetProperty("result").GetProperty("count").GetInt64();
+            try
+            {
+                using var result = await RequestAsync(HttpMethod.Post, "collections/" + LiteraryCollection(id) + "/points/count", new { exact = true }, ct);
+                return result.RootElement.GetProperty("result").GetProperty("count").GetInt64();
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound) { return 0; }
         }
         finally { _gate.Release(); }
     }

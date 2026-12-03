@@ -10,10 +10,11 @@ public static class QdrantInstaller
     private static readonly SemaphoreSlim Gate = new(1, 1);
     public static async Task<bool> IsInstalledAsync(QdrantOptions options, CancellationToken token)
     {
+        options = options.Pin();
         if (!File.Exists(options.Executable)) return false;
         try
         {
-            await ComponentAudit.RunAsync("qdrant", options.InstallDirectory, QdrantOptions.ExecutableSha256,
+            await ComponentAudit.RunAsync("qdrant", options.InstallDirectory, options.Package.ExecutableSha256,
                 ct => {
                     ct.ThrowIfCancellationRequested();
                     if (!File.Exists(options.Executable)) throw new FileNotFoundException("Qdrant is missing.", options.Executable);
@@ -21,7 +22,7 @@ public static class QdrantInstaller
                 }, async ct => {
                     await using var input = File.OpenRead(options.Executable);
                     var actual = Convert.ToHexString(await SHA256.HashDataAsync(input, ct));
-                    if (!actual.Equals(QdrantOptions.ExecutableSha256, StringComparison.OrdinalIgnoreCase))
+                    if (!actual.Equals(options.Package.ExecutableSha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Qdrant executable SHA256 mismatch.");
                 }, token);
             return true;
@@ -31,6 +32,8 @@ public static class QdrantInstaller
 
     public static async Task InstallAsync(QdrantOptions options, IProgress<double>? progress, CancellationToken token)
     {
+        options = options.Pin();
+        var package = options.Package;
         using var installation = ComponentAudit.Installation();
         await ComponentLicenseGate.EnsureAsync(QdrantOptions.LicenseId, token);
         await Gate.WaitAsync(token);
@@ -48,7 +51,7 @@ public static class QdrantInstaller
             {
                 var archive = Path.Combine(stage, "download.zip");
                 using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-                using var response = await http.GetAsync(QdrantOptions.DownloadUri, HttpCompletionOption.ResponseHeadersRead, token);
+                using var response = await http.GetAsync(package.DownloadUri, HttpCompletionOption.ResponseHeadersRead, token);
                 response.EnsureSuccessStatusCode();
                 await using (var source = await response.Content.ReadAsStreamAsync(token))
                 await using (var output = File.Create(archive))
@@ -57,14 +60,14 @@ public static class QdrantInstaller
                     while ((read = await source.ReadAsync(buffer, token)) != 0)
                     {
                         total += read;
-                        if (total > QdrantOptions.ArchiveBytes) throw new InvalidDataException("Qdrant archive exceeds pinned size.");
+                        if (total > package.ArchiveBytes) throw new InvalidDataException("Qdrant archive exceeds pinned size.");
                         await output.WriteAsync(buffer.AsMemory(0, read), token);
-                        progress?.Report(100d * total / QdrantOptions.ArchiveBytes);
+                        progress?.Report(100d * total / package.ArchiveBytes);
                     }
-                    if (total != QdrantOptions.ArchiveBytes) throw new InvalidDataException("Incomplete Qdrant archive.");
+                    if (total != package.ArchiveBytes) throw new InvalidDataException("Incomplete Qdrant archive.");
                 }
                 await using (var file = File.OpenRead(archive))
-                    if (!Convert.ToHexString(await SHA256.HashDataAsync(file, token)).Equals(QdrantOptions.ArchiveSha256, StringComparison.OrdinalIgnoreCase))
+                    if (!Convert.ToHexString(await SHA256.HashDataAsync(file, token)).Equals(package.ArchiveSha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Qdrant archive SHA256 mismatch.");
                 using (var zip = ZipFile.OpenRead(archive))
                 {
@@ -74,7 +77,12 @@ public static class QdrantInstaller
                 var license = Path.Combine(AppContext.BaseDirectory, "Licenses", "texts", "qdrant-LICENSE.txt");
                 File.Copy(license, Path.Combine(stage, "LICENSE.txt"));
                 await using (var file = File.OpenRead(Path.Combine(stage, "qdrant.exe")))
-                    await File.WriteAllTextAsync(Path.Combine(stage, "qdrant.sha256"), Convert.ToHexString(await SHA256.HashDataAsync(file, token)), token);
+                {
+                    var actual = Convert.ToHexString(await SHA256.HashDataAsync(file, token));
+                    if (!actual.Equals(package.ExecutableSha256, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Qdrant executable SHA256 mismatch.");
+                    await File.WriteAllTextAsync(Path.Combine(stage, "qdrant.sha256"), actual, token);
+                }
                 File.Delete(archive);
                 token.ThrowIfCancellationRequested();
                 // Preserve an incomplete/changed old installation for inspection, never touch its data directory.

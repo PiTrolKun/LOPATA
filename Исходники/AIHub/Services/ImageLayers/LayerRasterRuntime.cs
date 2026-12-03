@@ -12,8 +12,12 @@ internal static class LayerRasterRuntime
     internal const string LicenseId = "runtime.image-layers-opencv";
     internal const string PortraitLicenseId = "runtime.image-layers-portrait";
     private static readonly SemaphoreSlim Gate = new(1);
-    private static string DirectoryPath(bool portrait) => Path.Combine(AppDataPaths.RuntimeDirectory, "ImageLayers",
-        portrait ? "py31210-portrait-1" : "py31210-cv410");
+    private static string DirectoryPath(bool portrait)
+    {
+        var revision = portrait ? "py31210-portrait-1" : "py31210-cv410";
+        if (BookSmartRuntimeManifest.UsesOpenCv51) revision = portrait ? "py31210-portrait-cv51" : "py31210-cv51";
+        return Path.Combine(AppDataPaths.RuntimeDirectory, "ImageLayers", revision);
+    }
     internal static string Python => Path.Combine(DirectoryPath(false), "python.exe");
     internal static string PortraitPython => Path.Combine(DirectoryPath(true), "python.exe");
     private static string Cache => Path.Combine(AppDataPaths.ComponentDownloadsDirectory, "ImageLayers");
@@ -112,7 +116,7 @@ internal static class LayerRasterRuntime
                     wheelLayout: item != PythonBootstrapArtifacts.Python);
             await File.WriteAllTextAsync(Path.Combine(stage, "python312._pth"), BookSmartRuntimeManifest.PythonPathConfiguration, token);
             var notices = Directory.CreateDirectory(Path.Combine(stage, "Notices")).FullName;
-            File.Copy(BookSmartRuntimeManifest.LockPath, Path.Combine(notices, "wheel-lock.json"));
+            File.Copy(BookSmartRuntimeManifest.LockPath(artifacts), Path.Combine(notices, "wheel-lock.json"));
             foreach (var dll in new[] { "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" })
                 File.Copy(Path.Combine(native, dll), Path.Combine(stage, dll), overwrite: true);
             await PinnedFileTreeVerifier.VerifyAsync(stage, expected, token);
@@ -186,7 +190,7 @@ internal static class LayerRasterRuntime
 
     private static Task ProbeAsync(string python, bool portrait, CancellationToken token) =>
         RunAsync(python, Path.GetDirectoryName(python)!,
-            "import cv2,numpy; assert cv2.__version__ == '4.10.0' and numpy.__version__ == '2.3.5'" +
+            $"import cv2,numpy; assert cv2.__version__ == '{BookSmartRuntimeManifest.OpenCvVersion}' and numpy.__version__ == '2.3.5'" +
             (portrait ? "; import mediapipe,pymatting,onnxruntime; assert mediapipe.__version__ == '1.2.3' and pymatting.__version__ == '1.1.16' and onnxruntime.__version__ == '1.23.2'" : ""),
             [], token, portrait: portrait);
 }

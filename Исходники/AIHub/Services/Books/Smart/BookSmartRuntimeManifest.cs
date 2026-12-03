@@ -10,14 +10,22 @@ namespace AIHub.Services.Books.Smart;
 internal static class BookSmartRuntimeManifest
 {
     internal const string LockDigest = "8cfa4652beed5c928835fd7f07c961a4d48cd620ca512e273dfedd04b78c8891";
+    private const string OpenCv51LockDigest = "572690a8d84914ead8b073e72aa548e3cba91c944fcfa96d2b566b1f048a8520";
     internal const string PythonPathConfiguration = "python312.zip\n.\nLib/site-packages\nimport site\n";
-    internal static string LockPath => Path.Combine(AppContext.BaseDirectory, "Tools", "BookSmart", "windows-cp312-wheel-lock.json");
+    internal static bool UsesOpenCv51 => EngineSetSelection.ActiveId == NativeRuntimeReleasePolicy.MaintenanceSet;
+    internal static string OpenCvVersion => UsesOpenCv51 ? "5.1.0" : "4.10.0";
+    private static string LockPath(bool updated) => Path.Combine(AppContext.BaseDirectory, "Tools", "BookSmart",
+        updated ? "windows-cp312-wheel-lock-opencv51.json" : "windows-cp312-wheel-lock.json");
+    internal static string LockPath(IReadOnlyList<PinnedPythonArtifact> artifacts) =>
+        LockPath(artifacts.Any(artifact => artifact.Name == "opencv-contrib-python" && artifact.Version == "5.1.0.95"));
 
     internal static IReadOnlyList<PinnedPythonArtifact> Artifacts(BookSmartSelection selection)
     {
         if (selection.OcrId is not ("paddle" or "ovis")) throw new ArgumentException("Unknown OCR selection.", nameof(selection));
-        var bytes = File.ReadAllBytes(LockPath);
-        if (bytes.Length > 512 * 1024 || !Convert.ToHexString(SHA256.HashData(bytes)).Equals(LockDigest, StringComparison.OrdinalIgnoreCase))
+        var updated = selection.OcrId == "paddle" && UsesOpenCv51;
+        var bytes = File.ReadAllBytes(LockPath(updated));
+        var expectedDigest = updated ? OpenCv51LockDigest : LockDigest;
+        if (bytes.Length > 512 * 1024 || !Convert.ToHexString(SHA256.HashData(bytes)).Equals(expectedDigest, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Book runtime wheel lock differs from its trusted pin.");
         using var document = JsonDocument.Parse(bytes);
         var wheels = document.RootElement.EnumerateArray().Select(row => new PinnedPythonArtifact(
@@ -73,7 +81,7 @@ internal static class BookSmartRuntimeManifest
             }
         }
         AddBytes("python312._pth", Encoding.UTF8.GetBytes(PythonPathConfiguration));
-        if (artifacts.Count > 1) AddBytes("Notices/wheel-lock.json", await File.ReadAllBytesAsync(LockPath, token));
+        if (artifacts.Count > 1) AddBytes("Notices/wheel-lock.json", await File.ReadAllBytesAsync(LockPath(artifacts), token));
         if (msvc is not null)
             foreach (var name in new[] { "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" })
                 AddBytes(name, await File.ReadAllBytesAsync(Path.Combine(msvc, name), token));

@@ -11,7 +11,7 @@ public static class MusicDurationPolicy
 
     public static int MaximumManualSeconds(string variation, string? studioRevision = null) => variation switch
     {
-        MusicStudioRuntime.Variation when (studioRevision ?? MusicStudioRuntime.SelectedProfile.Revision) == MusicStudioRuntime.Current.Revision
+        MusicStudioRuntime.Variation when MusicStudioRuntime.SupportsLongDuration(studioRevision ?? MusicStudioRuntime.SelectedProfile.Revision)
             => FallbackSeconds,
         MusicAceCatalog.Variation or MusicDiffRhythmCatalog.Variation => FallbackSeconds,
         MusicHeartMuLaCatalog.Variation => (HeartMuLaFrames - 1) * HeartMuLaFrameMilliseconds / 1000,

@@ -12,7 +12,7 @@ internal static class SongClipAutomaticPreparation
 
     internal static ManagedModelArtifactCard[] CardsFor(SongClipAttempt attempt, SongClipVariant variant)
     {
-        var cards = SongClipVariantCatalog.Cards(variant.Id, attempt.ModelsRoot, SongClipDeno.Accelerated(attempt));
+        var cards = SongClipVariantCatalog.Cards(variant.Id, attempt.ModelsRoot, SongClipDeno.Accelerated(attempt), attempt.MaintenanceComfy);
         return attempt.ManagedCodecOpsd && SongClipDenoCodecOpsd.IsSelected(attempt)
             ? [.. cards, SongClipDenoCodecOpsd.Card(attempt.ModelsRoot)] : cards;
     }

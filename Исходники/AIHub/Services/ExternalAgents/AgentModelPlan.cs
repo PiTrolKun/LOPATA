@@ -69,7 +69,9 @@ internal static partial class AgentModelPlan
                     default:
                         var parts = operation.Split('/', 2);
                         var lite = parts[0] == VideoH3LiteCatalog.ModelId;
-                        ManagedModelArtifactCard[]? cards = lite ? VideoH3LiteCatalog.Cards(root).ToArray() : null;
+                        ManagedModelArtifactCard[]? cards = VideoH3RuntimeCatalog.UsesMaintenanceComfy
+                            ? VideoH3Catalog.RuntimeCards(root, maintenance: true, lite)
+                            : lite ? VideoH3LiteCatalog.Cards(root).ToArray() : null;
                         if (parts.Length == 2)
                         {
                             var profile = new VideoH3DenoProfile(parts[1] == AgentProjects.AcceleratedDenoOperation)

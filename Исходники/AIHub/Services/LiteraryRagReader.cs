@@ -117,7 +117,7 @@ public sealed class LiteraryRagReader(LiteraryEditorSnapshot snapshot)
     private async Task<object> SearchAsync(string query, bool reference, CancellationToken ct, string scope = "", bool section = false, int queryLimit = 120)
     {
         if (string.IsNullOrWhiteSpace(query) || query.Length > queryLimit) throw new InvalidDataException("Search query is empty or exceeds its input budget.");
-        var collections = new List<(string Id, LiterarySource? Source)>();
+        var collections = new List<(string Id, LiterarySource? Source, int Points, string VectorsPath)>();
         var excluded = new List<string>();
         var sections = reference ? References() : [];
         object? filter = null;
@@ -139,7 +139,7 @@ public sealed class LiteraryRagReader(LiteraryEditorSnapshot snapshot)
             if (!File.Exists(path)) return new { error = "Reference index is not ready; use direct reading." };
             var manifest = JsonSerializer.Deserialize<LiterarySourceIndex.Manifest>(LiteraryChapterFiles.Read(path))!;
             if (manifest.ModelRevision != GigaEmbeddingInstallation.Revision || manifest.Kind != "reference") throw new InvalidDataException("Reference index is incompatible.");
-            collections.Add((manifest.Id, null));
+            collections.Add((manifest.Id, null, manifest.Points, Path.Combine(_layout.Rag, "Source", "vectors.jsonl")));
         }
         else foreach (var source in snapshot.Sources.Where(s => s.Id != snapshot.ActiveId && (scope.Length==0 || s.Id==scope)))
         {
@@ -148,7 +148,12 @@ public sealed class LiteraryRagReader(LiteraryEditorSnapshot snapshot)
             var allowed = ImportEligibility.AllowedSpans(_layout.Root, source.Id, text);
             if (ImportEligibility.Review(_layout.Root, source.Id)?.Doubts.Length > 0) excluded.Add(source.Number);
             if (allowed.Count == 0) continue;
-            if (LiteraryWorkIndex.Current(_layout, source, text) is { } manifest) collections.Add((manifest.Collection, source));
+            if (LiteraryWorkIndex.Current(_layout, source, text) is { } manifest)
+            {
+                var artifact = LiteraryWorkIndex.ArtifactFolder(_layout, source.Id, manifest.Revision,
+                    ImportEligibility.Fingerprint(_layout.Root, source.Id));
+                collections.Add((manifest.Collection, source, manifest.Points, Path.Combine(artifact, "vectors.jsonl")));
+            }
             else if(queryLimit!=120) throw new InvalidDataException("A selected project part has no current index: "+source.Number);
         }
         if (collections.Count == 0)
@@ -169,9 +174,11 @@ public sealed class LiteraryRagReader(LiteraryEditorSnapshot snapshot)
         var runtime = _layout.CreateRuntime();
         try
         {
+            await runtime.StartAsync(ct);
             foreach (var collection in collections)
             {
                 _layout.EnsurePresent();
+                await LiteraryRagImport.EnsureInSelectedDatabaseAsync(runtime, collection.Id, collection.VectorsPath, collection.Points, ct);
                 foreach (var hit in await runtime.SearchLiteraryAsync(collection.Id, vector, ct, filter))
                 {
                     var payload = hit.GetProperty("payload"); var text = payload.GetProperty("text").GetString()!;

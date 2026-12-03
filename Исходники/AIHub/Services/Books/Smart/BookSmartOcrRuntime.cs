@@ -12,7 +12,11 @@ internal sealed class BookSmartOcrRuntime(Func<string, string> localize)
     private static readonly SemaphoreSlim Gate = new(1);
     internal static string WorkerPath => Path.Combine(AppContext.BaseDirectory, "Tools", "BookSmart", "ocr_worker.py");
     internal static string DirectoryFor(BookSmartSelection selection) => Path.Combine(AppDataPaths.RuntimeDirectory, "BookSmart",
-        selection.OcrId switch { "paddle" => "py31210-paddle321-ocr360", "ovis" => "py31210-ovis2-pillow1211", _ => throw new ArgumentException("Unknown OCR selection.", nameof(selection)) });
+        selection.OcrId switch {
+            "paddle" when BookSmartRuntimeManifest.UsesOpenCv51 => "py31210-paddle321-ocr360-cv51",
+            "paddle" => "py31210-paddle321-ocr360",
+            "ovis" => "py31210-ovis2-pillow1211",
+            _ => throw new ArgumentException("Unknown OCR selection.", nameof(selection)) });
     internal static string Python(BookSmartSelection selection) => Path.Combine(DirectoryFor(selection), "python.exe");
     private static string CacheFor(BookSmartSelection selection) => Path.Combine(AppDataPaths.ComponentDownloadsDirectory, "BookSmart", selection.OcrId);
     private string L(string key) => localize("BookConverter.SmartPreparation." + key);
@@ -124,7 +128,7 @@ internal sealed class BookSmartOcrRuntime(Func<string, string> localize)
             }
             await File.WriteAllTextAsync(Path.Combine(stage, "python312._pth"), BookSmartRuntimeManifest.PythonPathConfiguration, token);
             var notices = Path.Combine(stage, "Notices"); Directory.CreateDirectory(notices);
-            File.Copy(BookSmartRuntimeManifest.LockPath, Path.Combine(notices, "wheel-lock.json"));
+            File.Copy(BookSmartRuntimeManifest.LockPath(artifacts), Path.Combine(notices, "wheel-lock.json"));
             if (selection.OcrId == "paddle")
             {
                 foreach (var name in new[] { "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" })
@@ -159,7 +163,8 @@ internal sealed class BookSmartOcrRuntime(Func<string, string> localize)
         foreach (var key in info.Environment.Keys.Where(key => key.StartsWith("PYTHON", StringComparison.OrdinalIgnoreCase)).ToArray()) info.Environment.Remove(key);
         info.Environment["HF_HUB_OFFLINE"] = "1"; info.Environment["PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK"] = "True";
         info.Environment["PADDLE_PDX_CACHE_HOME"] = Path.Combine(AppDataPaths.RuntimeDirectory, "BookSmartCache");
-        var check = selection.OcrId == "paddle" ? "import paddle,paddleocr,paddlex; assert paddle.__version__=='3.2.1'; assert paddleocr.__version__=='3.6.0'; "
+        var check = selection.OcrId == "paddle"
+            ? $"import cv2,paddle,paddleocr,paddlex; assert cv2.__version__=='{BookSmartRuntimeManifest.OpenCvVersion}'; assert paddle.__version__=='3.2.1'; assert paddleocr.__version__=='3.6.0'; "
             : "import urllib.request,json,PIL; from PIL import Image; assert PIL.__version__=='12.1.1'; Image.new('RGB',(2,2)).crop((0,0,1,1)); ";
         foreach (var argument in new[] { "-I", "-B", "-c", check + "print('LOPATA_BOOK_RUNTIME_OK')" }) info.ArgumentList.Add(argument);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(TimeSpan.FromMinutes(2));

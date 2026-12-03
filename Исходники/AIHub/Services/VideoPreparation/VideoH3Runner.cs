@@ -35,7 +35,7 @@ internal static class VideoH3Runner
         var lite = job.ModelId == VideoH3LiteCatalog.ModelId;
         _ = VideoH3WorkspaceState.Get(project, job.ModelId);
         var environment = await VideoH3Runtime.PrepareAsync(job.ModelsRoot, job.Connections, token, log, library, lite,
-            device: job.Deno is null ? "auto" : "cuda", deno: job.Deno is not null);
+            device: job.Deno is null ? "auto" : "cuda", deno: job.Deno is not null, maintenanceComfy: job.MaintenanceComfy);
         var profile = job.Deno;
         if (profile?.Turbo == true) log("VideoPrep.H3DenoTurboActive");
         var deno = profile is not null
@@ -286,7 +286,7 @@ internal static class VideoH3Runner
         };
         if (upscale) names["minimax_h3_video_vae_fp16.safetensors"] = "upscaled video decoder";
         var facts = names.Select(n => new OutputModelUse(card.ModelArtifactId + "/" + n.Key, n.Key, card.Revision, n.Value)).ToList();
-        facts.AddRange(environment.Cards.Where(c => c.ModelArtifactId is "video-h3-source-comfy" or "video-h3-source-timeline"
+        facts.AddRange(environment.Cards.Where(c => c.ModelArtifactId is VideoH3Catalog.ComfyId or VideoH3Catalog.Comfy047Id or "video-h3-source-timeline"
             || upscale && c.ModelArtifactId is "video-h3-upscale-model" or "video-h3-source-upscaler")
             .Select(c => new OutputModelUse(c.ModelArtifactId, c.DisplayName, c.Revision, c.ModelArtifactId == "video-h3-upscale-model" ? "latent upscaler" : "runtime")));
         return facts.ToArray();

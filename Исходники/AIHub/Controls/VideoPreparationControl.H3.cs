@@ -117,7 +117,7 @@ public sealed partial class VideoPreparationControl
         if (run.Complete)
             return await ApplicationBackgroundOperations.RunAsync(VideoH3Job.Kind, T("H3Generated"), Session.ArchivePath, request,
                 _ => Task.FromResult(Session.ArchivePath!), token, state);
-        var fresh = VideoH3Job.Create(Session.Project, Session.ArchivePath!, _h3ModelsRoot, _h3Connections, request.ModelId);
+        var fresh = VideoH3Job.Create(Session.Project, Session.ArchivePath!, _h3ModelsRoot, _h3Connections, request.ModelId, request.MaintenanceComfy);
         if (fresh.Run.Id != run.Id || fresh.Run.InputHash != request.Run.InputHash)
         {
             fresh = await VideoH3FinalizationRecovery.CreateAsync(request, fresh, Session.Project, token);
@@ -130,14 +130,18 @@ public sealed partial class VideoPreparationControl
     }
     private bool PrepareDenoComponents(VideoH3Job job, CancellationToken token)
     {
-        if (job.Deno is null) return true;
-        var cards = job.Deno.AdditionalCards(job.ModelsRoot, job.ModelId == VideoH3LiteCatalog.ModelId);
+        var lite = job.ModelId == VideoH3LiteCatalog.ModelId;
+        var additional = job.Deno?.AdditionalCards(job.ModelsRoot, lite) ?? [];
+        var cards = job.MaintenanceComfy
+            ? VideoH3Catalog.RuntimeCards(job.ModelsRoot, maintenance: true, lite).Concat(additional).DistinctBy(card => card.ModelArtifactId).ToArray()
+            : additional;
+        if (!cards.Any()) return true;
         if (!SongClipAutomaticPreparation.NeedsDownload(cards)) return true;
         if (System.Windows.Window.GetWindow(this) is not { } owner) return false;
         using var preparation = new VideoH3Preparation(job.ModelsRoot, cards: cards) { ParallelConnections = job.Connections };
         var names = cards.ToDictionary(card => card.ModelArtifactId, card => card.DisplayName);
         var details = string.Join("\n", cards.Select(card => card.DisplayName + " · " + ComponentCardViewModel.FormatBytes(card.TotalBytes)));
-        var dialog = new VideoPreparationWindow(owner, _localize, "Deno RTX", preparation.PrepareAsync, token, details, names);
+        var dialog = new VideoPreparationWindow(owner, _localize, job.Deno is null ? "MiniMax H3" : "Deno RTX", preparation.PrepareAsync, token, details, names);
         return BackgroundUserDecision.ShowDialog(dialog, this, token) == true;
     }
     internal bool ShowH3Result(BackgroundOperationState state)

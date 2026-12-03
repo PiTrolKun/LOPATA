@@ -6,6 +6,7 @@ using System.Windows.Threading;
 using AIHub.Models;
 using AIHub.Services;
 using AIHub.Services.SongClip;
+using AIHub.Services.VideoPreparation;
 using Button=System.Windows.Controls.Button;
 using ProgressBar=System.Windows.Controls.ProgressBar;
 using Orientation=System.Windows.Controls.Orientation;
@@ -21,6 +22,7 @@ internal sealed class SongClipDownloadWindow:Window
     private readonly ProgressBar _progress=new(){Minimum=0,Maximum=100,Height=9,Margin=new(0,8,0,8)};
     private readonly Button _download=new(),_stop=new();
     private readonly ManagedModelArtifactCard[] _cards;
+    private bool UsesMaintenanceComfy => _cards.Any(card => card.ModelArtifactId == VideoH3Catalog.Comfy047Id);
     private readonly Dictionary<string, TextBlock> _rows = new();
     private readonly ManagedModelLibraryStore _store=new();
     private readonly int _connections;
@@ -93,9 +95,9 @@ internal sealed class SongClipDownloadWindow:Window
                     var report = BindPreparationStatus(_status, IsCurrent);
                     if (_model == InfiniteTalkRunner.ModelId) await InfiniteTalkComponents.PrepareAsync(_root, _connections, token, report);
                     else if (GeekatplayRunner.Handles(_model)) await GeekatplayComponents.PrepareAsync(_root, _connections, token, report, _model);
-                    else if (_deno) await SongClipDenoComponents.PrepareAsync(_root, _connections, token, report, _denoAccelerated);
-                    else if (_montage) await H3MontageComponents.PrepareAsync(_root, _connections, token, report);
-                    else if (_model == H3MusicRunner.ModelId) await H3MusicComponents.PrepareAsync(_root, _connections, token, report);
+                    else if (_deno) await SongClipDenoComponents.PrepareAsync(_root, _connections, token, report, _denoAccelerated, UsesMaintenanceComfy);
+                    else if (_montage) await H3MontageComponents.PrepareAsync(_root, _connections, token, report, maintenanceComfy: UsesMaintenanceComfy);
+                    else if (_model == H3MusicRunner.ModelId) await H3MusicComponents.PrepareAsync(_root, _connections, token, report, maintenanceComfy: UsesMaintenanceComfy);
                     else await GlitchframeComponents.PrepareTreesAsync(_cards, token, repair: true);
                 }
                 token.ThrowIfCancellationRequested();

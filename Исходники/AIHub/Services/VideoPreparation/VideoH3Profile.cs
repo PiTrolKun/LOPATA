@@ -27,7 +27,8 @@ internal static class VideoH3Profile
             ["latent_upscale_models"] = Path.Combine(Root("video-h3-upscale-model"), "latent_upscale_models") };
     }
     internal static OutputModelUse[] Facts(VideoH3Environment environment) => environment.Cards
-        .Where(c => c.ModelArtifactId.StartsWith("video-h3lite-", StringComparison.Ordinal) || c.ModelArtifactId is "video-h3-source-comfy" or "video-h3-source-timeline")
+        .Where(c => c.ModelArtifactId.StartsWith("video-h3lite-", StringComparison.Ordinal)
+            || c.ModelArtifactId is VideoH3Catalog.ComfyId or VideoH3Catalog.Comfy047Id or "video-h3-source-timeline")
         .SelectMany(c => c.Files.Select(f => new OutputModelUse(c.ModelArtifactId + "/" + f.RelativePath, f.RelativePath, c.Revision,
             c.ModelArtifactId switch { "video-h3lite-models" => "video and audio diffusion", "video-h3lite-encoder" => "text and image encoder",
                 "video-h3lite-projection" => "encoder projection", "video-h3lite-vaes" => "decoder", _ => "runtime" }))).ToArray();

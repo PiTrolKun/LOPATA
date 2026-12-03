@@ -18,10 +18,11 @@ public sealed partial class QdrantRuntime(QdrantOptions options, OwnedProcessReg
     private Process? _process;
     private HttpClient? _http;
     private FileStream? _lease;
+    private QdrantOptions? _runningOptions;
     private int _port;
     private string? _activeProbe;
     public string State { get; private set; } = "Stopped";
-    public QdrantOptions Options => options;
+    public QdrantOptions Options => options.Pin();
     public int? Pid { get { try { return _process is { HasExited: false } ? _process.Id : null; } catch (InvalidOperationException) { return null; } } }
     public bool LastStopGraceful { get; private set; }
     public bool IsReady => State == "Ready" && Pid is not null;
@@ -34,31 +35,36 @@ public sealed partial class QdrantRuntime(QdrantOptions options, OwnedProcessReg
         try { await StartCoreAsync(linked.Token).ConfigureAwait(false); }
         finally { _gate.Release(); }
     }
-    private async Task StartCoreAsync(CancellationToken token)
+    private Task StartCoreAsync(CancellationToken token) => StartCoreAsync(Options, token);
+
+    private async Task StartCoreAsync(QdrantOptions selected, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        options.ValidateStorage?.Invoke();
-        if (IsReady) return;
+        selected.ValidateStorage?.Invoke();
+        if (IsReady && _runningOptions?.Package == selected.Package) return;
         await StopCoreAsync().ConfigureAwait(false);
         State = "Starting";
         try
         {
-            if (!await QdrantInstaller.IsInstalledAsync(options, token).ConfigureAwait(false))
+            if (!await QdrantInstaller.IsInstalledAsync(selected, token).ConfigureAwait(false))
                 throw new FileNotFoundException("Install and verify Qdrant first.");
-            options.ValidateStorage?.Invoke();
-            Directory.CreateDirectory(options.DataDirectory);
-            _lease = new FileStream(Path.Combine(options.DataDirectory, ".owner.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            selected.ValidateStorage?.Invoke();
+            Directory.CreateDirectory(selected.DataDirectory);
+            _lease = new FileStream(Path.Combine(selected.DataDirectory, ".owner.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            if (selected.Package != QdrantPackage.Previous)
+                await QdrantStorageUpgrade.PrepareAsync(selected, token).ConfigureAwait(false);
+            _runningOptions = selected;
             using var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start(); _port = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
             var apiKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-            var configPath = Path.Combine(options.DataDirectory, "runtime.yaml");
-            await File.WriteAllTextAsync(configPath, Configuration(options, _port), token).ConfigureAwait(false);
-            if (File.Exists(options.LogPath)) File.Move(options.LogPath, options.LogPath + ".previous", true);
-            var info = new ProcessStartInfo(options.Executable) { WorkingDirectory = options.DataDirectory, UseShellExecute = false };
+            var configPath = Path.Combine(selected.RuntimeDirectory, "runtime.yaml");
+            await File.WriteAllTextAsync(configPath, Configuration(selected, _port), token).ConfigureAwait(false);
+            if (File.Exists(selected.LogPath)) File.Move(selected.LogPath, selected.LogPath + ".previous", true);
+            var info = new ProcessStartInfo(selected.Executable) { WorkingDirectory = selected.RuntimeDirectory, UseShellExecute = false };
             foreach (var key in info.Environment.Keys.Where(k => k.StartsWith("QDRANT", StringComparison.OrdinalIgnoreCase) || k == "RUN_MODE").ToArray()) info.Environment.Remove(key);
             info.Environment["QDRANT__SERVICE__API_KEY"] = apiKey;
             info.ArgumentList.Add("--config-path"); info.ArgumentList.Add(configPath);
-            _process = _registry.StartConsole(info, "Qdrant", options.LogPath);
+            _process = _registry.StartConsole(info, "Qdrant", selected.LogPath);
             _http = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri($"http://{IPAddress.Loopback}:{_port}/"), Timeout = TimeSpan.FromSeconds(15) };
             _http.DefaultRequestHeaders.Add("api-key", apiKey);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -146,6 +152,7 @@ public sealed partial class QdrantRuntime(QdrantOptions options, OwnedProcessReg
             }
             _http?.Dispose(); _http = null;
             _lease?.Dispose(); _lease = null;
+            _runningOptions = null;
             State = "Stopped";
         }
     }
@@ -154,8 +161,8 @@ public sealed partial class QdrantRuntime(QdrantOptions options, OwnedProcessReg
         log_level: INFO
         telemetry_disabled: true
         storage:
-          storage_path: {JsonSerializer.Serialize(NativeStoragePath(Path.Combine(options.DataDirectory, "storage")))}
-          snapshots_path: {JsonSerializer.Serialize(NativeStoragePath(Path.Combine(options.DataDirectory, "snapshots")))}
+          storage_path: {JsonSerializer.Serialize(NativeStoragePath(Path.Combine(options.RuntimeDirectory, "storage")))}
+          snapshots_path: {JsonSerializer.Serialize(NativeStoragePath(Path.Combine(options.RuntimeDirectory, "snapshots")))}
           performance:
             max_search_threads: 2
             optimizer_cpu_budget: 2
@@ -185,13 +192,14 @@ public sealed partial class QdrantRuntime(QdrantOptions options, OwnedProcessReg
         await ComponentLicenseGate.EnsureAsync(QdrantOptions.LicenseId, token);
         await _gate.WaitAsync(token);
         var collection = "lopata_probe_" + Guid.NewGuid().ToString("N");
+        var selected = Options;
         var created = false;
         _activeProbe = collection;
         try
         {
-            await StartCoreAsync(token).ConfigureAwait(false);
+            await StartCoreAsync(selected, token).ConfigureAwait(false);
             // Persist intent before HTTP: a cancelled response may still have created the collection.
-            await File.WriteAllTextAsync(Path.Combine(options.DataDirectory, collection + ".pending"), "LOPATA probe", token);
+            await File.WriteAllTextAsync(Path.Combine(selected.RuntimeDirectory, collection + ".pending"), "LOPATA probe", token);
             created = true;
             using var create = await RequestAsync(HttpMethod.Put, $"collections/{collection}", new { vectors = new { size = 3, distance = "Cosine" } }, token);
             using var put = await RequestAsync(HttpMethod.Put, $"collections/{collection}/points?wait=true", new { points = new[] { new { id = 1, vector = new[] { 1f, 0, 0 }, payload = new { text = "ЛОПАТА — техническая проверка памяти" } } } }, token);
@@ -199,7 +207,7 @@ public sealed partial class QdrantRuntime(QdrantOptions options, OwnedProcessReg
             if (search.RootElement.GetProperty("result").GetProperty("points")[0].GetProperty("id").GetInt32() != 1) throw new InvalidDataException("Qdrant search verification failed.");
             await StopCoreAsync().ConfigureAwait(false);
             var graceful = LastStopGraceful;
-            await StartCoreAsync(token).ConfigureAwait(false);
+            await StartCoreAsync(selected, token).ConfigureAwait(false);
             using var read = await RequestAsync(HttpMethod.Get, $"collections/{collection}/points/1", null, token);
             if (read.RootElement.GetProperty("result").GetProperty("payload").GetProperty("text").GetString() != "ЛОПАТА — техническая проверка памяти") throw new InvalidDataException("Qdrant restart persistence verification failed.");
             _process!.Refresh();
@@ -222,7 +230,8 @@ public sealed partial class QdrantRuntime(QdrantOptions options, OwnedProcessReg
     }
     private async Task CleanupPendingProbesAsync(CancellationToken token)
     {
-        foreach (var marker in Directory.EnumerateFiles(options.DataDirectory, "lopata_probe_*.pending"))
+        var directory = _runningOptions?.RuntimeDirectory ?? throw new InvalidOperationException("Qdrant is not running.");
+        foreach (var marker in Directory.EnumerateFiles(directory, "lopata_probe_*.pending"))
         {
             var name = Path.GetFileNameWithoutExtension(marker);
             if (name == _activeProbe || !Guid.TryParseExact(name["lopata_probe_".Length..], "N", out _)) continue;

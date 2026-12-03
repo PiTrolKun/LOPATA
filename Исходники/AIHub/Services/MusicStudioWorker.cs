@@ -63,7 +63,9 @@ public sealed class MusicStudioWorker : IMusicYueWorker
         if (File.Exists(output)) throw new IOException("Studio stage output already exists.");
         var modelsRoot = Directory.GetParent(Path.GetDirectoryName(model)!)!.Parent!.Parent!.FullName;
         await ComponentLicenseGate.EnsureAsync(MusicModelVariants.Components(MusicStudioRuntime.Variation), token);
-        if (profile.SeparateNormalization) await ComponentLicenseGate.EnsureAsync(MusicStudioRuntime.CurrentComponentId, token);
+        if (profile.SeparateNormalization)
+            await ComponentLicenseGate.EnsureAsync(profile == MusicStudioRuntime.Maintenance
+                ? MusicStudioRuntime.MaintenanceComponentId : MusicStudioRuntime.CurrentComponentId, token);
         await MusicStudioRuntime.VerifyAsync(profile, token); await MusicStudioRuntime.VerifyModelsAsync(modelsRoot, token);
         var effectiveStyle = MusicLora.MusicLoraCatalog.EffectiveStyle(request.Style, request.Loras);
         request = await Task.Run(() => request.FitContext(new MusicTokenizer(MusicTokenizerMetadata.Read(model, token)),

@@ -112,6 +112,8 @@ internal sealed record SongClipAttempt(string Id, string ProjectId, string Song,
     public bool CodecOpsd { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ManagedCodecOpsd { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool MaintenanceComfy { get; init; }
 }
 
 /// <summary>Small atomic workspace documents, immutable per-attempt inputs and owned binary attachments.</summary>

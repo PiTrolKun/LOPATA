@@ -20,10 +20,14 @@ internal static class VideoH3Runtime
         finally { Gate.Release(); }
         return Path.Combine(RuntimeRoot, "libraries", libraries.Revision, "Lib", "site-packages");
     }
-    internal static async Task<VideoH3Environment> PrepareAsync(string modelsRoot, int connections, CancellationToken token, Action<string> log, ManagedModelLibraryStore? library = null, bool lite = false, bool requireReliableGpuProbe = false, IReadOnlyList<ManagedModelArtifactCard>? profile = null, string device = "auto", bool deno = false)
+    internal static async Task<VideoH3Environment> PrepareAsync(string modelsRoot, int connections, CancellationToken token, Action<string> log, ManagedModelLibraryStore? library = null, bool lite = false, bool requireReliableGpuProbe = false, IReadOnlyList<ManagedModelArtifactCard>? profile = null, string device = "auto", bool deno = false, bool maintenanceComfy = false)
     {
         using var operation = ComponentAudit.CaptureOperation(); using var auditLog = ComponentAudit.CaptureLog(log);
-        var cards = lite ? VideoH3LiteCatalog.Cards(modelsRoot).Concat(VideoH3Catalog.Cards(modelsRoot).Where(c => VideoH3RuntimeCatalog.Data.Trees.ContainsKey(c.ModelArtifactId))).ToList() : VideoH3Catalog.Cards(modelsRoot).ToList(); var libraries = VideoH3RuntimeCatalog.Card(modelsRoot); if (profile is not null) cards = profile.Where(c => c.ModelArtifactId != VideoH3RuntimeCatalog.Id).ToList(); cards.Add(libraries);
+        var cards = profile?.Where(c => c.ModelArtifactId != VideoH3RuntimeCatalog.Id).ToList()
+            ?? VideoH3Catalog.RuntimeCards(modelsRoot, maintenanceComfy, lite).ToList();
+        var libraries = VideoH3RuntimeCatalog.Card(modelsRoot);
+        if (profile is not null) cards.Add(libraries);
+        var upgradeLibraries = maintenanceComfy ? cards.Single(c => c.ModelArtifactId == VideoH3RuntimeCatalog.MaintenanceId) : null;
         if (lite && deno && !cards.Any(card => card.ModelArtifactId == "video-h3-upscale-model"))
             cards.Add(VideoH3DenoProfile.LatentCard(modelsRoot));
         await ComponentLicenseGate.EnsureAsync(cards.Select(c => c.ModelArtifactId).ToArray(), token);
@@ -47,7 +51,17 @@ internal static class VideoH3Runtime
         await Gate.WaitAsync(token);
         try
         {
-            await Tree(root, libraries, "libraries", VideoH3RuntimeCatalog.Data.Library, true, token, log);
+            if (upgradeLibraries is null)
+                await Tree(root, libraries, "libraries", VideoH3RuntimeCatalog.Data.Library, true, token, log);
+            else
+            {
+                var upgrade = VideoH3RuntimeCatalog.Maintenance;
+                var removed = upgrade.RemovedFiles.ToHashSet(StringComparer.Ordinal);
+                var inventory = VideoH3RuntimeCatalog.Data.Library.Where(f => !removed.Contains(f.Path)).Concat(upgrade.NewFiles).ToArray();
+                await Tree(root, upgradeLibraries, "libraries", inventory, true, token, log, libraries, upgrade.ReplacedWheels);
+                var source = cards.Single(c => c.ModelArtifactId == VideoH3Catalog.Comfy047Id);
+                await Tree(root, source, source.ModelArtifactId, upgrade.SourceTree, false, token, log);
+            }
             foreach (var c in cards.Where(c => VideoH3RuntimeCatalog.Data.Trees.ContainsKey(c.ModelArtifactId)))
                 await Tree(root, c, c.ModelArtifactId, VideoH3RuntimeCatalog.Data.Trees[c.ModelArtifactId], false, token, log);
             if (lite)
@@ -61,7 +75,12 @@ internal static class VideoH3Runtime
         }
         finally { Gate.Release(); }
         var kjNodes = cards.Any(c => c.ModelArtifactId == "video-h3-source-kjnodes") ? Source("kjnodes") : null;
-        return new(python, Path.Combine(root, "libraries", libraries.Revision, "Lib", "site-packages"), Source("comfy"), Source("timeline"), Source("upscaler"), Source("spectrum"), Source("turbo"), cards, clipProj, kjNodes);
+        var comfy = maintenanceComfy
+            ? Path.Combine(root, VideoH3Catalog.Comfy047Id, VideoH3RuntimeCatalog.Maintenance.Revision,
+                VideoH3RuntimeCatalog.Maintenance.SourceTree[0].Path.Split('/')[0])
+            : Source("comfy");
+        return new(python, Path.Combine(root, "libraries", (upgradeLibraries ?? libraries).Revision, "Lib", "site-packages"), comfy,
+            Source("timeline"), Source("upscaler"), Source("spectrum"), Source("turbo"), cards, clipProj, kjNodes);
 
         string Source(string name)
         {
@@ -73,7 +92,8 @@ internal static class VideoH3Runtime
     }
 
     private static async Task Tree(string root, ManagedModelArtifactCard card, string name, PinnedTreeFile[] inventory,
-        bool wheels, CancellationToken token, Action<string> log)
+        bool wheels, CancellationToken token, Action<string> log, ManagedModelArtifactCard? baseWheels = null,
+        string[]? replacedWheels = null)
         {
             var target = Path.Combine(root, name, card.Revision);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -83,17 +103,9 @@ internal static class VideoH3Runtime
                 Directory.CreateDirectory(staging);
                 try
                 {
-                    foreach (var f in card.Files)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        var input = Path.Combine(card.InstallDirectory, f.RelativePath);
-                        if (wheels || f.RelativePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-                            await PythonWheelExtractor.ExtractAsync(new(card.ModelArtifactId, card.Revision, f.RelativePath, f.SizeBytes, f.Sha256, new(f.SourceUrl)), input, staging, token, wheels);
-                        else
-                        {
-                            var file = RuntimeFileAudit.Contained(staging, f.RelativePath); Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.Copy(input, file);
-                        }
-                    }
+                    if (baseWheels is not null)
+                        await Extract(baseWheels, baseWheels.Files.Where(f => !replacedWheels!.Contains(f.RelativePath)), staging);
+                    await Extract(card, card.Files, staging);
                     await PinnedFileTreeVerifier.VerifyAsync(staging, inventory, token);
                     token.ThrowIfCancellationRequested(); Directory.Move(staging, target); ComponentAudit.Invalidate(target);
                 }
@@ -106,6 +118,23 @@ internal static class VideoH3Runtime
             await PinnedFileTreeVerifier.VerifyAsync(target, inventory, token,
                 pythonCacheQuarantineDirectory: Path.Combine(root, "BytecodeQuarantine", name, card.Revision),
                 cacheQuarantined: _ => log("[Audit] Quarantined unverified Python bytecode; pinned sources remain fully checked."));
+
+            async Task Extract(ManagedModelArtifactCard owner, IEnumerable<ManagedModelArtifactFile> files, string staging)
+            {
+                foreach (var f in files)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var input = Path.Combine(owner.InstallDirectory, f.RelativePath);
+                    if (wheels || f.RelativePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                        await PythonWheelExtractor.ExtractAsync(new(owner.ModelArtifactId, owner.Revision, f.RelativePath, f.SizeBytes, f.Sha256, new(f.SourceUrl)), input, staging, token, wheels);
+                    else
+                    {
+                        var file = RuntimeFileAudit.Contained(staging, f.RelativePath);
+                        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                        File.Copy(input, file);
+                    }
+                }
+            }
         }
     private sealed class InlineProgress(Action<ManagedModelDownloadProgress> action) : IProgress<ManagedModelDownloadProgress>
     { public void Report(ManagedModelDownloadProgress value) => action(value); }

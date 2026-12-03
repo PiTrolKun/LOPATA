@@ -12,6 +12,8 @@ public sealed class LiteraryWorkIndex(LiteraryProjectLayout layout, ILiterarySou
 {
     public static string Revision(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     public static string Folder(LiteraryProjectLayout layout, string id) => Path.Combine(layout.Rag, "Work", Guid.Parse(id).ToString("N"));
+    internal static string ArtifactFolder(LiteraryProjectLayout layout, string id, string revision, string eligibility) =>
+        Path.Combine(Folder(layout, id), revision + (eligibility.Length > 0 ? "-" + ImportSession.Hash(eligibility)[..12] : ""));
     public static LiteraryWorkManifest? Current(LiteraryProjectLayout layout, LiterarySource source, string text)
     {
         var path = Path.Combine(Folder(layout, source.Id), "manifest.json");
@@ -39,7 +41,7 @@ public sealed class LiteraryWorkIndex(LiteraryProjectLayout layout, ILiterarySou
                 var allowed = ImportEligibility.AllowedSpans(layout.Root, source.Id, text);
                 if (allowed.Count == 0) continue;
                 var folder = layout.EnsureFolder(Path.Combine("Rag", "Work", source.Id));
-                var staging = Path.Combine(folder, revision + (eligibility.Length > 0 ? "-" + ImportSession.Hash(eligibility)[..12] : "")); Directory.CreateDirectory(staging);
+                var staging = ArtifactFolder(layout, source.Id, revision, eligibility); Directory.CreateDirectory(staging);
                 var input = Path.Combine(staging, "text.json"); var output = Path.Combine(staging, "vectors.jsonl");
                 LiteraryChapterFiles.Write(input, JsonSerializer.Serialize(allowed.Select(segment => new { source = source.Id, section = source.Number,
                     text = segment.Text, offset = text[..segment.Start].EnumerateRunes().Count(), kind = "project" })));

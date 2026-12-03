@@ -8,6 +8,8 @@ namespace AIHub.Services.VideoPreparation;
 internal static class VideoH3Catalog
 {
     internal const string ModelId = "minimax-h3";
+    internal const string ComfyId = "video-h3-source-comfy";
+    internal const string Comfy047Id = "video-h3-source-comfy-047";
     internal sealed record Part(string Id, string Name, string Repository, string Revision, string License, ManagedModelArtifactFile[] Files);
     internal static IReadOnlyList<Part> Parts { get; } = Load();
     private static Part[] Load()
@@ -24,12 +26,24 @@ internal static class VideoH3Catalog
             foreach (var file in part.Files) PythonWheelExtractor.RelativeDestination(file.RelativePath, wheelLayout: false);
         return parts;
     }
-    internal static IReadOnlyList<ManagedModelArtifactCard> Cards(string modelsRoot)
+    internal static ManagedModelArtifactCard[] RuntimeCards(string root, bool maintenance, bool lite = false)
+    {
+        var standard = Cards(root, maintenance);
+        var cards = lite ? VideoH3LiteCatalog.Cards(root).Concat(standard.Where(c => IsSource(c.ModelArtifactId))) : standard;
+        return maintenance
+            ? [.. cards, VideoH3RuntimeCatalog.Card(root), VideoH3RuntimeCatalog.Card(root, maintenance: true)]
+            : [.. cards, VideoH3RuntimeCatalog.Card(root)];
+    }
+
+    internal static bool IsSource(string id) => id == Comfy047Id || VideoH3RuntimeCatalog.Data.Trees.ContainsKey(id);
+
+    internal static IReadOnlyList<ManagedModelArtifactCard> Cards(string modelsRoot, bool maintenance = false)
     {
         if (string.IsNullOrWhiteSpace(modelsRoot) || !Path.IsPathFullyQualified(modelsRoot))
             throw new InvalidOperationException("VideoEditor.StorageRequired");
         var root = Path.GetFullPath(modelsRoot);
-        return Parts.Select(p => new ManagedModelArtifactCard
+        return Parts.Select(part => maintenance && part.Id == ComfyId ? VideoH3RuntimeCatalog.Maintenance.Source : part)
+            .Select(p => new ManagedModelArtifactCard
         {
             ModelArtifactId = p.Id, Family = "MiniMax H3", DisplayName = p.Name, Role = ManagedModelRoles.Tool,
             Provider = "ComfyUI", RepositoryId = p.Repository, Revision = p.Revision, Format = "pinned-inputs",

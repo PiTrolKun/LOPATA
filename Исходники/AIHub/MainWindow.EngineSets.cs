@@ -101,6 +101,8 @@ public partial class MainWindow
         try
         {
             await ApplicationBackgroundOperations.RetireModelsAsync();
+            if (QdrantPackage.ForSet(id) != QdrantRuntime.Shared.Options.Package)
+                await QdrantRuntime.Shared.StopAsync();
             cancellation.Token.ThrowIfCancellationRequested();
             var licenses = EngineSetService.Shared.GetCatalog().Single(set => set.Id == id).LicenseIds;
             await ComponentLicenseGate.EnsureAsync(licenses, cancellation.Token);

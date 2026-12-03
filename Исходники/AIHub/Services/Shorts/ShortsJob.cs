@@ -105,7 +105,7 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
                     Deno = new(Width, Height) { Accelerate = true, Turbo = profile.Turbo }
                 }, modelsRoot, connections)
             { Model = H3MusicRunner.ModelId, PlanningVersion = SongClipVisualProtocol.Version,
-                TimingVersion = 1, ConfirmedTiming = confirmed, References = [.. owned] };
+                TimingVersion = 1, ConfirmedTiming = confirmed, References = [.. owned], MaintenanceComfy = profile.MaintenanceComfy };
             song = SongClipDenoCodecOpsd.SelectForNewAttempt(song, managedCodecOpsd ?? profile.ManagedCodecOpsd);
             Assets.EnsureAttemptSnapshot(song);
         }
@@ -125,7 +125,7 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
             var item = new VideoH3Item(id, id, Describe(draft.Prompt, images.Length, draft.Images),
                 draft.Seconds, -1, images, [], [], "extend");
             description = VideoH3Job.CreateForItems(new() { Id = id }, JobFile(id), modelsRoot, connections,
-                VideoH3Catalog.ModelId, settings, [item], deno);
+                VideoH3Catalog.ModelId, settings, [item], deno, profile.MaintenanceComfy);
         }
         var job = new ShortsJob(id, draft.FromSong, draft.Seconds, modelsRoot, connections, output, DateTimeOffset.UtcNow, song, description,
             ExcerptFrames: draft.FromSong ? draft.ExcerptFrames : null, FadeEnding: draft.FadeEnding, ProjectId: draft.ProjectId)

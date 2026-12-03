@@ -1254,13 +1254,13 @@
   {
     "Id": "backend.qdrant",
     "Name": "Qdrant",
-    "Version": "1.19.1",
+    "Version": "1.19.1 / 1.20.3",
     "Author": "Qdrant contributors",
     "License": "Apache-2.0",
-    "Source": "https://github.com/qdrant/qdrant/releases/tag/v1.19.1",
-    "Checked": "2026-09-10",
-    "Ru": "Локальный сервер поиска и хранения. Официальная Windows x64 сборка скачивается отдельно; в установщик не входит. Приложен оригинальный LICENSE версии 1.19.1. При распространении сохраняйте лицензию и применимые уведомления; отдельный аудит всех зависимостей готового бинарного файла не завершён.",
-    "En": "Local search and storage server. The official Windows x64 binary is downloaded separately, not bundled in the installer. Original version 1.19.1 LICENSE is included. Retain the license and applicable notices when redistributing; a separate audit of all binary dependencies is not complete.",
+    "Source": "https://github.com/qdrant/qdrant/releases/tag/v1.20.3",
+    "Checked": "2026-12-03",
+    "Ru": "Локальный сервер поиска и хранения. Официальная Windows x64 сборка скачивается отдельно; в установщик не входит. Приложен оригинальный LICENSE, который совпадает для версий 1.19.1 и 1.20.3. При распространении сохраняйте лицензию и применимые уведомления; отдельный аудит всех зависимостей готового бинарного файла не завершён.",
+    "En": "Local search and storage server. The official Windows x64 binary is downloaded separately, not bundled in the installer. The included original LICENSE is identical in versions 1.19.1 and 1.20.3. Retain the license and applicable notices when redistributing; a separate audit of all binary dependencies is not complete.",
     "Basic": false,
     "Delivery": "download",
     "Terms": "89DD09C71C4C366BAA1231C16C19BB9EB42AFB2AD51B6B379ED5F469C4BCB071",
@@ -3239,14 +3239,16 @@
     "Author": "Upstream contributors; original notices retained",
     "License": "Apache-2.0; bundled dependency licenses",
     "Source": "https://github.com/PaddlePaddle/PaddleOCR",
-    "Checked": "2026-10-20",
+    "Checked": "2026-12-03",
     "Basic": false,
     "Delivery": "downloaded",
     "Terms": "2FFFCE5B83588E49E7E0FE8EEA4231A1C242AB6350226FD90DCA3C9377A96C43",
     "Texts": [
       "texts/ace-accelerate-ee699da3.txt",
       "texts/book-smart-paddle-NOTICES.txt",
-      "texts/book-smart-python-wheels-NOTICES.txt"
+      "texts/book-smart-python-wheels-NOTICES.txt",
+      "texts/opencv-contrib-51095-LICENSE.txt",
+      "texts/opencv-contrib-51095-LICENSE-3RD-PARTY.txt"
     ],
     "Ru": "Приватный Windows x64-комплект официальных Python-пакетов для разметки страниц. Загрузка закреплённых зависимостей; исходные уведомления остаются в каждой библиотеке. Разметка работает на CPU; распознавание использует выбранный совместимый движок.",
     "En": "Private Windows x64 upstream Python dependencies for page layout. Pinned downloads retain original package notices. Layout runs on CPU; recognition uses the selected compatible model engine."
@@ -5926,17 +5928,19 @@
   {
     "Id": "runtime.image-layers-opencv",
     "Name": "OpenCV / NumPy — разбор изображения на слои",
-    "Version": "4.10.0.84 / 2.3.5 / CPython 3.12.10",
+    "Version": "OpenCV 4.10.0.84 / 5.1.0.95; NumPy 2.3.5; CPython 3.12.10",
     "Author": "OpenCV, NumPy, CPython and bundled library contributors",
     "License": "Apache-2.0; BSD-3-Clause; PSF-2.0; original bundled dependency notices",
-    "Source": "https://pypi.org/project/opencv-contrib-python/4.10.0.84/",
-    "Checked": "2026-11-21",
+    "Source": "https://pypi.org/project/opencv-contrib-python/5.1.0.95/",
+    "Checked": "2026-12-03",
     "Basic": false,
     "Delivery": "download",
     "Terms": "BE177285C6A4BACC93030AC82BA93E3F4DA5FD4876438C9CD0CBF3FE97B24E30",
     "Texts": [
       "texts/python-3.12.10-LICENSE.txt",
-      "texts/book-smart-python-wheels-NOTICES.txt"
+      "texts/book-smart-python-wheels-NOTICES.txt",
+      "texts/opencv-contrib-51095-LICENSE.txt",
+      "texts/opencv-contrib-51095-LICENSE-3RD-PARTY.txt"
     ],
     "Ru": "Локальная обработка границ на CPU. Программа получает закреплённые архивы Python, NumPy и OpenCV от их поставщиков или использует их копии из локального кеша. Оригинальные лицензии и уведомления сохраняются.",
     "En": "Local CPU contour processing. Pinned Python, NumPy and OpenCV archives are obtained from their upstream providers or reused from the local cache. Original licenses and notices are retained."
@@ -6508,5 +6512,58 @@
     "Texts": [
       "texts/video-upscale-ve-275-LICENSE.txt"
     ]
+  },
+  {
+    "Id": "runtime.music-yue2-studio-003",
+    "Name": "YuE2 Studio 5.5.0 · engine set 003",
+    "Version": "v5.5.0-lopata-paths-1",
+    "Author": "timoncool and upstream contributors",
+    "License": "MIT; Apache-2.0; MPL-2.0; LGPL; BSD; NVIDIA and Microsoft terms",
+    "Source": "https://github.com/timoncool/YuE2-Studio/releases/tag/v5.5.0",
+    "Checked": "2026-12-03",
+    "Delivery": "bundled/download",
+    "Basic": false,
+    "Terms": "E232447B5494215C915A18E87A41003C65EB70642F0F6356BD13C117B28582B9",
+    "Texts": [
+      "texts/music-studio-003-NOTICES.txt"
+    ],
+    "Ru": "Сервер Studio 5.5.0 и его зависимости. Тексты лицензий, исходники Rust-зависимостей и патч хранятся в наборе. Условия весов модели действуют отдельно.",
+    "En": "Studio 5.5.0 server and dependencies. Licence texts, Rust dependency sources and the patch are retained in the engine set. Model terms apply separately."
+  },
+  {
+    "Id": "video-h3-source-comfy-047",
+    "Name": "ComfyUI 0.47.0",
+    "Version": "4ff9e8438fef74e5953a852e9ce22b738f0c837a",
+    "Author": "Comfy-Org/ComfyUI",
+    "License": "GPL-3.0",
+    "Source": "https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.47.0",
+    "Checked": "2026-12-03",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "FD0A57B036937EA81C23A572D7B4760501CCFBEFFA31281610CEF39EAA39B887",
+    "Texts": [
+      "texts/video-h3-comfy-047-LICENSE.txt"
+    ],
+    "Ru": "Оригинальный архив исходников ComfyUI для MiniMax H3.",
+    "En": "Original ComfyUI source archive for MiniMax H3."
+  },
+  {
+    "Id": "video-h3-runtime-comfy-047",
+    "Name": "ComfyUI 0.47.0 · обновлённые Python-библиотеки",
+    "Version": "comfy-kitchen 0.2.42 / PyAV 17.1.0",
+    "Author": "Upstream Python package authors",
+    "License": "Apache-2.0; BSD-3-Clause; LGPL and bundled library terms",
+    "Source": "https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.47.0",
+    "Checked": "2026-12-03",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "C92703F0FE161903086F59F360E022E549007FA4E3AEB849C1DE298BBC212FD9",
+    "Texts": [
+      "texts/video-h3-comfy-047-wheel-NOTICES.txt",
+      "texts/video-h3-LGPL-3.0.txt",
+      "texts/FFmpeg-8.1-GPL2.txt"
+    ],
+    "Ru": "Два закреплённых пакета для обновлённой среды ComfyUI. Исходные уведомления сохраняются вместе с файлами пакетов.",
+    "En": "Two pinned packages for the updated ComfyUI environment. Original notices are retained with the wheel contents."
   }
 ]

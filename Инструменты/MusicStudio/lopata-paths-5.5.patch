@@ -1,0 +1,52 @@
+diff --git a/crates/music-server/src/lib.rs b/crates/music-server/src/lib.rs
+index 7ede068..9df590e 100644
+--- a/crates/music-server/src/lib.rs
++++ b/crates/music-server/src/lib.rs
+@@ -2310,7 +2310,7 @@ pub async fn serve_on_port(port: u16) -> anyhow::Result<()> {
+             // A user-initiated /engine/restart remains independent of this loop.
+             let mut start_backoff = engine_start_backoff::EngineStartBackoff::default();
+             loop {
+-                let ready = state.model_manager.status(effective_install_target(&state).await).await.ready;
++                let ready = engine_inputs_ready(&state).await;
+                 // an engine inside a long step does not answer /health in time; while it is still a
+                 // running process with a job on it, it is at work, not gone
+                 let running = !engine_is_paused(&state)
+@@ -2357,7 +2357,7 @@ pub async fn serve_on_port(port: u16) -> anyhow::Result<()> {
+                         && !engine_is_paused(&state)
+                         && state.training.active_run().await.is_none()
+                         && !state.music_server.health().await && !engine_at_work(&state).await
+-                        && state.model_manager.status(effective_install_target(&state).await).await.ready
++                        && engine_inputs_ready(&state).await
+                     {
+                         let started = match prepared {
+                             Ok(plan) => start_engine_again_with_runtime(&state, plan, None, false).await,
+@@ -9007,9 +9007,29 @@ async fn selected_yue_base_fingerprints(state: &AppState) -> Result<(String, Str
+     }).await.map_err(|error| error.to_string())?.map_err(|error| format!("{error:#}"))
+ }
+ 
++fn lopata_models() -> Option<music_engine::yue_server::YueModelFiles> {
++    let backbone = PathBuf::from(env::var_os("LOPATA_YUE_BACKBONE")?);
++    let vae = PathBuf::from(env::var_os("LOPATA_YUE_VAE")?);
++    let companion = PathBuf::from(env::var_os("LOPATA_YUE_COMPANION")?);
++    if !backbone.is_file() || !vae.is_file() || !companion.is_file() {
++        return None;
++    }
++    Some(music_engine::yue_server::YueModelFiles {
++        backbone, vae, companion, vae_decoder: None, transcriber: None,
++        adapters: env::var_os("LOPATA_YUE_ADAPTERS").map(PathBuf::from).filter(|path| path.is_dir()),
++    })
++}
++
++async fn engine_inputs_ready(state: &AppState) -> bool {
++    lopata_models().is_some() || state.model_manager.status(effective_install_target(state).await).await.ready
++}
++
+ /// The weights the selected set resolves to, as paths the engine can open. Training and dataset preparation run on
+ /// these, whatever own model the songs use.
+ async fn set_engine_models(state: &AppState) -> Result<music_engine::yue_server::YueModelFiles, String> {
++    if let Some(models) = lopata_models() {
++        return Ok(models);
++    }
+     let target = effective_install_target(state).await
+         .ok_or("no model set is selected; choose one in Settings - Models")?;
+     let files = match target.profile_id {

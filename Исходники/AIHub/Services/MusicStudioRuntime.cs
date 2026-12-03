@@ -11,14 +11,18 @@ public static class MusicStudioRuntime
     public const string Variation = "music-yue2-studio-q8";
     public const string ComponentId = "runtime.music-yue2-studio";
     public const string CurrentComponentId = "runtime.music-yue2-studio-002";
+    public const string MaintenanceComponentId = "runtime.music-yue2-studio-003";
     public const string CompanionId = "music-yue2-studio-companion";
     public static readonly MusicStudioProfile Legacy = new("001", "v3.4.0-lopata-paths-1",
         "9125be3cf9ba720ac439a81cd09ff8bcc2a00368", "1141479c725b803a3649c900fd3e6fcb27f6f595", "studio-win-x64", false);
     public static readonly MusicStudioProfile Current = new("002", "v3.6.0-lopata-paths-1",
         "c3e214f3a65f3f56c18e107127ebd2ebad5150ad", "c8516dbf44d660cca40d3f420c67063e37ec8258", "studio-3.6.0-win-x64", true);
-    public static readonly MusicStudioProfile Maintenance = Current with {
+    public static readonly MusicStudioProfile Maintenance = new(NativeRuntimeReleasePolicy.MaintenanceSet,
+        "v5.5.0-lopata-paths-1", "d23e5e5723b33fdfb8778d8ca881e52ce57c6a5d", "e368dc58bc5e1723458605dcab23fef7a85144d2",
+        "studio-5.5.0-win-x64", true);
+    private static readonly MusicStudioProfile PreviewSnapshot = Current with {
         EngineSetId = NativeRuntimeReleasePolicy.MaintenanceSet, Pack = "studio-3.6.0-set-003-win-x64" };
-    private static readonly MusicStudioProfile[] Profiles = [Legacy, Current, Maintenance];
+    private static readonly MusicStudioProfile[] Profiles = [Legacy, Current, PreviewSnapshot, Maintenance];
     public static MusicStudioProfile SelectedProfile => ProfileForSet(EngineSetSelection.ActiveId);
     public static MusicStudioProfile ProfileForSet(string setId) => setId switch {
         NativeRuntimeReleasePolicy.LegacySet => Legacy,
@@ -31,7 +35,9 @@ public static class MusicStudioRuntime
     public const string CompanionRevision = "e2e63d859f3af879baf1b4d4e9f22d1eeda6fde5";
     public static string Pack => SelectedProfile.Pack;
     public static string DirectoryPath => SelectedProfile.DirectoryPath;
-    internal static string ProfileDirectory(MusicStudioProfile profile) => EngineSetSelection.ResolveDirectory(profile.EngineSetId, "studio", "native");
+    internal static string ProfileDirectory(MusicStudioProfile profile) => EngineSetSelection.ResolveDirectory(
+        profile == PreviewSnapshot ? Current.EngineSetId : profile.EngineSetId, "studio", "native");
+    internal static bool SupportsLongDuration(string revision) => Profiles.Any(p => p.Revision == revision && p.SeparateNormalization);
     public static MusicStudioProfile ResolveProfile(string revision, string pack) => Profiles
         .SingleOrDefault(p => p.Revision == revision && p.Pack == pack)
         ?? throw new InvalidDataException("Unsupported Studio runtime contract.");

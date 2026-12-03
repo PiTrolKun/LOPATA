@@ -57,7 +57,8 @@ public sealed partial class SongClipControl
                 ? Random.Shared.NextInt64(0, int.MaxValue) : _project.Settings.Seed }, _root, _connections)
         {
             Model = _project.Model, PlanningVersion = 1, TimingVersion = 1,
-            References = references.ToArray()
+            References = references.ToArray(),
+            MaintenanceComfy = _project.Model == H3MusicRunner.ModelId && AIHub.Services.VideoPreparation.VideoH3RuntimeCatalog.UsesMaintenanceComfy
         };
         return SongClipDenoCodecOpsd.SelectForNewAttempt(attempt);
     }

@@ -36,7 +36,7 @@ internal static class H3MontageRunner
         var job = store.Resolve(attempt.ProjectId, "attempts/" + Guid.ParseExact(attempt.Id, "N").ToString("N"));
         Directory.CreateDirectory(job);
         var cards = SongClipVariantCatalog.Cards(SongClipModes.IsDeno(attempt) ? SongClipDeno.Mode : SongClipModes.Montage,
-            attempt.ModelsRoot, SongClipDeno.Accelerated(attempt));
+            attempt.ModelsRoot, SongClipDeno.Accelerated(attempt), attempt.MaintenanceComfy);
         await H3MontageBinding.EnsureAsync(attempt, store, job, cards, token);
         var clock = Path.Combine(job, "elapsed.json");
         var prior = File.Exists(clock) ? JsonSerializer.Deserialize<double>(await File.ReadAllTextAsync(clock, token)) : 0;
@@ -65,9 +65,9 @@ internal static class H3MontageRunner
         var codecOpsd = SongClipDenoCodecOpsd.IsSelected(attempt);
         if (turbo) Log("SongClip.DenoTurboActive");
         var deno = SongClipModes.IsDeno(attempt)
-            ? await SongClipDenoComponents.PrepareAsync(attempt.ModelsRoot, attempt.Connections, token, Log, accelerated) : null;
+            ? await SongClipDenoComponents.PrepareAsync(attempt.ModelsRoot, attempt.Connections, token, Log, accelerated, attempt.MaintenanceComfy) : null;
         var environment = deno?.Montage
-            ?? await H3MontageComponents.PrepareAsync(attempt.ModelsRoot, attempt.Connections, token, Log);
+            ?? await H3MontageComponents.PrepareAsync(attempt.ModelsRoot, attempt.Connections, token, Log, maintenanceComfy: attempt.MaintenanceComfy);
         await RuntimeFileAudit.VerifyAsync(deno is null ? "SongClip.H3Montage.Adapter" : "SongClip.Deno.Adapter", Path.Combine(AppContext.BaseDirectory, "Tools"),
             ApplicationBuildVersion.Value, H3MontageBinding.AdapterFiles(deno is not null, accelerated, turbo, codecOpsd), token);
         if (codecOpsd)

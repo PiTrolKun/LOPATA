@@ -24,7 +24,7 @@ internal static class H3MusicRunner
         var job = store.Resolve(attempt.ProjectId, "attempts/" + Guid.ParseExact(attempt.Id, "N").ToString("N"));
         Directory.CreateDirectory(job);
         var final = Path.Combine(job, "clip.mp4");
-        var cards = H3MusicComponents.Cards(attempt.ModelsRoot);
+        var cards = H3MusicComponents.Cards(attempt.ModelsRoot, attempt.MaintenanceComfy);
         await H3MusicAttemptBinding.EnsureAsync(attempt, store, job, cards, token);
         var expected = Facts(cards);
         if (File.Exists(final)) {
@@ -79,7 +79,8 @@ internal static class H3MusicRunner
             await SongClipResources.CheckH3AudioAsync(store.Resolve(attempt.ProjectId, attempt.Song), token);
         var plan = await SongClipPlanning.EnsureAsync(attempt, store, job, progress, token);
         if (attempt.PlanningVersion == 1 && plan?.Assistants is not { Length: > 0 }) throw new InvalidDataException(SongClipVisualProtocol.InvalidReply);
-        var environment = await H3MusicComponents.PrepareAsync(attempt.ModelsRoot, attempt.Connections, token, message => progress(0, message));
+        var environment = await H3MusicComponents.PrepareAsync(attempt.ModelsRoot, attempt.Connections, token,
+            message => progress(0, message), maintenanceComfy: attempt.MaintenanceComfy);
         var scripts = new[] { ("song_clip_motion.py", "AIHub.SongClip.MotionWorker"),
             ("song_clip_motion_state.py", "AIHub.SongClip.MotionState"),
             ("song_clip_montage_media.py", "AIHub.SongClip.MontageMedia"), ("h3_memory.py", "AIHub.H3Memory") };
@@ -337,7 +338,8 @@ internal static class H3MusicRunner
             new("video-h3-models/" + names["Encoder"], names["Encoder"], model.Revision, "text and image encoder"),
             new("video-h3-models/" + names["VideoVae"], names["VideoVae"], model.Revision, "video decoder"),
             new("video-h3-models/" + names["AudioVae"], names["AudioVae"], model.Revision, "audio encoder and decoder") }
-            .Concat(cards.Where(c => c.ModelArtifactId is "video-h3-source-comfy" or "video-h3-runtime-libraries" or H3MusicComponents.SourceId)
+            .Concat(cards.Where(c => c.ModelArtifactId is VideoH3Catalog.ComfyId or VideoH3Catalog.Comfy047Id
+                or VideoH3RuntimeCatalog.Id or VideoH3RuntimeCatalog.MaintenanceId or H3MusicComponents.SourceId)
                 .Select(c => new OutputModelUse(c.ModelArtifactId, c.DisplayName, c.Revision, c.ModelArtifactId == H3MusicComponents.SourceId ? "music-context continuation" : "runtime"))).ToArray();
     }
 

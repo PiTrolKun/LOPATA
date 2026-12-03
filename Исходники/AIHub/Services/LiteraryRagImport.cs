@@ -6,6 +6,15 @@ namespace AIHub.Services;
 /// <summary>The same checked import is used for reference books, fixed parts and migration.</summary>
 public static class LiteraryRagImport
 {
+    internal static async Task EnsureInSelectedDatabaseAsync(QdrantRuntime runtime, string id, string vectorsPath, int points, CancellationToken ct)
+    {
+        var options = runtime.Options;
+        if (!Directory.Exists(Path.Combine(options.DataDirectory, "v" + QdrantPackage.Maintenance.Version))) return;
+        if (await runtime.LiteraryPointCountAsync(id, ct) == points) return;
+        if (await ReplaceAsync(runtime, id, vectorsPath, new InlineProgress<LiteraryPreparationProgress>(_ => { }), ct) != points)
+            throw new InvalidDataException("The saved index artifact disagrees with the project manifest.");
+    }
+
     public static async Task<int> ReplaceAsync(QdrantRuntime runtime, string id, string vectorsPath,
         IProgress<LiteraryPreparationProgress> progress, CancellationToken ct)
     {

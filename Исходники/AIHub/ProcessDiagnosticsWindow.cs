@@ -34,7 +34,7 @@ public sealed class ProcessDiagnosticsWindow : Window
         _processes.SetResourceReference(BackgroundProperty, "PanelBrush");
         _processes.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
         panel.Children.Add(_processes);
-        panel.Children.Add(new TextBlock { Text = "Qdrant " + QdrantOptions.Version, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 18, 0, 8) });
+        panel.Children.Add(new TextBlock { Text = "Qdrant " + _runtime.Options.Package.Version, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 18, 0, 8) });
         panel.Children.Add(_status);
         panel.Children.Add(new TextBlock { Text = _l("Processes.QdrantHint"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) });
         var buttons = new WrapPanel();
@@ -59,7 +59,7 @@ public sealed class ProcessDiagnosticsWindow : Window
             catch (Exception ex) { _result.Text = _l("Processes.Error") + " " + ex.Message; }
         };
         panel.Children.Add(logs);
-        panel.Children.Add(new TextBlock { Text = _runtime.Options.DataDirectory, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
+        panel.Children.Add(new TextBlock { Text = _runtime.Options.RuntimeDirectory, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         _timer.Tick += (_, _) => Refresh(); Loaded += (_, _) => { Refresh(); _timer.Start(); };
         Closed += (_, _) => { _timer.Stop(); _operation?.Cancel(); };

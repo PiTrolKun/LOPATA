@@ -3,16 +3,25 @@ param(
     [Parameter(Mandatory)][string]$Source,
     [Parameter(Mandatory)][string]$Portable,
     [string]$BuiltServer,
-    [string]$BuiltServerSha256
+    [string]$BuiltServerSha256,
+    [ValidateSet('3.6.0','5.5.0')][string]$StudioVersion = '3.6.0',
+    [string]$OutputDirectory
 )
 $ErrorActionPreference = 'Stop'
-$revision = 'v3.6.0-lopata-paths-1'
-$commit = 'c3e214f3a65f3f56c18e107127ebd2ebad5150ad'
-$engineCommit = 'c8516dbf44d660cca40d3f420c67063e37ec8258'
-$archiveHash = '04eac6e480152cc3ab5467f6fc51a60ae8445046df940ade87b9a1417c37a0f5'
+$revision = "v$StudioVersion-lopata-paths-1"
+if ($StudioVersion -eq '5.5.0') {
+    $commit = 'd23e5e5723b33fdfb8778d8ca881e52ce57c6a5d'
+    $engineCommit = 'e368dc58bc5e1723458605dcab23fef7a85144d2'
+    $archiveHash = 'b866b66d0d5a0961054a2b7acf948d0e8e378bf565175c76f6505a400072b431'
+    $patch = Join-Path $PSScriptRoot 'lopata-paths-5.5.patch'
+} else {
+    $commit = 'c3e214f3a65f3f56c18e107127ebd2ebad5150ad'
+    $engineCommit = 'c8516dbf44d660cca40d3f420c67063e37ec8258'
+    $archiveHash = '04eac6e480152cc3ab5467f6fc51a60ae8445046df940ade87b9a1417c37a0f5'
+    $patch = Join-Path $PSScriptRoot 'lopata-paths-3.6.patch'
+}
 if ((git -C $Source rev-parse HEAD).Trim() -ne $commit) { throw 'Unexpected Studio source revision' }
 if ((Get-FileHash -LiteralPath $Portable).Hash.ToLowerInvariant() -ne $archiveHash) { throw 'Portable release checksum mismatch' }
-$patch = Join-Path $PSScriptRoot 'lopata-paths-3.6.patch'
 git -C $Source apply --reverse --check $patch 2>$null
 if ($LASTEXITCODE -ne 0) {
     git -C $Source apply --check $patch
@@ -30,7 +39,7 @@ if ($BuiltServer) {
     if ($LASTEXITCODE -ne 0) { throw 'Studio build failed' }
     $BuiltServer = Join-Path $Source 'target/release/music-server.exe'
 }
-$target = Join-Path $Workspace ('Runtime/MusicStudio/' + $revision)
+$target = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $Workspace ('Runtime/MusicStudio/' + $revision) }
 if (Test-Path -LiteralPath $target) { throw 'An immutable runtime already exists; do not overwrite it' }
 New-Item -ItemType Directory -Path $target | Out-Null
 Copy-Item -LiteralPath $BuiltServer -Destination (Join-Path $target 'music-server.exe')
@@ -85,7 +94,8 @@ $dependencyList = foreach ($package in $metadata.packages) {
 }
 $dependencyList | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $target 'dependencies.json') -Encoding utf8
 $lame = $metadata.packages | Where-Object name -eq 'mp3lame-sys'
-Copy-Item -LiteralPath (Join-Path (Split-Path $lame.manifest_path) 'lame-3.100/COPYING') -Destination (Join-Path $target 'LICENSE-LAME.txt')
+$lameDirectory = if ($StudioVersion -eq '5.5.0') { 'lame-4.0' } else { 'lame-3.100' }
+Copy-Item -LiteralPath (Join-Path (Split-Path $lame.manifest_path) "$lameDirectory/COPYING") -Destination (Join-Path $target 'LICENSE-LAME.txt')
 $engineLicense = Invoke-WebRequest ('https://raw.githubusercontent.com/timoncool/yue2.cpp/' + $engineCommit + '/LICENSE')
 [IO.File]::WriteAllText((Join-Path $target 'LICENSE-yue2.txt'), $engineLicense.Content, [Text.UTF8Encoding]::new($false))
 $files = Get-ChildItem -LiteralPath $target -File -Recurse | ForEach-Object { [ordered]@{

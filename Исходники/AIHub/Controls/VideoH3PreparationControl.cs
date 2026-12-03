@@ -45,7 +45,9 @@ internal sealed class VideoH3PreparationControl : UserControl
     {
         _l = localize; _root = root; _lite = lite;
         SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
-        _create = create ?? (() => new VideoH3Preparation(root, cards: lite ? VideoH3LiteCatalog.Cards(root) : null) { ParallelConnections = connections });
+        _create = create ?? (() => new VideoH3Preparation(root, cards: VideoH3RuntimeCatalog.UsesMaintenanceComfy
+            ? VideoH3Catalog.RuntimeCards(root, maintenance: true, lite)
+            : lite ? VideoH3LiteCatalog.Cards(root) : null) { ParallelConnections = connections });
         using (var source = _create()) { _cards = source.Cards; _state = new(_cards); _state.Refresh(source.Inspect()); }
         AutomationProperties.SetAutomationId(this, "VideoH3.Preparation");
         Build(); Loaded += (_, _) => { if (!Busy && !_workspaceActive) _ = RunAsync(false); };

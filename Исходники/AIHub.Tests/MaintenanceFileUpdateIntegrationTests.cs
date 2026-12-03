@@ -31,7 +31,7 @@ public sealed class MaintenanceFileUpdateIntegrationTests
         var old = published.Verify(keys);
         var next = target.Verify(keys);
         Assert.AreEqual("0.10.6-beta", old.Version);
-        Assert.AreEqual("0.10.7-beta", next.Version);
+        Assert.AreEqual(fixture.TargetVersion, next.Version);
         var directory = SafeUpdatePath.Resolve(stand, "case-" + manualSet);
         Assert.IsFalse(Directory.Exists(directory), "Use a fresh copy for each patch test.");
         var installation = new InstalledUpdateState(Path.Combine(directory, "app"), Path.Combine(directory, "llama"), Path.Combine(directory, "chatllm"));
@@ -136,7 +136,7 @@ public sealed class MaintenanceFileUpdateIntegrationTests
 
     private sealed record PatchFixture(string Keys, string BaselineManifest, string TargetManifest,
         Dictionary<string, string> BaselineRoots, string BaselinePackages, string PatchPackages,
-        string OptionalManifest, string OptionalRuntime, string ShortProject);
+        string OptionalManifest, string OptionalRuntime, string ShortProject, string TargetVersion = "0.10.7-beta");
 
     private sealed class SignedPackageTransport(UpdateManifest manifest, string current, string baseline) : HttpMessageHandler
     {

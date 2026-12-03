@@ -47,8 +47,8 @@ internal static partial class AgentProjects
             if (!File.Exists(path)) return MusicStudioRuntime.SelectedProfile.Revision;
             using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             if (stream.Length <= 64 * 1024 &&
-                JsonSerializer.Deserialize<EngineSetState>(stream, EngineSetCatalog.JsonOptions)?.ActiveId == MusicStudioRuntime.Current.EngineSetId)
-                return MusicStudioRuntime.Current.Revision;
+                JsonSerializer.Deserialize<EngineSetState>(stream, EngineSetCatalog.JsonOptions)?.ActiveId is { } id)
+                return MusicStudioRuntime.ProfileForSet(id).Revision;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
         {

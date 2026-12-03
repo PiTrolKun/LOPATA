@@ -3,7 +3,7 @@
   "date": "2026-12-03",
   "descriptionKey": "EngineSets.MaintenanceDescription",
   "limitKey": "EngineSets.MaintenanceLimit",
-  "technicalDetails": "llama.cpp v1.1.0 / b12774 · CPU/Vulkan; stable-diffusion.cpp master-1173 / 95bb623 · CPU/Vulkan/CUDA12; Studio 3.6.0 / c8516db; chatllm.cpp v24.",
+  "technicalDetails": "llama.cpp v1.1.0 / b12774 · CPU/Vulkan; stable-diffusion.cpp master-1173 / 95bb623 · CPU/Vulkan/CUDA12; Studio 5.5.0 / e368dc5; ComfyUI 0.47.0 (H3); Qdrant 1.20.3; OpenCV 5.1.0 (masks, portrait, PaddleOCR); chatllm.cpp v24.",
   "supportedCapabilities": ["chat.gguf", "image.z-image", "image.flux", "music.studio"],
-  "licenseIds": ["runtime.llama-engine-003", "runtime.llama-msvc", "runtime.llama-vulkan-loader", "runtime.sd-engine-003", "runtime.sd-msvc", "runtime.sd-cuda128-002", "runtime.music-yue2-studio-002"]
+  "licenseIds": ["runtime.llama-engine-003", "runtime.llama-msvc", "runtime.llama-vulkan-loader", "runtime.sd-engine-003", "runtime.sd-msvc", "runtime.sd-cuda128-002", "runtime.music-yue2-studio-003"]
 }

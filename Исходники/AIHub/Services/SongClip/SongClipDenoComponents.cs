@@ -76,10 +76,10 @@ internal static partial class SongClipDenoComponents
             Consumers = [new() { Id = "song_clip", DisplayName = SongClipDeno.Title, Kind = "scenario" }]
         };
     internal static async Task<SongClipDenoEnvironment> PrepareAsync(string root, int connections,
-        CancellationToken token, Action<string> log, bool accelerated = false)
+        CancellationToken token, Action<string> log, bool accelerated = false, bool maintenanceComfy = false)
     {
         using var audit = ComponentAudit.CaptureOperation();
-        var montage = await H3MontageComponents.PrepareAsync(root, connections, token, log, device: "cuda");
+        var montage = await H3MontageComponents.PrepareAsync(root, connections, token, log, device: "cuda", maintenanceComfy: maintenanceComfy);
         var runtime = await PrepareRuntimeAsync(root, connections, montage.Motion.H3.Python, accelerated, log, token);
         return new(montage with { Cards = [.. montage.Cards, .. runtime.Cards] },
             runtime.Vfx, runtime.Attention, runtime.AcceleratedTorch);

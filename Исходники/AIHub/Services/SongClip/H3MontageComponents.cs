@@ -28,7 +28,7 @@ internal static class H3MontageComponents
 
     internal static IReadOnlyList<ManagedModelArtifactCard> BaseCards(string root) => H3MusicComponents.Cards(root);
 
-    internal static IReadOnlyList<ManagedModelArtifactCard> Cards(string root)
+    internal static IReadOnlyList<ManagedModelArtifactCard> Cards(string root, bool maintenanceComfy = false)
     {
         if (!Path.IsPathFullyQualified(root)) throw new InvalidDataException("Model storage must be selected.");
         var additional = Parts.Select(part => new ManagedModelArtifactCard
@@ -43,14 +43,14 @@ internal static class H3MontageComponents
             Consumers = [new() { Id = "song_clip", DisplayName = "MiniMax H3 · Montage", Kind = "scenario" }]
         });
         var analysis = GlitchframeComponents.Cards(root).Single(card => card.ModelArtifactId == AnalysisLibrariesId);
-        return BaseCards(root).Append(analysis).Concat(additional).ToArray();
+        return H3MusicComponents.Cards(root, maintenanceComfy).Append(analysis).Concat(additional).ToArray();
     }
 
     internal static async Task<H3MontageEnvironment> PrepareAsync(string root, int connections,
-        CancellationToken token, Action<string> log, string device = "auto")
+        CancellationToken token, Action<string> log, string device = "auto", bool maintenanceComfy = false)
     {
         using var audit = ComponentAudit.CaptureOperation();
-        var cards = Cards(root);
+        var cards = Cards(root, maintenanceComfy);
         await ComponentLicenseGate.EnsureAsync(cards.Select(card => card.ModelArtifactId).ToArray(), token);
         var sourceCard = cards.Single(card => card.ModelArtifactId == SourceId);
         var analysisCard = cards.Single(card => card.ModelArtifactId == AnalysisLibrariesId);
@@ -71,7 +71,7 @@ internal static class H3MontageComponents
             wheels: true, token, repair: true);
         // No acquisition is started here. Shared H3 and Motion components use
         // their established licence, audit, installation and GPU checks.
-        var motion = await H3MusicComponents.PrepareAsync(root, connections, token, log, device);
+        var motion = await H3MusicComponents.PrepareAsync(root, connections, token, log, device, maintenanceComfy);
         return new(motion, source, Path.Combine(analysis, "Lib", "site-packages"), cards);
     }
 

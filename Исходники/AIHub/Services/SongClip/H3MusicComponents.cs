@@ -25,7 +25,7 @@ internal static class H3MusicComponents
         return JsonSerializer.Deserialize<T>(source) ?? throw new InvalidDataException("Invalid H3 music manifest.");
     }
 
-    internal static IReadOnlyList<ManagedModelArtifactCard> Cards(string root)
+    internal static IReadOnlyList<ManagedModelArtifactCard> Cards(string root, bool maintenanceComfy = false)
     {
         if (!Path.IsPathFullyQualified(root)) throw new InvalidDataException("Model storage must be selected.");
         var extra = Parts.Select(p => new ManagedModelArtifactCard
@@ -38,14 +38,14 @@ internal static class H3MusicComponents
             InstallDirectory = Path.Combine(root, "Video", "SongClip", p.Id, p.Revision), Files = p.Files.ToList(),
             Consumers = [new() { Id = "song_clip", DisplayName = "H3 Motion Context Music", Kind = "scenario" }]
         });
-        return VideoH3Catalog.Cards(root).Append(VideoH3RuntimeCatalog.Card(root)).Concat(extra).ToArray();
+        return VideoH3Catalog.RuntimeCards(root, maintenanceComfy).Concat(extra).ToArray();
     }
 
     internal static async Task<H3MusicEnvironment> PrepareAsync(string root, int connections,
-        CancellationToken token, Action<string> log, string device = "auto")
+        CancellationToken token, Action<string> log, string device = "auto", bool maintenanceComfy = false)
     {
         using var audit = ComponentAudit.CaptureOperation();
-        var cards = Cards(root);
+        var cards = Cards(root, maintenanceComfy);
         await ComponentLicenseGate.EnsureAsync(cards.Select(c => c.ModelArtifactId).ToArray(), token);
         var card = cards.Single(c => c.ModelArtifactId == SourceId);
         var store = new ManagedModelLibraryStore(); store.Upsert(card);
@@ -58,7 +58,8 @@ internal static class H3MusicComponents
         // Missing music nodes are an acquisition prerequisite, so reject them
         // before auditing the much larger shared H3 runtime and model bundle.
         VideoH3Environment h3;
-        try { h3 = await VideoH3Runtime.PrepareAsync(root, connections, token, log, requireReliableGpuProbe: true, device: device); }
+        try { h3 = await VideoH3Runtime.PrepareAsync(root, connections, token, log, requireReliableGpuProbe: true,
+            device: device, maintenanceComfy: maintenanceComfy); }
         catch (ManagedPythonGpuProbeFailedException error) { throw new IOException("SongClip.GpuProbeFailed", error); }
         catch (PythonHardwareProbeException error) when (device == "cuda") { throw new IOException("SongClip.DenoGpuRequired", error); }
         return new(h3, source, cards);

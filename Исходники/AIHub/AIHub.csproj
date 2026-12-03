@@ -167,6 +167,7 @@
     <EmbeddedResource Include="Tools\video-h3lite-components.json" LogicalName="AIHub.VideoH3LiteManifest" />
     <EmbeddedResource Include="Tools\video-h3lite-source-tree.json" LogicalName="AIHub.VideoH3LiteSourceTree" />
     <EmbeddedResource Include="Tools\video-h3-runtime.json.gz" LogicalName="AIHub.VideoH3RuntimeManifest" />
+    <EmbeddedResource Include="Tools\video-h3-comfy-047.json.gz" LogicalName="AIHub.VideoH3Comfy047Manifest" />
     <EmbeddedResource Include="Tools\h3_worker.py" LogicalName="AIHub.H3Worker" />
     <EmbeddedResource Include="Tools\vace_worker.py" LogicalName="AIHub.VaceWorker" />
     <EmbeddedResource Include="Tools\vace_native.py" LogicalName="AIHub.VaceNative" />

@@ -40,7 +40,9 @@ internal sealed class MusicStudioLease : IAsyncDisposable
             lyrics_sync = new { enabled = false, provider = "none" }, cover_auto = false,
             configuration = new { selections = new[] { new { capability = "music_generation", mode = "local", local_engine = "yue2-cpp" } } }
         }), token);
-        var executablePath = useLoras ? await MusicLora.MusicLoraStudioRuntime.ExecutableAsync(token) : Path.Combine(profile.DirectoryPath, "music-server.exe");
+        var executablePath = useLoras && profile != MusicStudioRuntime.Maintenance
+            ? await MusicLora.MusicLoraStudioRuntime.ExecutableAsync(token)
+            : Path.Combine(profile.DirectoryPath, "music-server.exe");
         var info = new ProcessStartInfo(executablePath) {
             WorkingDirectory = profile.DirectoryPath, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true,

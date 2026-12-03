@@ -28,18 +28,19 @@ internal static class SongClipVariantCatalog
     internal static SongClipVariant Find(string id) => Variants.Single(v => v.Id == id);
     internal static SongClipVariant Current(string model, string? mode) => Variants.FirstOrDefault(v => v.Model == model
         && (model != "h3_music_context" || SongClipModes.Normalize(mode) == v.Mode)) ?? Variants[0];
-    internal static ManagedModelArtifactCard[] Cards(string id, string root, bool denoAccelerated = false) => id switch {
+    internal static ManagedModelArtifactCard[] Cards(string id, string root, bool denoAccelerated = false, bool? maintenanceComfy = null) => id switch {
         "glitchframe" => GlitchframeComponents.Cards(root),
-        "motion" => H3MusicComponents.Cards(root).ToArray(),
-        "montage" => H3MontageComponents.Cards(root).ToArray(),
-        SongClipDeno.Mode => [..H3MontageComponents.Cards(root), ..SongClipDenoComponents.Cards(root, denoAccelerated)],
+        "motion" => H3MusicComponents.Cards(root, maintenanceComfy ?? VideoH3RuntimeCatalog.UsesMaintenanceComfy).ToArray(),
+        "montage" => H3MontageComponents.Cards(root, maintenanceComfy ?? VideoH3RuntimeCatalog.UsesMaintenanceComfy).ToArray(),
+        SongClipDeno.Mode => [..H3MontageComponents.Cards(root, maintenanceComfy ?? VideoH3RuntimeCatalog.UsesMaintenanceComfy),
+            ..SongClipDenoComponents.Cards(root, denoAccelerated)],
         "geekatplay" => GeekatplayComponents.Cards(root),
         PiH3Components.VariantId => GeekatplayComponents.Cards(root, PiH3Components.ModelId),
         "infinitetalk" => InfiniteTalkComponents.Cards(root),
         _ => []
     };
     internal static ManagedModelArtifactCard[] BaseCards(string family, string root) => family == "MiniMax H3"
-        ? [..VideoH3Catalog.Cards(root), VideoH3RuntimeCatalog.Card(root)] : [];
+        ? VideoH3Catalog.RuntimeCards(root, VideoH3RuntimeCatalog.UsesMaintenanceComfy) : [];
     internal static SongClipFile[] DescribeFiles(IEnumerable<ManagedModelArtifactCard> cards) => cards.SelectMany(c => c.Files
         .Select(f => new SongClipFile(c, f, DisplayPath(c.InstallDirectory,f.RelativePath))))
         .DistinctBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToArray();
