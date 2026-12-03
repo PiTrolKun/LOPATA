@@ -43,3 +43,59 @@ internal static partial class ImageGenerationPlacementLog
             ? ImageGenerationGpuPlacement.Hybrid : ImageGenerationGpuPlacement.Vram;
     }
 }
+
+internal sealed partial class ImageGenerationPlacementMonitor
+{
+    private ImageGenerationGpuPlacement _legacyPlacement;
+    private ImageGenerationGpuPlacement _graphFailure;
+    private bool _gpuDenoiser;
+    private bool _usesCpu;
+
+    [GeneratedRegex(@"\b(load_dit|load_text_encoder|load_vae): [\d.]+ MiB params, compute ([^,]+), params (.+?) --- run_plan\.cpp:\d+",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex GraphModel();
+
+    internal ImageGenerationGpuPlacement Placement
+    {
+        get
+        {
+            if (_graphFailure != ImageGenerationGpuPlacement.Unknown) return _graphFailure;
+            if (!_gpuDenoiser) return _legacyPlacement;
+            return _usesCpu ? ImageGenerationGpuPlacement.Hybrid : ImageGenerationGpuPlacement.Vram;
+        }
+    }
+
+    internal void Observe(string line)
+    {
+        if (line.Contains("auto-fit:", StringComparison.Ordinal))
+        {
+            var placement = ImageGenerationPlacementLog.Read(line);
+            if (placement != ImageGenerationGpuPlacement.Unknown) _legacyPlacement = placement;
+            return;
+        }
+        // The graph runtime prints a new plan for each request, including requests on a warm server.
+        if (line.Contains("auto-fit plan:", StringComparison.Ordinal) && line.Contains("run_plan.cpp:", StringComparison.Ordinal))
+        {
+            _legacyPlacement = _graphFailure = ImageGenerationGpuPlacement.Unknown;
+            _gpuDenoiser = _usesCpu = false;
+            return;
+        }
+        if (!line.Contains("MiB params, compute", StringComparison.Ordinal)) return;
+        var model = GraphModel().Match(line);
+        if (!model.Success) return;
+
+        var compute = model.Groups[2].Value.Trim();
+        var parameters = model.Groups[3].Value.Trim();
+        var denoiser = model.Groups[1].Value == "load_dit";
+        if (parameters.Equals("disk", StringComparison.OrdinalIgnoreCase))
+            _graphFailure = ImageGenerationGpuPlacement.MemoryUnavailable;
+        if (denoiser && IsCpu(compute))
+            _graphFailure = ImageGenerationGpuPlacement.GpuUnavailable;
+        _usesCpu |= IsCpu(compute) || IsCpu(parameters);
+        if (denoiser && IsGpu(compute) && (IsGpu(parameters) || IsCpu(parameters))) _gpuDenoiser = true;
+    }
+
+    private static bool IsCpu(string backend) => backend.StartsWith("cpu", StringComparison.OrdinalIgnoreCase);
+    private static bool IsGpu(string backend) => backend.StartsWith("Vulkan", StringComparison.OrdinalIgnoreCase)
+        || backend.StartsWith("CUDA", StringComparison.OrdinalIgnoreCase);
+}

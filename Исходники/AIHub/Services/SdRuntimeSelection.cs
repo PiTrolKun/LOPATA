@@ -10,6 +10,7 @@ internal sealed record SdRuntimeSelection(string ComponentId, string Directory, 
     public string? PackageVersion { get; init; }
     public string? PackageRevision { get; init; }
     public bool SupportsModernArguments => PackageRevision is not null || NativeRuntimeReleasePolicy.UsesManagedNative(EngineSetId);
+    public bool UsesGraphPlacementLogs => Revision == NativeRuntimeReleasePolicy.SdRevision(NativeRuntimeReleasePolicy.MaintenanceSet);
     public string Version => PackageVersion ?? NativeRuntimeReleasePolicy.SdVersion(EngineSetId);
     public string Revision => PackageRevision ?? NativeRuntimeReleasePolicy.SdRevision(EngineSetId);
     public string Executable => Path.Combine(Directory, "sd-cli.exe");

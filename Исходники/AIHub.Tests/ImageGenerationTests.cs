@@ -553,8 +553,31 @@ public sealed class ImageGenerationTests
     [DataRow("auto-fit: no GPU memory budget available; using CPU", "MemoryUnavailable")]
     [DataRow("auto-fit: no GPU devices; using the default backend", "GpuUnavailable")]
     [DataRow("auto-fit: --backend \"diffusion=cpu,te=Vulkan0\"", "GpuUnavailable")]
-    public void QwenPlacementUsesNativePlan(string log, string expected) =>
-        Assert.AreEqual(expected, ImageGenerationPlacementLog.Read(log).ToString());
+    public void QwenPlacementUsesNativePlan(string log, string expected)
+    {
+        var monitor = new ImageGenerationPlacementMonitor();
+        monitor.Observe(log);
+        Assert.AreEqual(expected, monitor.Placement.ToString());
+    }
+
+    [TestMethod]
+    [DataRow("Vulkan0", "Vulkan0", "Vulkan0", "Vram")]
+    [DataRow("CUDA0", "CUDA0", "CPU", "Hybrid")]
+    [DataRow("Vulkan0", "disk", "CPU", "MemoryUnavailable")]
+    [DataRow("CPU", "CPU", "Vulkan0", "GpuUnavailable")]
+    [DataRow("(none)", "CPU", "Vulkan0", "Unknown")]
+    public void QwenPlacementUsesTheCurrentGraphDenoiserPlan(string compute, string weights, string encoder, string expected)
+    {
+        var monitor = new ImageGenerationPlacementMonitor();
+        const string plan = "[V] auto-fit plan: 3 models, 3 phases, 1024.00 MiB RAM for weights --- run_plan.cpp:77";
+        monitor.Observe(plan);
+        monitor.Observe($"[V]   load_text_encoder: 8324.85 MiB params, compute Vulkan0, params {encoder} --- run_plan.cpp:85");
+        Assert.AreEqual(ImageGenerationGpuPlacement.Unknown, monitor.Placement);
+        monitor.Observe($"[V]   load_dit: 6920.55 MiB params, compute {compute}, params {weights} --- run_plan.cpp:85");
+        Assert.AreEqual(expected, monitor.Placement.ToString());
+        monitor.Observe(plan);
+        Assert.AreEqual(ImageGenerationGpuPlacement.Unknown, monitor.Placement);
+    }
 
     [TestMethod]
     public void QwenQuantizationsShareComponents()

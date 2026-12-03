@@ -247,6 +247,10 @@ public sealed class ImageGenerationNativeWorker : IImageGenerationWorker
         info.ArgumentList.Remove("--offload-to-cpu");
         info.ArgumentList.Add("--auto-fit"); info.ArgumentList.Add("on");
         var model = ImageGenerationCatalog.Get(request.ModelId);
+        if (model.RequiresGpu && selection.UsesGraphPlacementLogs)
+        {
+            info.ArgumentList.Add("--log-level"); info.ArgumentList.Add("verbose");
+        }
         var miniMax = model.Id == MiniMaxImageRuntime.ModelId;
         if (selection.UsesGpu && server && miniMax)
         {
@@ -298,16 +302,18 @@ public sealed class ImageGenerationNativeWorker : IImageGenerationWorker
         using var stopPreview = preview is null ? null : new CancellationTokenSource();
         var watchPreview = preview?.WatchAsync(_previewFrames!, stopPreview!.Token) ?? Task.CompletedTask;
         var rejected = new TaskCompletionSource<ImageGenerationGpuPlacement>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var placement = ImageGenerationGpuPlacement.Unknown;
+        var placement = new ImageGenerationPlacementMonitor();
         void Observe(string line)
         {
             inspection?.ObserveNativeProgress(line);
-            if (!requireGpu || !line.Contains("auto-fit:", StringComparison.Ordinal)) return;
-            var observed = ImageGenerationPlacementLog.Read(line);
-            if (observed is ImageGenerationGpuPlacement.GpuUnavailable or ImageGenerationGpuPlacement.MemoryUnavailable)
-                rejected.TrySetResult(observed);
-            else if (observed != ImageGenerationGpuPlacement.Unknown)
-                placement = observed;
+            if (!requireGpu) return;
+            lock (placement)
+            {
+                placement.Observe(line);
+                var observed = placement.Placement;
+                if (observed is ImageGenerationGpuPlacement.GpuUnavailable or ImageGenerationGpuPlacement.MemoryUnavailable)
+                    rejected.TrySetResult(observed);
+            }
         }
         var stdout = DrainAsync(process.StandardOutput, requireGpu || inspection is not null ? Observe : null);
         var stderr = DrainAsync(process.StandardError, requireGpu || inspection is not null ? Observe : null);
@@ -319,15 +325,15 @@ public sealed class ImageGenerationNativeWorker : IImageGenerationWorker
             await exit;
             var outputLog = await stdout + Environment.NewLine + await stderr;
             if (process.ExitCode == 0) files.PublishOutput(token);
-            if (rejected.Task.IsCompletedSuccessfully) placement = rejected.Task.Result;
+            var observedPlacement = rejected.Task.IsCompletedSuccessfully ? rejected.Task.Result : placement.Placement;
             var model = ImageGenerationCatalog.Get(request.ModelId);
             var log = $"Backend: {selection.Revision}; engineSet={(selection.PackageRevision is null ? selection.EngineSetId : "dedicated")}; version={selection.Version}; runtime={selection.ComponentId}; backend={selection.Backend}; executable={selection.Executable}\nExit: 0x{process.ExitCode:X8}\n"
-                + (requireGpu ? $"Placement: {placement}; model={request.ModelId}; seed={request.Seeds[index]}; size={request.Width}x{request.Height}\n"
+                + (requireGpu ? $"Placement: {observedPlacement}; model={request.ModelId}; seed={request.Seeds[index]}; size={request.Width}x{request.Height}\n"
                     : "")
                 + (requireGpu || selection.PackageRevision is not null
                     ? $"Sampling: {model.Sampler}, steps={model.Steps}, cfg={model.Cfg}, sigmas={model.Sigmas ?? "automatic"}\n" : "")
                 + outputLog;
-            return (process.ExitCode, log, placement);
+            return (process.ExitCode, log, observedPlacement);
         }
         finally
         {

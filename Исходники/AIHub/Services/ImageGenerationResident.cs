@@ -202,7 +202,7 @@ internal sealed class ImageGenerationResident
         private readonly Uri _endpoint;
         private readonly Task _logs;
         private readonly StringBuilder _log = new();
-        private ImageGenerationGpuPlacement _placement;
+        private readonly ImageGenerationPlacementMonitor _placement = new();
         private ImageInspectorAttempt? _inspection;
         internal Process Process { get; }
 
@@ -238,7 +238,7 @@ internal sealed class ImageGenerationResident
         {
             get
             {
-                lock (_log) return RejectsPlacement(_requireGpu, _placement);
+                lock (_log) return RejectsPlacement(_requireGpu, _placement.Placement);
             }
         }
 
@@ -360,10 +360,9 @@ internal sealed class ImageGenerationResident
             while (await stream.ReadLineAsync() is { } line)
             {
                 Volatile.Read(ref _inspection)?.ObserveNativeProgress(line);
-                var placement = ImageGenerationPlacementLog.Read(line);
                 lock (_log)
                 {
-                    if (placement != ImageGenerationGpuPlacement.Unknown) _placement = placement;
+                    _placement.Observe(line);
                     _log.AppendLine(line);
                     if (_log.Length > 128 * 1024) _log.Remove(0, _log.Length - 64 * 1024);
                 }
@@ -374,7 +373,7 @@ internal sealed class ImageGenerationResident
         {
             lock (_log)
             {
-                var result = (_log.ToString(), _placement);
+                var result = (_log.ToString(), _placement.Placement);
                 _log.Clear();
                 return result;
             }

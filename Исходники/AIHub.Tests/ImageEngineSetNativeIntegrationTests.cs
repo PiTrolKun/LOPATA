@@ -13,21 +13,25 @@ public sealed class ImageEngineSetNativeIntegrationTests
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
-    [DataRow("001", "z-image", false)]
-    [DataRow("002", "z-image", true)]
-    [DataRow("002", "krea", false)]
-    [DataRow("002", "qwen-image-21-turbo-int8", false)]
-    [DataRow("002", "qwen-image-21-base-gguf", false)]
-    [DataRow("003", "z-image", true)]
-    [DataRow("003", "krea", false)]
-    [DataRow("003", "qwen-image-21-turbo-int8", false)]
-    [DataRow("003", "qwen-image-21-base-gguf", false)]
-    public async Task ActualWorkerPreservesTheCapturedEngineAndPublishedMetadata(string setId, string modelId, bool pause)
+    [DataRow("001", "z-image", false, false)]
+    [DataRow("002", "z-image", true, false)]
+    [DataRow("002", "krea", false, false)]
+    [DataRow("002", "qwen-image-21-turbo-int8", false, false)]
+    [DataRow("002", "qwen-image-21-base-gguf", false, false)]
+    [DataRow("003", "z-image", true, false)]
+    [DataRow("003", "krea", false, false)]
+    [DataRow("003", "qwen-image-21-turbo-int8", false, false)]
+    [DataRow("003", "qwen-image-21-base-gguf", false, false)]
+    [DataRow("003", "qwen-image-21-turbo-int8", false, true)]
+    public async Task ActualWorkerPreservesTheCapturedEngineAndPublishedMetadata(string setId, string modelId, bool pause, bool useServer)
     {
         var modelRoot = Environment.GetEnvironmentVariable("AIHUB_IMAGE_NATIVE_MODEL_ROOT");
         var outputRoot = Environment.GetEnvironmentVariable("AIHUB_ENGINE_NATIVE_OUTPUT");
         if (string.IsNullOrWhiteSpace(modelRoot) || string.IsNullOrWhiteSpace(outputRoot))
             Assert.Inconclusive("Explicit existing model and isolated output directories are required.");
+        var profile = Environment.GetEnvironmentVariable("LOPATA_UPDATE_STAND_ROOT");
+        Assert.IsNotNull(profile, "An isolated UPDATE_STAND profile is required for model verification.");
+        Assert.AreEqual(Path.GetFullPath(profile), AppDataPaths.BaseDirectory);
         var inspector = PrepareInspectorStand(setId, modelId, outputRoot);
         var folder = Path.Combine(Path.GetFullPath(outputRoot), "image-" + setId + "-" + modelId + "-" + Guid.NewGuid().ToString("N"));
         var session = ImageGenerationSessionStore.Create(folder);
@@ -41,11 +45,8 @@ public sealed class ImageEngineSetNativeIntegrationTests
             Assert.IsTrue(File.Exists(path), "An existing model artifact is required: " + file.RelativePath);
             Assert.AreEqual(file.SizeBytes, new FileInfo(path).Length);
         }
-        if (inspector is not null)
-        {
-            var library = new ManagedModelLibraryStore();
-            foreach (var card in cards) library.Upsert(card);
-        }
+        var library = new ManagedModelLibraryStore();
+        foreach (var card in cards) library.Upsert(card);
         var qwen = ImageGenerationCatalog.Get(modelId).Family is not null;
         var side = qwen ? 1024 : 512;
         var request = new ImageGenerationRequest(Guid.NewGuid().ToString("N"), modelId,
@@ -55,9 +56,9 @@ public sealed class ImageEngineSetNativeIntegrationTests
             EngineSetId = setId, Metadata = new("LOPATA integration test"), OutputFolder = Path.Combine(folder, "export"),
             SubmittedAt = DateTimeOffset.UtcNow, OutputLongestSide = 1280
         };
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(modelId == "qwen-image-21-base-gguf" ? 14 : 5));
         using var pauseToken = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
-        var resident = inspector is null ? null : new ImageGenerationResident();
+        var resident = inspector is not null || useServer ? new ImageGenerationResident() : null;
         var runtime = resident is null ? new ImageGenerationRuntime()
             : new ImageGenerationRuntime(new ImageGenerationNativeWorker(null, resident));
         byte[]? firstBytes = null;
@@ -70,9 +71,17 @@ public sealed class ImageEngineSetNativeIntegrationTests
             Assert.AreEqual(setId, saved.Request.EngineSetId);
             firstBytes = File.ReadAllBytes(ImageGenerationSessionStore.ResultPath(request, 0));
         }
-        var result = inspector is null
-            ? await runtime.RunAsync(request, cards, null, timeout.Token)
-            : await RunInspectedAsync(inspector, request, cards, runtime, resident!, timeout.Token);
+        ImageGenerationTurn result;
+        try
+        {
+            result = inspector is null
+                ? await runtime.RunAsync(request, cards, null, timeout.Token)
+                : await RunInspectedAsync(inspector, request, cards, runtime, resident!, timeout.Token);
+        }
+        finally
+        {
+            if (useServer) await resident!.RetireAsync();
+        }
         Assert.HasCount(request.Seeds.Length, result.Results);
         foreach (var image in result.Results)
         {
@@ -81,6 +90,9 @@ public sealed class ImageEngineSetNativeIntegrationTests
             Assert.AreEqual(NativeRuntimeReleasePolicy.SdRevision(setId), image.Runtime.BackendCommit);
             if (qwen)
                 Assert.IsTrue(image.Runtime.Placement is "Vram" or "Hybrid");
+            if (useServer)
+                Assert.IsTrue(File.ReadAllText(Path.Combine(session, request.Id + "_" + image.Index + ".runtime.log"))
+                    .Contains("sd-server pid=", StringComparison.Ordinal));
             Assert.IsTrue(image.Exported);
             Assert.IsTrue(ImageGenerationOutput.IsReady(request, image.Index));
             using var metadata = JsonDocument.Parse(PngTextMetadata.Read(image.ExportPath!)["LOPATA"]);
