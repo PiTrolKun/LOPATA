@@ -53,16 +53,16 @@ public sealed class MaintenanceFileUpdateIntegrationTests
                 ct.ThrowIfCancellationRequested();
                 var legacyFile = SafeUpdatePath.Resolve(fixture.OptionalRuntime, file.Path);
                 Assert.IsTrue(await UpdatePlanner.MatchesAsync(legacyFile, file, ct));
-                Copy(legacyFile, SafeUpdatePath.Resolve(directory, "profile/Runtime/EngineSets/001/" + file.Path));
+                Copy(legacyFile, SafeUpdatePath.Resolve(stand, "Runtime/EngineSets/001/" + file.Path));
             }
         }
-        var selection = SafeUpdatePath.Resolve(directory, "profile/engine-sets.json");
+        var selection = SafeUpdatePath.Resolve(stand, "engine-sets.json");
         Directory.CreateDirectory(Path.GetDirectoryName(selection)!);
         await File.WriteAllBytesAsync(selection, JsonSerializer.SerializeToUtf8Bytes(new { activeId = manualSet, manualSelection = true }), ct);
         var preserved = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [selection] = await Sha(selection, ct),
-            [SafeUpdatePath.Resolve(directory, "profile/projects/short-draft.json")] = await Sha(fixture.ShortProject, ct),
+            [Path.Combine(stand, "Shorts", "Projects", "fixture-" + manualSet, "draft.json")] = await Sha(fixture.ShortProject, ct),
         };
         var project = preserved.Keys.Last();
         Copy(fixture.ShortProject, project);
@@ -96,7 +96,8 @@ public sealed class MaintenanceFileUpdateIntegrationTests
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
             await transaction.RecoverAsync();
             var recovered = await UpdatePlanner.CreateAsync(old, next, roots, ct);
-            CollectionAssert.AreEqual(expected.Operations.Select(row => row.File.Key).ToArray(), recovered.Operations.Select(row => row.File.Key).ToArray());
+            CollectionAssert.AreEqual(expected.Operations.Select(row => (row.Action, row.File.Key)).ToArray(),
+                recovered.Operations.Select(row => (row.Action, row.File.Key)).ToArray());
         }
         var id = await transaction.PrepareAsync(published, target, stage, ct);
         await transaction.ApplyAsync(id, token: ct);

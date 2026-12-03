@@ -69,9 +69,9 @@
     <EmbeddedResource Include="Assets\LivingArcade\Library\catalog.json" LogicalName="AIHub.ArcadeLibrary.Catalog" />
     <EmbeddedResource Include="Assets\LivingArcade\Library\files.json" LogicalName="AIHub.ArcadeLibrary.Files" />
     <Content Include="Tools\VideoUpscale\**\*" Exclude="Tools\VideoUpscale\**\__pycache__\**;Tools\VideoUpscale\**\*.pyc" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="..\..\Runtime\VideoUpscale\ffmpeg-8.1.3-upscale-5\**\*" Link="VideoUpscaleRuntime\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\Runtime\VideoUpscale\ffmpeg-8.1.4-upscale-1\**\*" Link="VideoUpscaleRuntime\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Tools\VideoUpscale\ffmpeg-files.json" LogicalName="AIHub.VideoUpscaleFfmpeg" />
-    <Content Include="..\..\Runtime\VideoEditor\ffmpeg-8.1.3-editor-1\**\*" Link="VideoEditorRuntime\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\Runtime\VideoEditor\ffmpeg-8.1.4-editor-1\**\*" Link="VideoEditorRuntime\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Tools\video-editor-runtime-files.json" LogicalName="AIHub.VideoEditorRuntimeManifest" />
     <EmbeddedResource Include="Content\VideoEditorPreview.js" LogicalName="AIHub.VideoEditorPreviewScript" />
     <EmbeddedResource Include="Content\VideoEditorFraming.js" LogicalName="AIHub.VideoEditorFramingScript" />
@@ -208,9 +208,9 @@
     <PackageReference Include="MailKit" Version="4.17.0" />
     <PackageReference Include="NAudio.Wasapi" Version="2.3.0" />
     <PackageReference Include="NAudio.WinMM" Version="2.3.0" />
-    <Reference Include="sherpa-onnx"><HintPath>..\..\Runtime\VoiceInput\sherpa-onnx-1.13.8\sherpa-onnx.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="sherpa-onnx, Version=2.0.3.0, Culture=neutral, PublicKeyToken=null" SpecificVersion="true"><HintPath>..\..\Runtime\VoiceInput\sherpa-onnx-2.0.3\sherpa-onnx.dll</HintPath><Private>true</Private></Reference>
     <EmbeddedResource Include="Tools\dictation-runtime-files.json" LogicalName="AIHub.DictationRuntimeManifest" />
-    <Content Include="..\..\Runtime\VoiceInput\sherpa-onnx-1.13.8\**\*" Exclude="..\..\Runtime\VoiceInput\sherpa-onnx-1.13.8\sherpa-onnx.dll" Link="VoiceInputRuntime\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\Runtime\VoiceInput\sherpa-onnx-2.0.3\**\*" Exclude="..\..\Runtime\VoiceInput\sherpa-onnx-2.0.3\sherpa-onnx.dll" Link="VoiceInputRuntime\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="PdfPig" Version="0.1.15" />
     <PackageReference Include="SharpCompress" Version="1.0.0" />
     <PackageReference Include="SkiaSharp" Version="3.119.4" />
@@ -225,10 +225,11 @@
              Link="ImageUtilityRuntime\ImageMagick\%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="..\..\Runtime\MusicAudio\FFmpeg-8.1\bundle\**\*" Link="MusicAudioRuntime\%(RecursiveDir)%(Filename)%(Extension)">
+    <Content Include="..\..\Runtime\MediaSources\ffmpeg-8.1.4-corresponding-source.zip" Link="ffmpeg-8.1.4-corresponding-source.zip" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\Runtime\MusicAudio\FFmpeg-8.1.4\bundle\**\*" Link="MusicAudioRuntime\%(RecursiveDir)%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="..\..\Runtime\Capture\FFmpeg-8.1\bundle\**\*" Exclude="..\..\Runtime\Capture\FFmpeg-8.1\bundle\files.json" Link="CaptureRuntime\%(RecursiveDir)%(Filename)%(Extension)">
+    <Content Include="..\..\Runtime\Capture\FFmpeg-8.1.4\bundle\**\*" Exclude="..\..\Runtime\Capture\FFmpeg-8.1.4\bundle\files.json" Link="CaptureRuntime\%(RecursiveDir)%(Filename)%(Extension)">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
     <Resource Include="Assets\AppIcon.ico" />
@@ -313,19 +314,19 @@
     <Error Condition="!Exists('..\..\Runtime\MusicLoraStudio\v3.6.0-lopata-lora-2\manifest.json') Or !Exists('..\..\Runtime\MusicLoraStudio\v3.6.0-lopata-lora-2\music-server.exe')" Text="Pinned Studio LoRA wrapper is missing. Follow Инструменты/MusicLora/README.md." />
     <Error Condition="!Exists('..\..\Runtime\MusicAce\source.zip')" Text="Pinned official ACE source archive is missing. Run Инструменты/MusicAce/pack-source.ps1." />
     <Error Condition="!Exists('..\..\Runtime\EngineSets\003\studio\native\manifest.json') Or !Exists('ContentEngineSets\catalog.json')" Text="Pinned engine set 003 is missing. Follow Инструменты/EngineSets/README.md." />
-    <Error Condition="!Exists('..\..\Runtime\MusicAudio\FFmpeg-8.1\bundle\manifest.json')" Text="Music audio bundle is missing. Follow Инструменты/MusicAudioRuntime/README.md." />
+    <Error Condition="!Exists('..\..\Runtime\MusicAudio\FFmpeg-8.1.4\bundle\manifest.json')" Text="Pinned FFmpeg music audio bundle missing." />
     <Error Condition="!Exists('..\..\Runtime\Backends\yue2.cpp\11c1ecb084329200e22fcb286e252b847442ea5c\win-x64\manifest.json') Or !Exists('..\..\Runtime\Backends\yue2.cpp\11c1ecb084329200e22fcb286e252b847442ea5c\win-cuda128-x64\manifest.json')" Text="Pinned YuE2 CPU/CUDA runtimes are missing. Restore the bundles documented in REESTR.md before building LOPATA." />
   </Target>
   <Target Name="CheckCaptureRuntime" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
-    <Error Condition="!Exists('..\..\Runtime\Capture\FFmpeg-8.1\bundle\ffmpeg.exe') Or !Exists('..\..\Runtime\Capture\FFmpeg-8.1\bundle\provenance.json')"
-           Text="Bundled capture runtime is missing. Run Инструменты/prepare-capture-runtime.ps1 before building LOPATA." />
+    <Error Condition="!Exists('..\..\Runtime\Capture\FFmpeg-8.1.4\bundle\ffmpeg.exe') Or !Exists('..\..\Runtime\Capture\FFmpeg-8.1.4\bundle\provenance.json') Or !Exists('..\..\Runtime\MediaSources\ffmpeg-8.1.4-corresponding-source.zip')"
+           Text="The pinned FFmpeg capture runtime or its corresponding sources are missing." />
   </Target>
   <Target Name="CheckVideoUpscaleRuntime" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
-    <Error Condition="!Exists('..\..\Runtime\VideoUpscale\ffmpeg-8.1.3-upscale-5\ffmpeg.exe') Or !Exists('Tools\VideoUpscale\ffmpeg-files.json')"
+    <Error Condition="!Exists('..\..\Runtime\VideoUpscale\ffmpeg-8.1.4-upscale-1\ffmpeg.exe') Or !Exists('Tools\VideoUpscale\ffmpeg-files.json')"
            Text="Bundled video upscale and converter FFmpeg is missing. Follow Инструменты/VideoUpscaleRuntime/README.md." />
   </Target>
   <Target Name="CheckDictationRuntime" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
-    <Error Condition="!Exists('..\..\Runtime\VoiceInput\sherpa-onnx-1.13.8\sherpa-onnx.dll') Or !Exists('..\..\Runtime\VoiceInput\sherpa-onnx-1.13.8\sherpa-onnx-c-api.dll') Or !Exists('..\..\Runtime\VoiceInput\sherpa-onnx-1.13.8\onnxruntime.dll')" Text="Dictation CPU runtime is missing. Run Инструменты/prepare-dictation-runtime.ps1 before building LOPATA." />
+    <Error Condition="!Exists('..\..\Runtime\VoiceInput\sherpa-onnx-2.0.3\sherpa-onnx.dll') Or !Exists('..\..\Runtime\VoiceInput\sherpa-onnx-2.0.3\sherpa-onnx-c-api.dll') Or !Exists('..\..\Runtime\VoiceInput\sherpa-onnx-2.0.3\onnxruntime.dll')" Text="Dictation CPU runtime is missing. Run Инструменты/prepare-dictation-runtime.ps1 before building LOPATA." />
   </Target>
   <Target Name="CheckImageUtilityRuntime" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
     <Error Condition="!Exists('..\..\Runtime\Backends\chatllm.cpp\v24\win-x64\imagemagick\magick.exe')"

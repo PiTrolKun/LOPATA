@@ -8,7 +8,7 @@ namespace AIHub.Services.VideoUpscale;
 /// <summary>Bundled LGPL media tools shared by video upscale, Shorts and the video converter.</summary>
 internal static class UpscaleFfmpeg
 {
-    internal const string Revision = "8.1.3-video-upscale-5";
+    internal const string Revision = "8.1.4-lopata-upscale-814-1";
     internal static string DirectoryPath => Path.Combine(AppContext.BaseDirectory, "VideoUpscaleRuntime");
     internal static async Task PrepareAsync(CancellationToken token)
     {

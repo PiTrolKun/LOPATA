@@ -1,7 +1,8 @@
 param([string]$OutputDirectory = '')
 $ErrorActionPreference = 'Stop'
 $workspace = Split-Path $PSScriptRoot -Parent
-$destination = Join-Path $workspace 'Runtime\VoiceInput\sherpa-onnx-1.13.8'
+$version = '2.0.3'
+$destination = Join-Path $workspace "Runtime\VoiceInput\sherpa-onnx-$version"
 if (-not [string]::IsNullOrWhiteSpace($OutputDirectory)) { $destination = [System.IO.Path]::GetFullPath($OutputDirectory) }
 $inventory = Get-Content -LiteralPath (Join-Path $workspace 'Исходники\AIHub\Tools\dictation-runtime-files.json') -Raw | ConvertFrom-Json
 $cache = Join-Path $workspace '_tmp\dictation-runtime-prepare'
@@ -18,9 +19,9 @@ foreach ($asset in $inventory) {
         continue
     }
     $package = if ($asset.File -eq 'sherpa-onnx.dll') { 'org.k2fsa.sherpa.onnx' } else { 'org.k2fsa.sherpa.onnx.runtime.win-x64' }
-    $archive = Join-Path $cache "$package.1.13.8.nupkg"
+    $archive = Join-Path $cache "$package.$version.nupkg"
     if (-not (Test-Path -LiteralPath $archive)) {
-        Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/$package/1.13.8/$package.1.13.8.nupkg" -OutFile $archive
+        Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/$package/$version/$package.$version.nupkg" -OutFile $archive
     }
     $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)
     $temporary = Join-Path $cache ($asset.File + '.verified-part')
@@ -39,4 +40,4 @@ foreach ($asset in $inventory) {
     }
     finally { $zip.Dispose() }
 }
-Write-Host 'Pinned sherpa-onnx 1.13.8 CPU runtime is ready.'
+Write-Host "Pinned sherpa-onnx $version CPU runtime is ready."

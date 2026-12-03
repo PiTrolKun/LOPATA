@@ -13,7 +13,7 @@ internal static class VideoRuntime
         await ComponentLicenseGate.EnsureAsync("video.ffmpeg", token);
         using var input = typeof(VideoRuntime).Assembly.GetManifestResourceStream("AIHub.VideoEditorRuntimeManifest") ?? throw new IOException("VideoEditor.RuntimeMissing");
         var files = JsonSerializer.Deserialize<PinnedTreeFile[]>(input) ?? throw new IOException("VideoEditor.RuntimeMissing");
-        await RuntimeFileAudit.VerifyAsync("runtime.video-editor.ffmpeg", DirectoryPath, "8.1.3-video-editor-1", files, token);
+        await RuntimeFileAudit.VerifyAsync("runtime.video-editor.ffmpeg", DirectoryPath, "8.1.4-lopata-editor-814-1", files, token);
     }
     public static ProcessStartInfo Info(bool probe, IEnumerable<string> args)
     {

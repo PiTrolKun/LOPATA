@@ -10,7 +10,7 @@ namespace AIHub.Services;
 public sealed class MusicAudioRuntime(string directory)
 {
     public const string ComponentId = "music.audio";
-    public const string Revision = "ffmpeg-8.1-opus-1.5.2-lame-3.100-lopata-audio-1";
+    public const string Revision = "ffmpeg-8.1.4-opus-1.5.2-lame-3.100-lopata-audio-1";
     public static MusicAudioRuntime Default { get; } = new(Path.Combine(AppContext.BaseDirectory, "MusicAudioRuntime"));
     public async Task PrepareAsync(CancellationToken token)
     {
