@@ -197,7 +197,7 @@ def route_shot(selector, shot, references):
             "index": shot["index"], "performerVisible": shot["performerVisible"], "transition": shot["transition"]}
 
 
-def compose_prompt(composer, plan, shot, references, route):
+def compose_prompt(composer, plan, shot, references, route, *, preserve_legacy_text_rules=False):
     roles = plan.get("referenceRoles", [])
     if references and (not isinstance(roles, list) or len(roles) != len(references)):
         raise ValueError("Translated reference roles are missing from the montage plan.")
@@ -210,6 +210,13 @@ def compose_prompt(composer, plan, shot, references, route):
     # hard-coded Arabic lip-sync text, single-person assumption or wardrobe replacement.
     detail = composed[0].split("detailed_description:\n", 1)[1].split("\n\noverall_soundscape:", 1)[0]
     detail = detail.split(" Create symbolic cinematic B-roll only:", 1)[0]
+    if not preserve_legacy_text_rules:
+        legacy_text_rules = (
+            "No internal cuts, subtitles, captions, logos, watermarks, signs, or visible written text. "
+            "Any chalkboard, screen, poster, label, newspaper, or book is a completely blank, unmarked surface."
+        )
+        text_rules = "No internal cuts. Show only the on-screen text explicitly requested in the shot description."
+        detail = text_rules.join(detail.rsplit(legacy_text_rules, 1))
     detail = detail.replace("The target video uses a premium contemporary cinematic music-video style with physically credible live-action "
                             "movement, the directed scene lighting, and a consistent song-inspired palette.",
                             "Follow the global visual style above, the scene's directed lighting and a consistent palette; keep movement physically coherent.")
@@ -409,15 +416,19 @@ PRIOR_ADAPTERS = {
 }
 
 
-def compatible_identity(job, current):
-    path = contained(job, "montage-state.json")
-    if not path.exists():
-        return current
-    stored = read_document(path, maximum=None).get("identity")
+PRE_TEXT_POLICY_ADAPTER_SHA256 = "09fed9805dc7c983a6009ece522eeb8ea220aae234cdb9a4f69946a5423c3a07"
+PRE_STORAGE_MONTAGE_ADAPTER_SHA256 = "2302a708198e9d7741ff7236647c3e17d2e6fea2434fbdb89b84615db25af63a"
+LEGACY_TEXT_POLICY_ADAPTERS = (
+    PRE_TEXT_POLICY_ADAPTER_SHA256, PRE_STORAGE_MONTAGE_ADAPTER_SHA256, PRIOR_ADAPTERS["adapterSha256"],
+)
+
+
+def compatible_identity(stored, current):
     prior = {**current, **PRIOR_ADAPTERS}
-    pre_storage = {**current, "adapterSha256": "2302a708198e9d7741ff7236647c3e17d2e6fea2434fbdb89b84615db25af63a",
+    pre_storage = {**current, "adapterSha256": PRE_STORAGE_MONTAGE_ADAPTER_SHA256,
                    "motionAdapterSha256": PRE_STORAGE_ADAPTER_SHA256}
-    return stored if stored in (prior, pre_storage) else current
+    pre_text_policy = {**current, "adapterSha256": PRE_TEXT_POLICY_ADAPTER_SHA256}
+    return stored if stored in (prior, pre_storage, pre_text_policy) else current
 
 
 def verify_result(request, request_file, state, identity, actual_adapter, facts, receipts, previous_hash, duration):
@@ -457,12 +468,19 @@ def run(request, request_file=None, verify_only=False):
         director = load_module("lopata_anysong_director", files["director_parser.py"])
         selector, composer = director.MiniMaxH3ReferenceSelector(), director.MiniMaxH3PromptComposer()
         routes = [route_shot(selector, shot, references) for shot in shots]
-        prompts = [compose_prompt(composer, request["montagePlan"], shot, references, route) for shot, route in zip(shots, routes)]
+        state_path = contained(job, "montage-state.json")
+        stored = read_document(state_path, maximum=None).get("identity") if state_path.exists() else None
+        preserve_legacy_text_rules = (
+            isinstance(stored, dict) and stored.get("adapterSha256") in LEGACY_TEXT_POLICY_ADAPTERS
+        )
+        prompts = [compose_prompt(composer, request["montagePlan"], shot, references, route,
+                                  preserve_legacy_text_rules=preserve_legacy_text_rules)
+                   for shot, route in zip(shots, routes)]
         facts = reference_receipt(request)
         facts["referencePromptSha256"] = [hashlib.sha256(prompt.encode("utf-8")).hexdigest() for prompt in prompts]
         current_identity = operation_identity(request, duration, files, facts)
         actual_adapter = current_identity["adapterSha256"]
-        identity = compatible_identity(job, current_identity)
+        identity = compatible_identity(stored, current_identity)
         state = MontageState(job, identity, request.get("seed", -1), read_only=verify_only)
         native = None
         receipts, previous_hash = [], state.input_hash
