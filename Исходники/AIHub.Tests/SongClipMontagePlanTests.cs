@@ -429,6 +429,46 @@ public sealed class SongClipMontagePlanTests
         Assert.AreEqual(2, document.RootElement.GetProperty("lyricsLines").GetArrayLength());
     }
 
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task NumberedViewsOfOnePerformerReachACompletePlanAfterTargetedRepair(bool turbo)
+    {
+        using var fixture = new Fixture(15, references: true);
+        var pictures = Enumerable.Range(1, 3).Select(index =>
+            new SongClipReference($"attachments/view{index}.png", "performer", $"The same singer performing indoors · Variant {index}")).ToArray();
+        var attempt = fixture.Attempt with
+        {
+            Reference = pictures[0].File,
+            References = pictures,
+            Settings = new() { Motion = new() { Mode = SongClipDeno.Mode }, Deno = new(1080, 1920) { Accelerate = true, Turbo = turbo } }
+        };
+        var views = pictures.Select((reference, index) => new SongClipReferenceRole(index + 1, reference.Kind, reference.Description)).ToArray();
+        var replies = 0;
+        var targeted = false;
+        var plan = await fixture.Run((system, body, _, _) =>
+        {
+            var input = JsonNode.Parse(body)!;
+            if (input["slots"] is null) return Task.FromResult(new VideoStructuredAnswer(
+                JsonSerializer.Serialize(new { references = views }), Assistant));
+            targeted |= system.Contains("Shot 2 uses <Subject 1> but selects picture indices 2.", StringComparison.Ordinal);
+            var wrong = ++replies <= 2 && !targeted;
+            var reply = Reply(body);
+            var formatted = JsonNode.Parse(reply.Text)!;
+            foreach (var row in formatted["shots"]!.AsArray())
+            {
+                var index = row!["index"]!.GetValue<int>();
+                row["performerVisible"] = true;
+                row["referenceIndices"] = new JsonArray(index);
+                row["prompt"] = $"Shot {index}: <Subject {(wrong && index == 2 ? 1 : index)}> sings beside a studio window with warm light.";
+            }
+            return Task.FromResult(reply with { Text = formatted.ToJsonString() });
+        }, attempt: attempt);
+        Assert.IsTrue(targeted);
+        CollectionAssert.AreEqual(new[] { 1, 2, 3 }, plan.Shots.Select(shot => shot.ReferenceIndices.Single()).ToArray());
+        Assert.IsTrue(File.Exists(fixture.Plan));
+    }
+
     private static int First(string body) => JsonNode.Parse(body)!["slots"]![0]!["index"]!.GetValue<int>();
     private static int RegexCount(string value, string literal) => System.Text.RegularExpressions.Regex.Matches(value, System.Text.RegularExpressions.Regex.Escape(literal)).Count;
     private static SongClipReferenceRole[] Roles() => [new(1, "performer", "The singer performs while the cats from the song act nearby."),

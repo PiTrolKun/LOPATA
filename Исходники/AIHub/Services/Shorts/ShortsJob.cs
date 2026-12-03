@@ -120,7 +120,8 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
             // One item lets the existing worker continue its action using the preceding
             // take's video and audio context. It keeps the model loaded between passes.
             var images = owned.Select(x => Assets.Resolve(id, x.File)).ToArray();
-            var item = new VideoH3Item(id, id, Describe(draft.Prompt, images.Length), draft.Seconds, -1, images, [], [], "extend");
+            var item = new VideoH3Item(id, id, Describe(draft.Prompt, images.Length, draft.Images),
+                draft.Seconds, -1, images, [], [], "extend");
             description = VideoH3Job.CreateForItems(new() { Id = id }, JobFile(id), modelsRoot, connections,
                 VideoH3Catalog.ModelId, settings, [item], deno);
         }
@@ -147,9 +148,12 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
         return path;
     }
 
-    internal static string Describe(string prompt, int references) => references == 0 ? prompt.Trim() :
+    internal static string Describe(string prompt, int references, IReadOnlyList<ShortsReference>? descriptions = null) =>
+        references == 0 ? prompt.Trim() :
         prompt.Trim() + "\n\n" + string.Join("\n", Enumerable.Range(1, references)
-            .Select(index => $"Reference image {index} depicts character {index} in this video. Keep the appearance and clothing of this character consistent."));
+            .Select(index => descriptions is not null && !string.IsNullOrWhiteSpace(descriptions[index - 1].Description)
+                ? $"Reference image {index}: {descriptions[index - 1].Description.Trim()}"
+                : $"Reference image {index} depicts character {index} in this video. Keep the appearance and clothing of this character consistent."));
 
     internal static void Validate(ShortsDraft draft)
     {

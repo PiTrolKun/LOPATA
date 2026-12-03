@@ -1,4 +1,5 @@
 using System.IO;
+using System.Globalization;
 using AIHub.Services.VideoPreparation;
 
 namespace AIHub.Services.ExternalAgents;
@@ -13,6 +14,7 @@ internal static partial class AgentProjects
         public string Development { get; init; } = "";
         public string EnglishDevelopment { get; init; } = "";
         public ReferenceDraft[] References { get; init; } = [];
+        public bool SplitReferenceDescriptions { get; init; }
         public SceneDraft[] Scenes { get; init; } = [];
         public string? Model { get; init; }
         public DenoProjectOptions? Deno { get; init; }
@@ -35,16 +37,27 @@ internal static partial class AgentProjects
             }
             if (References.Length > 0)
             {
+                var descriptions = References.Select((reference, index) => reference is null
+                    ? throw new InvalidDataException("references must contain objects.")
+                    : new VideoReferenceDescription(index.ToString(CultureInfo.InvariantCulture), reference.Name, reference.Description ?? "")).ToArray();
+                var conflicts = VideoReferenceDescriptions.Find(descriptions);
+                if (conflicts.Length > 0 && !SplitReferenceDescriptions)
+                {
+                    var names = conflicts.Select(group => string.Join(", ", group.Select(index => $"#{index + 1} {descriptions[index].Name}")));
+                    throw new InvalidDataException("Identical reference descriptions in groups " + string.Join("; ", names)
+                        + ". Edit the descriptions or explicitly set splitReferenceDescriptions to true.");
+                }
+                if (SplitReferenceDescriptions)
+                    descriptions = VideoReferenceDescriptions.Split(descriptions, index => $"Variant {index}");
                 VideoReferences.Ensure(project).Choice = "create";
                 VideoReferencePlans.Ensure(project).Mode = "manual";
-                foreach (var reference in References)
+                foreach (var (reference, index) in References.Select((item, index) => (item, index)))
                 {
-                    if (reference is null) throw new InvalidDataException("references must contain objects.");
                     RequireText(reference.Name, "references.name");
                     RequireText(reference.Prompt, "references.prompt");
                     var item = VideoReferencePlans.AddDrawingPrompt(project);
                     item.Name = reference.Name;
-                    item.Brief = reference.Description;
+                    item.Brief = descriptions[index].Text;
                     item.Native = reference.Prompt;
                     item.English = reference.EnglishPrompt;
                 }

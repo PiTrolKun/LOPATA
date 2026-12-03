@@ -12,6 +12,7 @@ using AIHub.Models;
 using AIHub.Services;
 using AIHub.Services.Shorts;
 using AIHub.Services.VideoEditor;
+using AIHub.Services.VideoPreparation;
 using Button = System.Windows.Controls.Button;
 using CheckBox = System.Windows.Controls.CheckBox;
 using ComboBox = System.Windows.Controls.ComboBox;
@@ -483,6 +484,18 @@ internal sealed partial class ShortsControl : UserControl
         StopPreview();
         var draft = _draft;
         ShortsJob.Validate(draft);
+        var descriptions = draft.Images.Select(image =>
+            new VideoReferenceDescription(image.Path, Path.GetFileName(image.Path), image.Description)).ToArray();
+        var resolved = VideoReferenceDescriptionsWindow.Resolve(this, _localize, descriptions, required: draft.FromSong);
+        if (resolved is null) return;
+        if (resolved != descriptions)
+        {
+            Edit(draft with { References = draft.Images.Select((image, index) =>
+                image with { Description = resolved[index].Text }).ToArray() });
+            ReloadImages();
+            SaveDraft();
+            draft = _draft;
+        }
         var token = ApplicationBackgroundOperations.ExitToken;
         var previous = draft.JobId is { } id ? ShortsJob.Load(id) : null;
         var retry = previous is not null && !File.Exists(previous.Output);

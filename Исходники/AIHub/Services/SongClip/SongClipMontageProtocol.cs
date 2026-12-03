@@ -41,6 +41,8 @@ internal static class SongClipMontageProtocol
         You have not seen the pictures: never infer face, species, clothing or other appearance. Use exact <Subject N>
         labels for referenced subjects; the host binds them to images. referenceIndices contains ONLY applicable
         1-based picture indices, in source order. B-roll (performerVisible=false) MUST exclude every performer reference.
+        In <Subject N>, N is the input picture index, even when several pictures show the same person.
+        Every such N in a shot's prompt must also appear in that shot's referenceIndices.
         H3 accepts at most nine image inputs: fresh may select at most nine references, while match/continue may select
         at most eight because the previous-frame anchor occupies the final Picture slot. Never exceed that capacity.
         A visible referenced performer requires at least one performer index. If performer references exist, include
@@ -226,7 +228,15 @@ internal static class SongClipMontageProtocol
             throw error;
         }
         foreach (Match subject in Regex.Matches(shot.Prompt, @"<Subject\s+(\d+)>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            if (!int.TryParse(subject.Groups[1].Value, out var index) || !shot.ReferenceIndices.Contains(index)) throw new InvalidDataException(InvalidReply);
+        {
+            if (int.TryParse(subject.Groups[1].Value, out var index) && shot.ReferenceIndices.Contains(index)) continue;
+            var error = new InvalidDataException(InvalidReply);
+            var chosen = shot.ReferenceIndices.Length == 0 ? "no pictures" : "picture indices " + string.Join(", ", shot.ReferenceIndices);
+            error.Data[SongClipPlannerRecovery.RepairInstruction] =
+                $"Shot {shot.Index} uses <Subject {subject.Groups[1].Value}> but selects {chosen}. " +
+                "Each subject label must match a selected picture index, even for different views of the same performer.";
+            throw error;
+        }
         if (Regex.IsMatch(shot.Prompt, @"\b(?:subject_definitions|retention_analysis|detailed_description|overall_soundscape|non_diegetic_music)\s*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
             throw new InvalidDataException(InvalidReply);
     }

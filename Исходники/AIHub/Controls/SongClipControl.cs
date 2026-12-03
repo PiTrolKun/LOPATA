@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using AIHub.Models;
 using AIHub.Services;
 using AIHub.Services.SongClip;
+using AIHub.Services.VideoPreparation;
 using Button=System.Windows.Controls.Button;
 using ComboBox=System.Windows.Controls.ComboBox;
 using ListBox=System.Windows.Controls.ListBox;
@@ -190,6 +191,21 @@ public sealed partial class SongClipControl:UserControl
     {
         if(_busy||!Checkpoint()||_project.Song.Length==0)return;
         if(restored is null&&ApplicationBackgroundOperations.Current is { BlocksNewWork:true } background){background.ReportBlocked();_status.Text=_l("SongClip.OtherOperation");return;}
+        if (restoredAttempt is null)
+        {
+            var references = SongClipReferences.For(_project);
+            var descriptions = references.Select(reference => new VideoReferenceDescription(
+                reference.File, Path.GetFileName(_store.Resolve(_project.Id, reference.File)), reference.Description)).ToArray();
+            var resolved = VideoReferenceDescriptionsWindow.Resolve(this, _l, descriptions);
+            if (resolved is null) return;
+            if (resolved != descriptions)
+            {
+                _project.References = references.Select((reference, index) =>
+                    reference with { Description = resolved[index].Text }).ToArray();
+                _store.Save(_project);
+                RefreshReference();
+            }
+        }
         var attempt=SelectStartAttempt(restoredAttempt);
         if(!TryValidateStartAttempt(attempt))return;
         if (!SongClipAutomaticPreparation.PrepareIfNeeded(attempt, variant =>

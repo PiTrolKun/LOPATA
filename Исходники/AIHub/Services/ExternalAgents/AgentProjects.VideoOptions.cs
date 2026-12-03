@@ -73,6 +73,8 @@ internal static partial class AgentProjects
             case ScenarioNavigationCatalog.VideoGeneration:
                 Choices(properties["model"]!, VideoGeneratorPlan.AvailableCandidates.Select(c => c.Id), allowNull: true);
                 DescribeDeno(properties["deno"]!, "Selects Deno RTX for the H3 workspace.");
+                properties["splitReferenceDescriptions"]!["description"] =
+                    "Explicitly allow LOPATA to add variant numbers to identical reference descriptions. Defaults to false, which returns the conflicting references for manual editing.";
                 break;
             case ScenarioNavigationCatalog.VideoUpscale:
                 Choices(properties["preset"]!, ["manual", DenoOperation]);

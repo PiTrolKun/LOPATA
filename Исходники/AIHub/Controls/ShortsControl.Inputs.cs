@@ -115,18 +115,16 @@ internal sealed partial class ShortsControl
             var label = new TextBlock { Text = $"{index + 1}. {Path.GetFileName(reference.Path)}",
                 Margin = new(0, 0, 0, 4), TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
             form.Children.Add(label);
-            if (_draft.FromSong)
+            var hint = _localize(_draft.FromSong ? "Shorts.Performer" : "VideoRefCheck.ShortDescription");
+            var description = new TextBox { Text = reference.Description, ToolTip = hint };
+            AutomationProperties.SetName(description, hint);
+            description.TextChanged += (_, _) =>
             {
-                var description = new TextBox { Text = reference.Description, ToolTip = _localize("Shorts.Performer") };
-                AutomationProperties.SetName(description, _localize("Shorts.Performer"));
-                description.TextChanged += (_, _) =>
-                {
-                    var images = _draft.Images.ToArray();
-                    images[position] = images[position] with { Description = description.Text };
-                    Edit(_draft with { References = images });
-                };
-                form.Children.Add(description);
-            }
+                var images = _draft.Images.ToArray();
+                images[position] = images[position] with { Description = description.Text };
+                Edit(_draft with { References = images });
+            };
+            form.Children.Add(description);
             row.Children.Add(form);
             _imageRows.Children.Add(row);
         }

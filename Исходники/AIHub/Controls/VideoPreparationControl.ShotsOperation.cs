@@ -35,6 +35,7 @@ public sealed partial class VideoPreparationControl
         if (ConceptBusy || PendingConcept || _shotsStarting || _assistant is null) return;
         var p = Session.Project; var d = VideoShots.Ensure(p);
         if (automatic && (p.ExternalAgentProject || d.Attempted)) return;
+        if (!translation && !ResolveWorkshopReferenceDescriptions()) return;
         _drawingStage = false; _warmDeferred = false;
         d.Attempted = true; Session.Changed();
         _shotsStarting = true;
