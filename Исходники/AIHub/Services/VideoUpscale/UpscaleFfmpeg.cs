@@ -32,7 +32,7 @@ internal static class UpscaleFfmpeg
         using var stop = token.Register(() => { try { if (!process.HasExited) process.Kill(true); } catch (InvalidOperationException) { } });
         await process.WaitForExitAsync(CancellationToken.None); var error = await stderr; var output = await stdout;
         token.ThrowIfCancellationRequested();
-        if (process.ExitCode != 0) throw new IOException(operation + ".NativeFailed: " + error);
+        if (process.ExitCode != 0) throw VideoGenerationWorkerCrashException.FromExit(process.ExitCode, operation + ".NativeFailed: " + error);
         return output;
         static async Task<string> Read(StreamReader reader, Action<string>? lineRead = null) {
             StringBuilder tail = new();

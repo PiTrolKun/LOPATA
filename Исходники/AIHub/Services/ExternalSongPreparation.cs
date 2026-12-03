@@ -49,6 +49,7 @@ internal static class ExternalSongPreparation
             async ct =>
             {
                 try { return await PrepareAsync(request, progress, ct); }
+                catch (VideoGenerationWorkerCrashException) { throw; }
                 catch (Exception error) when (error is IOException or InvalidDataException or
                     JsonException or InvalidOperationException or UnauthorizedAccessException)
                 {

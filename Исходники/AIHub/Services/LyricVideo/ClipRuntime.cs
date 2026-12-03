@@ -39,7 +39,7 @@ internal static class ClipRuntime
             token.ThrowIfCancellationRequested(); throw new IOException("Video probe timed out.");
         }
         var text = await output; var error = await errors;
-        if (process.ExitCode != 0 || text.Length > 8 * 1024 * 1024) throw new IOException("Video probe failed: " + error[^Math.Min(1000, error.Length)..]);
+        if (process.ExitCode != 0 || text.Length > 8 * 1024 * 1024) throw VideoGenerationWorkerCrashException.FromExit(process.ExitCode, "Video probe failed: " + error[^Math.Min(1000, error.Length)..]);
         return text;
     }
     public static async Task<string> HashAsync(string path, CancellationToken token)

@@ -1,5 +1,7 @@
 using System.IO;
 using System.Text.Json;
+using AIHub.Models;
+using AIHub.Services;
 using AIHub.Services.SongClip;
 
 namespace AIHub.Tests;
@@ -7,6 +9,56 @@ namespace AIHub.Tests;
 [TestClass, DoNotParallelize]
 public sealed class SongClipWorkerRecoveryTests
 {
+    [TestMethod, TestCategory("InstalledRuntime")]
+    public async Task NativeWorkerExitResumesThroughTheDurableController()
+    {
+        var python = Environment.GetEnvironmentVariable("LOPATA_MONTAGE_STARTUP_PYTHON");
+        if (python is null) { Assert.Inconclusive("Explicit installed Python path required."); return; }
+        using var files = new VideoPreparationTests.TestFiles();
+        var request = files.File("request.json");
+        var job = Path.GetDirectoryName(request)!;
+        await File.WriteAllTextAsync(request, "{}");
+        var name = $"song-clip-crash-{Guid.NewGuid():N}.py";
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Tools", name);
+        await File.WriteAllTextAsync(fixture, """
+            import os, sys
+            from pathlib import Path
+
+            job = Path(sys.argv[-1]).parent
+            checkpoint = job / 'accepted'
+            if not checkpoint.exists():
+                checkpoint.write_text('saved first scene')
+                print('@motion {"kind":"chunk-start"}', flush=True)
+                os._exit(-1073741819)
+            (job / 'completed').write_text(checkpoint.read_text())
+            """);
+        var previous = ApplicationBackgroundOperations.Current;
+        var controller = new BackgroundOperationController(new BackgroundOperationStore(Path.Combine(job, "operation.json")));
+        ApplicationBackgroundOperations.Current = controller;
+        try
+        {
+            var attempts = 0;
+            var log = new List<string>();
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await controller.RunAsync(new BackgroundOperationState { Kind = H3MusicRunner.Kind, Title = "Test",
+                Input = JsonSerializer.SerializeToElement(request) }, async token =>
+            {
+                attempts++;
+                await H3MusicRunner.RunWorkerAsync(python, request, job, (_, detail) => log.Add(detail), token, worker: name);
+                return true;
+            }, () => Task.CompletedTask, deadline.Token);
+            Assert.AreEqual(2, attempts);
+            Assert.IsTrue(controller.State!.VideoCrashRetryUsed);
+            Assert.IsFalse(log.Contains("SongClip.RenderRetrying"));
+            Assert.AreEqual("saved first scene", await File.ReadAllTextAsync(Path.Combine(job, "completed")));
+        }
+        finally
+        {
+            ApplicationBackgroundOperations.Current = previous;
+            File.Delete(fixture);
+        }
+    }
+
     [TestMethod, TestCategory("InstalledRuntime")]
     [DataRow("OutOfMemoryError", "Injected allocation failure", true)]
     [DataRow("AcceleratorError", "CUDA error: unknown error\nCUDA kernel errors might be asynchronously reported", true)]

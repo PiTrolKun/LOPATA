@@ -113,7 +113,7 @@ internal static class UpscaleNative
             await process.WaitForExitAsync(CancellationToken.None); await stdout; var error = await stderr;
             journal?.WriteLine($"{DateTimeOffset.UtcNow:o} PID={process.Id} exit={process.ExitCode}");
             token.ThrowIfCancellationRequested();
-            if (process.ExitCode != 0) throw new IOException("VideoUpscale.NativeFailed (" + process.ExitCode + "): " + error);
+            if (process.ExitCode != 0) throw VideoGenerationWorkerCrashException.FromExit(process.ExitCode, "VideoUpscale.NativeFailed (" + process.ExitCode + "): " + error);
             ApplicationInspector.WorkerFinished(process);
         }
         catch (Exception error)

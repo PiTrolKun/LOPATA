@@ -57,6 +57,7 @@ public sealed class ClipWork
             Update("LyricVideo.Exported", 1, result); return result;
         }
         catch (OperationCanceledException) { Update("LyricVideo.Interrupted", 0); throw; }
+        catch (VideoGenerationWorkerCrashException) { throw; }
         catch (Exception error)
         {
             OwnedProcessRegistry.Log("music_video_failed", Kind, detail: error.GetType().Name);

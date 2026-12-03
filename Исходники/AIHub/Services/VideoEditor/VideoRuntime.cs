@@ -27,7 +27,7 @@ internal static class VideoRuntime
         using var cancel = token.Register(() => { try { if (!process.HasExited) process.Kill(true); } catch (InvalidOperationException) { } });
         await process.WaitForExitAsync(CancellationToken.None); var stdout = await output; var stderr = await errors;
         token.ThrowIfCancellationRequested();
-        if (process.ExitCode != 0) throw new IOException("VideoEditor.RuntimeFailed: " + stderr);
+        if (process.ExitCode != 0) throw VideoGenerationWorkerCrashException.FromExit(process.ExitCode, "VideoEditor.RuntimeFailed: " + stderr);
         return stdout;
     }
     private static async Task<string> ReadTail(StreamReader reader, Action<string>? line)

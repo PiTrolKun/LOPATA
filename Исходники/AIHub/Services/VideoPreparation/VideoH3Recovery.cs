@@ -6,7 +6,8 @@ using AIHub.Models;
 namespace AIHub.Services.VideoPreparation;
 
 /// <summary>Only a known native worker crash is retried; audit and unknown errors escape unchanged.</summary>
-internal sealed class VideoH3WorkerCrashException(string detail) : IOException(detail);
+internal sealed class VideoH3WorkerCrashException(string detail)
+    : VideoGenerationWorkerCrashException(detail, "VideoPrep.H3RetriesExhausted");
 
 internal static class VideoH3Recovery
 {
@@ -24,12 +25,12 @@ internal static class VideoH3Recovery
                 await attempt(Elapsed);
                 return;
             }
-            catch (VideoH3WorkerCrashException) when (!token.IsCancellationRequested && run.RetryAttempts < limit)
+            catch (VideoH3WorkerCrashException) when (!VideoGenerationWorkerCrashException.UsesDurableRetry && !token.IsCancellationRequested && run.RetryAttempts < limit)
             {
                 run.RetryAttempts++;
                 log("[H3 event] " + JsonSerializer.Serialize(new { kind = "retry", attempt = run.RetryAttempts, total = limit }));
             }
-            catch (VideoH3WorkerCrashException error) when (!token.IsCancellationRequested)
+            catch (VideoH3WorkerCrashException error) when (!VideoGenerationWorkerCrashException.UsesDurableRetry && !token.IsCancellationRequested)
             {
                 log("[H3 diagnostic] native-crash-retries-exhausted: " + error.Message);
                 throw new BackgroundOperationWaitingException("VideoPrep.H3RetriesExhausted");

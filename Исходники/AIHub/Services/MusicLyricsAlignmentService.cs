@@ -99,7 +99,12 @@ public sealed class MusicLyricsAlignmentService(ComponentManager? components = n
                     runtime = await ManagedPythonRuntime.ResolveAsync("cpu", token, log: Emit);
                     continue;
                 }
-                if (outcome.ExitCode != 0 || !File.Exists(resultPath)) throw new IOException("Lyrics acoustic search failed; see the saved worker log.");
+                if (outcome.ExitCode != 0 || !File.Exists(resultPath))
+                {
+                    const string detail = "Lyrics acoustic search failed; see the saved worker log.";
+                    throw VideoGenerationWorkerCrashException.UsesDurableRetry
+                        ? VideoGenerationWorkerCrashException.FromExit(outcome.ExitCode, detail) : new IOException(detail);
+                }
                 if (new FileInfo(resultPath).Length > 16_777_216) throw new InvalidDataException("Oversized acoustic result.");
                 var json = await File.ReadAllTextAsync(resultPath, token);
                 stages?.Report("ExternalSong.Timing");

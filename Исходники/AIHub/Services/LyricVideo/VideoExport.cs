@@ -76,7 +76,7 @@ internal static class VideoExport
                 process.StandardInput.Close();
                 using var finish = CancellationTokenSource.CreateLinkedTokenSource(token); finish.CancelAfter(TimeSpan.FromMinutes(2));
                 await process.WaitForExitAsync(finish.Token); var error = await errors; await stdout;
-                if (process.ExitCode != 0) throw new IOException(error.Length == 0 ? "Encoder failed." : error);
+                if (process.ExitCode != 0) throw VideoGenerationWorkerCrashException.FromExit(process.ExitCode, error.Length == 0 ? "Encoder failed." : error);
                 await VerifyAsync(temporary, options, length, tags, token);
                 await session.VerifySourceAsync(token);
                 token.ThrowIfCancellationRequested(); File.Move(temporary, destination);

@@ -64,7 +64,6 @@ internal sealed partial class VideoH3WorkspaceControl
         Number(basic, "H3Seed", S.Seed, -1, 9007199254740991, v => S.Seed = (long)v, true); Hint(basic, "H3SeedHint");
         Pick(basic, "H3Audio", S.AudioMode, ["native", "mute"], v => S.AudioMode = v);
         Pick(basic, "H3ReferenceSize", S.ReferenceSize, ["match", "max"], v => S.ReferenceSize = v); Hint(basic, "H3ReferenceSizeHint");
-        Preset(basic, "H3RetryCount", S.RetryCount, [1, 2, 3, 4, 5], v => S.RetryCount = (int)v);
         if (S.Turbo != "off" || !string.IsNullOrEmpty(S.ContentLoraFile))
         {
             basic.Children.Add(Label(T("H3LegacySettings")));

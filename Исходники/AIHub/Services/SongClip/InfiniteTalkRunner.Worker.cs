@@ -35,7 +35,7 @@ internal static partial class InfiniteTalkRunner
                 progress(Math.Clamp(fraction,0,.98),value.GetRawText());
             }
             await process.WaitForExitAsync(CancellationToken.None);await stderr;token.ThrowIfCancellationRequested();
-            if(process.ExitCode!=0)throw new IOException("InfiniteTalk: "+diagnostics);
+            if (process.ExitCode != 0) throw VideoGenerationWorkerCrashException.FromExit(process.ExitCode, "InfiniteTalk: " + diagnostics);
             if(!File.Exists(Path.Combine(job,action=="--analyze"?"infinitetalk-analysis.json":"worker-result.json")))
                 throw new InvalidDataException("SongClip.InfiniteResultInvalid");
             ApplicationInspector.WorkerFinished(process);

@@ -5,7 +5,8 @@ using AIHub.Models;
 
 namespace AIHub.Services.VideoPreparation;
 
-internal sealed class VideoVaceWorkerCrashException(string detail) : IOException(detail);
+internal sealed class VideoVaceWorkerCrashException(string detail)
+    : VideoGenerationWorkerCrashException(detail, "VideoPrep.VaceRetriesExhausted");
 
 /// <summary>Retries only a reaped native crash; component/audit/validation failures never enter an automatic loop.</summary>
 internal static class VideoVaceRecovery
@@ -19,12 +20,12 @@ internal static class VideoVaceRecovery
             token.ThrowIfCancellationRequested(); var before = run.GenerationSeconds; var clock = Stopwatch.StartNew();
             double Elapsed() => before + clock.Elapsed.TotalSeconds;
             try { await attempt(Elapsed); return; }
-            catch (VideoVaceWorkerCrashException) when (!token.IsCancellationRequested && run.RetryAttempts < limit)
+            catch (VideoVaceWorkerCrashException) when (!VideoGenerationWorkerCrashException.UsesDurableRetry && !token.IsCancellationRequested && run.RetryAttempts < limit)
             {
                 run.RetryAttempts++;
                 log("[VACE event] " + JsonSerializer.Serialize(new { kind = "retry", attempt = run.RetryAttempts, total = limit }));
             }
-            catch (VideoVaceWorkerCrashException) when (!token.IsCancellationRequested)
+            catch (VideoVaceWorkerCrashException) when (!VideoGenerationWorkerCrashException.UsesDurableRetry && !token.IsCancellationRequested)
             { throw new BackgroundOperationWaitingException("VideoPrep.VaceRetriesExhausted"); }
             finally { run.GenerationSeconds = Elapsed(); await commit(); }
             await Task.Delay(TimeSpan.FromSeconds(2), token);

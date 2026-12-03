@@ -25,6 +25,7 @@ public sealed record BackgroundOperationState
     public IReadOnlyList<BackgroundOperationNotice> Notices { get; init; } = [];
     public double ElapsedSeconds { get; init; }
     public string? Detail { get; init; }
+    public bool VideoCrashRetryUsed { get; init; }
     public int InspectorAttempts { get; init; }
     public InspectorEvent? LastInspectorFailure { get; init; }
     public string? InspectorPreflightWarning { get; init; }

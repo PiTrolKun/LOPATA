@@ -212,7 +212,7 @@ internal static class H3MusicRunner
         internal bool PreferOffload => kind == "OutOfMemoryError"
             || started && kind == "AcceleratorError" && workerError?.StartsWith("CUDA error: unknown error", StringComparison.Ordinal) == true;
 
-        internal bool CanRetry => PreferOffload || (started && kind is null && code == unchecked((int)0xC0000005));
+        internal bool CanRetry => PreferOffload || (started && kind is null && code == VideoGenerationWorkerCrashException.AccessViolation);
     }
 
     private static async Task RunWorkerOnceAsync(string python, string request, string job,
@@ -311,8 +311,10 @@ internal static class H3MusicRunner
                     throw error;
                 }
                 if (workerError is "SongClip.DenoGpuRequired" or "SongClip.DenoAccelerateUnavailable") throw new IOException(workerError);
-                throw new WorkerFailure(process.ExitCode, failureType, started, workerError,
-                    $"{label} (0x{process.ExitCode:X8}) {workerError ?? diagnostics.ToString()}".TrimEnd());
+                var detail = $"{label} (0x{process.ExitCode:X8}) {workerError ?? diagnostics.ToString()}".TrimEnd();
+                if (process.ExitCode == VideoGenerationWorkerCrashException.AccessViolation && VideoGenerationWorkerCrashException.UsesDurableRetry)
+                    throw new VideoGenerationWorkerCrashException(detail);
+                throw new WorkerFailure(process.ExitCode, failureType, started, workerError, detail);
             }
             if (worker is null && !File.Exists(Path.Combine(job, analyze ? "montage-analysis.json" : "worker-result.json"))) throw new InvalidDataException("H3 music worker did not commit its result.");
             ApplicationInspector.WorkerFinished(process);

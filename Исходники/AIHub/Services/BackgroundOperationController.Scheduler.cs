@@ -37,6 +37,14 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
     public bool HasPending { get { lock (_gate) return _selected?.HasPending == true; } }
     public bool CanRestore { get { lock (_gate) return _selected?.State is { } state && _restorers.ContainsKey(state.Kind); } }
     internal bool IsInOperationScope { get { lock (_gate) return _jobs.Values.Any(job => job.IsInOperationScope); } }
+    internal bool IsInVideoRetryScope
+    {
+        get
+        {
+            lock (_gate) return _jobs.Values.Any(job => job.IsInOperationScope
+                && job.State is { } state && VideoGenerationWorkerCrashException.SupportsRetry(state.Kind));
+        }
+    }
     public BackgroundOperationState? State { get { lock (_gate) return VisibleState(); } }
     public IReadOnlyList<BackgroundOperationState> PausedOperations
     { get { lock (_gate) return _jobs.Values.Where(job => job.HasPending && Parked(job)).Select(job => job.State!).OrderBy(state => state.UpdatedUtc).ToArray(); } }

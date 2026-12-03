@@ -22,7 +22,6 @@ internal sealed partial class VideoVaceWorkspaceControl
         Hint(basic, "NativeFormatHint");
         Preset(basic, "Steps", S.Steps, [8, 12, 16, 20, 24, 32, 40, 50], v => S.Steps = (int)v);
         Number(basic, "Seed", S.Seed, -1, 9007199254740991, value => S.Seed = (long)value);
-        Preset(basic, "RetryCount", S.RetryCount, [1, 2, 3, 4, 5], v => S.RetryCount = (int)v);
         var continuity = Group(_settings, "Continuity");
         Preset(continuity, "ContextFrames", S.ContextFrames, [5, 9, 13, 17, 25], v => S.ContextFrames = (int)v); Hint(continuity, "ContextHint");
         var memory = Group(_settings, "Memory");

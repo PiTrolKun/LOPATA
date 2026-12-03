@@ -74,7 +74,9 @@ public sealed class ExternalAgentVideoOptionsTests
         {
             var result = Save(ScenarioNavigationCatalog.Shorts, "{\"title\":\"Draft\",\"prompt\":\"A desk\"" + settings + "}", folder.Path);
             var project = store.Load(Text(result, "projectId"));
-            Assert.AreEqual(expected, ShortsGenerationProfile.FromDraft(project.Workspace));
+            var pinned = expected with { VisualEnhancerVersion = expected.Deno ? null : UpscaleComponents.VisualEnhancerCurrent,
+                MaintenanceComfy = VideoH3RuntimeCatalog.UsesMaintenanceComfy };
+            Assert.AreEqual(pinned, ShortsGenerationProfile.FromDraft(project.Workspace));
             if (expected is { Turbo: true, FromSong: false }) Assert.IsFalse(project.Workspace.AccelerateDeno);
             Assert.IsTrue(project.ExternalAgentProject);
         }

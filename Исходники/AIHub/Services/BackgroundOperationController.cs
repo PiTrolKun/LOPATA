@@ -128,7 +128,8 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             if (_state is { Phase: not (BackgroundOperationPhase.Completed or BackgroundOperationPhase.Failed or BackgroundOperationPhase.Canceled) }
                 && _state.Id != input.Id) throw new InvalidOperationException("Resume or discard the pending operation first.");
             if (_state is { } same && same.Id == input.Id)
-                input = input with { InspectorAttempts = same.InspectorAttempts, LastInspectorFailure = same.LastInspectorFailure };
+                input = input with { InspectorAttempts = same.InspectorAttempts, LastInspectorFailure = same.LastInspectorFailure,
+                    VideoCrashRetryUsed = same.VideoCrashRetryUsed || input.VideoCrashRetryUsed };
             Persist(input with { Phase = BackgroundOperationPhase.Running, UserPaused = false, RequiresDecision = false, Detail = null,
                 InspectorPreflightWarning = null,
                 Notice = _state?.Notice ?? input.Notice, Notices = _state?.Notices ?? input.Notices,
@@ -154,6 +155,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                 execution = null;
                 try
                 {
+                    attempt.Token.ThrowIfCancellationRequested();
                     execution = await ApplicationInspector.BeginAttemptAsync(input.Kind, null, null, attempt.Token);
                     result = await execute(attempt.Token);
                     execution.Succeed();
@@ -161,6 +163,19 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                 catch (OperationCanceledException error) when (!lifetime.IsCancellationRequested && PauseRequested)
                 {
                     if (execution is not null) await execution.FailAsync(error, attempt.Token);
+                }
+                catch (VideoGenerationWorkerCrashException error) when (VideoGenerationWorkerCrashException.SupportsRetry(input.Kind))
+                {
+                    lifetime.ThrowIfCancellationRequested();
+                    var retry = ReserveVideoCrashRetry(attempt.Token);
+                    if (!retry && !PauseRequested) throw;
+                    if (execution is not null) await execution.FailAsync(error, attempt.Token);
+                    if (retry)
+                    {
+                        NotifyChanged();
+                        await releaseModels();
+                        continue;
+                    }
                 }
                 lifetime.ThrowIfCancellationRequested();
                 BackgroundOperationNotice? notice = null;
@@ -176,7 +191,8 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                         var notices = notice is null ? _state!.Notices : _state!.Notices.Where(n => n.Id != notice.Id).Append(notice).ToArray();
                         Persist(_state! with { Phase = BackgroundOperationPhase.Completed, NeedsAttention = notice is not null || _state!.NeedsAttention,
                             Notice = notice ?? _state!.Notice, Notices = notices,
-                            ElapsedSeconds = seconds, UserPaused = false });
+                            ElapsedSeconds = seconds, UserPaused = false,
+                            Detail = _state.Detail == "VideoGeneration.AutoContinuing" ? null : _state.Detail });
                         _attempt = null;
                     }
                 }
@@ -221,7 +237,8 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             var deferred = error as InspectorDeferredException;
             if (!emergencyStop && deferred is null) ComponentAuditFailures.Report(error);
             var terminal = error is BackgroundOperationFailedException && !emergencyStop;
-            if ((terminal || deferred is not null) && !emergencyStop) {
+            var videoWorkerStopped = error is VideoGenerationWorkerCrashException && VideoGenerationWorkerCrashException.SupportsRetry(input.Kind);
+            if ((terminal || deferred is not null || videoWorkerStopped) && !emergencyStop) {
                 try { await releaseModels(); }
                 catch (Exception releaseError) {
                     terminal = false; // Do not advertise a free model gate when retirement was not confirmed.
@@ -267,7 +284,12 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
     private static bool IsFinal(BackgroundOperationPhase phase) => phase is BackgroundOperationPhase.Completed or BackgroundOperationPhase.Failed or BackgroundOperationPhase.Canceled;
 
     private static string FailureDetail(Exception error) =>
-        error is BackgroundOperationWaitingException or BackgroundOperationFailedException ? error.Message : error.GetType().Name;
+        error switch
+        {
+            VideoGenerationWorkerCrashException crash => crash.StatusKey,
+            BackgroundOperationWaitingException or BackgroundOperationFailedException => error.Message,
+            _ => error.GetType().Name
+        };
     private void NotifyChanged()
     {
         foreach (Action listener in Changed?.GetInvocationList() ?? [])

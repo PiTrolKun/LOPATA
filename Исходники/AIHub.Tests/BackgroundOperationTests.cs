@@ -51,6 +51,116 @@ public sealed class BackgroundOperationTests
     }
 
     [TestMethod]
+    [DataRow("video.h3.generate")]
+    [DataRow("video.vace13.generate")]
+    [DataRow("video.shorts")]
+    [DataRow("song.clip.h3_music_context")]
+    [DataRow("song.clip.glitchframe")]
+    [DataRow("song.clip.infinitetalk")]
+    [DataRow("music.video")]
+    [DataRow("video.external-song")]
+    [DataRow("video.editor")]
+    [DataRow("video-upscale")]
+    [DataRow("video-upscale-partial")]
+    public async Task VideoCrashRetriesOnceAndKeepsTheCompletedStage(string kind)
+    {
+        var controller = new BackgroundOperationController(Store);
+        var completedStages = 0;
+        var attempts = 0;
+        var retired = 0;
+        var result = await controller.RunAsync(Input() with { Kind = kind }, _ =>
+        {
+            if (controller.State!.Checkpoint is null)
+            {
+                completedStages++;
+                controller.SaveCheckpoint(7);
+            }
+            if (++attempts == 1) throw VideoGenerationWorkerCrashException.FromExit(unchecked((int)0xC0000005), "native crash");
+            Assert.AreEqual(1, retired);
+            Assert.IsTrue(Store.Load()!.VideoCrashRetryUsed);
+            Assert.AreEqual(7, controller.State!.Checkpoint!.Value.GetInt32());
+            return Task.FromResult("done");
+        }, () => { retired++; return Task.CompletedTask; }, CancellationToken.None);
+        Assert.AreEqual("done", result);
+        Assert.AreEqual(2, attempts);
+        Assert.AreEqual(1, completedStages);
+    }
+
+    [TestMethod]
+    public async Task RepeatedVideoCrashWaitsAndReloadDoesNotResetTheRetry()
+    {
+        var controller = new BackgroundOperationController(Store);
+        var input = Input() with { Kind = "video.shorts" };
+        var attempts = 0;
+        Task<int> Crash(CancellationToken _)
+        {
+            attempts++;
+            throw new VideoGenerationWorkerCrashException("native crash");
+        }
+        await Assert.ThrowsExactlyAsync<VideoGenerationWorkerCrashException>(() =>
+            controller.RunAsync(input, Crash, () => Task.CompletedTask, CancellationToken.None));
+        Assert.AreEqual(2, attempts);
+        Assert.AreEqual(BackgroundOperationPhase.Waiting, Store.Load()!.Phase);
+        Assert.AreEqual("VideoGeneration.WorkerCrashWaiting", Store.Load()!.Detail);
+        var restarted = new BackgroundOperationController(Store);
+        restarted.Load();
+        restarted.Register(input.Kind, async (state, token) =>
+            await restarted.RunAsync(state, Crash, () => Task.CompletedTask, token));
+        await Assert.ThrowsExactlyAsync<VideoGenerationWorkerCrashException>(() => restarted.ResumeAsync(CancellationToken.None));
+        Assert.AreEqual(3, attempts);
+        Assert.IsTrue(Store.Load()!.VideoCrashRetryUsed);
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task WorkspaceWorkerUsesTheSameBudgetAsTheController(bool vace)
+    {
+        var controller = new BackgroundOperationController(Store);
+        var current = ApplicationBackgroundOperations.Current;
+        ApplicationBackgroundOperations.Current = controller;
+        var attempts = 0;
+        var commits = 0;
+        Task Commit() { commits++; return Task.CompletedTask; }
+        try
+        {
+            var kind = vace ? "video.vace13.generate" : "video.h3.generate";
+            await Assert.ThrowsAsync<VideoGenerationWorkerCrashException>(() =>
+                controller.RunAsync(Input() with { Kind = kind }, async token =>
+                {
+                    if (vace)
+                        await AIHub.Services.VideoPreparation.VideoVaceRecovery.RunAsync(new(), 5, _ =>
+                        { attempts++; throw new AIHub.Services.VideoPreparation.VideoVaceWorkerCrashException("VACE"); }, Commit, _ => { }, token);
+                    else
+                        await AIHub.Services.VideoPreparation.VideoH3Recovery.RunAsync(new(), 5, _ =>
+                        { attempts++; throw new AIHub.Services.VideoPreparation.VideoH3WorkerCrashException("H3"); }, Commit, _ => { }, token);
+                    return true;
+                }, () => Task.CompletedTask, CancellationToken.None));
+            Assert.AreEqual(2, attempts);
+            Assert.AreEqual(2, commits);
+            Assert.IsTrue(Store.Load()!.VideoCrashRetryUsed);
+        }
+        finally { ApplicationBackgroundOperations.Current = current; }
+    }
+
+    [TestMethod]
+    [DataRow("video.shorts", 1)]
+    [DataRow("test.queue", unchecked((int)0xC0000005))]
+    public async Task OtherFailuresDoNotUseVideoRetry(string kind, int exitCode)
+    {
+        var attempts = 0;
+        var controller = new BackgroundOperationController(Store);
+        await Assert.ThrowsAsync<IOException>(() => controller.RunAsync<int>(Input() with { Kind = kind }, _ =>
+        {
+            attempts++;
+            throw VideoGenerationWorkerCrashException.FromExit(exitCode, "test failure");
+        }, () => Task.CompletedTask, CancellationToken.None));
+        Assert.AreEqual(1, attempts);
+        Assert.IsFalse(Store.Load()!.VideoCrashRetryUsed);
+    }
+
+    [TestMethod]
     public void RestartRestoresWaitingWithoutOverridingExplicitPause()
     {
         Store.Save(Input() with { Phase = BackgroundOperationPhase.Running, UserPaused = true, Checkpoint = JsonSerializer.SerializeToElement(4) });

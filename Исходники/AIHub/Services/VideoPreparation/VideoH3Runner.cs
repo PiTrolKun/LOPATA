@@ -181,7 +181,7 @@ internal static class VideoH3Runner
                 else if (kind == "probe") done = true;
             }
             await process.WaitForExitAsync(CancellationToken.None); await stderr; token.ThrowIfCancellationRequested();
-            if (process.ExitCode == unchecked((int)0xC0000005))
+            if (process.ExitCode == VideoGenerationWorkerCrashException.AccessViolation)
                 throw new VideoH3WorkerCrashException("VideoPrep.H3RuntimeFailed: native access violation\n" + errors);
             if (workerError == "SongClip.DenoAccelerateUnavailable" && profile?.Turbo == true)
                 workerError = "SongClip.DenoTurboUnavailable";

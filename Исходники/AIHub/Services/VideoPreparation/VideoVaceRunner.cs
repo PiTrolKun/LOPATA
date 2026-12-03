@@ -118,7 +118,7 @@ internal static class VideoVaceRunner
                 else if (kind == "probe" && probeOnly) done = true;
             }
             await process.WaitForExitAsync(CancellationToken.None); await stderr; token.ThrowIfCancellationRequested();
-            if (process.ExitCode == unchecked((int)0xC0000005)) throw new VideoVaceWorkerCrashException("VideoPrep.VaceRuntimeFailed: " + errors);
+            if (process.ExitCode == VideoGenerationWorkerCrashException.AccessViolation) throw new VideoVaceWorkerCrashException("VideoPrep.VaceRuntimeFailed: " + errors);
             if (process.ExitCode != 0 || !done)
                 throw new IOException(workerError?.StartsWith("VideoPrep.", StringComparison.Ordinal) == true
                     ? workerError : "VideoPrep.VaceRuntimeFailed: " + workerError + "\n" + errors);

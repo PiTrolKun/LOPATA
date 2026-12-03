@@ -14,6 +14,7 @@ public partial class MainWindow
     private readonly CancellationTokenSource _backgroundLifetime = new();
     private bool _backgroundCommandRunning;
     private Guid _shownBackgroundDiagnosis;
+    private string? _videoRecoveryStatus;
     private bool _applicationReady;
     internal bool CanStartInTray => _applicationTray?.IsAvailable == true;
     internal void OpenFromSecondInstance() { CompleteApplicationStartup(); RestoreFromTray(); }
@@ -205,8 +206,20 @@ public partial class MainWindow
     private void RefreshBackgroundTray()
     {
         var state = _backgroundOperations?.State;
+        var recoveryKey = state switch
+        {
+            { Phase: BackgroundOperationPhase.Running, Detail: "VideoGeneration.AutoContinuing" } => state.Detail,
+            { Phase: BackgroundOperationPhase.Waiting, Detail: { } detail } when VideoGenerationWorkerCrashException.IsWaitingStatus(detail) => detail,
+            _ => null
+        };
+        if (recoveryKey is not null) StatusText.Text = _videoRecoveryStatus = L(recoveryKey);
+        else if (_videoRecoveryStatus is { } shown)
+        {
+            if (StatusText.Text == shown) StatusText.Text = "";
+            _videoRecoveryStatus = null;
+        }
         if (IsActive && state is { Phase: BackgroundOperationPhase.Waiting or BackgroundOperationPhase.Paused or BackgroundOperationPhase.Failed,
-                LastInspectorFailure: { } issue } && issue.Id != _shownBackgroundDiagnosis &&
+                LastInspectorFailure: { } issue } && !VideoGenerationWorkerCrashException.IsWaitingStatus(state.Detail) && issue.Id != _shownBackgroundDiagnosis &&
             (ImageGenerationNativeFiles.IsFileFailure(state.Detail) ? L(state.Detail!) : ApplicationInspector.Explain(issue)) is { } reason)
         {
             _shownBackgroundDiagnosis = issue.Id;

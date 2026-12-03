@@ -50,8 +50,14 @@ internal static class ShortsFadePipe
 
             token.ThrowIfCancellationRequested();
             if (decoder.ExitCode != 0 || encoder.ExitCode != 0 || pipeFailure is not null)
-                throw new IOException($"VideoEditor.RuntimeFailed: FFV1 decode {decoder.ExitCode}: {await decodeErrors}\n" +
-                    $"Shorts encode {encoder.ExitCode}: {await encodeErrors}", pipeFailure);
+            {
+                var detail = $"VideoEditor.RuntimeFailed: FFV1 decode {decoder.ExitCode}: {await decodeErrors}\n" +
+                    $"Shorts encode {encoder.ExitCode}: {await encodeErrors}";
+                if (decoder.ExitCode == VideoGenerationWorkerCrashException.AccessViolation ||
+                    encoder.ExitCode == VideoGenerationWorkerCrashException.AccessViolation)
+                    throw new VideoGenerationWorkerCrashException(detail);
+                throw new IOException(detail, pipeFailure);
+            }
         }
         finally
         {
