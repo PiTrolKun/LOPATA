@@ -42,8 +42,6 @@ public partial class MainWindow
         _imageShellIntegrationInitialized = true;
         try
         {
-            ImageShellRegistration()?.Apply(_appSettings.Behavior.ImageShellIntegrationEnabled,
-                L("WindowsIntegration.Menu"), L("WindowsIntegration.WebP"), L("WindowsIntegration.Upscale2"));
             AudioShellRegistration()?.Apply(_appSettings.Behavior.ImageShellIntegrationEnabled,
                 L("WindowsIntegration.Menu"), L("AudioShell.Title"));
             VideoConverterShellRegistration()?.Apply(_appSettings.Behavior.ImageShellIntegrationEnabled,
@@ -67,10 +65,11 @@ public partial class MainWindow
     {
         if (_refreshingSettingsWorkspace) return;
         var previous = _appSettings.Behavior.ImageShellIntegrationEnabled;
-        var registration = ImageShellRegistration();
+        var books = BookShellRegistration();
+        var booksEnabled = BookShellIntegration.ResolveEnabled(_appSettings.Behavior.BookShellIntegrationEnabled, books?.IsEnabled == true);
         try
         {
-            registration?.Apply(enabled, L("WindowsIntegration.Menu"), L("WindowsIntegration.WebP"), L("WindowsIntegration.Upscale2"));
+            books?.Apply(booksEnabled, L, ImageShellCommands(enabled));
             AudioShellRegistration()?.Apply(enabled, L("WindowsIntegration.Menu"), L("AudioShell.Title"));
             VideoConverterShellRegistration()?.Apply(enabled, L("WindowsIntegration.Menu"), L("VideoConverter.Shell"));
             _appSettings.Behavior.ImageShellIntegrationEnabled = enabled;
@@ -81,7 +80,7 @@ public partial class MainWindow
             _appSettings.Behavior.ImageShellIntegrationEnabled = previous;
             try
             {
-                registration?.Apply(previous, L("WindowsIntegration.Menu"), L("WindowsIntegration.WebP"), L("WindowsIntegration.Upscale2"));
+                books?.Apply(booksEnabled, L, ImageShellCommands(previous));
                 AudioShellRegistration()?.Apply(previous, L("WindowsIntegration.Menu"), L("AudioShell.Title"));
                 VideoConverterShellRegistration()?.Apply(previous, L("WindowsIntegration.Menu"), L("VideoConverter.Shell"));
             }
@@ -102,6 +101,10 @@ public partial class MainWindow
         if (_imageShellIntegrationInitialized && _imageShellIntegrationLanguage != _appSettings.LanguageCode) ApplyImageShellIntegration();
     }
 
+    private BookImageShellCommands? ImageShellCommands(bool enabled) => ImageShellRegistration() is { } image
+        ? new(image, enabled, L("WindowsIntegration.Menu"), L("WindowsIntegration.WebP"), L("WindowsIntegration.Upscale2"))
+        : null;
+
     private void ApplyBookShellIntegration()
     {
         var registration = BookShellRegistration();
@@ -110,7 +113,7 @@ public partial class MainWindow
         {
             var enabled = BookShellIntegration.ResolveEnabled(_appSettings.Behavior.BookShellIntegrationEnabled, registration.IsEnabled);
             // Re-register enabled owned keys to refresh the old menu title and current language.
-            registration.Apply(enabled, L);
+            registration.Apply(enabled, L, ImageShellCommands(_appSettings.Behavior.ImageShellIntegrationEnabled));
             if (_appSettings.Behavior.BookShellIntegrationEnabled is null)
             {
                 _appSettings.Behavior.BookShellIntegrationEnabled = enabled;
@@ -132,14 +135,14 @@ public partial class MainWindow
         var previousRegistration = registration?.IsEnabled ?? false;
         try
         {
-            registration?.Apply(enabled, L);
+            registration?.Apply(enabled, L, ImageShellCommands(_appSettings.Behavior.ImageShellIntegrationEnabled));
             _appSettings.Behavior.BookShellIntegrationEnabled = enabled;
             _appSettingsStore.Save(_appSettings);
         }
         catch (Exception error)
         {
             _appSettings.Behavior.BookShellIntegrationEnabled = previous;
-            try { registration?.Apply(previousRegistration, L); }
+            try { registration?.Apply(previousRegistration, L, ImageShellCommands(_appSettings.Behavior.ImageShellIntegrationEnabled)); }
             catch (Exception restoreError) { OwnedProcessRegistry.Log("book_shell_restore_failed", "WindowsIntegration", detail: restoreError.GetType().Name); }
             OwnedProcessRegistry.Log("book_shell_setting_failed", "WindowsIntegration", detail: error.GetType().Name);
             _refreshingSettingsWorkspace = true;

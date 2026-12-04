@@ -39,6 +39,12 @@ public static class MusicLyricsTimingMetadata
         if (!PayloadHash(bytes).Equals(value.AudioPayloadHash, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Timed lyrics belong to different audio.");
         var values = new Dictionary<string, string> { [JsonTag] = JsonSerializer.Serialize(value.Portable()), [LrcTag] = Lrc(value) };
+        await WriteTagsCopyAsync(bytes, destination, values, token);
+    }
+
+    internal static async Task WriteTagsCopyAsync(byte[] bytes, string destination, Dictionary<string, string> values,
+        CancellationToken token)
+    {
         var result = Rewrite(bytes, values);
         if (PayloadHash(result) != PayloadHash(bytes)) throw new InvalidDataException("Timed metadata changed audio payload.");
         var read = Tags(result);

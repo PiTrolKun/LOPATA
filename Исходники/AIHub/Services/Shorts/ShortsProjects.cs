@@ -85,6 +85,9 @@ internal sealed class ShortsProjects(string root, bool managed = false)
         return projects.OrderByDescending(project => project.CreatedAt).ToArray();
     }
 
+    internal string CharacterAttachments(string id, string? output) =>
+        Path.Combine(Path.GetDirectoryName(ProjectPath(id, output ?? ""))!, "character-images", id);
+
     internal ShortsProject? FindOwner(string? owner, string jobId)
     {
         if (owner is null) return List().SingleOrDefault(project => project.Steps.Any(step => step.JobId == jobId));

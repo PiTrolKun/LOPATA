@@ -229,8 +229,17 @@ public sealed partial class SongClipControl:UserControl
             _store.EnsureAttemptSnapshot(attempt);
             _project.PendingAttemptId=attempt.Id;_store.Save(_project);
             var result=await ApplicationBackgroundOperations.RunAsync(attempt.Model==InfiniteTalkRunner.ModelId?InfiniteTalkRunner.Kind:attempt.Model=="h3_music_context"?H3MusicRunner.Kind:SongClipAttempt.Kind,EngineName(attempt.Model),attempt.ProjectId,attempt,
-                async ct => await _store.PublishAsync(attempt.ProjectId,
-                    await RunEngineAsync(attempt, QueueGenerationProgress, ct, preview), ct),_cancel.Token,restored);
+                async ct =>
+                {
+                    var published = await _store.PublishAsync(attempt.ProjectId,
+                        await RunEngineAsync(attempt, QueueGenerationProgress, ct, preview), ct);
+                    if (GenerationHistory.CurrentMeasure is { } history)
+                    {
+                        history.ProjectName = _project.Name;
+                        history.Outputs = GenerationHistory.MediaPaths([_store.Resolve(attempt.ProjectId, published.File)]);
+                    }
+                    return published;
+                },_cancel.Token,restored,historyProjectName: _project.Name);
             if(!_project.Results.Any(r=>r.Id==result.Id))_project.Results.Add(result);_project.PendingAttemptId="";_store.Save(_project);_store.ReleasePublished(_project.Id, result);_stage=_l("SongClip.Complete");_fraction=1;
         }catch(OperationCanceledException){if(_stopRequested){_project.PendingAttemptId="";_store.Save(_project);}_stage=_l("SongClip.Canceled");}
         catch(AIHub.Services.VideoPreparation.VideoStructuredContextException error)

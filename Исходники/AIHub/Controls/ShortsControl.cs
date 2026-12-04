@@ -11,6 +11,8 @@ using AIHub.Controls.VideoUpscale;
 using AIHub.Models;
 using AIHub.Services;
 using AIHub.Services.Shorts;
+using AIHub.Controls.Characters;
+using AIHub.Services.Characters;
 using AIHub.Services.VideoEditor;
 using AIHub.Services.VideoPreparation;
 using Button = System.Windows.Controls.Button;
@@ -101,7 +103,10 @@ internal sealed partial class ShortsControl : UserControl
         _songPanel.Children.Add(_preview);
         _promptPanel.Children.Add(Label("Shorts.Prompt"));
         _promptPanel.Children.Add(_prompt);
-        _inputs.Children.Add(Action("Shorts.AddImages", "AddImages", ChooseImagesAsync));
+        var imageActions = new WrapPanel();
+        imageActions.Children.Add(Action("Shorts.AddImages", "AddImages", ChooseImagesAsync));
+        imageActions.Children.Add(Action("Characters.AddFromLibrary", "Characters.Pick", ChooseCharacterAsync));
+        _inputs.Children.Add(imageActions);
         _inputs.Children.Add(_imageRows);
         AddOutputSettings();
         _inputs.Children.Add(_fadeEnding);
@@ -261,6 +266,28 @@ internal sealed partial class ShortsControl : UserControl
         Edit(_draft with { References = all });
         ReloadImages();
         return Task.CompletedTask;
+    }
+
+    private async Task ChooseCharacterAsync()
+    {
+        if (ProjectsBusy) return;
+        var project = _project;
+        var draft = _draft;
+        if (CharacterPickerWindow.Pick(Window.GetWindow(this), _localize, id => draft.Images
+            .Where(item => item.CharacterId == id).Select(item => item.CharacterImageId).ToArray()) is not { } selection) return;
+        _busy = true;
+        RefreshActions();
+        try
+        {
+            var references = await CharacterProjectImports.ShortsAsync(_projects, project, draft, selection, _localize, ApplicationBackgroundOperations.ExitToken);
+            if (_project.Id != project.Id) return;
+            Edit(_draft with { References = references });
+            SaveDraft();
+            ReloadImages();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) { ShowError(error); }
+        finally { _busy = false; RefreshActions(); }
     }
 
     private async Task PickSongAsync(bool external = false)

@@ -16,7 +16,8 @@ public static class ImageRasterScaler
         => Save(source, destination, width, height, ImageGenerationFileFormat.Png, metadata, token);
 
     internal static void Save(string source, string destination, int width, int height, ImageGenerationFileFormat format,
-        IReadOnlyDictionary<string, string> metadata, CancellationToken token)
+        IReadOnlyDictionary<string, string> metadata, CancellationToken token,
+        Func<IReadOnlyDictionary<string, string>>? finalMetadata = null)
     {
         if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width));
         if (string.Equals(Path.GetFullPath(source), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase))
@@ -46,6 +47,7 @@ public static class ImageRasterScaler
                 data.SaveTo(file); file.Flush(true);
             }
             token.ThrowIfCancellationRequested();
+            if (finalMetadata is not null) metadata = finalMetadata();
             if (format == ImageGenerationFileFormat.Png)
                 PngMetadataWriter.Write(temporary, metadata, token);
             else

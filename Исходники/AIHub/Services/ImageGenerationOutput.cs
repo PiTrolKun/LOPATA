@@ -36,7 +36,11 @@ public static class ImageGenerationOutput
         return codec is not null && codec.EncodedFormat == encoding && codec.Info.Width == size.Width && codec.Info.Height == size.Height;
     }
 
-    public static ImageGenerationResult Prepare(ImageGenerationRequest request, ImageGenerationResult result, CancellationToken token)
+    public static ImageGenerationResult Prepare(ImageGenerationRequest request, ImageGenerationResult result, CancellationToken token) =>
+        Prepare(request, result, token, ImageGenerationTiming.Default);
+
+    internal static ImageGenerationResult Prepare(ImageGenerationRequest request, ImageGenerationResult result, CancellationToken token,
+        ImageGenerationTiming timing)
     {
         token.ThrowIfCancellationRequested();
         try
@@ -44,13 +48,24 @@ public static class ImageGenerationOutput
             if (!ImageOutputDimensions.IsSupported(request.OutputLongestSide)) throw new ArgumentException("Generation.InvalidOutputSize");
             var source = ImageGenerationSessionStore.ResultPath(request, result.Index);
             if (!ImageGenerationRuntime.IsValidImage(source, request)) throw new InvalidDataException("Generation.InvalidImage");
-            if (!IsReady(request, result.Index))
+            var ready = IsReady(request, result.Index);
+            var stamp = !result.Exported && ImageGenerationTiming.CanStamp(request);
+            if (!ready || stamp)
             {
                 var size = ImageOutputDimensions.Fit(request.Width, request.Height, request.OutputLongestSide);
                 var algorithm = ImageRasterScaler.Algorithm(request.Width, request.Height, size.Width, size.Height);
-                var fields = ImageGenerationMetadata.ForOutput(PngTextMetadata.Read(source), request, size.Width, size.Height, algorithm);
-                ImageRasterScaler.Save(source, PathFor(request, result.Index), size.Width, size.Height, request.OutputFormat, fields, token);
-                if (!IsReady(request, result.Index)) throw new InvalidDataException("Generation.InvalidImage");
+                var original = PngTextMetadata.Read(source);
+                if (stamp && !original.ContainsKey("LOPATA"))
+                    original = ImageGenerationMetadata.Create(request, result.Index, DateTimeOffset.UtcNow, result.Runtime);
+                IReadOnlyDictionary<string, string> Fields(double? seconds) =>
+                    ImageGenerationMetadata.ForOutput(original, request, size.Width, size.Height, algorithm, seconds);
+                if (!ready)
+                {
+                    ImageRasterScaler.Save(source, PathFor(request, result.Index), size.Width, size.Height, request.OutputFormat,
+                        Fields(null), token, stamp ? () => Fields(GenerationHistory.MeasurePublication(ImageGenerationCatalog.BackgroundKind)) : null);
+                    if (!IsReady(request, result.Index)) throw new InvalidDataException("Generation.InvalidImage");
+                }
+                else timing.StampExisting(request, seconds => Fields(seconds), size.Width, size.Height, token);
             }
             token.ThrowIfCancellationRequested();
             return ImageGenerationSessionStore.UpdateResult(request, result.Index, current => current with { ProcessingError = null });

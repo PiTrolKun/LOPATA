@@ -2,6 +2,8 @@ using System.IO;
 using System.Windows;
 using AIHub.Services;
 using AIHub.Services.VideoPreparation;
+using AIHub.Controls.Characters;
+using AIHub.Services.Characters;
 using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
 
 namespace AIHub.Controls;
@@ -18,13 +20,31 @@ public sealed partial class VideoPreparationControl
         var accepted = Window.GetWindow(this) is { } owner ? dialog.ShowDialog(owner) : dialog.ShowDialog();
         if (accepted == true) await ImportReferenceFilesAsync(dialog.FileNames);
     }
-    public async Task<int> ImportReferenceFilesAsync(IEnumerable<string> paths, CancellationToken token = default)
+    private async Task ChooseCharacterReferencesAsync()
+    {
+        if (ConceptBusy || PendingConcept) return;
+        var project = Session.Project;
+        var references = VideoReferences.Ensure(project);
+        if (CharacterPickerWindow.Pick(Window.GetWindow(this), _localize, id => references.Images
+            .Where(item => item.CharacterId == id).Select(item => item.CharacterImageId).ToArray()) is not { } selection) return;
+        var previous = references.Images.Where(item => item.CharacterId == selection.Card.Id).ToArray();
+        var selected = CharacterProjectImports.Select(selection, previous.Select(item => item.CharacterImageId), previous.Length != 0);
+        await ImportReferenceFilesCoreAsync(selected.Select(image => CharacterLibrary.Default.ImagePath(image)),
+            ApplicationBackgroundOperations.ExitToken, selection, selected);
+    }
+
+    public Task<int> ImportReferenceFilesAsync(IEnumerable<string> paths, CancellationToken token = default) =>
+        ImportReferenceFilesCoreAsync(paths, token);
+
+    private async Task<int> ImportReferenceFilesCoreAsync(IEnumerable<string> paths, CancellationToken token,
+        CharacterSelection? character = null, CharacterImage[]? selected = null)
     {
         if (ConceptBusy || PendingConcept) return 0;
         if (Session.ArchivePath is null) { MissingLocation(); return 0; }
         var files = paths.Take(65).ToArray(); if (files.Length == 0) return 0;
         var p = Session.Project; var r = VideoReferences.Ensure(p);
         if (files.Length > 64 || files.Length + r.Images.Count > 512) { _statusKey = "RefLimit"; RefreshStatus(); return 0; }
+        if (character is not null && r.Bindings.Count + files.Length > 4096) { _statusKey = "RefLimit"; RefreshStatus(); return 0; }
         var imported = 0; var failed = 0; var canceled = false; var saveFailed = false;
         var problems = new List<string>();
         _referenceImporting = true; _referenceImportMessage = "";
@@ -33,8 +53,9 @@ public sealed partial class VideoPreparationControl
         r.Choice = "import"; Session.Changed(); Render();
         try
         {
-            foreach (var source in files)
+            for (var index = 0; index < files.Length; index++)
             {
+                var source = files[index];
                 cancellation.ThrowIfCancellationRequested();
                 _referenceImportMessage = string.Format(T("RefImportProgress"), imported + failed + 1, files.Length); Render();
                 VideoReferenceFile? prepared = null;
@@ -45,8 +66,13 @@ public sealed partial class VideoPreparationControl
                     cancellation.ThrowIfCancellationRequested();
                     if (!ReferenceEquals(p, Session.Project) || !ReferenceEquals(r, Session.Project.References))
                         throw new OperationCanceledException(cancellation);
-                    p.Attachments.Add(new(prepared.Path, prepared.Image.AttachmentRole)); r.Images.Add(prepared.Image);
-                    r.SelectedImageId = prepared.Image.Id; prepared = null; imported++; Session.Changed();
+                    if (character is not null) CharacterProjectImports.AttachVideoReference(p, prepared, character, selected![index], _localize);
+                    else
+                    {
+                        p.Attachments.Add(new(prepared.Path, prepared.Image.AttachmentRole)); r.Images.Add(prepared.Image);
+                        r.SelectedImageId = prepared.Image.Id;
+                    }
+                    prepared = null; imported++; Session.Changed();
                     if (!Checkpoint()) { saveFailed = true; break; }
                 }
                 catch (Exception error) when (IsStorageError(error))

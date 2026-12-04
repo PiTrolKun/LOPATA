@@ -74,10 +74,12 @@ public static class ScenarioNavigationCatalog
     public const string VectorGeneration = "vector_generation";
     public const string VectorEditor = "vector_editor";
     public const string ImageUtility = "image_utility";
+    public const string Collage = "collage";
     public const string Music = "music";
     public const string Publisher = "github_vk_publisher";
     public const string RagBooks = "rag_book_preparation";
     public const string CharacterKnowledge = "character_knowledge";
+    public const string CharacterLibrary = "character_library";
     public const string Metadata = "file_metadata";
     public const string LyricVideo = "music_video";
     public const string VideoEditor = "video_editor";
@@ -113,6 +115,8 @@ public static class ScenarioNavigationCatalog
         Node(CharacterKnowledge, ScenarioNavigationKind.Scenario, "utilities_knowledge",
             "CharacterKnowledge.Title", "CharacterKnowledge.Description", "tools",
             tags: ["character_knowledge", "character_behavior_rules"]),
+        Node(CharacterLibrary, ScenarioNavigationKind.Scenario, "utilities_knowledge",
+            "Characters.ScenarioTitle", "Characters.Help", "tools", tags: ["character_library"], related: [Music, VideoGeneration, SongClip, Shorts, VisualScenario, AnimatedAssets]),
         Node(Metadata, ScenarioNavigationKind.Scenario, "utilities_knowledge", "Metadata.Title", "Metadata.Description", "tools",
             tags: ["file_metadata"], related: []),
         Node("utilities_publishing", ScenarioNavigationKind.Group, Utilities, "Publisher.Group", "Publisher.Description", "tools"),
@@ -134,6 +138,8 @@ public static class ScenarioNavigationCatalog
             tags: ["video_converter", "video_compression", "video_resolution"], related: [VideoUpscale, VideoEditor]),
         Node(ImageUtility, ScenarioNavigationKind.Scenario, "utilities_images", "ImageUtility.Title", "ImageUtility.Description", "tools",
             tags: ["image_resize", "image_upscale", "image_convert", "image_batch", "image_shell"], related: [ImageGeneration]),
+        Node(Collage, ScenarioNavigationKind.Scenario, "utilities_images", "Collage.Title", "Collage.Description", "tools",
+            tags: ["collage", "collage_character_card"]),
         Node("creation_video", ScenarioNavigationKind.Group, Creation, "Navigation.Video", "", "create"),
         Node("creation_images", ScenarioNavigationKind.Group, Creation, "Navigation.Images", "", "create"),
         Node(GameCreation, ScenarioNavigationKind.Group, Creation, "ThrowingGames.Group", "", "gamepad"),
@@ -201,6 +207,9 @@ public static class ScenarioNavigationCatalog
     // Mechanic labels and canonical entrances share this catalog; no per-page tag lists.
     public static IReadOnlyList<ScenarioNavigationTag> CloudTags { get; } = Array.AsReadOnly<ScenarioNavigationTag>(
     [
+        new ScenarioNavigationTag("character_library", "Characters.Title", "Characters.Help", CharacterLibrary),
+        new ScenarioNavigationTag("collage", "Collage.Title", "Collage.Description", Collage),
+        new ScenarioNavigationTag("collage_character_card", "Collage.Card", "Collage.CardHelp", Collage),
         new ScenarioNavigationTag("image_layers", "ImageLayers.Title", "ImageLayers.Description", ImageLayers),
         new ScenarioNavigationTag("image_layer_contours", "ImageLayers.ContoursTag", "ImageLayers.ContoursTagHelp", ImageLayers),
         new ScenarioNavigationTag("image_layer_history", "ImageLayers.History", "ImageLayers.HistoryTagHelp", ImageLayers),

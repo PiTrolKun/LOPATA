@@ -101,6 +101,8 @@ internal static class VideoExport
         try
         {
             await VideoRuntime.RunAsync(false, args, token, line => { if (line.StartsWith("out_time_us=") && double.TryParse(line[12..], out var us)) progress?.Invoke(Math.Clamp(us / 1e6 / (options.To - options.From), 0, 1)); });
+            await GenerationVideoTiming.StampAsync(temporary, facts, VideoWork.Kind, "LOPATA_VIDEO",
+                async (copy, ct) => { await VideoRuntime.RunAsync(false, copy, ct); }, token);
             using var verified = await VideoRuntime.ProbeAsync(temporary, token);
             var fmt = verified.RootElement.GetProperty("format");
             if (Math.Abs(double.Parse(fmt.GetProperty("duration").GetString()!, CultureInfo.InvariantCulture) - (options.To - options.From)) > .25

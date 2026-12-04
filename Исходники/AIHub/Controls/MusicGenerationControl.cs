@@ -75,6 +75,7 @@ public sealed class MusicGenerationControl : UserControl
     public Button AudioTaskButton { get; }
     public Button MelodyButton { get; }
     public Button ScorePlansButton { get; }
+    internal Button CharacterButton { get; }
     private MusicScoreWorkspace _scores=new();
     private AIHub.Services.MusicAceIdeas.MusicAceIdeaWorkspace _aceIdeas=new();
     public AIHub.Services.MusicAceIdeas.MusicAceIdeaWorkspace AceIdeas {get=>_aceIdeas.Snapshot();set{value.Validate();_aceIdeas=value.Snapshot();OptionsChanged?.Invoke();}}
@@ -173,6 +174,9 @@ public sealed class MusicGenerationControl : UserControl
         ScorePlansButton=MusicAudioUi.IconButton("ScorePlans","M3,3 H16 V20 H3 Z M7,7 H13 M7,11 H13 M19,6 H22 V23 H8",()=>{});
         ScorePlansButton.Width=ScorePlansButton.Height=36;leftTools.Children.Add(ScorePlansButton);
         AutomationProperties.SetAutomationId(ScorePlansButton,"Music.Score.Open.Plans");
+        CharacterButton = MusicAudioUi.IconButton("Characters", "M3,3 H21 V21 H3 Z M12,6 A3,3 0 1 1 12,12 A3,3 0 1 1 12,6 M6,18 Q12,12 18,18", () => { });
+        CharacterButton.Width = CharacterButton.Height = 36; leftTools.Children.Add(CharacterButton);
+        AutomationProperties.SetAutomationId(CharacterButton, "Music.Characters.Pick");
         _expert = MusicAudioUi.IconButton("Expert", "M12,2 L14,5 L17,5 L19,7 L19,10 L22,12 L19,14 L19,17 L17,19 L14,19 L12,22 L10,19 L7,19 L5,17 L5,14 L2,12 L5,10 L5,7 L7,5 L10,5 Z M16,12 A4,4 0 1 1 8,12 A4,4 0 1 1 16,12", OpenExpert);
         _recipes = MusicAudioUi.IconButton("Recipes", "M3,3 H11 L12,5 L13,3 H21 V20 H13 L12,22 L11,20 H3 Z M12,5 V22 M6,7 H9 M6,11 H9 M15,7 H18 M15,11 H18", Tuning.OpenRecipes);
         _video = MusicAudioUi.IconButton("Video", "M3,4 H21 V20 H3 Z M9,8 L16,12 L9,16 Z M3,8 H6 M3,16 H6 M18,8 H21 M18,16 H21", () => OpenVideo?.Invoke());
@@ -239,6 +243,7 @@ public sealed class MusicGenerationControl : UserControl
     public void Localize(Func<string, string> localize)
     {
         MusicAudioUi.Label(_video, localize("LyricVideo.Title"));
+        MusicAudioUi.Label(CharacterButton, localize("Characters.Pick"));
         _l = localize;
         _heading.Text = L("Heading"); _titleLabel.Text = L("Title"); _countLabel.Text = L("Variants");
         _title.ToolTip = L("TitleHint");
@@ -261,6 +266,7 @@ public sealed class MusicGenerationControl : UserControl
         if (_displayedDurationLimits != DurationLimits()) RefreshDuration();
         _expert.IsEnabled = !busy && !paused && !commandsDisabled;
         _recipes.IsEnabled = !busy && !paused && !commandsDisabled;
+        CharacterButton.IsEnabled = !busy && !paused && !commandsDisabled;
         Tuning.IsEnabled = !busy && !paused && !commandsDisabled;
         RefreshAudioTask();
         AudioTaskButton.IsEnabled = !busy && !paused && !commandsDisabled;

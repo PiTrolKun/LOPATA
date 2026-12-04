@@ -27,13 +27,14 @@ public sealed record OutputProvenance
     public static OutputProvenance Capture(string kind) => new() { Scenario = "screen-capture/" + kind, CreatedUtc = DateTimeOffset.UtcNow };
     public string Json()
     {
-        if (GenerationSeconds is { } seconds && (!double.IsFinite(seconds) || seconds < 0))
+        var duration = GenerationSeconds ?? GenerationHistory.ActiveSeconds;
+        if (duration is { } seconds && (!double.IsFinite(seconds) || seconds < 0))
             throw new InvalidDataException("Invalid generation duration.");
         foreach (var model in Models)
             foreach (var value in new[] { model.Id, model.Name, model.Revision, model.Role })
                 if (value is null || value.Length > 1024 || Path.IsPathFullyQualified(value) || value.Any(char.IsControl))
                     throw new InvalidDataException("Invalid public model identity.");
-        var json = JsonSerializer.Serialize(this);
+        var json = JsonSerializer.Serialize(duration == GenerationSeconds ? this : this with { GenerationSeconds = duration });
         if (System.Text.Encoding.UTF8.GetByteCount(json) > 48_000) throw new InvalidDataException("Output provenance is too large.");
         return json;
     }

@@ -58,7 +58,7 @@ public sealed class MusicTextActionsTests
         var host = new Window { Content = editor, Width = 500, Height = 600 }; Theme(host, true);
         Modal(host, () =>
         {
-        var box = Desc<TextBox>(editor).Single(); editor.Lyrics = "молоко\r\nВторая строка 🦉";
+        var box = LyricsInput(editor); editor.Lyrics = "молоко\r\nВторая строка 🦉";
         box.IsUndoEnabled = false; box.IsUndoEnabled = true; var original = editor.Lyrics; box.Select(5, 1);
         var selection = editor.CaptureSelection(); Assert.IsTrue(editor.ApplyEdit(selection, MusicTextEdits.Accent(selection)));
         StringAssert.Contains(editor.Lyrics, "молоко\u0301"); Assert.IsTrue(box.CanUndo); box.Undo(); Assert.AreEqual(original, editor.Lyrics);
@@ -113,7 +113,7 @@ public sealed class MusicTextActionsTests
         var host = new Window { Content = workspace, Width = 1200, Height = 760 }; Theme(host, true);
         Modal(host, () =>
         {
-            var box = Desc<TextBox>(workspace.Editor).Single(); box.Select(9, 9); var original = workspace.Editor.Lyrics;
+            var box = LyricsInput(workspace.Editor); box.Select(9, 9); var original = workspace.Editor.Lyrics;
             Choose(true); StringAssert.Contains(workspace.Editor.Lyrics, "{Император}\r\nМой текст");
             Assert.AreEqual("Мой текст", box.SelectedText); box.Undo(); Assert.AreEqual(original, workspace.Editor.Lyrics);
             wishes.Performers[0] = wishes.Performers[0] with { Name = "Другой" }; workspace.Wishes.Apply(wishes);
@@ -148,7 +148,7 @@ public sealed class MusicTextActionsTests
         Assert.IsTrue(buttons.Single(x => AutomationProperties.GetAutomationId(x) == "Music.Text.Library").IsEnabled);
         Assert.IsTrue(buttons.All(x => x.Content is Viewbox && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(x))));
         Assert.IsTrue(buttons.Single(x => AutomationProperties.GetAutomationId(x) == "Music.Text.Rhyme").IsEnabled);
-        var box = Desc<TextBox>(workspace.Editor).Single(); workspace.Editor.Lyrics = "о"; box.Select(0, 1);
+        var box = LyricsInput(workspace.Editor); workspace.Editor.Lyrics = "о"; box.Select(0, 1);
         var host = new Window { Content = workspace, Width = 1200, Height = 760 }; Theme(host, true);
         host.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/AIHub;component/Controls/SettingsResources.xaml", UriKind.Relative) });
         Modal(host, () =>
@@ -168,6 +168,9 @@ public sealed class MusicTextActionsTests
             host.UpdateLayout(); Snapshot(host, "text-actions-workspace");
         });
     });
+
+    private static TextBox LyricsInput(MusicLyricsEditor editor) => Desc<TextBox>(editor)
+        .Single(box => AutomationProperties.GetAutomationId(box) == "Music.Lyrics");
 
     private static void Click(DependencyObject root, string id) => Desc<Button>(root).Single(x => AutomationProperties.GetAutomationId(x) == id)
         .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

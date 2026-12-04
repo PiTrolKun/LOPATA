@@ -205,6 +205,18 @@ public sealed partial class ImageUtilityProcessor : IImageUtilityProcessor
             if (resultInfo.Width != size.Width || resultInfo.Height != size.Height
                 || (resultInfo.Frames != info.Frames && format.Id is not ("psd" or "psb" or "fits")))
                 throw new ImageUtilityException("ImageUtility.Error.ResultDimensions", retryable: true);
+            if (export is null && GenerationHistory.CurrentMeasure is { IsSingleImageUtilityOutput: true } timing &&
+                (format.Id is "png" or "jpeg" or "webp") && resultInfo.Frames == 1 &&
+                GenerationHistory.MeasurePublication(timing.Kind) is { } elapsed)
+            {
+                facts = facts with { GenerationSeconds = elapsed };
+                string xmp;
+                try { xmp = ImageUtilityProvenance.MergeXmp(sourceXmp, facts); }
+                catch (Exception error) when (error is XmlException or InvalidDataException) { xmp = facts.Xmp(); }
+                if (format.Id == "png")
+                    PngMetadataWriter.Write(temporaryOutput, new Dictionary<string, string> { ["XML:com.adobe.xmp"] = xmp, ["LOPATA"] = facts.Json() }, token);
+                else OutputImageMetadata.WriteXmp(temporaryOutput, format.Id, size.Width, size.Height, xmp, token);
+            }
             token.ThrowIfCancellationRequested();
             var desiredName = SafeFileName(ImageUtilityNaming.CreateStem(item, options));
             await using (var resultStream = File.OpenRead(temporaryOutput))

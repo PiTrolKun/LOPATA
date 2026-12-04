@@ -11,6 +11,10 @@ public sealed class VideoReferenceImage
     public int Width { get; set; }
     public int Height { get; set; }
     public string Origin { get; set; } = "imported-original";
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CharacterId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CharacterImageId { get; set; }
 }
 public sealed class VideoReferenceBinding
 {

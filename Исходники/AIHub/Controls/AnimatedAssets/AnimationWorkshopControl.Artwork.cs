@@ -4,6 +4,8 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using AIHub.Services.AnimatedAssets;
+using AIHub.Controls.Characters;
+using AIHub.Services.Characters;
 using CheckBox = System.Windows.Controls.CheckBox;
 using Image = System.Windows.Controls.Image;
 using Panel = System.Windows.Controls.Panel;
@@ -62,6 +64,7 @@ internal sealed partial class AnimationWorkshopControl
         {
             if (await PickImageAsync() is { } data) SetReference(data, null);
         }, primary: _project.Reference is null));
+        AddButtons(MusicWishUi.Button(_localize("Characters.AddFromLibrary"), "AnimatedAssets.Characters.Pick", () => _ = LoadCharacterAsync()));
         Choice("SourceType", _project.ReferenceIsEmoji ? "emoji" : "other", value =>
         {
             _project.ReferenceIsEmoji = value == "emoji";
@@ -139,9 +142,32 @@ internal sealed partial class AnimationWorkshopControl
         return (string.Format(text("ReferencePrompt"), description), project.ReferenceGuide);
     }
 
+    private async Task LoadCharacterAsync()
+    {
+        var project = _project;
+        if (CharacterPickerWindow.Pick(Window.GetWindow(this), _localize,
+            id => project.ReferenceCharacterId == id ? [null] : [], mainOnly: true) is not { } selection) return;
+        try
+        {
+            var image = selection.Card.Main;
+            var bytes = await File.ReadAllBytesAsync(CharacterLibrary.Default.ImagePath(image), AIHub.Services.ApplicationBackgroundOperations.ExitToken);
+            if (!ReferenceEquals(project, _project)) return;
+            SetReference(bytes, null);
+            project.ReferenceCharacterId = selection.Card.Id;
+            project.ReferenceDescription = selection.Description(image, _localize);
+            project.ReferenceIsEmoji = false;
+            ScheduleSave();
+            BuildPage();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) when (CharacterLibraryWindow.Expected(error))
+        { _status = _localize("Characters.Error"); BuildPage(); }
+    }
+
     private void SetReference(byte[] bytes, AnimationModelUse? model)
     {
         _project.Reference = bytes;
+        _project.ReferenceCharacterId = null;
         _project.ReferenceApproved = false;
         _project.Models = model is null ? [] : [model];
     }

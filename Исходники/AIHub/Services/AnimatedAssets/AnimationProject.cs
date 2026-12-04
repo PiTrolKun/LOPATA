@@ -23,6 +23,8 @@ internal sealed class AnimationProject
     public string ReferenceEmoji { get; set; } = "";
     public string ReferenceEmojiName { get; set; } = "";
     public string ReferenceDescription { get; set; } = "";
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReferenceCharacterId { get; set; }
     public List<AnimationCard> Cards { get; set; } = [];
     public int Page { get; set; }
     public int SelectedCard { get; set; }

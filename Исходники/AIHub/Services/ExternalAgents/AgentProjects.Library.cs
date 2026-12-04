@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using AIHub.Models;
 using AIHub.Services.CharacterKnowledge;
+using AIHub.Services.Characters;
 using AIHub.Services.GameSounds;
 using AIHub.Services.NeuroConstructor;
 using AIHub.Services.OneC;
@@ -97,6 +98,7 @@ internal static partial class AgentProjects
         public string Comment { get; init; } = "";
         public string? Variation { get; init; }
         public int? DurationSeconds { get; init; }
+        public string[] CharacterIds { get; init; } = [];
         internal override object Create(Scenario scenario)
         {
             var variation = Variation ?? MusicStudioRuntime.Variation;
@@ -105,9 +107,12 @@ internal static partial class AgentProjects
             var maximum = MusicDurationPolicy.MaximumManualSeconds(variation, MusicStudioRevisionForAgent());
             if (DurationSeconds is { } seconds && (seconds < 1 || seconds > maximum))
                 throw new InvalidDataException($"durationSeconds must be between 1 and {maximum} for {variation}. Omit it for Automatic.");
+            var preferences = new MusicPreferences();
+            foreach (var id in CharacterIds) CharacterSelection.ApplyPerformer(preferences, CharacterLibrary.Default.Load(id));
             var snapshot = new MusicProjectSnapshot { Title = Title, Artist = Artist, Lyrics = Lyrics, Comment = Comment,
                 DurationSeconds = DurationSeconds, Model = MusicModelVariants.Family(variation), Variation = variation,
-                ModelRevision = MusicModelVariants.Revision(variation), Expert = MusicModelVariants.Defaults(variation) };
+                ModelRevision = MusicModelVariants.Revision(variation), Expert = MusicModelVariants.Defaults(variation),
+                Wishes = MusicWishSnapshot.Capture(preferences) };
             snapshot.Validate();
             var store = MusicProjects.Default;
             var project = store.Fix(store.CreateDraft() with { Name = Title, ExternalAgentProject = true }, snapshot);
@@ -123,6 +128,7 @@ internal static partial class AgentProjects
         public string Variant { get; init; } = "glitchframe";
         public int? PiH3Steps { get; init; }
         public DenoProjectOptions? Deno { get; init; }
+        public CharacterDraft[] Characters { get; init; } = [];
         internal override object Create(Scenario scenario)
         {
             RequireText(Prompt, "prompt");
@@ -137,7 +143,15 @@ internal static partial class AgentProjects
             if (Variant == SongClipDeno.Mode) settings.Deno = (Deno ?? new()).Resolve();
             var project = new SongClipProject { ExternalAgentProject = true, Name = Title, Lyrics = Lyrics, Timings = Timings,
                 Model = variant.Model, Settings = settings };
-            new SongClipStore(DestinationDirectory).Save(project);
+            var store = new SongClipStore(DestinationDirectory);
+            foreach (var character in Characters)
+            {
+                var selection = ResolveCharacter(character);
+                project.References = CharacterProjectImports.SongClipAsync(store, project, selection,
+                    SongClipModes.IsMontage(variant.Mode), CharacterLocale(), CancellationToken.None).GetAwaiter().GetResult();
+                project.Reference = project.References.FirstOrDefault()?.File ?? "";
+            }
+            store.Save(project);
             return InLibrary(scenario, project.Id);
         }
     }
@@ -150,6 +164,7 @@ internal static partial class AgentProjects
         public string? Variant { get; init; }
         public bool? Accelerate { get; init; }
         public bool Turbo { get; init; }
+        public CharacterDraft[] Characters { get; init; } = [];
         internal override object Create(Scenario scenario)
         {
             RequireText(Prompt, "prompt");
@@ -161,6 +176,9 @@ internal static partial class AgentProjects
                 UseDeno = profile.Deno, AccelerateDeno = Accelerate ?? FromSong, TurboDeno = profile.Turbo
             };
             var draft = store.New(content) with { ExternalAgentProject = true };
+            foreach (var character in Characters)
+                content = content with { References = CharacterProjectImports.ShortsAsync(store, draft, content,
+                    ResolveCharacter(character), CharacterLocale(), CancellationToken.None).GetAwaiter().GetResult() };
             var project = store.SaveWorkspace(store.Rename(draft, Title), content, manual: true);
             return InLibrary(scenario, project.Id);
         }
@@ -169,13 +187,18 @@ internal static partial class AgentProjects
     private sealed class VisualDraft : Draft
     {
         public required string Prompt { get; init; }
+        public CharacterDraft[] Characters { get; init; } = [];
         internal override object Create(Scenario scenario)
         {
             RequireText(Prompt, "prompt");
             var project = new VisualProject { Name = Title, Manual = true, Persistent = true, Draft = Prompt,
                 PromptDraft = Prompt, ExternalAgentProject = true };
             project.ManualLines.Add(Prompt);
-            VisualProjects.Default.Save(project, current: false);
+            var store = VisualProjects.Default;
+            foreach (var character in Characters.Select(ResolveCharacter))
+                project.Images.AddRange(store.PrepareCharacterAsync(project, character, CharacterLocale(), CancellationToken.None)
+                    .GetAwaiter().GetResult());
+            store.Save(project, current: false);
             return InLibrary(scenario, project.Id);
         }
     }

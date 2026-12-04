@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using AIHub.Controls.Characters;
 using AIHub.Controls.VideoEditor;
 using AIHub.Models;
 using AIHub.Services;
@@ -40,7 +41,7 @@ internal sealed partial class VisualScenarioControl
         var pending = Pending;
         var free = !_busy && !_changingModel && pending is null;
         _input.IsEnabled = free || _warmingAdvisor;
-        _send.IsEnabled = _draw.IsEnabled = _attach.IsEnabled = free;
+        _send.IsEnabled = _draw.IsEnabled = _attach.IsEnabled = _pickCharacter.IsEnabled = free;
         if (_generationSettings is not null) _generationSettings.IsEnabled = CanEditSettings;
         _attach.Visibility = VisualComponents.CanSeeImages(_project.Advisor) ? Visibility.Visible : Visibility.Collapsed;
         _pause.Visibility = _continue.Visibility = _cancel.Visibility = pending is not null || _busy ? Visibility.Visible : Visibility.Collapsed;
@@ -119,11 +120,36 @@ internal sealed partial class VisualScenarioControl
         RenderDraftImages();
     }
 
+    private async Task AttachCharacterAsync()
+    {
+        if (_busy || _changingModel || Pending is not null) return;
+        var project = _project;
+        if (CharacterPickerWindow.Pick(OwnerWindow, _localize, id => project.Images
+            .Where(item => item.Selected && item.CharacterId == id).Select(item => item.CharacterImageId).ToArray()) is not { } selection) return;
+        _busy = true;
+        UpdateCommands();
+        try
+        {
+            var additions = await _projects.PrepareCharacterAsync(project, selection, _localize, ApplicationBackgroundOperations.ExitToken);
+            if (project != _project) return;
+            project.Images.AddRange(additions);
+            if (!Save()) { project.Images.RemoveAll(additions.Contains); return; }
+            RenderDraftImages();
+        }
+        finally { _busy = false; }
+    }
+
     private void RenderDraftImages()
     {
         _attachments.Children.Clear();
         foreach (var id in _project.DraftImages)
             _attachments.Children.Add(ImageCard(id, T("Remove"), () => { _project.DraftImages.Remove(id); Save(); RenderDraftImages(); }));
+        foreach (var image in _project.Images.Where(item => item.Selected && item.CharacterId is not null).ToArray())
+        {
+            var card = ImageCard(image.Id, T("Remove"), () => { SelectImage(image.Id, false); RenderDraftImages(); });
+            card.ToolTip = image.CharacterDescription;
+            _attachments.Children.Add(card);
+        }
     }
 
     private void RenderChat()

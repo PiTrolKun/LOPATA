@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AIHub.Models;
 using AIHub.Services;
+using AIHub.Services.VideoEditor;
 using Lopata.Inspector;
 
 namespace AIHub.Tests;
@@ -21,6 +22,155 @@ public sealed class BackgroundOperationTests
     private BackgroundOperationStore Store => new(Path.Combine(_folder, "operation.json"));
     private static BackgroundOperationState Input(double elapsed = 0) => new()
     { Kind = "test.queue", Title = "Queue", Input = JsonSerializer.SerializeToElement(new[] { "first", "second" }), ElapsedSeconds = elapsed };
+
+    [TestMethod]
+    public async Task GenerationHistoryRetainsStartAfterRestartAndExcludesAuxiliaryWork()
+    {
+        var controller = new BackgroundOperationController(Store);
+        var output = Path.Combine(_folder, "scene.mp4");
+        var input = Input() with { Kind = "video.shorts", Input = JsonSerializer.SerializeToElement(new { OutputPath = output }) };
+        await Assert.ThrowsExactlyAsync<BackgroundOperationWaitingException>(() => controller.RunAsync<string>(input, async token =>
+        {
+            await Task.Delay(35, token);
+            throw new BackgroundOperationWaitingException("continue");
+        }, () => Task.CompletedTask, CancellationToken.None));
+        var paused = controller.LoadGenerationHistory().Single();
+        Assert.AreEqual(BackgroundOperationPhase.Waiting, paused.Phase);
+        Assert.AreEqual(output, paused.GenerationHistory!.OutputPaths.Single());
+        Assert.IsNotNull(paused.GenerationHistory.StartedUtc);
+        Assert.IsTrue(paused.ElapsedSeconds > 0);
+
+        var restarted = new BackgroundOperationController(Store);
+        restarted.Load();
+        var replay = restarted.LoadGenerationHistory().Single();
+        Assert.AreEqual(paused.ElapsedSeconds, replay.ElapsedSeconds);
+        Assert.AreEqual(paused.GenerationHistory.StartedUtc, replay.GenerationHistory!.StartedUtc);
+        restarted.Register(input.Kind, async (state, token) => await restarted.RunAsync(state, async attempt =>
+        {
+            await Task.Delay(35, attempt);
+            Assert.IsNotNull(GenerationHistory.ActiveSeconds);
+            return output;
+        }, () => Task.CompletedTask, token));
+        await restarted.ResumeAsync(CancellationToken.None);
+        await restarted.RunAsync(Input() with { Kind = "image_generation.prompt" }, _ => Task.FromResult(true),
+            () => Task.CompletedTask, CancellationToken.None);
+        var completed = restarted.LoadGenerationHistory().Single();
+        Assert.AreEqual(BackgroundOperationPhase.Completed, completed.Phase);
+        Assert.AreEqual(paused.GenerationHistory.StartedUtc, completed.GenerationHistory!.StartedUtc);
+        Assert.AreEqual(output, completed.GenerationHistory.OutputPaths.Single());
+        Assert.IsTrue(completed.ElapsedSeconds > paused.ElapsedSeconds);
+    }
+
+    [TestMethod]
+    public async Task GenerationHistoryRetainsTimeWrittenInPublishedMetadata()
+    {
+        var controller = new BackgroundOperationController(Store);
+        var input = Input() with { Kind = "video.shorts" };
+        var output = Path.Combine(_folder, "scene.mp4");
+        Directory.CreateDirectory(_folder);
+        double? embeddedTime = null;
+        await controller.RunAsync(input, async token =>
+        {
+            await VideoRuntime.RunAsync(false, ["-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x64:r=24:d=0.25",
+                "-c:v", "libopenh264", "-y", output], token);
+            await GenerationVideoTiming.StampAsync(output, new OutputProvenance(), input.Kind, "LOPATA_VIDEO",
+                async (args, cancellation) => { await VideoRuntime.RunAsync(false, args, cancellation); }, token);
+            using var checkedMedia = await VideoRuntime.ProbeAsync(output, token);
+            var tags = checkedMedia.RootElement.GetProperty("format").GetProperty("tags");
+            embeddedTime = JsonSerializer.Deserialize<OutputProvenance>(tags.GetProperty("LOPATA_VIDEO").GetString()!)!.GenerationSeconds;
+            Assert.AreEqual("h264", checkedMedia.RootElement.GetProperty("streams")[0].GetProperty("codec_name").GetString());
+            return output;
+        }, () => Task.CompletedTask, CancellationToken.None);
+        Assert.IsNotNull(embeddedTime);
+        Assert.AreEqual(embeddedTime.Value, controller.LoadGenerationHistory().Single().ElapsedSeconds);
+    }
+
+    [TestMethod]
+    public async Task MusicHistoryRetagsExistingOutputWithoutChangingTheAudio()
+    {
+        Directory.CreateDirectory(_folder);
+        var path = Path.Combine(_folder, "track.wav");
+        await VideoRuntime.RunAsync(false, ["-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+            "-t", "0.2", "-c:a", "pcm_s16le", path], CancellationToken.None);
+        var payload = await MusicLyricsTimingMetadata.AudioPayloadHashAsync(path, CancellationToken.None);
+        var jobs = new MusicGenerationJobs(Path.Combine(_folder, "music"));
+        var job = new MusicGenerationJob(Guid.NewGuid().ToString("N"), _folder, _folder, "Track", "pop", "", 1,
+            DateTime.Now, [new(1, 2, path) { Completed = true, AudioHash = await MusicOutputPublisher.HashAsync(path, CancellationToken.None) }]);
+        jobs.Save(job);
+        var controller = new BackgroundOperationController(Store);
+        await controller.RunAsync(Input() with { Kind = MusicGenerationRunner.BackgroundKind }, async token =>
+        {
+            await MusicGenerationTiming.StampAsync(jobs, job, token);
+            return path;
+        }, () => Task.CompletedTask, CancellationToken.None);
+        var duration = controller.LoadGenerationHistory().Single().ElapsedSeconds;
+        var tags = MusicLyricsTimingMetadata.Tags(await MusicLyricsTimingMetadata.ReadFile(path, CancellationToken.None));
+        Assert.AreEqual(duration.ToString("R", System.Globalization.CultureInfo.InvariantCulture), tags["LOPATA_GENERATION_SECONDS"]);
+        Assert.AreEqual(payload, await MusicLyricsTimingMetadata.AudioPayloadHashAsync(path, CancellationToken.None));
+        Assert.AreEqual(await MusicOutputPublisher.HashAsync(path, CancellationToken.None), jobs.Load(job.Id).Variants[0].ResultHash);
+    }
+
+    [TestMethod]
+    public async Task FinishedMusicWithLockedMp3RecoversHistoryAndProjectWithoutRegenerating()
+    {
+        var jobs = new MusicGenerationJobs(Path.Combine(_folder, "music"));
+        var projects = new MusicProjects(Path.Combine(_folder, "projects"));
+        var job = jobs.Create(_folder, Path.Combine(_folder, "audio"), "Тест", 1, 30, "rock", "",
+            outputSettings: new() { Format = MusicAudioFormat.Mp3 });
+        var path = job.Variants[0].ResultPath;
+        var source = Path.Combine(_folder, "source.wav");
+        await VideoRuntime.RunAsync(false, ["-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+            "-t", "0.2", "-c:a", "pcm_s16le", source], CancellationToken.None);
+        await MusicAudioEncoder.Default.EncodeAsync(source, path, MusicAudioFormat.Mp3, 160,
+            new Dictionary<string, string>(), CancellationToken.None);
+        var payload = await MusicLyricsTimingMetadata.AudioPayloadHashAsync(path, CancellationToken.None);
+        var hash = await MusicOutputPublisher.HashAsync(path, CancellationToken.None);
+        var project = projects.AddRequest(projects.CreateDraft(), job.Id, MusicProjectSnapshot.FromJob(job));
+        job = job with { ProjectId = project.Id, ProjectStep = 1, Variants =
+            [job.Variants[0] with { Completed = true, ResultHash = hash, DurationSeconds = 0.2,
+                KaraokeReadiness = MusicKaraokeReadiness.Ready }] };
+        jobs.Save(job);
+        projects.SetOutcome(project.Id, job.Id, MusicProjectOutcome.Failed, MusicGenerationTiming.LegacyWaitingDetail);
+        var started = DateTimeOffset.UtcNow.AddSeconds(-52);
+        var state = Input(52) with
+        {
+            Kind = MusicGenerationRunner.BackgroundKind, Project = job.Id,
+            Input = JsonSerializer.SerializeToElement(new { JobId = job.Id }),
+            Checkpoint = JsonSerializer.SerializeToElement(new { JobId = job.Id, Completed = 1, KaraokeSettled = 1 }),
+            Phase = BackgroundOperationPhase.Waiting, Detail = MusicGenerationTiming.LegacyWaitingDetail, RequiresDecision = true,
+            GenerationHistory = new(started, "Test", [])
+        };
+        var controller = new BackgroundOperationController(Store);
+        Store.Save(state with { UserPaused = true });
+        controller.Load();
+        await MusicGenerationTiming.RecoverWaitingAsync(controller, jobs, projects, CancellationToken.None);
+        Assert.IsTrue(controller.State!.UserPaused);
+        Assert.AreEqual(BackgroundOperationPhase.Waiting, controller.State.Phase);
+
+        Store.Save(state);
+        controller.Load();
+        using (File.OpenRead(path))
+        {
+            await MusicGenerationTiming.RecoverWaitingAsync(controller, jobs, projects, CancellationToken.None);
+            var completed = controller.LoadGenerationHistory().Single();
+            Assert.AreEqual(state.Id, completed.Id);
+            Assert.AreEqual(BackgroundOperationPhase.Completed, completed.Phase);
+            Assert.IsFalse(controller.HasPending);
+            Assert.AreEqual(started, completed.GenerationHistory!.StartedUtc);
+            Assert.AreEqual(path, completed.GenerationHistory.OutputPaths.Single());
+            Assert.AreEqual(52d, completed.ElapsedSeconds);
+            Assert.AreEqual(MusicProjectOutcome.Completed, projects.Load(project.Id).Steps.Single().Outcome);
+            Assert.AreEqual(hash, await MusicOutputPublisher.HashAsync(path, CancellationToken.None));
+            Assert.IsTrue(new MusicLyricsTimingStore(jobs).HasPendingMetadataCopy(job.Id, 0, false));
+        }
+        var recovered = jobs.Load(job.Id);
+        var tags = MusicLyricsTimingMetadata.Tags(await MusicLyricsTimingMetadata.ReadFile(path, CancellationToken.None));
+        Assert.AreEqual("52", tags["LOPATA_GENERATION_SECONDS"]);
+        Assert.AreEqual(payload, await MusicLyricsTimingMetadata.AudioPayloadHashAsync(path, CancellationToken.None));
+        Assert.AreEqual(MusicKaraokeReadiness.Ready, recovered.Variants[0].KaraokeReadiness);
+        Assert.AreEqual(await MusicOutputPublisher.HashAsync(path, CancellationToken.None), recovered.Variants[0].ResultHash);
+        Assert.IsFalse(new MusicLyricsTimingStore(jobs).HasPendingMetadataCopy(job.Id, 0, false));
+    }
 
     [TestMethod]
     public async Task PauseWaitsForRetirementAndResumesOnlyUnfinishedStage()

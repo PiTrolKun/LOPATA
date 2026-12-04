@@ -96,6 +96,8 @@ public static class ImageGenerationMetadata
                     Files = artifact.Files.Select(f => new { f.RelativePath, f.Sha256 }) };
             })
         })!.AsObject();
+        var elapsed = GenerationHistory.ActiveSeconds;
+        if (elapsed is { } elapsedSeconds) structured["GenerationSeconds"] = elapsedSeconds;
         var fields = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["XML:com.adobe.xmp"] = WriteXmp(xml, structured, parameters, request.Width, request.Height),
@@ -104,12 +106,13 @@ public static class ImageGenerationMetadata
             ["LOPATA_PRODUCER"] = producer,
             ["Keywords"] = string.Join("; ", keywords), ["parameters"] = parameters, ["LOPATA"] = structured.ToJsonString()
         };
+        if (elapsed is { } seconds) fields["LOPATA_GENERATION_SECONDS"] = seconds.ToString("0.###", CultureInfo.InvariantCulture);
         if (!senseNova) EngineSetMetadataIdentity.AddTags(fields, engineSetId);
         return fields;
     }
 
     public static IReadOnlyDictionary<string, string> ForOutput(IReadOnlyDictionary<string, string> original,
-        ImageGenerationRequest request, int width, int height, string algorithm)
+        ImageGenerationRequest request, int width, int height, string algorithm, double? generationSeconds = null)
     {
         var fields = original.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         JsonObject? data = null;
@@ -119,8 +122,11 @@ public static class ImageGenerationMetadata
             data["OutputWidth"] = width; data["OutputHeight"] = height;
             data["OutputLongestSide"] = request.OutputLongestSide; data["ResizeAlgorithm"] = algorithm;
             data["OutputFormat"] = ImageGenerationOutput.FormatId(request.OutputFormat).ToUpperInvariant();
+            if (generationSeconds is { } elapsed) data["GenerationSeconds"] = elapsed;
             fields["LOPATA"] = data.ToJsonString();
         }
+        if (generationSeconds is { } seconds)
+            fields["LOPATA_GENERATION_SECONDS"] = seconds.ToString("0.###", CultureInfo.InvariantCulture);
         if (fields.TryGetValue("parameters", out var parameters))
         {
             parameters += FormattableString.Invariant($", Output size: {width}x{height}, Resize: {algorithm}");

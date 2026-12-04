@@ -80,7 +80,8 @@ internal static partial class InfiniteTalkRunner
         var raw=RuntimeFileAudit.Contained(job,Path.GetRelativePath(job,result.GetProperty("output").GetString()!));
         if(result.GetProperty("sha256").GetString()!=await H3MontageBinding.HashAsync(raw,token))
             throw new InvalidDataException("SongClip.InfiniteResultInvalid");
-        var facts=new OutputProvenance {Scenario=Scenario,CreatedUtc=DateTimeOffset.UtcNow,GenerationSeconds=elapsed(),
+        var facts=new OutputProvenance {Scenario=Scenario,CreatedUtc=DateTimeOffset.UtcNow,
+            GenerationSeconds=GenerationHistory.MeasurePublication(Kind) ?? elapsed(),
             ModelHistory="recorded-inference; audio-driven performer and connected windows",Models=[..Facts(env.Cards),..plan.Assistants]};
         var final=Path.Combine(job,"clip.mp4");
         if(!File.Exists(final)) {

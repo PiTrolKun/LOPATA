@@ -124,7 +124,8 @@ internal static class H3MontageRunner
             raw = RuntimeFileAudit.Contained(job, "deno-finished.mp4");
         }
         var facts = new OutputProvenance {
-            Scenario = "song-to-clip/h3_music_context", CreatedUtc = DateTimeOffset.UtcNow, GenerationSeconds = elapsed(),
+            Scenario = "song-to-clip/h3_music_context", CreatedUtc = DateTimeOffset.UtcNow,
+            GenerationSeconds = GenerationHistory.MeasurePublication(H3MusicRunner.Kind) ?? elapsed(),
             ModelHistory = turbo ? "recorded-inference; deno; turbo; 12 steps" : accelerated ? "recorded-inference; deno; acceleration enabled"
                 : deno is null ? "recorded-inference; montage" : "recorded-inference; deno", Models = expectedModels
         };

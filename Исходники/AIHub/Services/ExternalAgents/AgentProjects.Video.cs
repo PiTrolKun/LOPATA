@@ -1,5 +1,6 @@
 using System.IO;
 using System.Globalization;
+using AIHub.Services.Characters;
 using AIHub.Services.VideoPreparation;
 
 namespace AIHub.Services.ExternalAgents;
@@ -14,6 +15,7 @@ internal static partial class AgentProjects
         public string Development { get; init; } = "";
         public string EnglishDevelopment { get; init; } = "";
         public ReferenceDraft[] References { get; init; } = [];
+        public CharacterDraft[] Characters { get; init; } = [];
         public bool SplitReferenceDescriptions { get; init; }
         public SceneDraft[] Scenes { get; init; } = [];
         public string? Model { get; init; }
@@ -101,7 +103,31 @@ internal static partial class AgentProjects
                 }
                 VideoGeneratorPlan.SaveChoice(project, new(model, settings.Width, settings.Height, 24, settings.Seed, ""));
             }
-            return SaveFile(scenario, VideoPreparationArchive.Extension, file => VideoPreparationArchive.Save(project, file));
+            if (Characters.Length == 0)
+                return SaveFile(scenario, VideoPreparationArchive.Extension, file => VideoPreparationArchive.Save(project, file));
+            var characters = Characters.Select(ResolveCharacter).GroupBy(selection => selection.Card.Id).ToArray();
+            var count = characters.Sum(group => group.SelectMany(selection => selection.Images).DistinctBy(image => image.Hash).Count());
+            if (count > 512) throw new InvalidDataException("VideoPrep.RefLimit");
+            var temporary = Directory.CreateTempSubdirectory("lopata-character-");
+            try
+            {
+                var references = VideoReferences.Ensure(project);
+                if (references.Choice.Length == 0) references.Choice = "import";
+                var localize = CharacterLocale();
+                foreach (var group in characters)
+                foreach (var image in group.SelectMany(selection => selection.Images).DistinctBy(image => image.Hash))
+                {
+                    var source = CharacterLibrary.Default.ImagePath(image);
+                    var reference = VideoReferenceFiles.ImportAsync(source, temporary.FullName).GetAwaiter().GetResult();
+                    CharacterProjectImports.AttachVideoReference(project, reference, group.First(), image, localize);
+                }
+                return SaveFile(scenario, VideoPreparationArchive.Extension, file => VideoPreparationArchive.Save(project, file));
+            }
+            finally
+            {
+                foreach (var file in temporary.EnumerateFiles()) file.Delete();
+                temporary.Delete();
+            }
         }
     }
     private sealed record ReferenceDraft(string Name, string Prompt, string Description = "", string EnglishPrompt = "");

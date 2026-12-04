@@ -37,7 +37,8 @@ public static class ApplicationBackgroundOperations
 
     public static async Task<T> RunAsync<T>(string kind, string title, string? project, object input,
         Func<CancellationToken, Task<T>> execute, CancellationToken token, BackgroundOperationState? restored = null,
-        Func<Task>? releaseModels = null, bool allowIdleQueue = false)
+        Func<Task>? releaseModels = null, bool allowIdleQueue = false, string? historyProjectName = null,
+        string? plannedMediaOutput = null)
     {
         using var auditOperation = ComponentAudit.CaptureOperation();
         using var storage = ManagedWorkStorage.Current.PinSettings();
@@ -53,7 +54,11 @@ public static class ApplicationBackgroundOperations
         }
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token, ExitToken);
         var operation = restored ?? new BackgroundOperationState
-            { Kind = kind, Title = title, Project = project, Input = JsonSerializer.SerializeToElement(input) };
+        {
+            Kind = kind, Title = title, Project = project, Input = JsonSerializer.SerializeToElement(input),
+            GenerationHistory = historyProjectName is not null || plannedMediaOutput is not null
+                ? new(null, historyProjectName, GenerationHistory.MediaPaths([plannedMediaOutput])) : null
+        };
         using var voiceOperation = VoiceNotifications.VoiceNotificationEvents.Operation(operation.Id, project);
         try { return await controller.RunAsync(operation, RunWithLease, releaseModels ?? RetireModelsAsync, lifetime.Token, allowIdleQueue); }
         catch (OperationCanceledException) when (token.IsCancellationRequested && !ExitToken.IsCancellationRequested)

@@ -22,6 +22,11 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
     private BackgroundOperationState? _state;
     private readonly Stopwatch _elapsed = new();
     private double _previousElapsed;
+    internal BackgroundOperationState? HistoryState
+    {
+        get { lock (_gate) return _state is { } state && _running && !IsFinal(state.Phase)
+            ? state with { ElapsedSeconds = Elapsed } : _state; }
+    }
     public BackgroundOperationState? State { get { lock (_gate) return _state; } }
     public bool IsRunning { get { lock (_gate) return _running || _auxiliaryRunning; } }
     internal bool IsInOperationScope { get { lock (_gate) return _running && _scope.Value is not null && _scope.Value == _state?.Id; } }
@@ -129,7 +134,12 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                 && _state.Id != input.Id) throw new InvalidOperationException("Resume or discard the pending operation first.");
             if (_state is { } same && same.Id == input.Id)
                 input = input with { InspectorAttempts = same.InspectorAttempts, LastInspectorFailure = same.LastInspectorFailure,
-                    VideoCrashRetryUsed = same.VideoCrashRetryUsed || input.VideoCrashRetryUsed };
+                    VideoCrashRetryUsed = same.VideoCrashRetryUsed || input.VideoCrashRetryUsed,
+                    GenerationHistory = same.GenerationHistory ?? input.GenerationHistory };
+            if (GenerationHistory.Includes(input) && input.GenerationHistory is null)
+                input = input with { GenerationHistory = GenerationHistory.Begin(input) };
+            else if (input.GenerationHistory is { StartedUtc: null } history && input.ElapsedSeconds == 0)
+                input = input with { GenerationHistory = history with { StartedUtc = DateTimeOffset.UtcNow } };
             Persist(input with { Phase = BackgroundOperationPhase.Running, UserPaused = false, RequiresDecision = false, Detail = null,
                 InspectorPreflightWarning = null,
                 Notice = _state?.Notice ?? input.Notice, Notices = _state?.Notices ?? input.Notices,
@@ -139,6 +149,11 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             _previousElapsed = input.ElapsedSeconds; _elapsed.Restart();
         }
         _scope.Value = input.Id;
+        var previousClock = GenerationHistory.CurrentMeasure;
+        var measure = input.GenerationHistory is not null ? new GenerationHistory.Measure(input.Kind, ReadElapsed) : null;
+        if (measure is not null) GenerationHistory.CurrentMeasure = measure;
+        using var timings = new CancellationTokenSource();
+        var periodicCheckpoint = input.GenerationHistory is not null ? CheckpointElapsedAsync(input.Id, timings.Token) : Task.CompletedTask;
         using var inspection = ApplicationInspector.Enter(input);
         GenerationInspectorAttempt? execution = null;
         NotifyChanged();
@@ -147,6 +162,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             while (true)
             {
                 lifetime.ThrowIfCancellationRequested();
+                if (measure is not null) measure.PublishedSeconds = null;
                 using var attempt = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
                 bool cancelAttempt;
                 lock (_gate) { _attempt = attempt; cancelAttempt = _pauseRequested; }
@@ -186,12 +202,19 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                     finished = !_pauseRequested;
                     if (finished)
                     {
-                        var seconds = Elapsed;
+                        var seconds = measure?.PublishedSeconds ?? Elapsed;
                         if (seconds > 30) notice = new(_state!.Id, _state.Kind, _state.Title, _state.Project, _state.Private);
                         var notices = notice is null ? _state!.Notices : _state!.Notices.Where(n => n.Id != notice.Id).Append(notice).ToArray();
+                        var history = _state.GenerationHistory;
+                        if (history is not null)
+                        {
+                            var outputs = measure?.Outputs ?? GenerationHistory.ResultPaths(result);
+                            history = history with { OutputPaths = outputs.Length > 0 ? outputs : history.OutputPaths,
+                                ProjectName = measure?.ProjectName ?? history.ProjectName };
+                        }
                         Persist(_state! with { Phase = BackgroundOperationPhase.Completed, NeedsAttention = notice is not null || _state!.NeedsAttention,
                             Notice = notice ?? _state!.Notice, Notices = notices,
-                            ElapsedSeconds = seconds, UserPaused = false,
+                            ElapsedSeconds = seconds, UserPaused = false, GenerationHistory = history,
                             Detail = _state.Detail == "VideoGeneration.AutoContinuing" ? null : _state.Detail });
                         _attempt = null;
                     }
@@ -273,12 +296,30 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
         }
         finally
         {
+            timings.Cancel();
+            await periodicCheckpoint;
             lock (_gate) { _attempt = null; _runCancellation = null; _running = false; _elapsed.Stop(); _idle.TrySetResult(); }
+            GenerationHistory.CurrentMeasure = previousClock;
             _scope.Value = null; NotifyChanged();
         }
     }
 
+    private async Task CheckpointElapsedAsync(string id, CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
+                lock (_gate)
+                    if (_state is { Phase: BackgroundOperationPhase.Running } state && state.Id == id && _elapsed.IsRunning)
+                        TryPersist(state with { ElapsedSeconds = Elapsed });
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error) { OwnedProcessRegistry.Log("generation_time_checkpoint_failed", "Application", detail: error.GetType().Name); }
+    }
+
     private bool PauseRequested { get { lock (_gate) return _pauseRequested; } }
+    private double ReadElapsed() { lock (_gate) return Elapsed; }
     private bool EmergencyStopRequested { get { lock (_gate) return _emergencyStopRequested; } }
     private double Elapsed => _previousElapsed + _elapsed.Elapsed.TotalSeconds;
     private static bool IsFinal(BackgroundOperationPhase phase) => phase is BackgroundOperationPhase.Completed or BackgroundOperationPhase.Failed or BackgroundOperationPhase.Canceled;
@@ -334,8 +375,9 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             else if (_state?.Phase == BackgroundOperationPhase.Paused) return;
             else
             {
-                Persist(_state! with { Phase = BackgroundOperationPhase.Pausing, UserPaused = true });
+                Persist(_state! with { Phase = BackgroundOperationPhase.Pausing, UserPaused = true, ElapsedSeconds = Elapsed });
                 _pauseRequested = true;
+                _elapsed.Stop();
                 _paused ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
                 paused = _paused.Task; attempt = _attempt;
             }
@@ -407,7 +449,8 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             if (_running) throw new InvalidOperationException("Cancel the active operation before discarding it.");
             if (expectedId is not null && _state?.Id != expectedId) return;
             if (_state is not null && !IsFinal(_state.Phase) &&
-                !TryPersist(_state with { Phase = BackgroundOperationPhase.Canceled, UserPaused = false })) return;
+                !TryPersist(_state with { Phase = BackgroundOperationPhase.Canceled, UserPaused = false,
+                    Detail = _state.GenerationHistory is null ? _state.Detail : "GenerationHistory.ManualStop" })) return;
         }
         NotifyChanged();
     }
@@ -448,7 +491,8 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
         {
             if (_running || _auxiliaryRunning) throw new InvalidOperationException("Background.Stop.NotIdle");
             if (_state is not null && !IsFinal(_state.Phase))
-                if (!TryPersist(_state with { Phase = BackgroundOperationPhase.Canceled, UserPaused = true, RequiresDecision = false })) return;
+                if (!TryPersist(_state with { Phase = BackgroundOperationPhase.Canceled, UserPaused = true, RequiresDecision = false,
+                    Detail = _state.GenerationHistory is null ? _state.Detail : "GenerationHistory.ManualReset" })) return;
         }
         NotifyChanged();
     }
@@ -462,5 +506,20 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             if (!TryPersist(_state with { Phase = BackgroundOperationPhase.Failed, RequiresDecision = false, Detail = reason })) return false;
         }
         NotifyChanged(); return true;
+    }
+
+    internal bool CompleteWaitingMusicTiming(string expectedId, string[] outputs)
+    {
+        lock (_gate)
+        {
+            if (_running || _auxiliaryRunning || _emergencyStopRequested || _state?.Id != expectedId || outputs.Length == 0 ||
+                _state is not { Kind: MusicGenerationRunner.BackgroundKind, Phase: BackgroundOperationPhase.Waiting,
+                    Detail: MusicGenerationTiming.LegacyWaitingDetail, RequiresDecision: true, UserPaused: false,
+                    GenerationHistory: { } history }) return false;
+            if (!TryPersist(_state with { Phase = BackgroundOperationPhase.Completed, RequiresDecision = false, Detail = null,
+                GenerationHistory = history with { OutputPaths = outputs } })) return false;
+        }
+        NotifyChanged();
+        return true;
     }
 }

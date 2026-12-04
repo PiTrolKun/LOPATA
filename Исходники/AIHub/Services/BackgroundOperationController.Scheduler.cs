@@ -49,6 +49,18 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
     public IReadOnlyList<BackgroundOperationState> PausedOperations
     { get { lock (_gate) return _jobs.Values.Where(job => job.HasPending && Parked(job)).Select(job => job.State!).OrderBy(state => state.UpdatedUtc).ToArray(); } }
     public BackgroundOperationState? LoadResult(string id) => store.LoadResult(id);
+    internal IReadOnlyList<BackgroundOperationState> LoadGenerationHistory()
+    {
+        var saved = store.LoadOperations();
+        return LiveGenerationHistory().Concat(saved).Where(GenerationHistory.Includes).DistinctBy(state => state.Id)
+            .OrderByDescending(state => state.GenerationHistory?.StartedUtc ?? state.UpdatedUtc).ToArray();
+    }
+
+    internal BackgroundOperationState[] LiveGenerationHistory()
+    {
+        lock (_gate) return _jobs.Values.Select(job => job.HistoryState).OfType<BackgroundOperationState>()
+            .Where(GenerationHistory.Includes).ToArray();
+    }
     public bool HasLiveOperation(string id) { lock (_gate) return _jobs.GetValueOrDefault(id)?.IsRunning == true; }
     public IReadOnlyList<BackgroundOperationState> PendingOperations
     { get { lock (_gate) return _jobs.Values.Where(job => job.HasPending).Select(job => job.State!).OrderBy(state => state.Id).ToArray(); } }
@@ -305,6 +317,17 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
     }
     public bool FailWaiting(string expectedId, string reason)
     { BackgroundOperationExecution? job; lock (_gate) { if (_emergencyStopping || _emergencyFailed) return false; job = _jobs.GetValueOrDefault(expectedId); } return job?.FailWaiting(expectedId, reason) == true; }
+
+    internal bool CompleteWaitingMusicTiming(string expectedId, string[] outputs)
+    {
+        BackgroundOperationExecution? job;
+        lock (_gate)
+        {
+            if (_emergencyStopping || _emergencyFailed) return false;
+            job = _jobs.GetValueOrDefault(expectedId);
+        }
+        return job?.CompleteWaitingMusicTiming(expectedId, outputs) == true;
+    }
 
     internal EmergencyLease BeginEmergencyStop(EmergencyStopPlan plan)
     {

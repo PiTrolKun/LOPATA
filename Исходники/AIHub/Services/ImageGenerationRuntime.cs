@@ -441,9 +441,13 @@ public sealed class ImageGenerationRuntime(IImageGenerationWorker? worker = null
                     if (!IsValidImage(partial, request)) throw new BackgroundOperationFailedException("Generation.InvalidImage");
                 }
                 if (receipt is not null) await SaveReceiptAsync(receiptPath, receipt, token);
-                if (request.Metadata is not null || request.OutputFormat != ImageGenerationFileFormat.Png)
+                var stampCanonical = request.OutputLongestSide == 0 && request.OutputFormat == ImageGenerationFileFormat.Png &&
+                    ImageGenerationTiming.CanStamp(request);
+                if (request.Metadata is not null || request.OutputFormat != ImageGenerationFileFormat.Png || stampCanonical)
                 {
-                    var metadata = ImageGenerationMetadata.Create(request, i, DateTimeOffset.Now, receipt);
+                    IReadOnlyDictionary<string, string> metadata = ImageGenerationMetadata.Create(request, i, DateTimeOffset.Now, receipt);
+                    if (stampCanonical && GenerationHistory.MeasurePublication(ImageGenerationCatalog.BackgroundKind) is { } seconds)
+                        metadata = ImageGenerationMetadata.ForOutput(metadata, request, request.Width, request.Height, "None", seconds);
                     await Task.Run(() => PngMetadataWriter.Write(partial, metadata, token), token);
                 }
                 token.ThrowIfCancellationRequested();

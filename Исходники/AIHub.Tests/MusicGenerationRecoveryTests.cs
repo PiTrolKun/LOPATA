@@ -48,6 +48,41 @@ public sealed class MusicGenerationRecoveryTests
         Assert.HasCount(1, Directory.GetFiles(job.OutputFolder, "*.wav"));
     }
     [TestMethod]
+    public async Task MusicTimingIsSavedBeforePlayerOpensTheMp3()
+    {
+        using var files = new Files();
+        var jobs = new MusicGenerationJobs(Path.Combine(files.Root, "jobs"));
+        var job = jobs.Create(files.Root, Path.Combine(files.Root, "audio"), "Тест", 1, 30, "rock", "",
+            outputSettings: new() { Format = MusicAudioFormat.Mp3, AdditionalFormat = MusicAudioFormat.Flac });
+        var runner = new MusicGenerationRunner(jobs, new FakeWorker());
+        var controller = new BackgroundOperationController(new(Path.Combine(files.Root, "background.json")));
+        FileStream? player = null;
+        try
+        {
+            runner.TrackReady += track => player = new FileStream(track.Path!, FileMode.Open, FileAccess.Read, FileShare.Read);
+            await controller.RunAsync(new BackgroundOperationState
+            {
+                Kind = MusicGenerationRunner.BackgroundKind, Title = "Song", Project = job.Id,
+                Input = System.Text.Json.JsonSerializer.SerializeToElement(new { JobId = job.Id })
+            }, async token =>
+            {
+                await runner.RunAsync(job.Id, token);
+                return job.Variants[0].ResultPath;
+            }, () => Task.CompletedTask, CancellationToken.None);
+            Assert.IsNotNull(player);
+            var completed = controller.LoadGenerationHistory().Single();
+            Assert.AreEqual(BackgroundOperationPhase.Completed, completed.Phase);
+            var duration = completed.ElapsedSeconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            foreach (var path in new[] { job.Variants[0].ResultPath, job.Variants[0].AdditionalPath! })
+            {
+                var tags = MusicLyricsTimingMetadata.Tags(await MusicLyricsTimingMetadata.ReadFile(path, CancellationToken.None));
+                Assert.AreEqual(duration, tags["LOPATA_GENERATION_SECONDS"]);
+            }
+        }
+        finally { player?.Dispose(); }
+    }
+
+    [TestMethod]
     public async Task OutputCollisionCannotOverwriteAnUnrelatedFile()
     {
         using var files = new Files(); var jobs = new MusicGenerationJobs(Path.Combine(files.Root, "jobs"));

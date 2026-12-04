@@ -10,15 +10,23 @@ internal static partial class AgentProjects
     {
         public required string Description { get; init; }
         public byte[]? ReferenceBase64 { get; init; }
+        public string? CharacterId { get; init; }
         public required ReactionDraft[] Reactions { get; init; }
         internal override object Create(Scenario scenario)
         {
             RequireText(Description, "description");
             if (Reactions.Length == 0) throw new InvalidDataException("reactions must contain at least one item.");
-            if (ReferenceBase64 is not null) LayerSource.Load("reference.png", ReferenceBase64);
+            if (CharacterId is not null && ReferenceBase64 is not null)
+                throw new InvalidDataException("Choose characterId or referenceBase64.");
+            var character = CharacterId is null ? null : new CharacterDraft(CharacterId).Resolve();
+            var reference = character is null ? ReferenceBase64 :
+                File.ReadAllBytes(Characters.CharacterLibrary.Default.ImagePath(character.Card.Main));
+            if (reference is not null) LayerSource.Load("reference.png", reference);
             var project = new AnimationProject { ExternalAgentProject = true, Page = AnimationProject.ReviewPage,
-                ReferenceDescription = Description, Reference = ReferenceBase64, ReferenceApproved = ReferenceBase64 is not null,
+                ReferenceDescription = character is null ? Description : character.Description(character.Card.Main, CharacterLocale()),
+                Reference = reference, ReferenceApproved = reference is not null, ReferenceCharacterId = CharacterId,
                 IsPack = Reactions.Length > 1, PackDescription = Title };
+            if (character is not null) project.ReferenceIsEmoji = false;
             foreach (var reaction in Reactions)
             {
                 if (reaction is null) throw new InvalidDataException("reactions must contain objects.");

@@ -10,13 +10,18 @@ public static class ImageGenerationExport
 {
     private static readonly object Gate = new();
 
-    public static ImageGenerationResult Save(ImageGenerationRequest request, ImageGenerationResult result, string? retryFolder = null)
+    public static ImageGenerationResult Save(ImageGenerationRequest request, ImageGenerationResult result, string? retryFolder = null) =>
+        Save(request, result, ImageGenerationTiming.Default, retryFolder);
+
+    internal static ImageGenerationResult Save(ImageGenerationRequest request, ImageGenerationResult result,
+        ImageGenerationTiming timing, string? retryFolder = null)
     {
         lock (Gate)
         {
             result = ImageGenerationSessionStore.Load(request.SessionDirectory).Turns.Single(t => t.Request.Id == request.Id).Results.Single(r => r.Index == result.Index);
             var folder = retryFolder ?? request.OutputFolder;
-            if (result.ProcessingError is not null || string.IsNullOrWhiteSpace(folder) || (result.Exported && retryFolder is null)) return result;
+            if (result.ProcessingError is not null || string.IsNullOrWhiteSpace(folder) || (result.Exported && retryFolder is null) ||
+                timing.IsPending(request, result.Index)) return result;
             var source = ImageGenerationOutput.PathFor(request, result.Index);
             string? temporary = null;
             try

@@ -14,6 +14,7 @@ namespace AIHub.Controls;
 public sealed partial class SongClipControl
 {
     private readonly Image _referencePreview = new() { Stretch = Stretch.Uniform, Margin = new(4) };
+    private System.Windows.Controls.Button? _pickCharacter;
     private readonly TextBlock _referenceEmpty = new() { TextWrapping = TextWrapping.Wrap,
         HorizontalAlignment = System.Windows.HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
 
@@ -33,12 +34,25 @@ public sealed partial class SongClipControl
 
     private FrameworkElement BuildReferenceActions()
     {
+        var actions = new StackPanel();
         var panel = new DockPanel { Margin = new(2), VerticalAlignment = VerticalAlignment.Center };
         var remove = Button("RemoveReference", RemoveSelectedReference, "RemoveReference");
         remove.ToolTip = remove.Content; remove.Content = "×"; remove.Width = 36; remove.Padding = new(6);
         AutomationProperties.SetName(remove, _l("SongClip.RemoveReference"));
         DockPanel.SetDock(remove, Dock.Right); panel.Children.Add(remove);
-        panel.Children.Add(Button("ImportReference", () => _ = ImportReference(), "ImportReference")); return panel;
+        panel.Children.Add(Button("ImportReference", () => _ = ImportReference(), "ImportReference"));
+        actions.Children.Add(panel);
+        _pickCharacter = MusicWishUi.Button(_l("Characters.AddFromLibrary"), "SongClip.Characters.Pick", () => _ = ImportCharacterAsync());
+        var caption = (TextBlock)_pickCharacter.Content;
+        caption.TextWrapping = TextWrapping.NoWrap;
+        caption.SetResourceReference(TextBlock.FontSizeProperty, "UiSmallFontSize");
+        _pickCharacter.Padding = new Thickness(8, 7, 8, 7);
+        var fit = new Viewbox { StretchDirection = StretchDirection.DownOnly };
+        _pickCharacter.Content = fit;
+        fit.Child = caption;
+        AutomationProperties.SetName(_pickCharacter, caption.Text);
+        actions.Children.Add(_pickCharacter);
+        return actions;
     }
 
     private void RefreshReference()

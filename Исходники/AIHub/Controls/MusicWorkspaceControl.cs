@@ -3,6 +3,8 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using AIHub.Services;
+using AIHub.Controls.Characters;
+using AIHub.Services.Characters;
 using UserControl = System.Windows.Controls.UserControl;
 
 namespace AIHub.Controls;
@@ -28,11 +30,25 @@ public sealed class MusicWorkspaceControl : UserControl, IDisposable
     public MusicScoreController Scores {get;}
     public MusicAceIdeaController AceIdeas {get;}
     private bool _outputConfigured;
+    private Func<string, string> _characterLocalize = key => key;
     public MusicWorkspaceControl(MusicProjects? projects = null, MusicGenerationJobs? jobs = null, MusicOutputPreferences? outputPreferences = null,
         IMusicLyricsSynchronization? synchronizeLyrics = null, IMusicAudioPlayer? audioPlayer = null, MusicCoverStore? coverStore = null)
     {
         Player = audioPlayer is null ? new() : new(audioPlayer);
         Generation = new(outputPreferences);
+        Generation.CharacterButton.Click += (_, _) =>
+        {
+            if (CharacterPickerWindow.Pick(Window.GetWindow(this), _characterLocalize) is not { } selection) return;
+            var preferences = Wishes.State;
+            CharacterSelection.ApplyPerformer(preferences, selection.Card);
+            Wishes.ApplyPerformerChanges(preferences);
+        };
+        Wishes.PerformersEdited += (previous, current) =>
+        {
+            var lyrics = Editor.Lyrics;
+            var updated = MusicTextEdits.RenamePerformerMarkers(lyrics, previous, current);
+            if (lyrics != updated) Editor.Lyrics = updated;
+        };
         AutomationProperties.SetAutomationId(this, "Music.Workspace");
         Services.VoiceNotifications.VoiceNotificationContext.Bind(this, () => Projects?.Current.Id);
         var grid = new Grid { Margin = new(8) };
@@ -87,6 +103,7 @@ public sealed class MusicWorkspaceControl : UserControl, IDisposable
     }
     public void Localize(Func<string, string> localize)
     {
+        _characterLocalize = localize;
         Editor.Localize(localize);
         Wishes.Localize(localize);
         TextActions.Localize(localize);

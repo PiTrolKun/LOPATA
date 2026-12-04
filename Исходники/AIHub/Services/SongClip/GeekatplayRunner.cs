@@ -104,7 +104,8 @@ internal static class GeekatplayRunner
             var file = PiH3Components.AdapterFile(steps);
             models.Add(new(adapter.ModelArtifactId + "/" + file, $"pi-H3 DWD · {steps} steps", adapter.Revision, "video diffusion and direct frame decoding"));
         }
-        var facts = new OutputProvenance { Scenario = scenario, CreatedUtc = DateTimeOffset.UtcNow, GenerationSeconds = elapsed(),
+        var facts = new OutputProvenance { Scenario = scenario, CreatedUtc = DateTimeOffset.UtcNow,
+            GenerationSeconds = GenerationHistory.MeasurePublication(SongClipAttempt.Kind) ?? elapsed(),
             ModelHistory = "recorded-inference; storyboard cards and FL2VA", Models = [..models, ..plan.Assistants] };
         var final = Path.Combine(job, "clip.mp4");
         if (!File.Exists(final)) {

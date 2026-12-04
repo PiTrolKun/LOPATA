@@ -18,7 +18,10 @@ public sealed partial class VideoPreparationControl
     private void BuildReferences(StackPanel page)
     {
         var p = Session.Project; var r = VideoReferences.Ensure(p);
-        if (r is { Choice: "create", Plan.Page: "prompts" or "ready" }) { BuildReferencePlan(page); return; }
+        var characters = MusicWishUi.Button(_localize("Characters.AddFromLibrary"), "VideoPrep.Characters.Pick", () => _ = ChooseCharacterReferencesAsync());
+        characters.IsEnabled = !ConceptBusy && !PendingConcept;
+        if (r is { Choice: "create", Plan.Page: "prompts" or "ready" })
+        { page.Children.Add(characters); BuildReferencePlan(page); return; }
         page.Children.Add(Text("RefQuestion"));
         var choices = new WrapPanel();
         foreach (var (key, value) in new[] { ("RefHaveFiles", "import"), ("RefNeedCreate", "create"), ("RefSkip", "skip") })
@@ -27,6 +30,7 @@ public sealed partial class VideoPreparationControl
             if (r.Choice == value) button.SetResourceReference(System.Windows.Controls.Button.StyleProperty, "SettingsPrimaryActionStyle");
             choices.Children.Add(button);
         }
+        choices.Children.Add(characters);
         page.Children.Add(choices);
         if (r.Choice == "create") BuildReferencePlan(page);
         else if (r.Choice == "skip") page.Children.Add(Text("RefSkipHint"));

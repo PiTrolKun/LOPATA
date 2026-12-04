@@ -42,7 +42,7 @@ internal sealed partial class VisualScenarioControl : UserControl
     private readonly StackPanel _attachments = new() { Orientation = System.Windows.Controls.Orientation.Horizontal };
     private readonly TextBlock _status = MusicWishUi.Text("");
     private readonly LiteraryContextIndicator _context = new();
-    private readonly Button _send, _draw, _attach, _pause, _continue, _cancel;
+    private readonly Button _send, _draw, _attach, _pickCharacter, _pause, _continue, _cancel;
     private Func<string, string> _localize;
     private VisualComponents _components = null!;
     private VisualProject _project;
@@ -78,6 +78,7 @@ internal sealed partial class VisualScenarioControl : UserControl
         _attach = ButtonFor("Attach", () => RunUi(AttachAsync));
         AutomationProperties.SetName(_attach, T("Attach"));
         _attach.Content = "📎";
+        _pickCharacter = MusicWishUi.Button(_localize("Characters.AddFromLibrary"), "Visual.Characters.Pick", () => RunUi(AttachCharacterAsync));
         _pause = ButtonFor("Pause", () => RunUi(async () =>
         {
             if (Pending is { } pending && ApplicationBackgroundOperations.Current is { } controller)
@@ -148,7 +149,7 @@ internal sealed partial class VisualScenarioControl : UserControl
         composer.Children.Add(_attachments);
         composer.Children.Add(_input);
         var actions = new WrapPanel { Margin = new(0, 5, 0, 0) };
-        foreach (var button in new[] { _attach, _send, _draw, _pause, _continue, _cancel, _context }) actions.Children.Add(button);
+        foreach (var button in new[] { _attach, _pickCharacter, _send, _draw, _pause, _continue, _cancel, _context }) actions.Children.Add(button);
         composer.Children.Add(actions);
         center.Children.Add(_chatScroll);
         var gallery = new DockPanel();

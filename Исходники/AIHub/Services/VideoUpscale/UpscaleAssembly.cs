@@ -57,6 +57,8 @@ internal static class UpscaleAssembly
             "-c:a", Path.GetExtension(job.Output).Equals(".mkv", StringComparison.OrdinalIgnoreCase) ? "copy" : "aac", "-metadata", "comment=" + metadata.Json()];
         if (Path.GetExtension(job.Output).Equals(".mp4", StringComparison.OrdinalIgnoreCase)) args.AddRange(["-movflags", "+faststart+use_metadata_tags"]);
         args.Add(staging); await UpscaleFfmpeg.RunAsync(false, args, token);
+        await GenerationVideoTiming.StampAsync(staging, metadata, partial ? PartialKind : UpscalePipeline.Kind, "comment",
+            async (copy, ct) => { await UpscaleFfmpeg.RunAsync(false, copy, ct); }, token);
         var last = project.Steps.Last(s => s.Enabled);
         job.FinalArtifact = (await UpscaleMediaTools.Check(staging, job.Frames, last.Width, last.Height, token)) with { Path = job.Output }; UpscaleStore.Save(jobFile, job);
         token.ThrowIfCancellationRequested(); Lopata.Updates.SafeUpdatePath.RejectLinks(job.Output); File.Move(staging, job.Output);

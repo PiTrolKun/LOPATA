@@ -24,6 +24,7 @@ public sealed record BackgroundOperationState
     public BackgroundOperationNotice? Notice { get; init; }
     public IReadOnlyList<BackgroundOperationNotice> Notices { get; init; } = [];
     public double ElapsedSeconds { get; init; }
+    public MediaGenerationHistory? GenerationHistory { get; init; }
     public string? Detail { get; init; }
     public bool VideoCrashRetryUsed { get; init; }
     public int InspectorAttempts { get; init; }
@@ -33,5 +34,7 @@ public sealed record BackgroundOperationState
 }
 
 public sealed record BackgroundOperationNotice(string Id, string Kind, string Title, string? Project, bool Private = false);
+
+public sealed record MediaGenerationHistory(DateTimeOffset? StartedUtc, string? ProjectName, string[] OutputPaths);
 
 public sealed class BackgroundOperationWaitingException(string reason) : Exception(reason);

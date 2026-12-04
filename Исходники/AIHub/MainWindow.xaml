@@ -474,6 +474,27 @@
                             Margin="0,0,10,0"
                             Click="GlobalFileViewerButton_Click"
                             AutomationProperties.Name="Просмотреть локальный файл" />
+                    <Button x:Name="CharacterLibraryButton"
+                            Style="{StaticResource ThemeButtonStyle}"
+                            ToolTip="База персонажей"
+                            Margin="0,0,10,0"
+                            Click="CharacterLibraryButton_Click"
+                            AutomationProperties.AutomationId="Characters.Open">
+                        <Canvas Width="24" Height="24" IsHitTestVisible="False">
+                            <Ellipse Canvas.Left="8.5" Canvas.Top="1" Width="7" Height="7"
+                                     Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" />
+                            <Path Data="M12,8 L12,16 M5,11 L12,12 L19,11 M7,22 L12,16 L17,22"
+                                  Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                        </Canvas>
+                    </Button>
+                    <Button x:Name="GenerationHistoryButton"
+                            Content="◷"
+                            Style="{StaticResource ThemeButtonStyle}"
+                            ToolTip="История генераций"
+                            Margin="0,0,10,0"
+                            Click="GenerationHistoryButton_Click"
+                            AutomationProperties.AutomationId="GenerationHistory.Open" />
                     <Button x:Name="SessionTreeButton"
                             Content="🌳"
                             Style="{StaticResource ThemeButtonStyle}"

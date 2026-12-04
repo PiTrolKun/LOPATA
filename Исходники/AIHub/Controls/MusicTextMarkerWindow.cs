@@ -65,7 +65,7 @@ public sealed class MusicTextMarkerWindow : Window
         IReadOnlyList<string>? Build()
         {
             if (options.SelectedItem is not MusicTextMarkerChoice choice || format.SelectedItem is not string delimiters) return null;
-            var marker = MusicTextEdits.Marker(choice.Text, category == "Performer" ? delimiters : "[]");
+            var marker = category == "Performer" ? MusicTextEdits.PerformerMarker(choice.Text, delimiters) : MusicTextEdits.Marker(choice.Text);
             if (choice.Text.Length > 0 && marker is null) return null;
             if (category == "Performer" || string.IsNullOrWhiteSpace(extra.Text)) return marker is null ? null : [marker];
             var additional = MusicTextEdits.Marker(extra.Text);

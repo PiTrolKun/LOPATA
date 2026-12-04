@@ -109,7 +109,7 @@ internal sealed partial class ProfessionalImageStore
         return output;
     }
 
-    private static (string Svg, int Width, int Height) ReadSvgViewport(Stream input)
+    internal static (string Svg, int Width, int Height) ReadSvgViewport(Stream input)
     {
         using var reader = XmlReader.Create(input, new XmlReaderSettings
         { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = MaximumSvgBytes });

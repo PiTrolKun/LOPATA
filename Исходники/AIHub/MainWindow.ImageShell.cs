@@ -61,7 +61,14 @@ public partial class MainWindow
         await ApplicationBackgroundOperations.RunAsync(ImageShellQueueRunner.BackgroundKind,
             L(job.Request.Operation == ImageShellOperation.WebP ? "ImageShell.WebP" : "ImageShell.Upscale2"),
             job.Request.RequestId, new { job.Request.RequestId }, async attempt =>
-            { await queue.RunAsync(job, attempt); return true; }, token, restored);
+            {
+                if (GenerationHistory.CurrentMeasure is { } timing) timing.IsSingleImageUtilityOutput = job.Items.Count == 1;
+                await queue.RunAsync(job, attempt);
+                if (job.Items.Any(item => item.Status == ImageUtilityItemStatus.Failed) &&
+                    job.Items.All(item => item.Status != ImageUtilityItemStatus.Completed))
+                    throw new BackgroundOperationFailedException("ImageShell.Failed");
+                return GenerationHistory.MediaPaths(job.Items.Select(item => item.OutputPath));
+            }, token, restored);
         if (job.Items.Any(item => item.Status == ImageUtilityItemStatus.Failed))
             _applicationTray?.Notify(L("ImageShell.Title"), L("ImageShell.Failed"), warning: true,
                 onOpen: () => Dispatcher.BeginInvoke(() => ViewImageShellResult(job.Request.RequestId)));

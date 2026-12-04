@@ -130,7 +130,7 @@ internal static class H3MusicRunner
         var facts = new OutputProvenance
         {
             Scenario = "song-to-clip/h3_music_context", CreatedUtc = DateTimeOffset.UtcNow,
-            GenerationSeconds = elapsed(), ModelHistory = "recorded-inference", Models = [..Facts(environment.Cards), ..(plan?.Assistants ?? [])]
+            GenerationSeconds = GenerationHistory.MeasurePublication(Kind) ?? elapsed(), ModelHistory = "recorded-inference", Models = [..Facts(environment.Cards), ..(plan?.Assistants ?? [])]
         };
         var staging = Path.Combine(job, "clip.installing.mp4"); progress(.99, "SongClip.Finalizing");
         SongClipResources.CheckMuxSpace(raw, staging);

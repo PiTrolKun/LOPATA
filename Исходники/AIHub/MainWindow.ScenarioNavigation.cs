@@ -22,6 +22,7 @@ public partial class MainWindow
         ScenarioNavigationPage.VideoPreparationCreated += ConfigureVideoConcept;
         ScenarioNavigationPage.SongClipCreated += ConfigureSongClip;
         ScenarioNavigationPage.OpenVisualWorkspace = ConfigureVisualScenario;
+        ScenarioNavigationPage.CollageAuthor = () => _userProfile.DisplayName;
         ScenarioNavigationPage.LetItOutChatCreated += ConfigureLetItOutChat;
         ScenarioNavigationPage.ScenarioRequested += async id =>
         {
@@ -93,6 +94,9 @@ public partial class MainWindow
                     break;
                 case ScenarioNavigationCatalog.CharacterKnowledge:
                     ScenarioNavigationPage.ShowCharacterKnowledge(this, () => _localizationService.CurrentLanguageCode);
+                    break;
+                case ScenarioNavigationCatalog.CharacterLibrary:
+                    OpenCharacterLibrary();
                     break;
                 case ScenarioNavigationCatalog.Publisher:
                     OpenPublisherScenario();
@@ -173,7 +177,7 @@ public partial class MainWindow
             ? Visibility.Collapsed : Visibility.Visible;
         if (ScenarioNavigationPage.IsAnimatedAssets || ScenarioNavigationPage.IsAnimatedAssetsPreparation
             || ScenarioNavigationPage.IsImageLayers || ScenarioNavigationPage.IsProfessionalImage || ScenarioNavigationPage.IsProfessionalImagePreparation
-            || ScenarioNavigationPage.IsCharacterKnowledge || ScenarioNavigationPage.IsNeuroConstructor
+            || ScenarioNavigationPage.IsCharacterKnowledge || ScenarioNavigationPage.IsNeuroConstructor || ScenarioNavigationPage.IsCollage
             || ScenarioNavigationPage.IsVisualConstructor || ScenarioNavigationPage.IsThrowingGames)
         { StatusText.Text = ""; return; }
         if (ScenarioNavigationPage.IsVisualScenario || ScenarioNavigationPage.IsShorts || ScenarioNavigationPage.IsVideoPreparation || ScenarioNavigationPage.IsSongClip || ScenarioNavigationPage.IsLetItOutChat || ScenarioNavigationPage.IsLivingArcade) { StatusText.Text = ""; return; }

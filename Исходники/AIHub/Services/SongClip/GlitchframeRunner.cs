@@ -76,7 +76,7 @@ internal static class GlitchframeRunner
         var raw=rendered.RootElement.GetProperty("output").GetString()!;
         if(!Path.GetFullPath(raw).StartsWith(job+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Invalid worker output path.");
         var facts=new OutputProvenance {Scenario="song-to-clip/glitchframe",CreatedUtc=DateTimeOffset.UtcNow,
-            GenerationSeconds=elapsed(),ModelHistory="recorded-inference",
+            GenerationSeconds=GenerationHistory.MeasurePublication(SongClipAttempt.Kind) ?? elapsed(),ModelHistory="recorded-inference",
             Models=[new("stabilityai/stable-diffusion-xl-base-1.0","SDXL 1.0 FP16","462165984030d82259a11f4367a4eed129e94a7b","background-image-generation"),
                 new("OlaProeis/Glitchframe","Glitchframe","a9660508fdbbfbc6243f570d71bbd2af8ee5b111","music-video-composition"),
                 ..(plan?.Assistants??[])]};

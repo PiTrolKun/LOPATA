@@ -117,6 +117,7 @@ public sealed class MusicLyricsTimingStore(MusicGenerationJobs jobs)
             throw new InvalidDataException("Timed lyrics job/snapshot mismatch.");
     }
     private static string JournalPath(string folder, int index, bool additional) => Path.Combine(folder, "lyrics-timing-" + index + (additional ? "-additional" : "") + ".transaction.json");
+    internal bool HasPendingMetadataCopy(string id, int index, bool additional) => File.Exists(JournalPath(jobs.Folder(id), index, additional));
     /// <summary>Called while loading the validated job; paths derive from that job, never from untrusted journal paths.</summary>
     internal static MusicGenerationJob Recover(MusicGenerationJobs jobs, MusicGenerationJob job)
     {

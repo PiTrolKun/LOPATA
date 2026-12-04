@@ -293,6 +293,107 @@ public sealed class ImageGenerationMetadataTests
     }
 
     [TestMethod]
+    [DataRow(ImageGenerationFileFormat.Png, 0)]
+    [DataRow(ImageGenerationFileFormat.Png, 1280)]
+    [DataRow(ImageGenerationFileFormat.Jpeg, 0)]
+    [DataRow(ImageGenerationFileFormat.WebP, 0)]
+    public async Task SingleImageIsDeliveredWithTheHistoryTimeAlreadyEmbedded(ImageGenerationFileFormat format, int size)
+    {
+        var request = Request() with { Seeds = [123], OutputFormat = format, OutputLongestSide = size };
+        var controller = new BackgroundOperationController(new(Path.Combine(_root, "operation.json")));
+        var worker = new Worker();
+        var ready = false;
+        var turn = await controller.RunAsync(Operation(request), async token =>
+            await new ImageGenerationRuntime(worker).RunAsync(request, [], () =>
+            {
+                var delivered = ImageGenerationSessionStore.Load(request.SessionDirectory).Turns.Single().Results.Single();
+                Assert.IsTrue(delivered.Exported);
+                using var opened = File.OpenRead(ImageGenerationOutput.PathFor(request, 0));
+                using var file = new MemoryStream();
+                opened.CopyTo(file);
+                Assert.IsTrue(Encoding.UTF8.GetString(file.ToArray()).Contains("GenerationSeconds", StringComparison.Ordinal));
+                ready = true;
+            }, token, recordBackgroundCheckpoint: false), () => Task.CompletedTask, CancellationToken.None);
+        Assert.IsTrue(ready);
+        var history = controller.LoadGenerationHistory().Single();
+        var result = turn.Results.Single();
+        Assert.AreEqual(result.ExportPath, history.GenerationHistory!.OutputPaths.Single());
+        var originalLicense = ComponentLicenseGate.ConfirmAsync;
+        ComponentLicenseGate.ConfirmAsync = (_, _) => Task.CompletedTask;
+        try
+        {
+            var raw = await FileMetadataExifTool.ReadAsync(result.ExportPath!, CancellationToken.None);
+            using var metadata = JsonDocument.Parse(FileMetadataPolicy.RawValue(raw, "XMP-lopata:Generation"));
+            Assert.AreEqual(history.ElapsedSeconds, metadata.RootElement.GetProperty("GenerationSeconds").GetDouble());
+        }
+        finally { ComponentLicenseGate.ConfirmAsync = originalLicense; }
+        if (format == ImageGenerationFileFormat.Png && size == 0)
+            CollectionAssert.AreEqual(Chunks(worker.Bytes[0], "IDAT").SelectMany(b => b).ToArray(),
+                Chunks(File.ReadAllBytes(result.ExportPath!), "IDAT").SelectMany(b => b).ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task LockedReadyPngKeepsItsHistoryLinkAndWritesTimeAfterRelease(bool editedWhileWaiting)
+    {
+        var request = Request() with { Seeds = [123] };
+        var worker = new Worker();
+        var path = ImageGenerationOutput.PathFor(request, 0);
+        await worker.GenerateAsync(request, 0, [], "", path, CancellationToken.None);
+        var original = File.ReadAllBytes(path);
+        var result = new ImageGenerationResult(0, Path.GetFileName(path), 123);
+        ImageGenerationSessionStore.AddTurn(request);
+        ImageGenerationSessionStore.PutResult(request, result);
+        var queue = Path.Combine(_root, "pending-tags");
+        var timing = new ImageGenerationTiming(queue);
+        var controller = new BackgroundOperationController(new(Path.Combine(_root, "operation.json")));
+        BackgroundOperationState history;
+        using (File.OpenRead(path))
+        {
+            await controller.RunAsync(Operation(request), token =>
+            {
+                var prepared = ImageGenerationOutput.Prepare(request, result, token, timing);
+                Assert.IsNull(prepared.ProcessingError);
+                Assert.IsFalse(ImageGenerationExport.Save(request, prepared, timing).Exported);
+                return Task.FromResult(new ImageGenerationTurn(request, [prepared]));
+            }, () => Task.CompletedTask, CancellationToken.None);
+            timing.RecoverPending(CancellationToken.None);
+            Assert.IsTrue(timing.IsPending(request, 0));
+            history = controller.LoadGenerationHistory().Single();
+            Assert.AreEqual(BackgroundOperationPhase.Completed, history.Phase);
+            Assert.AreEqual(path, history.GenerationHistory!.OutputPaths.Single());
+            CollectionAssert.AreEqual(original, File.ReadAllBytes(path));
+        }
+        if (editedWhileWaiting)
+        {
+            PngMetadataWriter.Write(path, new Dictionary<string, string> { ["Comment"] = "Edited while waiting" });
+            original = File.ReadAllBytes(path);
+        }
+        new ImageGenerationTiming(queue).RecoverPending(CancellationToken.None);
+        Assert.IsFalse(timing.IsPending(request, 0));
+        var saved = ImageGenerationSessionStore.Load(request.SessionDirectory).Turns.Single().Results.Single();
+        if (editedWhileWaiting)
+        {
+            Assert.IsFalse(saved.Exported);
+            CollectionAssert.AreEqual(original, File.ReadAllBytes(path));
+        }
+        else
+        {
+            Assert.IsTrue(saved.Exported, saved.ExportError);
+            using var metadata = JsonDocument.Parse(PngTextMetadata.Read(path)["LOPATA"]);
+            Assert.AreEqual(history.ElapsedSeconds, metadata.RootElement.GetProperty("GenerationSeconds").GetDouble());
+            CollectionAssert.AreEqual(Chunks(original, "IDAT").SelectMany(b => b).ToArray(),
+                Chunks(File.ReadAllBytes(path), "IDAT").SelectMany(b => b).ToArray());
+            CollectionAssert.AreEqual(File.ReadAllBytes(path), File.ReadAllBytes(saved.ExportPath!));
+        }
+        Assert.AreEqual(1, worker.Calls);
+    }
+
+    private static BackgroundOperationState Operation(ImageGenerationRequest request) =>
+        new() { Kind = ImageGenerationCatalog.BackgroundKind, Title = "Image", Input = JsonSerializer.SerializeToElement(request) };
+
+    [TestMethod]
     public async Task RepeatedMetadataWriteReplacesOwnedFieldsAndPreservesUnrelatedChunks()
     {
         var request = Request(); var worker = new Worker();

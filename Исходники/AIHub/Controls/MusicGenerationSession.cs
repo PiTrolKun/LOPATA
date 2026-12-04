@@ -337,11 +337,14 @@ public sealed class MusicGenerationSession : IDisposable
         {
             _view.Projects.Outcome(job, MusicProjectOutcome.Running);
             await ApplicationBackgroundOperations.RunAsync(MusicGenerationRunner.BackgroundKind,
-                string.IsNullOrWhiteSpace(job.Title) ? Path.GetFileNameWithoutExtension(job.Variants[0].ResultPath) : job.Title, id, new { JobId = id }, async attempt =>
+                string.IsNullOrWhiteSpace(job.Title) ? Path.GetFileNameWithoutExtension(job.Variants[0].ResultPath) : job.Title,
+                id, new { JobId = id, job.ProjectName, OutputPath = job.Variants[0].ResultPath }, async attempt =>
             {
                 _telemetry = _view.Status.Telemetry.Begin(TimeSpan.FromSeconds(_controller?.State?.ElapsedSeconds ?? 0));
                 await ApplicationBackgroundOperations.RetireModelsAsync();
-                await runner.RunAsync(id, attempt); return id;
+                await runner.RunAsync(id, attempt);
+                return _jobs.Load(id).Variants.Where(MusicGenerationJobs.ResultVisible)
+                    .SelectMany(v => v.AdditionalPath is { } extra ? new[] { v.ResultPath, extra } : [v.ResultPath]).ToArray();
             }, _cancel.Token, restored);
             var completed = _jobs.Load(id).Variants.All(MusicGenerationJobs.ResultVisible);
             Outcome(job, completed ? MusicProjectOutcome.Completed : MusicProjectOutcome.Paused);

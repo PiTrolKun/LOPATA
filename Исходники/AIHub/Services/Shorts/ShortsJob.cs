@@ -10,7 +10,13 @@ using AIHub.Services.VideoPreparation;
 
 namespace AIHub.Services.Shorts;
 
-internal sealed record ShortsReference(string Path, string Description = "");
+internal sealed record ShortsReference(string Path, string Description = "")
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CharacterId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CharacterImageId { get; init; }
+}
 internal sealed record ShortsDraft(bool FromSong = false, int Seconds = 15, string Prompt = "", string Song = "",
     double Start = 0, ShortsReference[]? References = null, string? JobId = null, string? OutputPath = null,
     int? ExcerptFrames = null, bool FadeEnding = false, string? ProjectId = null)

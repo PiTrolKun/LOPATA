@@ -77,6 +77,8 @@ public sealed partial class ScenarioNavigationControl : UserControl
 
     protected override void OnContentChanged(object oldContent, object newContent)
     {
+        if (oldContent is Collages.CollageWorkspace && !ReferenceEquals(oldContent, newContent))
+            LeaveCollage();
         if (oldContent is NeuroConstructorControl && !ReferenceEquals(oldContent, newContent))
             IsNeuroConstructor = false;
         if (oldContent is VisualConstructor.ConstructorEditor && !ReferenceEquals(oldContent, newContent))
@@ -93,6 +95,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
     public bool GoBack()
     {
         if (GoBackFromThrowingGames()) return true;
+        if (IsCollage) { LeaveCollage(); if (!ReturnFromScenario()) Render(); return true; }
         if (IsAnimatedAssetsPreparation)
         {
             BackFromAnimatedAssetsPreparation();
@@ -183,6 +186,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
         IsLetItOutChat = false;
         LeaveImageLayers();
         LeaveThrowingGames();
+        LeaveCollage();
         PlaceholderScenarioId = null;
         _tagReturnDirection = null;
         SelectedDirectionId = null;
@@ -212,6 +216,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
         IsLetItOutChat = false;
         LeaveImageLayers();
         LeaveThrowingGames();
+        LeaveCollage();
         PlaceholderScenarioId = null;
         SelectedDirectionId = id;
         IsSandboxLanding = false;
@@ -250,6 +255,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
         }
         if (id != ScenarioNavigationCatalog.ThrowingGames) LeaveThrowingGames();
         LeaveSpeechAssets();
+        if (id != ScenarioNavigationCatalog.Collage) LeaveCollage();
         if (id == ScenarioNavigationCatalog.LivingArcade)
         {
             ScenarioRequested?.Invoke(id);
@@ -277,6 +283,12 @@ public sealed partial class ScenarioNavigationControl : UserControl
         IsVisualScenario = id == ScenarioNavigationCatalog.VisualScenario;
         IsLetItOutChat = false;
         LeaveImageLayers();
+        if (id == ScenarioNavigationCatalog.Collage)
+        {
+            _collage ??= new Collages.CollageWorkspace(key => _localize(key), CollageAuthor);
+            Render();
+            return;
+        }
         if (IsNeuroConstructor)
         {
             NeuroConstructorPage ??= new NeuroConstructorControl(_localize);
@@ -439,6 +451,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
 
     private void Render()
     {
+        if (_collage is { } collage) { Content = collage; StateChanged?.Invoke(); return; }
         if (RenderThrowingGames()) return;
         if (IsAnimatedAssetsPreparation)
         {

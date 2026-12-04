@@ -5,7 +5,13 @@ using System.Text.Json;
 namespace AIHub.Services.SongClip;
 
 /// <summary>User-authored meaning of one owned image; never an inferred visual caption.</summary>
-internal sealed record SongClipReference(string File, string Kind, string Description);
+internal sealed record SongClipReference(string File, string Kind, string Description)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CharacterId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CharacterImageId { get; init; }
+}
 
 internal static class SongClipReferences
 {

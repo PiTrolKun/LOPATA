@@ -118,7 +118,8 @@ public static class MusicSongMetadata
         }
         if (variant.Hardware is { Length: > 0 }) result["LOPATA_HARDWARE"] = variant.Hardware;
         if (variant.PlanHardware is { Length: > 0 }) result["LOPATA_PLAN_HARDWARE"] = variant.PlanHardware;
-        if (variant.GenerationSeconds is { } seconds) result["LOPATA_GENERATION_SECONDS"] = seconds.ToString("0.###", culture);
+        if ((GenerationHistory.ActiveSeconds ?? variant.GenerationSeconds) is { } seconds)
+            result["LOPATA_GENERATION_SECONDS"] = seconds.ToString("0.###", culture);
         if (job.AudioTask is { Enabled: true } transform) {
             result["LOPATA_AUDIO_OPERATION"] = JsonSerializer.Serialize(transform.PublicReceipt());
             result["LOPATA_AUDIO_PROCESSING"] = variant.AudioTask?.Detail ?? "";

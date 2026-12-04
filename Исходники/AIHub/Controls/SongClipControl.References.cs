@@ -4,6 +4,8 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using AIHub.Services;
 using AIHub.Services.SongClip;
+using AIHub.Controls.Characters;
+using AIHub.Services.Characters;
 using ComboBox = System.Windows.Controls.ComboBox;
 using TextBox = System.Windows.Controls.TextBox;
 
@@ -89,6 +91,7 @@ public sealed partial class SongClipControl
     private void SetReferenceInputs(bool enabled)
     {
         _referenceChoice.IsEnabled = enabled; _referenceKind.IsEnabled = enabled;
+        if (_pickCharacter is not null) _pickCharacter.IsEnabled = enabled;
         if (_referenceRoleInput is not null) _referenceRoleInput.Input.IsEnabled = enabled;
     }
 
@@ -118,6 +121,31 @@ public sealed partial class SongClipControl
                 await AddReferenceAsync(file, question.ChosenKind, question.Description, ApplicationBackgroundOperations.ExitToken);
             }
         }
+        catch (Exception error) { _status.Text = FormatEngineProgress(error.Message); }
+        finally { _busy = false; SetInputs(true); LoadFields(); }
+    }
+
+    private async Task ImportCharacterAsync()
+    {
+        if (_busy || !Checkpoint()) return;
+        var project = _project;
+        if (CharacterPickerWindow.Pick(Window.GetWindow(this), _l, id => SongClipReferences.For(project)
+            .Where(item => item.CharacterId == id).Select(item => item.CharacterImageId).ToArray()) is not { } selection) return;
+        _busy = true; SetInputs(false); RefreshActions();
+        try
+        {
+            var references = await CharacterProjectImports.SongClipAsync(_store, project, selection,
+                IsMotion && SongClipModes.IsMontage(_loadedH3Mode), _l, ApplicationBackgroundOperations.ExitToken);
+            if (!ReferenceEquals(project, _project) || references.Length == 0) return;
+            var old = project.References;
+            var oldFirst = project.Reference;
+            project.References = references;
+            project.Reference = references[0].File;
+            try { _store.Save(project); }
+            catch { project.References = old; project.Reference = oldFirst; throw; }
+            _referenceIndex = references.Length - 1;
+        }
+        catch (OperationCanceledException) { }
         catch (Exception error) { _status.Text = FormatEngineProgress(error.Message); }
         finally { _busy = false; SetInputs(true); LoadFields(); }
     }

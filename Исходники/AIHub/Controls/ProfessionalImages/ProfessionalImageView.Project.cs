@@ -163,9 +163,12 @@ internal sealed partial class ProfessionalImageView
     private async Task ImportAsync(bool asLayer)
     {
         if (_project is not { } project || !_import.IsEnabled || asLayer && !_layersEditable) return;
+        var processor = new ImageUtilityProcessor();
+        var filter = await ProfessionalImageImport.FilterAsync(T("ImportFilter"), processor, ApplicationBackgroundOperations.ExitToken);
+        if (!ReferenceEquals(project, _project) || !_import.IsEnabled || asLayer && !_layersEditable) return;
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Filter = T("ImportFilter") + "|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.tif;*.tiff;*.gif;*.svg"
+            Filter = filter, CheckFileExists = true
         };
         if (dialog.ShowDialog(OwnerWindow) != true || !ReferenceEquals(project, _project) || asLayer && !_layersEditable) return;
         using var attempt = CancellationTokenSource.CreateLinkedTokenSource(ApplicationBackgroundOperations.ExitToken);
@@ -173,9 +176,16 @@ internal sealed partial class ProfessionalImageView
         UpdateCommands();
         try
         {
-            var version = Path.GetExtension(dialog.FileName).Equals(".svg", StringComparison.OrdinalIgnoreCase)
-                ? await _store.ImportSvgAsync(project, dialog.FileName, asLayer, attempt.Token, keepCanvas: _sceneRefinement)
-                : asLayer ? _store.ImportLayer(project, dialog.FileName, keepCanvas: _sceneRefinement) : _store.Import(project, dialog.FileName);
+            ProfessionalImageVersion version;
+            if (Path.GetExtension(dialog.FileName).Equals(".svg", StringComparison.OrdinalIgnoreCase))
+                version = await _store.ImportSvgAsync(project, dialog.FileName, asLayer, attempt.Token, keepCanvas: _sceneRefinement);
+            else
+            {
+                var source = await ProfessionalImageImport.ReadAsync(dialog.FileName, processor, attempt.Token);
+                attempt.Token.ThrowIfCancellationRequested();
+                if (!ReferenceEquals(project, _project)) return;
+                version = asLayer ? _store.ImportLayer(project, source, keepCanvas: _sceneRefinement) : _store.Import(project, source);
+            }
             ShowAccepted();
             if (_sceneRefinement) ChooseSceneTool(EditTask.Manual);
             else SelectLayerRows([ProfessionalImageStore.LayersFor(version)[0].Id]);

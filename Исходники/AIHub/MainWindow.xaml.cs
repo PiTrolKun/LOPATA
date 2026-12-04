@@ -553,6 +553,10 @@ public partial class MainWindow : Window
         RefreshChatSpeechHeader();
         SettingsButton.ToolTip = L("Header.SettingsTooltip");
         GlobalFileViewerButton.ToolTip = L("Header.FileViewerTooltip");
+        CharacterLibraryButton.ToolTip = L("Characters.Title");
+        System.Windows.Automation.AutomationProperties.SetName(CharacterLibraryButton, L("Characters.Title"));
+        GenerationHistoryButton.ToolTip = L("GenerationHistory.Title");
+        System.Windows.Automation.AutomationProperties.SetName(GenerationHistoryButton, L("GenerationHistory.Title"));
         AutomationProperties.SetName(GlobalFileViewerButton, L("Header.FileViewerTooltip"));
         SessionTreeButton.ToolTip = L("Header.SessionTreeTooltip");
         System.Windows.Automation.AutomationProperties.SetName(

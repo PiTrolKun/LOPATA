@@ -38,7 +38,10 @@ public sealed class ImageShellIntegration
         return root + @"\ImageShellIntegration";
     }
 
-    public void Apply(bool enabled, string menuLabel, string webpLabel, string upscaleLabel)
+    public void Apply(bool enabled, string menuLabel, string webpLabel, string upscaleLabel) =>
+        Apply(enabled, menuLabel, webpLabel, upscaleLabel, []);
+
+    internal void Apply(bool enabled, string menuLabel, string webpLabel, string upscaleLabel, IReadOnlyList<string> mergedExtensions)
     {
         if (!enabled) { RemoveOwned(); return; }
         if (!File.Exists(_executable)) throw new FileNotFoundException("Application executable is unavailable.", _executable);
@@ -56,8 +59,9 @@ public sealed class ImageShellIntegration
             parent.SetValue("Icon", '"' + _executable + "\",0");
             parent.SetValue("SubCommands", "");
             parent.SetValue("MultiSelectModel", "Document");
-            WriteVerb(parent, "01-webp", "webp", webpLabel);
-            WriteVerb(parent, "02-upscale2", "upscale2", upscaleLabel);
+            if (mergedExtensions.Count == 0) parent.DeleteValue("AppliesTo", false);
+            else parent.SetValue("AppliesTo", string.Join(" AND ", mergedExtensions.Select(extension => $"NOT System.FileExtension:=\"{extension}\"")));
+            WriteVerbs(parent, webpLabel, upscaleLabel);
             if (_notify) NotifyAssociations();
         }
         catch
@@ -65,6 +69,12 @@ public sealed class ImageShellIntegration
             Restore(previous); throw;
         }
     }
+    internal void WriteVerbs(RegistryKey parent, string webpLabel, string upscaleLabel)
+    {
+        WriteVerb(parent, "01-webp", "webp", webpLabel);
+        WriteVerb(parent, "02-upscale2", "upscale2", upscaleLabel);
+    }
+
     private void WriteVerb(RegistryKey parent, string name, string mode, string label)
     {
         using var verb = parent.CreateSubKey(@"shell\" + name, writable: true);

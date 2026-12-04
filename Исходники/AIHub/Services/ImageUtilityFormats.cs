@@ -33,6 +33,10 @@ public static partial class ImageUtilityFormats
         return All.Where(x => supported.Contains(x.Id)).ToArray();
     }
 
+    internal static IReadOnlySet<string> ReadableCoders(string output) => FormatPattern().Matches(output)
+        .Where(match => match.Groups[2].Value.StartsWith('r'))
+        .Select(match => match.Groups[1].Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
     private static ImageUtilityFormat F(string id, bool alpha, bool animation = false, bool quality = false, string? extension = null)
         => new(id, extension ?? id, alpha, animation, quality);
 

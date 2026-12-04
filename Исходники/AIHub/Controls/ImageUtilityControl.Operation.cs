@@ -75,9 +75,14 @@ public sealed partial class ImageUtilityControl
         {
             await ApplicationBackgroundOperations.RunAsync(BackgroundKind, L("Title"), _job.Id, new Checkpoint(_job.Id), async attempt =>
             {
+                if (GenerationHistory.CurrentMeasure is { } timing)
+                    timing.IsSingleImageUtilityOutput = _job.Items.Count == 1;
                 if (!Options.FormatOnly && ImageUtilityCatalog.GetMethod(Options.MethodId).IsAi) await ApplicationBackgroundOperations.RetireModelsAsync();
                 await new ImageUtilityQueue(_processor, _store).RunAsync(_job, Progress(), attempt);
-                return true;
+                if (_job.Items.Any(item => item.Status == ImageUtilityItemStatus.Failed) &&
+                    _job.Items.All(item => item.Status != ImageUtilityItemStatus.Completed))
+                    throw new BackgroundOperationFailedException("ImageUtility.Error.NoResult");
+                return _job;
             }, _cancel.Token, restored);
             AppendLog(L("Finished"), success: true);
         }

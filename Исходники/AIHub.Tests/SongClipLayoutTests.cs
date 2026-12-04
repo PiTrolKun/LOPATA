@@ -100,6 +100,12 @@ public sealed class SongClipLayoutTests
             Assert.IsTrue(scroll.ActualWidth <= workspace.ActualWidth + Tolerance, "The workspace must use its host width, rather than measuring outside the host.");
             Assert.IsTrue(scroll.ActualHeight < height - (96 * scale), "Header, footer and page margins must reduce the available workspace height.");
             AssertSketchGeometry(control);
+            var characterButton = Find<Button>(control, "Characters.Pick");
+            var caption = VisualDescendants(characterButton).OfType<TextBlock>().Single();
+            Assert.AreEqual(localizer.T("Characters.AddFromLibrary"), caption.Text);
+            Assert.AreEqual(TextWrapping.NoWrap, caption.TextWrapping);
+            Assert.AreEqual(12 * scale, caption.FontSize, Tolerance);
+            AssertContains(new Rect(characterButton.RenderSize), Bounds(caption, characterButton), "The full character label must fit in one line.");
             WriteEvidence(window, control, scroll, language, width, height, scale, "initial");
 
             if (width > 1280)

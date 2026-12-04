@@ -124,7 +124,8 @@ public sealed class MusicGenerationRunner(MusicGenerationJobs jobs, IMusicYueWor
                     controller.SaveCheckpoint(new { JobId = id, Completed = variants.Count(v => v.Completed) });
             }
         }
-        // Audio receipts are durable. Expose each new result only after its karaoke preparation settles.
+        // The player can hold the published file open, so finish the shared timing tag before exposing its tracks.
+        var stampBeforeDelivery = !job.SeparateTracks && GenerationHistory.CurrentMeasure?.Kind == BackgroundKind;
         for (var i = 0; i < job.Variants.Length; i++) {
             token.ThrowIfCancellationRequested(); job = jobs.Load(id);
             if (job.Variants[i].KaraokeReadiness is null or MusicKaraokeReadiness.Pending) {
@@ -150,11 +151,17 @@ public sealed class MusicGenerationRunner(MusicGenerationJobs jobs, IMusicYueWor
                 catch (Exception error) { throw new MusicStemsException(error); }
             }
             job = await MusicOutputPublisher.VerifyCompletedAsync(jobs, id, i, token);
-            if (MusicGenerationJobs.ResultVisible(job.Variants[i])) TrackReady?.Invoke(MusicGenerationJobs.Track(job, job.Variants[i], i));
+            if (!stampBeforeDelivery && MusicGenerationJobs.ResultVisible(job.Variants[i]))
+                TrackReady?.Invoke(MusicGenerationJobs.Track(job, job.Variants[i], i));
             if (job.SeparateTracks && job.Variants[i].Stems?.Published == true) MusicStemCleanup.Run(jobs, job, i, log);
             if (ApplicationBackgroundOperations.Current is { IsInOperationScope: true } controller)
                 controller.SaveCheckpoint(new { JobId = id, Completed = job.Variants.Count(v => v.Completed),
                     KaraokeSettled = job.Variants.Count(MusicGenerationJobs.ResultVisible) });
+        }
+        if (stampBeforeDelivery)
+        {
+            await MusicGenerationTiming.StampAsync(jobs, jobs.Load(id), token);
+            foreach (var track in jobs.Tracks(id)) TrackReady?.Invoke(track);
         }
     }
     private static async Task<string> HashAsync(string path, CancellationToken token)

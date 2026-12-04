@@ -15,6 +15,7 @@ public sealed class MusicWishesControl : UserControl
     public MusicPreferences State => _state.Copy();
     public string RequestStyle => MusicWishPrompt.Build(_state);
     public event EventHandler? Changed;
+    internal event Action<IReadOnlyList<MusicPerformer>, IReadOnlyList<MusicPerformer>>? PerformersEdited;
     public MusicWishesControl()
     {
         AutomationProperties.SetAutomationId(this, "Music.Wishes");
@@ -91,7 +92,10 @@ public sealed class MusicWishesControl : UserControl
         {
             var window = new MusicPerformersWindow(_l, _state.Performers) { Owner = owner };
             if (window.ShowDialog() != true || window.AcceptedPerformers is null) return;
-            _state.Performers.Clear(); _state.Performers.AddRange(window.AcceptedPerformers);
+            var draft = State;
+            draft.Performers.Clear(); draft.Performers.AddRange(window.AcceptedPerformers);
+            ApplyPerformerChanges(draft);
+            return;
         }
         else
         {
@@ -101,5 +105,12 @@ public sealed class MusicWishesControl : UserControl
             _state.Select(category, window.AcceptedValues);
         }
         Render(); Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void ApplyPerformerChanges(MusicPreferences draft)
+    {
+        var previous = _state.Performers.ToArray();
+        Apply(draft);
+        PerformersEdited?.Invoke(previous, _state.Performers);
     }
 }

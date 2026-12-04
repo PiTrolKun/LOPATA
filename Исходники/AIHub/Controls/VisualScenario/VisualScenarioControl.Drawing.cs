@@ -147,7 +147,7 @@ internal sealed partial class VisualScenarioControl
         var result = new List<VisualInput>();
         if (_project.BaseImage is { } source) result.Add(new(source, T("BaseImage"), true));
         foreach (var image in _project.Images.Where(image => image.Selected && image.Id != _project.BaseImage))
-            result.Add(new(image.Id, T("Reference")));
+            result.Add(new(image.Id, image.CharacterDescription ?? T("Reference")));
         return result.ToArray();
     }
 

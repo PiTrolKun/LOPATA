@@ -1,6 +1,8 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using AIHub.Models;
+using AIHub.Services.Characters;
 
 namespace AIHub.Services.VisualScenario;
 
@@ -8,6 +10,12 @@ internal sealed record VisualFragment(string Id, string Text, bool Selected = fa
 internal sealed record VisualImage(string Id, string Name, string LocalName, bool Selected = false)
 {
     public string? SourcePath { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CharacterId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CharacterImageId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CharacterDescription { get; init; }
 }
 internal sealed record VisualMessage(string Id, bool User, string Text, VisualFragment[] Fragments, string[] Images);
 internal sealed record VisualInput(string ImageId, string Role, bool IsBase = false);
@@ -117,6 +125,28 @@ internal sealed class VisualProjects(string root, bool managed = false)
         File.Copy(path, Path.Combine(directory, image.LocalName));
         project.Images.Add(image);
         return image;
+    }
+
+    internal async Task<VisualImage[]> PrepareCharacterAsync(VisualProject project, CharacterSelection selection,
+        Func<string, string> localize, CancellationToken token, CharacterLibrary? library = null)
+    {
+        var existing = project.Images.Where(image => image.Selected && image.CharacterId == selection.Card.Id).ToArray();
+        var additions = CharacterProjectImports.Select(selection, existing.Select(image => image.CharacterImageId), existing.Length != 0);
+        var limit = VisualComponents.ImageLimit(project.Artist);
+        if (project.Images.Count(image => image.Selected || image.Id == project.BaseImage) + additions.Length > limit)
+            throw new InvalidDataException(string.Format(localize("Visual.ImageLimit"), limit));
+
+        var folder = Path.Combine(DirectoryFor(project.Id), "images");
+        var result = new List<VisualImage>();
+        foreach (var image in additions)
+        {
+            var file = await CharacterSelection.CopyImageAsync(image, library ?? CharacterLibrary.Default, folder, token);
+            result.Add(new VisualImage(Guid.NewGuid().ToString("N"), selection.Card.Performer.Name, Path.GetFileName(file), Selected: true)
+            {
+                CharacterId = selection.Card.Id, CharacterImageId = image.Id, CharacterDescription = selection.Description(image, localize)
+            });
+        }
+        return result.ToArray();
     }
 
     internal VisualProject? Current()

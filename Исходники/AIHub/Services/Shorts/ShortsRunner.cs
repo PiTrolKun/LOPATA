@@ -15,7 +15,7 @@ internal static class ShortsRunner
     internal static Task<string> StartAsync(ShortsJob job, string title, Action<string> report, CancellationToken token,
         BackgroundOperationState? restored = null, Action<SongClipPreviewFrame>? preview = null) =>
         ApplicationBackgroundOperations.RunAsync(ShortsJob.Kind, title, job.Id, job.Id,
-            ct => RunAsync(ShortsJob.Load(job.Id), report, ct, preview), token, restored);
+            ct => RunAsync(ShortsJob.Load(job.Id), report, ct, preview), token, restored, plannedMediaOutput: job.Output);
 
     internal static async Task<string> RunAsync(ShortsJob job, Action<string> report, CancellationToken token,
         Action<SongClipPreviewFrame>? preview = null)
@@ -197,6 +197,8 @@ internal static class ShortsRunner
                 await UpscaleFfmpeg.PrepareAsync(token);
                 await UpscaleFfmpeg.RunAsync(false, args, token);
             }
+            await GenerationVideoTiming.StampAsync(staging, facts, ShortsJob.Kind, "LOPATA_VIDEO",
+                async (copy, ct) => { await VideoRuntime.PrepareAsync(ct); await VideoRuntime.RunAsync(false, copy, ct); }, token);
             await VerifyAsync(staging, job, token);
             token.ThrowIfCancellationRequested();
             File.Move(staging, file, false);

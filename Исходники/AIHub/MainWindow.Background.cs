@@ -173,7 +173,12 @@ public partial class MainWindow
             catch (Exception error) { EngineSetFailure(error); return; }
             await InitializeStartupChecksAsync();
             if (_backgroundLifetime.IsCancellationRequested || _processShutdownPending || _processShutdownComplete) return;
+            if (_backgroundOperations is { } controller)
+                await MusicGenerationTiming.RecoverWaitingAsync(controller, MusicGenerationJobs.Default,
+                    MusicProjects.Default, _backgroundLifetime.Token);
+            if (_backgroundLifetime.IsCancellationRequested || _processShutdownPending || _processShutdownComplete) return;
             _applicationReady = true;
+            _ = Task.Run(() => ImageGenerationTiming.Default.RunRecoveryAsync(_backgroundLifetime.Token));
             PrewarmDictationAfterStartup();
             ApplyImageShellIntegration();
             RefreshBackgroundResumeSchedule(); RefreshBackgroundTray();
