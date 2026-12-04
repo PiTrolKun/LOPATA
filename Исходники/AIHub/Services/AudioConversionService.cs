@@ -11,6 +11,7 @@ public sealed class AudioConversionService(MusicAudioRuntime? runtime = null)
     private readonly MusicAudioRuntime _runtime = runtime ?? MusicAudioRuntime.Default;
     private bool _prepared;
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, MaxDepth = 16 };
+    internal const long MaximumHistoryBytes = 256L * 1024 * 1024;
 
     public async Task PrepareAsync(CancellationToken token)
     { await _runtime.PrepareAsync(token); _prepared = true; }
@@ -91,14 +92,12 @@ public sealed class AudioConversionService(MusicAudioRuntime? runtime = null)
             {
                 await JsonSerializer.SerializeAsync(file, new { SchemaVersion = 1, AudioSha256 = outputHash, Sources = sources,
                     OutputTags = result.Tags, ArchivedOnly = missing }, Json, token);
-                if (file.Length > 256L * 1024 * 1024) throw new InvalidDataException("AudioShell.MetadataTooLarge");
                 file.Flush(true);
             }
             // Verify durable backup before publishing either final filename.
-            using (var check = JsonDocument.Parse(await File.ReadAllTextAsync(sidecar, token)))
+            using (var check = await ReadHistoryAsync(sidecar, outputHash, token))
             {
-                if (check.RootElement.GetProperty("AudioSha256").GetString() != outputHash
-                    || check.RootElement.GetProperty("Sources").GetArrayLength() != sources.Count)
+                if (check.RootElement.GetProperty("Sources").GetArrayLength() != sources.Count)
                     throw new InvalidDataException("AudioShell.ValidationFailed");
             }
             await using (var file = new FileStream(temporary, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) file.Flush(true);
@@ -118,15 +117,34 @@ public sealed class AudioConversionService(MusicAudioRuntime? runtime = null)
     }
     private static async Task<List<JsonElement>> InheritedAsync(string path, string hash, CancellationToken token)
     {
-        var sources = new List<JsonElement>(); var sidecar = path + ".metadata.json";
-        if (!File.Exists(sidecar)) return sources;
-        if (new FileInfo(sidecar).Length > 192L * 1024 * 1024) throw new InvalidDataException("AudioShell.MetadataTooLarge");
-        using var file = new FileStream(sidecar, FileMode.Open, FileAccess.Read, FileShare.Read);
-        using var json = await JsonDocument.ParseAsync(file, new() { MaxDepth = 16 }, token);
-        if (json.RootElement.GetProperty("SchemaVersion").GetInt32() != 1
-            || json.RootElement.GetProperty("AudioSha256").GetString() != hash) throw new InvalidDataException("AudioShell.SidecarChanged");
-        foreach (var source in json.RootElement.GetProperty("Sources").EnumerateArray()) sources.Add(source.Clone());
-        return sources;
+        try
+        {
+            using var json = await ReadHistoryAsync(path + ".metadata.json", hash, token);
+            return json.RootElement.GetProperty("Sources").EnumerateArray().Select(source => source.Clone()).ToList();
+        }
+        catch (FileNotFoundException) { return []; }
+    }
+
+    internal static async Task<JsonDocument> ReadHistoryAsync(string path, string hash, CancellationToken token,
+        long limit = MaximumHistoryBytes)
+    {
+        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+        if (file.Length > limit) throw new InvalidDataException("AudioShell.MetadataTooLarge");
+        try
+        {
+            var json = await JsonDocument.ParseAsync(file, new() { MaxDepth = Json.MaxDepth }, token);
+            var root = json.RootElement;
+            if (root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("SchemaVersion", out var schema) && schema.ValueKind == JsonValueKind.Number
+                && schema.TryGetInt32(out var version) && version == 1
+                && root.TryGetProperty("AudioSha256", out var audio) && audio.ValueKind == JsonValueKind.String
+                && audio.GetString() == hash && root.TryGetProperty("Sources", out var sources)
+                && sources.ValueKind == JsonValueKind.Array && sources.EnumerateArray().All(item => item.ValueKind == JsonValueKind.Object))
+                return json;
+            json.Dispose();
+        }
+        catch (JsonException error) { throw new InvalidDataException("AudioShell.SidecarChanged", error); }
+        throw new InvalidDataException("AudioShell.SidecarChanged");
     }
     private static async Task<string> HashAsync(string path, CancellationToken token)
     { await using var file = File.OpenRead(path); return Convert.ToHexString(await SHA256.HashDataAsync(file, token)); }

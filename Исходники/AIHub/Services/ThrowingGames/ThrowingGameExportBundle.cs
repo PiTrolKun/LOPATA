@@ -21,9 +21,9 @@ internal static class ThrowingGameExportBundle
             throw new InvalidDataException("ThrowingGames.Export.UnsupportedArchitecture");
         var destination = options.Destination();
         SafeUpdatePath.RejectLinks(destination);
-        var workspace = Path.Combine(Path.GetTempPath(), "lopata-game-" + Guid.NewGuid().ToString("N"));
+        using var work = ManagedTemporaryWorkspace.Create("ThrowingGameExport", EstimateBytes(store, projectId));
+        var workspace = work.Path;
         var temporaryOutput = Path.Combine(options.Folder, ".lopata-game-" + Guid.NewGuid().ToString("N") + ".tmp");
-        Directory.CreateDirectory(workspace);
         try
         {
             var data = Path.Combine(workspace, ThrowingGameExportManifest.DataFolder);
@@ -41,12 +41,23 @@ internal static class ThrowingGameExportBundle
         }
         finally
         {
-            try { File.Delete(temporaryOutput); Directory.Delete(workspace, recursive: true); }
+            try { File.Delete(temporaryOutput); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 Trace.TraceWarning("Game export cleanup: {0}", error.GetType().Name);
             }
         }
+    }
+
+    private static long EstimateBytes(ThrowingGameProjects store, string projectId)
+    {
+        var application = Path.GetDirectoryName(typeof(ThrowingGameExportBundle).Assembly.Location)!;
+        var runtimeFolders = new[] { application, Path.Combine(application, "runtimes", "win-x64", "native"),
+            Path.GetDirectoryName(typeof(object).Assembly.Location)!, Path.GetDirectoryName(typeof(Window).Assembly.Location)! };
+        var libraries = runtimeFolders.Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists)
+            .SelectMany(folder => new DirectoryInfo(folder).EnumerateFiles("*.dll")).Sum(file => file.Length);
+        // Project snapshot, compressed project payload, executable and image transformation scratch.
+        return checked(4L * store.EstimateExportSourceBytes(projectId) + libraries + 64L * 1024 * 1024);
     }
 
     private static string Bundle(string workspace, string data, string name, ThrowingGameExportOptions options,

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.IO;
 using AIHub.Models;
 using Lopata.Updates;
@@ -71,22 +70,31 @@ internal static class WorkspaceCapacity
         var disk = new DriveInfo(drive);
         var needed = checked(bytes + slack + active.Where(item =>
             string.Equals(Path.GetPathRoot(item.Folder), drive, StringComparison.OrdinalIgnoreCase)).Sum(item => item.Bytes));
-        if (!disk.IsReady || disk.AvailableFreeSpace < needed)
-            throw new IOException("Insufficient free storage: " + folder + " (" + needed.ToString(CultureInfo.InvariantCulture) + " bytes required).");
+        if (!disk.IsReady) throw new IOException("Storage directory is unavailable: " + folder);
+        var available = disk.AvailableFreeSpace;
+        if (available < needed)
+            throw new IOException(FormattableString.Invariant($"Insufficient free storage: {folder} ({needed} bytes required, {available} bytes available)."));
 
         var locations = settings.Locations.Where(location => Path.IsPathFullyQualified(location.Path))
             .Select(x => (Path: Path.TrimEndingDirectorySeparator(Path.GetFullPath(x.Path)), x.LimitGb)).ToArray();
         var location = locations.Where(item => Contains(folder, item.Path)).OrderByDescending(item => item.Path.Length).FirstOrDefault();
         if (location.Path is null) return;
         var overflow = temporary && settings.AllowTemporaryOverflow ? Math.Max(0, settings.TemporaryOverflowGb) : 0;
-        if (location.LimitGb > 0 && Sum(location.Path) + active.Where(x => Contains(x.Folder, location.Path)).Sum(x => x.Bytes) + bytes
-            > (location.LimitGb + overflow) * GiB) throw new IOException("Storage directory limit exceeded: " + location.Path);
+        if (location.LimitGb > 0)
+        {
+            var remaining = Math.Max(0, (location.LimitGb + overflow) * GiB - Sum(location.Path)
+                - active.Where(x => Contains(x.Folder, location.Path)).Sum(x => x.Bytes));
+            if (bytes > remaining)
+                throw new IOException(FormattableString.Invariant($"Storage directory limit exceeded: {location.Path} ({bytes} bytes required, {remaining:0} bytes available)."));
+        }
         if (settings.TotalLimitGb <= 0) return;
         var roots = locations.Select(x => x.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var managed = roots.Where(root => !roots.Any(other => !root.Equals(other, StringComparison.OrdinalIgnoreCase)
             && Contains(root, other))).ToArray();
-        if (managed.Sum(Sum) + active.Where(x => managed.Any(root => Contains(x.Folder, root))).Sum(x => x.Bytes) + bytes
-            > (settings.TotalLimitGb + overflow) * GiB) throw new IOException("Total workspace storage limit exceeded.");
+        var totalRemaining = Math.Max(0, (settings.TotalLimitGb + overflow) * GiB - managed.Sum(Sum)
+            - active.Where(x => managed.Any(root => Contains(x.Folder, root))).Sum(x => x.Bytes));
+        if (bytes > totalRemaining)
+            throw new IOException(FormattableString.Invariant($"Total workspace storage limit exceeded: {folder} ({bytes} bytes required, {totalRemaining:0} bytes available)."));
     }
 
     private static bool Contains(string path, string root)

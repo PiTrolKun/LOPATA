@@ -56,7 +56,7 @@ internal static partial class LayerToolWorker
 
     internal static Task<(LayerMask Mask, LayerMatte Matte)> EdgeDetailsAsync(LayerSource source, Rectangle crop, Rectangle area,
         LayerMask mask, int reach, (LayerMatteReference Reference, LayerMatte Image)? existing, LayerEdgeStroke[] strokes,
-        CancellationToken token) => InWorkspaceAsync(async folder =>
+        CancellationToken token) => InWorkspaceAsync(LayerWorkspace.Pixels(crop) * 16 + (existing?.Image.Png.Length ?? 0), async folder =>
     {
         var rgb = source.Encode(crop, forModel: false);
         var previous = existing?.Image.Png ?? RenderExistingContour(rgb, crop, source.Width, mask, token);

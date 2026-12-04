@@ -33,6 +33,8 @@ public partial class MainWindow : Window
     private readonly UserContextService _userContextService;
     private readonly LocalizationService _localizationService = new();
     private readonly StorageSettingsStore _storageSettingsStore = new();
+    private SetupConfigurationReadException? _storageConfigurationError;
+    private SetupConfigurationReadException? _setupStateError;
     private readonly ToolModelManager _toolModelManager = new();
     private readonly ChoiceScenarioService _choiceScenarioService = new();
     private readonly ChoiceScenarioOrchestrator _choiceScenarioOrchestrator;
@@ -220,6 +222,7 @@ public partial class MainWindow : Window
 
     private async void PrimaryActionButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_storageConfigurationError is not null) { OpenSetupWindow(regeneratePassport: false); return; }
         if (!_engineSetsInitialized) { StatusText.Text = L("EngineSets.Working"); return; }
         try { await ComponentLicenseGate.EnsureAsync("basic", CancellationToken.None); }
         catch (OperationCanceledException) { return; }
@@ -742,7 +745,7 @@ public partial class MainWindow : Window
         OpenSetupFromCoreModelButton.Content = L("CoreModel.OpenSetup");
         PostponeCoreModelButton.Content = L("CoreModel.Later");
         PauseCoreModelDownloadButton.Content = L("CoreModel.Pause");
-        CancelCoreModelDownloadButton.Content = L("CoreModel.Cancel");
+        PauseCoreModelDownloadButton.ToolTip = L("CoreModel.PauseHelp");
         RefreshUniversalMemoryIndicator();
 
         ApplyTheme();
@@ -1091,8 +1094,11 @@ public partial class MainWindow : Window
     {
         try
         {
-            _appState = _appStateStore.LoadOrCreate();
-            _storageSettings = _storageSettingsStore.LoadOrCreate();
+            try { _appState = _appStateStore.LoadOrCreate(); }
+            catch (SetupConfigurationReadException error) { _setupStateError = error; }
+            try { _storageSettings = _storageSettingsStore.LoadOrCreate(); }
+            catch (SetupConfigurationReadException error) { _storageConfigurationError = error; }
+            _appState.HasCompletedSetup = _storageConfigurationError is null && HasRequiredStorageSettings();
             _userProfile = _userProfileStore.LoadOrCreate();
             LoadProfileIntoControls();
             UpdateProfileButtonState();
@@ -1100,6 +1106,7 @@ public partial class MainWindow : Window
             _ = InitializeUserContextAsync();
             LoadStorageSettingsIntoControls();
             UpdateStorageSteps();
+            if (SetupConfigurationMessage() is { } message) StatusText.Text = message;
         }
         catch
         {
@@ -1215,9 +1222,8 @@ public partial class MainWindow : Window
             LoadStorageSettingsIntoControls();
             ShowSetupPage(passport);
 
-            StatusText.Text = regeneratePassport
-                ? L("Status.PassportRegenerated")
-                : L("Status.SetupOpened");
+            StatusText.Text = SetupConfigurationMessage() ??
+                L(regeneratePassport ? "Status.PassportRegenerated" : "Status.SetupOpened");
         }
         catch
         {
@@ -1295,12 +1301,39 @@ public partial class MainWindow : Window
 
     private void SaveStorageSettingsButton_Click(object sender, RoutedEventArgs e)
     {
+        var damaged = new[] { _storageConfigurationError, _setupStateError }
+            .OfType<SetupConfigurationReadException>().Where(error => error.Damaged)
+            .Select(error => error.ConfigurationPath).ToArray();
+        if (damaged.Length > 0 && System.Windows.MessageBox.Show(this,
+            LF("Storage.Configuration.Recover", string.Join(Environment.NewLine, damaged)),
+            L("Settings.Title"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         SaveStorageSettingsFromControls();
-        _storageSettingsStore.Save(_storageSettings);
+        try
+        {
+            _storageSettingsStore.Save(_storageSettings, recover: _storageConfigurationError?.Damaged == true);
+            _storageConfigurationError = null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            StatusText.Text = LF("Storage.Configuration.SaveFailed", AppDataPaths.StorageSettingsPath);
+            return;
+        }
         _appState.HasCompletedSetup = HasRequiredStorageSettings();
-        _appStateStore.Save(_appState);
+        try
+        {
+            _appStateStore.Save(_appState, recover: _setupStateError?.Damaged == true);
+            _setupStateError = null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            UpdatePrimaryActionButton();
+            UpdateStorageSteps();
+            StatusText.Text = LF("Storage.Configuration.SaveFailed", AppDataPaths.StatePath);
+            return;
+        }
         UpdatePrimaryActionButton();
         UpdateStorageSteps();
+        RefreshBackgroundResumeSchedule();
         StatusText.Text = _appState.HasCompletedSetup
             ? LF("Status.StorageSavedComplete", AppDataPaths.StorageSettingsPath)
             : L("Status.StorageSavedIncomplete");
@@ -2193,16 +2226,14 @@ public partial class MainWindow : Window
         StatusText.Text = L("Status.CoreModelPauseRequested");
     }
 
-    private void CancelCoreModelDownloadButton_Click(object sender, RoutedEventArgs e)
-    {
-        _coreModelDownloadCts?.Cancel();
-        StatusText.Text = L("Status.CoreModelCancelRequested");
-    }
-
     private void SavePassportState(ComputerPassport passport)
     {
         _appState.ComputerPassportLastUpdated = passport.CreatedAt;
-        _appStateStore.Save(_appState);
+        if (_setupStateError is null && _storageConfigurationError is null)
+        {
+            try { _appStateStore.Save(_appState); }
+            catch (SetupConfigurationReadException error) { _setupStateError = error; }
+        }
         UpdatePrimaryActionButton();
     }
 
@@ -2216,13 +2247,18 @@ public partial class MainWindow : Window
 
     private void UpdateWelcomeStatus()
     {
-        StatusText.Text = _appState.HasCompletedSetup
+        StatusText.Text = SetupConfigurationMessage() ?? (_appState.HasCompletedSetup
             ? L("Status.PassportReadySetupComplete")
-            : L("Status.PassportReadySetupIncomplete");
+            : L("Status.PassportReadySetupIncomplete"));
     }
+
+    private string? SetupConfigurationMessage() => (_storageConfigurationError ?? _setupStateError) is { } error
+        ? LF(error.Damaged ? "Storage.Configuration.Damaged" : "Storage.Configuration.Unavailable", error.ConfigurationPath)
+        : null;
 
     private async Task EvaluateCoreModelOnStartupAsync()
     {
+        if (_storageConfigurationError is not null) return;
         var result = await Task.Run(() => _coreModelManager.Check(_storageSettings), _backgroundLifetime.Token);
         if (_backgroundLifetime.IsCancellationRequested || _processShutdownPending || _processShutdownComplete) return;
         _lastCoreModelCheck = result;

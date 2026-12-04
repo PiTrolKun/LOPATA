@@ -198,6 +198,12 @@ public partial class MainWindow
     private void RefreshBackgroundResumeSchedule()
     {
         if (!_applicationReady || _backgroundOperations is null) return;
+        if (_storageConfigurationError is not null)
+        {
+            _backgroundCountdown.Cancel();
+            _backgroundOperations.SetCountdown(false);
+            return;
+        }
         var state = _backgroundOperations.State;
         var autoResume = !App.SafeCrashRecoveryLaunch && _appSettings.Behavior.AutoResumeBackgroundOperation;
         if (autoResume && !_backgroundOperations.IsRunning
@@ -243,6 +249,7 @@ public partial class MainWindow
 
     private async void ResumePausedOperation(string id)
     {
+        if (_storageConfigurationError is not null) { StatusText.Text = SetupConfigurationMessage(); return; }
         try
         {
             _backgroundCountdown.Cancel();
@@ -267,12 +274,14 @@ public partial class MainWindow
             { _backgroundCountdown.Cancel(); await _backgroundOperations.PauseAsync(); }
             else await ResumeBackgroundOperationAsync();
         }
+        catch (OperationCanceledException) when (_backgroundLifetime.IsCancellationRequested) { }
         catch (Exception error) { ReportBackgroundFailure(error); }
         finally { _backgroundCommandRunning = false; RefreshBackgroundTray(); }
     }
 
     private async Task ResumeBackgroundOperationAsync()
     {
+        if (_storageConfigurationError is not null) { StatusText.Text = SetupConfigurationMessage(); return; }
         try
         {
             if (_backgroundOperations is null) return;

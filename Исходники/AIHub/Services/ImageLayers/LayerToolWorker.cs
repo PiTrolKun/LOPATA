@@ -20,7 +20,7 @@ internal static partial class LayerToolWorker
     {
         var card = await ManagedModelRuntimeAudit.VerifyAsync(library, MediaPipe.Id, token);
         var model = Path.Combine(card.InstallDirectory, ManagedModelCatalog.ImageLayerMediaPipeFile);
-        return await InWorkspaceAsync(async folder =>
+        return await InWorkspaceAsync(crops.Sum(LayerWorkspace.Pixels) * 6, async folder =>
         {
             var names = crops.Select((_, index) => $"crop-{index}.png").ToArray();
             for (var index = 0; index < crops.Length; index++)
@@ -45,7 +45,7 @@ internal static partial class LayerToolWorker
     }
 
     internal static Task<LayerMatte> MatteAsync(LayerSource source, Rectangle crop, LayerMask mask, CancellationToken token) =>
-        InWorkspaceAsync(async folder =>
+        InWorkspaceAsync(LayerWorkspace.Pixels(crop) * 11, async folder =>
         {
             await WriteSourceAsync(folder, source, crop, token);
             var local = LayerMask.Build(crop.Width * crop.Height, bits =>
@@ -65,7 +65,7 @@ internal static partial class LayerToolWorker
     {
         var card = await ManagedModelRuntimeAudit.VerifyAsync(library, ModNet.Id, token);
         var model = Path.Combine(card.InstallDirectory, ManagedModelCatalog.ImageLayerModNetFile);
-        return await InWorkspaceAsync(async folder =>
+        return await InWorkspaceAsync(LayerWorkspace.Pixels(crop) * 11, async folder =>
         {
             await WriteSourceAsync(folder, source, crop, token);
             await RunPortraitAsync(folder, "portrait", token, model);
@@ -76,7 +76,7 @@ internal static partial class LayerToolWorker
     }
 
     internal static Task<LayerMask> WatershedAsync(LayerSource source, Rectangle crop, LayerMarker[] markers, CancellationToken token) =>
-        InWorkspaceAsync(async folder =>
+        InWorkspaceAsync((long)(crop.Width + 4) * (crop.Height + 4) * 6, async folder =>
         {
             // Keep a narrow background collar for the flood, including OpenCV's reserved outer pixel.
             var context = Rectangle.Intersect(source.Frame, Rectangle.Inflate(crop, 2, 2));
@@ -95,7 +95,7 @@ internal static partial class LayerToolWorker
     {
         var card = await ManagedModelRuntimeAudit.VerifyAsync(library, Florence.Id, token);
         var runtime = await ManagedPythonRuntime.ResolveAsync("cpu", token, probeCpuWithTorch: false);
-        return await InWorkspaceAsync(async folder =>
+        return await InWorkspaceAsync(LayerWorkspace.Pixels(crop) * 5 + description.Length * 4L, async folder =>
         {
             await File.WriteAllBytesAsync(Path.Combine(folder, "source.jpg"), source.Encode(crop, forModel: true), token);
             await File.WriteAllTextAsync(Path.Combine(folder, "description.txt"), description, token);
@@ -138,10 +138,9 @@ internal static partial class LayerToolWorker
         return await reader.ReadToEndAsync(token);
     }
 
-    private static async Task<T> InWorkspaceAsync<T>(Func<string, Task<T>> action)
+    private static async Task<T> InWorkspaceAsync<T>(long bytes, Func<string, Task<T>> action)
     {
-        var folder = Directory.CreateTempSubdirectory("lopata-layer-tool-").FullName;
-        try { return await action(folder); }
-        finally { Directory.Delete(folder, recursive: true); }
+        using var workspace = ManagedTemporaryWorkspace.Create("ImageLayers", bytes + 4L * 1024 * 1024);
+        return await action(workspace.Path);
     }
 }

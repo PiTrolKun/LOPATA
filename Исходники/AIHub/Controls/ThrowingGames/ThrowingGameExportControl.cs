@@ -305,6 +305,7 @@ internal sealed class ThrowingGameExportControl : UserControl
             Report("Created", target);
         }
         catch (OperationCanceledException) { Report("Cancelled"); }
+        catch (TemporaryWorkspaceException error) { Report("WorkspaceFailed", error.Message); }
         catch (Exception error) when (IsExportError(error))
         {
             Trace.TraceWarning("Game export: {0}", error);

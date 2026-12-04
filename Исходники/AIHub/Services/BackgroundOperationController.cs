@@ -156,6 +156,8 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
         var periodicCheckpoint = input.GenerationHistory is not null ? CheckpointElapsedAsync(input.Id, timings.Token) : Task.CompletedTask;
         using var inspection = ApplicationInspector.Enter(input);
         GenerationInspectorAttempt? execution = null;
+        Exception? pauseFailure = null;
+        var retiredForPause = false;
         NotifyChanged();
         try
         {
@@ -228,9 +230,11 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                 _elapsed.Stop();
                 // The canceled stage has unwound before its model processes are retired.
                 await releaseModels();
+                retiredForPause = true;
                 Task resume;
                 lock (_gate)
                 {
+                    lifetime.ThrowIfCancellationRequested();
                     Persist(_state! with { Phase = BackgroundOperationPhase.Paused, UserPaused = true, ElapsedSeconds = Elapsed });
                     _attempt = null; _resume = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     resume = _resume.Task; _paused?.TrySetResult();
@@ -242,21 +246,31 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                     _pauseRequested = false; _resume = null; _paused = null;
                     Persist(_state! with { Phase = BackgroundOperationPhase.Running, UserPaused = false });
                 }
+                retiredForPause = false;
                 _elapsed.Start(); NotifyChanged();
             }
         }
         catch (OperationCanceledException error) when (lifetime.IsCancellationRequested)
         {
-            if (execution is not null) await execution.FailAsync(error, lifetime);
-            if (!EmergencyStopRequested) await releaseModels();
-            lock (_gate) Persist(_state! with { Phase = BackgroundOperationPhase.Waiting,
-                RequiresDecision = _emergencyStopRequested || _state!.RequiresDecision,
-                UserPaused = _state!.UserPaused || _pauseRequested, ElapsedSeconds = Elapsed });
+            try
+            {
+                if (execution is not null) await execution.FailAsync(error, lifetime);
+                if (!retiredForPause && !EmergencyStopRequested) await releaseModels();
+                lock (_gate) Persist(_state! with { Phase = BackgroundOperationPhase.Waiting,
+                    RequiresDecision = _emergencyStopRequested || _state!.RequiresDecision,
+                    UserPaused = _state!.UserPaused || _pauseRequested, ElapsedSeconds = Elapsed });
+            }
+            catch (Exception failure) when (failure is not OperationCanceledException)
+            {
+                pauseFailure = failure;
+                throw;
+            }
             throw;
         }
         catch (Exception error)
         {
             var emergencyStop = EmergencyStopRequested;
+            if (!emergencyStop) pauseFailure = error;
             var deferred = error as InspectorDeferredException;
             if (!emergencyStop && deferred is null) ComponentAuditFailures.Report(error);
             var terminal = error is BackgroundOperationFailedException && !emergencyStop;
@@ -289,7 +303,6 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                     InspectorPreflightWarning = deferred?.Warning,
                     ElapsedSeconds = Elapsed }); }
                 catch (Exception saveError) { OwnedProcessRegistry.Log("background_checkpoint_failed", "Application", detail: saveError.GetType().Name); }
-                _paused?.TrySetException(error);
             }
             if (emergencyStop) throw new OperationCanceledException("Background.Stop.InProgress", error, lifetime);
             throw;
@@ -298,7 +311,20 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
         {
             timings.Cancel();
             await periodicCheckpoint;
-            lock (_gate) { _attempt = null; _runCancellation = null; _running = false; _elapsed.Stop(); _idle.TrySetResult(); }
+            lock (_gate)
+            {
+                if (pauseFailure is null) _paused?.TrySetCanceled(lifetime);
+                else _paused?.TrySetException(pauseFailure);
+                _resume?.TrySetCanceled(lifetime);
+                _paused = null;
+                _resume = null;
+                _pauseRequested = false;
+                _attempt = null;
+                _runCancellation = null;
+                _running = false;
+                _elapsed.Stop();
+                _idle.TrySetResult();
+            }
             GenerationHistory.CurrentMeasure = previousClock;
             _scope.Value = null; NotifyChanged();
         }

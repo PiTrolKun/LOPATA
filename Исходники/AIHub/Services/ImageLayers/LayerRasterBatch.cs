@@ -15,8 +15,8 @@ internal static class LayerRasterBatch
             ?? throw new InvalidOperationException("ImageLayers.Components");
         using var reader = new StreamReader(worker);
         var code = await reader.ReadToEndAsync(token);
-        var folder = Directory.CreateTempSubdirectory("lopata-layers-").FullName;
-        try
+        using var workspace = LayerWorkspace.Create(area, jobs.Length + jobs.Count(job => job.First is not null));
+        var folder = workspace.Path;
         {
             await File.WriteAllBytesAsync(Path.Combine(folder, "source.png"), source.Encode(area, forModel: false), token);
             var request = jobs.Select(job => new
@@ -43,7 +43,6 @@ internal static class LayerRasterBatch
             await LayerRasterRuntime.RunAsync(LayerRasterRuntime.Python, folder, code, [folder], token);
             return await ReadMasksAsync(source, area, folder, jobs.Length, token);
         }
-        finally { Directory.Delete(folder, recursive: true); }
     }
 
     internal static async Task<LayerMask[]> ReadMasksAsync(LayerSource source, Rectangle area, string folder,

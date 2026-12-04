@@ -27,8 +27,8 @@ internal static class LayerTextAnalysis
         var code = await reader.ReadToEndAsync(token);
         // A project stores full-frame packed masks. Bound the number of new masks by that storage cost.
         var limit = (int)Math.Min(1600, 160 * 1024 * 1024L / ((source.Width * source.Height + 7L) / 8));
-        var folder = Directory.CreateTempSubdirectory("lopata-text-layers-").FullName;
-        try
+        using var workspace = LayerWorkspace.Create(area, limit);
+        var folder = workspace.Path;
         {
             await File.WriteAllBytesAsync(Path.Combine(folder, "source.png"), source.Encode(area, forModel: false), token);
             await LayerRasterRuntime.RunAsync(LayerRasterRuntime.PortraitPython, folder, code,
@@ -42,7 +42,6 @@ internal static class LayerTextAnalysis
                 throw new InvalidDataException("ImageLayers.RasterFailed");
             return await ReadGlyphsAsync(result, card.ModelArtifactId, card.DisplayName, card.Revision, source, area, folder, limit, token);
         }
-        finally { Directory.Delete(folder, recursive: true); }
     }
 
     private static async Task<LayerProposal> ReadGlyphsAsync(TextResult result, string modelId, string modelName, string revision,

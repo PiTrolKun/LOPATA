@@ -152,13 +152,15 @@ internal static class LayerRasterRuntime
     }
 
     internal static async Task RunAsync(string python, string folder, string code, IEnumerable<string> args,
-        CancellationToken token, string processOwner = "ImageLayers.Raster", bool portrait = false)
+        CancellationToken token, string processOwner = "ImageLayers.Raster", bool portrait = false, bool workFolderIsTemporary = true)
     {
         var start = new ProcessStartInfo(python)
         {
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = folder,
             RedirectStandardError = true, RedirectStandardOutput = true
         };
+        if (workFolderIsTemporary)
+            foreach (var variable in new[] { "TEMP", "TMP", "TMPDIR" }) start.Environment[variable] = folder;
         foreach (var value in new[] { "-I", "-B", "-c", code }.Concat(args)) start.ArgumentList.Add(value);
         if (portrait)
         {
@@ -192,5 +194,5 @@ internal static class LayerRasterRuntime
         RunAsync(python, Path.GetDirectoryName(python)!,
             $"import cv2,numpy; assert cv2.__version__ == '{BookSmartRuntimeManifest.OpenCvVersion}' and numpy.__version__ == '2.3.5'" +
             (portrait ? "; import mediapipe,pymatting,onnxruntime; assert mediapipe.__version__ == '1.2.3' and pymatting.__version__ == '1.1.16' and onnxruntime.__version__ == '1.23.2'" : ""),
-            [], token, portrait: portrait);
+            [], token, portrait: portrait, workFolderIsTemporary: false);
 }

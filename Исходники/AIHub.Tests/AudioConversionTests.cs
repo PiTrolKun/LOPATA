@@ -15,6 +15,58 @@ namespace AIHub.Tests;
 public sealed class AudioConversionTests
 {
     [TestMethod]
+    public async Task BundledProbeReportsOversizeCommentWithoutChangingTheWave()
+    {
+        var root = MusicOutputTests.Temporary();
+        try
+        {
+            var source = Path.Combine(root, "large-comment.wav");
+            Wave(source);
+            using var info = new MemoryStream();
+            using (var writer = new BinaryWriter(info, System.Text.Encoding.ASCII, leaveOpen: true))
+            {
+                writer.Write("INFOICMT"u8);
+                const int comment = 4 * 1024 * 1024;
+                writer.Write(comment + 1);
+                writer.Write(Enumerable.Repeat((byte)'A', comment).ToArray());
+                writer.Write((short)0);
+            }
+            AppendChunk(source, "LIST", info.ToArray());
+            var bytes = File.ReadAllBytes(source);
+            var error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                new AudioConversionService().InspectAsync(source, CancellationToken.None));
+            Assert.AreEqual("AudioShell.ProbeTooLarge", error.Message);
+            CollectionAssert.AreEqual(bytes, File.ReadAllBytes(source));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [TestMethod]
+    public async Task ProbeOversizeFailsClearlyAndHistorySharesTheReadAndPublishLimit()
+    {
+        const string response = "{\"tags\":{\"comment\":\"value\"}}";
+        using var complete = new StringReader(response);
+        Assert.AreEqual(response, await MusicAudioRuntime.ReadProbeAsync(complete, response.Length));
+        using var tooLarge = new StringReader(response);
+        var probeError = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+            MusicAudioRuntime.ReadProbeAsync(tooLarge, response.Length - 1));
+        Assert.AreEqual("AudioShell.ProbeTooLarge", probeError.Message);
+
+        var root = MusicOutputTests.Temporary();
+        try
+        {
+            var sidecar = Path.Combine(root, "audio.metadata.json");
+            File.WriteAllText(sidecar, "{\"SchemaVersion\":1,\"AudioSha256\":\"ABC\",\"Sources\":[{}]}");
+            var bytes = new FileInfo(sidecar).Length;
+            using var verified = await AudioConversionService.ReadHistoryAsync(sidecar, "ABC", CancellationToken.None, bytes);
+            Assert.AreEqual(1, verified.RootElement.GetProperty("Sources").GetArrayLength());
+            var historyError = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                AudioConversionService.ReadHistoryAsync(sidecar, "ABC", CancellationToken.None, bytes - 1));
+            Assert.AreEqual("AudioShell.MetadataTooLarge", historyError.Message);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+    [TestMethod]
     public async Task FourFormatsKeepTagsCoversOpaqueDataAndSourcePrecision()
     {
         var root = MusicOutputTests.Temporary();

@@ -9,6 +9,44 @@ namespace AIHub.Tests;
 [TestClass]
 public sealed class BackgroundOperationTests
 {
+    [TestMethod]
+    public async Task ExitDuringPausingSettlesWaiterAndPreservesCheckpoint()
+    {
+        using var lifetime = new CancellationTokenSource();
+        var controller = new BackgroundOperationController(Store);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var unwind = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var input = Input();
+        var work = controller.RunAsync(input, async token =>
+        {
+            using var signal = token.Register(() => canceled.TrySetResult());
+            controller.SaveCheckpoint(42);
+            started.SetResult();
+            await unwind.Task;
+            token.ThrowIfCancellationRequested();
+            return 0;
+        }, () => Task.CompletedTask, lifetime.Token);
+
+        var timeout = TimeSpan.FromSeconds(5);
+        await started.Task.WaitAsync(timeout);
+        var pause = controller.PauseAsync();
+        await canceled.Task.WaitAsync(timeout);
+        controller.CheckpointForExit();
+        lifetime.Cancel();
+        unwind.SetResult();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => work.WaitAsync(timeout));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => pause.WaitAsync(timeout));
+        await controller.WaitForAllIdleAsync().WaitAsync(timeout);
+        Assert.IsFalse(controller.IsRunning);
+        var recovered = new BackgroundOperationController(Store);
+        recovered.Load();
+        Assert.IsTrue(recovered.State!.UserPaused);
+        Assert.AreEqual(42, recovered.State.Checkpoint!.Value.GetInt32());
+        Assert.AreEqual(7, await controller.RunAsync(Input(), _ => Task.FromResult(7),
+            () => Task.CompletedTask, CancellationToken.None));
+    }
+
     private string _folder = null!;
     [TestInitialize] public void Initialize() => _folder = Path.Combine(Path.GetTempPath(), "lopata-background-" + Guid.NewGuid().ToString("N"));
     [TestCleanup] public void Cleanup()

@@ -40,57 +40,68 @@ public partial class MainWindow
         if (Environment.GetEnvironmentVariable("LOPATA_RECOVERY_TEST") == "1") return;
 #endif
         _imageShellIntegrationInitialized = true;
-        try
-        {
-            AudioShellRegistration()?.Apply(_appSettings.Behavior.ImageShellIntegrationEnabled,
-                L("WindowsIntegration.Menu"), L("AudioShell.Title"));
-            VideoConverterShellRegistration()?.Apply(_appSettings.Behavior.ImageShellIntegrationEnabled,
-                L("WindowsIntegration.Menu"), L("VideoConverter.Shell"));
-            _imageShellIntegrationLanguage = _appSettings.LanguageCode;
-        }
-        catch (Exception error)
-        {
-            OwnedProcessRegistry.Log("image_shell_registration_failed", "WindowsIntegration", detail: error.GetType().Name);
-            StatusText.Text = L("WindowsIntegration.Failed");
-        }
-        ApplyBookShellIntegration();
+        _imageShellIntegrationLanguage = _appSettings.LanguageCode;
+        var enabled = _appSettings.Behavior.ImageShellIntegrationEnabled;
+        var failures = ApplySharedShellGroups("refresh", enabled, ApplyBookShellIntegration);
         try { ApplyVectorIntegration(); }
         catch (Exception error) { OwnedProcessRegistry.Log("vector_shell_registration_failed","WindowsIntegration",detail:error.GetType().Name); }
         try { ApplyVideoIntegration(); }
         catch (Exception error) { OwnedProcessRegistry.Log("video_shell_registration_failed", "WindowsIntegration", detail: error.GetType().Name); }
         ApplyReaderIntegration();
         ApplyCollectionIntegration();
+        if (failures.Length > 0) StatusText.Text = ShellRegistrationMessage(failures);
     }
     private void SetImageShellIntegration(bool enabled)
     {
         if (_refreshingSettingsWorkspace) return;
         var previous = _appSettings.Behavior.ImageShellIntegrationEnabled;
-        var books = BookShellRegistration();
-        var booksEnabled = BookShellIntegration.ResolveEnabled(_appSettings.Behavior.BookShellIntegrationEnabled, books?.IsEnabled == true);
-        try
+        bool? booksEnabled = null;
+        void SetBooks(bool imagesEnabled)
         {
-            books?.Apply(booksEnabled, L, ImageShellCommands(enabled));
-            AudioShellRegistration()?.Apply(enabled, L("WindowsIntegration.Menu"), L("AudioShell.Title"));
-            VideoConverterShellRegistration()?.Apply(enabled, L("WindowsIntegration.Menu"), L("VideoConverter.Shell"));
-            _appSettings.Behavior.ImageShellIntegrationEnabled = enabled;
-            _appSettingsStore.Save(_appSettings);
+            var books = BookShellRegistration();
+            if (books is null) return;
+            booksEnabled ??= BookShellIntegration.ResolveEnabled(_appSettings.Behavior.BookShellIntegrationEnabled, books.IsEnabled);
+            books.Apply(booksEnabled.Value, L, ImageShellCommands(imagesEnabled));
         }
-        catch (Exception error)
+
+        var failures = ApplySharedShellGroups("setting", enabled, () => SetBooks(enabled));
+        if (failures.Length == 0)
         {
-            _appSettings.Behavior.ImageShellIntegrationEnabled = previous;
             try
             {
-                books?.Apply(booksEnabled, L, ImageShellCommands(previous));
-                AudioShellRegistration()?.Apply(previous, L("WindowsIntegration.Menu"), L("AudioShell.Title"));
-                VideoConverterShellRegistration()?.Apply(previous, L("WindowsIntegration.Menu"), L("VideoConverter.Shell"));
+                _appSettings.Behavior.ImageShellIntegrationEnabled = enabled;
+                _appSettingsStore.Save(_appSettings);
+                return;
             }
-            catch (Exception restoreError) { OwnedProcessRegistry.Log("image_shell_restore_failed", "WindowsIntegration", detail: restoreError.GetType().Name); }
-            OwnedProcessRegistry.Log("image_shell_setting_failed", "WindowsIntegration", detail: error.GetType().Name);
-            _refreshingSettingsWorkspace = true;
-            try { RefreshImageShellIntegrationSetting(); } finally { _refreshingSettingsWorkspace = false; }
-            System.Windows.MessageBox.Show(this, L("WindowsIntegration.Failed"), L("Settings.Title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            catch (Exception error)
+            {
+                OwnedProcessRegistry.Log("shell_preferences_save_failed", "WindowsIntegration", detail: error.GetType().Name);
+            }
         }
+
+        _appSettings.Behavior.ImageShellIntegrationEnabled = previous;
+        var restoreFailures = ApplySharedShellGroups("restore", previous, () => SetBooks(previous));
+        _refreshingSettingsWorkspace = true;
+        try { RefreshImageShellIntegrationSetting(); } finally { _refreshingSettingsWorkspace = false; }
+        var message = failures.Length > 0 ? ShellRegistrationMessage(failures) : L("WindowsIntegration.PreferencesSaveFailed");
+        message += Environment.NewLine + (restoreFailures.Length == 0 ? L("WindowsIntegration.Restored")
+            : LF("WindowsIntegration.RestoreFailed", ShellRegistrationGroupNames(restoreFailures)));
+        StatusText.Text = message;
+        System.Windows.MessageBox.Show(this, message, L("Settings.Title"), MessageBoxButton.OK, MessageBoxImage.Warning);
     }
+
+    private string[] ApplySharedShellGroups(string phase, bool enabled, Action booksAndImages) =>
+        WindowsShellRegistration.Apply(phase,
+            ("ImagesAndBooks", booksAndImages),
+            ("Audio", () => AudioShellRegistration()?.Apply(enabled, L("WindowsIntegration.Menu"), L("AudioShell.Title"))),
+            ("VideoConverter", () => VideoConverterShellRegistration()?.Apply(enabled, L("WindowsIntegration.Menu"), L("VideoConverter.Shell"))));
+
+    private string ShellRegistrationGroupNames(string[] names) =>
+        string.Join(", ", names.Select(name => L("WindowsIntegration.Group." + name)));
+
+    private string ShellRegistrationMessage(string[] failed) =>
+        LF(failed.Length == 3 ? "WindowsIntegration.GroupsFailed" : "WindowsIntegration.GroupsPartial",
+            ShellRegistrationGroupNames(failed));
     private void RefreshImageShellIntegrationSetting()
     {
         if (_imageShellIntegrationSwitch is not null) _imageShellIntegrationSwitch.IsChecked = _appSettings.Behavior.ImageShellIntegrationEnabled;
@@ -109,21 +120,13 @@ public partial class MainWindow
     {
         var registration = BookShellRegistration();
         if (registration is null) return;
-        try
+        var enabled = BookShellIntegration.ResolveEnabled(_appSettings.Behavior.BookShellIntegrationEnabled, registration.IsEnabled);
+        registration.Apply(enabled, L, ImageShellCommands(_appSettings.Behavior.ImageShellIntegrationEnabled));
+        if (_appSettings.Behavior.BookShellIntegrationEnabled is null)
         {
-            var enabled = BookShellIntegration.ResolveEnabled(_appSettings.Behavior.BookShellIntegrationEnabled, registration.IsEnabled);
-            // Re-register enabled owned keys to refresh the old menu title and current language.
-            registration.Apply(enabled, L, ImageShellCommands(_appSettings.Behavior.ImageShellIntegrationEnabled));
-            if (_appSettings.Behavior.BookShellIntegrationEnabled is null)
-            {
-                _appSettings.Behavior.BookShellIntegrationEnabled = enabled;
-                _appSettingsStore.Save(_appSettings);
-            }
-        }
-        catch (Exception error)
-        {
-            OwnedProcessRegistry.Log("book_shell_registration_failed", "WindowsIntegration", detail: error.GetType().Name);
-            StatusText.Text = L("WindowsIntegration.Failed");
+            _appSettings.Behavior.BookShellIntegrationEnabled = enabled;
+            try { _appSettingsStore.Save(_appSettings); }
+            catch { _appSettings.Behavior.BookShellIntegrationEnabled = null; throw; }
         }
     }
 

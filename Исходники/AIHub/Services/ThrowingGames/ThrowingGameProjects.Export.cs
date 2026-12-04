@@ -49,6 +49,14 @@ internal sealed partial class ThrowingGameProjects
         return (Numbers(groups).Select(item => item.Field).ToArray(), Revision(groups));
     }
 
+    internal long EstimateExportSourceBytes(string projectId)
+    {
+        var root = Path.GetDirectoryName(FindProjectFile(storage ?? ManagedWorkStorage.Current, projectId))!;
+        return new DirectoryInfo(root).EnumerateFiles("*", new EnumerationOptions
+        { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint })
+            .Sum(file => file.Length);
+    }
+
     internal async Task WriteExportSnapshotAsync(string projectId, string data, ThrowingGameExportOptions options,
         string language, CancellationToken token)
     {

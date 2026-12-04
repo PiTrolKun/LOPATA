@@ -3639,13 +3639,6 @@
                                 MinWidth="86"
                                 Height="34"
                                 Click="PauseCoreModelDownloadButton_Click" />
-                        <Button x:Name="CancelCoreModelDownloadButton"
-                                Content="Отмена"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                MinWidth="86"
-                                Height="34"
-                                Margin="8,0,0,0"
-                                Click="CancelCoreModelDownloadButton_Click" />
                     </StackPanel>
                 </Grid>
             </StackPanel>

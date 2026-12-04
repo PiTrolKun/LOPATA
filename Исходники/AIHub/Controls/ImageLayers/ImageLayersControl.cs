@@ -123,6 +123,11 @@ internal sealed partial class ImageLayersControl : UserControl
         RefreshTools();
         try { await action(lifetime.Token); }
         catch (OperationCanceledException) { SetStatus(T("Canceled")); }
+        catch (TemporaryWorkspaceException error)
+        {
+            OwnedProcessRegistry.Log("image_layers_workspace_failed", "ImageLayers", detail: error.GetType().Name);
+            SetStatus(string.Format(T("WorkspaceFailed"), error.Message));
+        }
         catch (Exception error)
         {
             OwnedProcessRegistry.Log("image_layers_error", "ImageLayers", detail: error.ToString());

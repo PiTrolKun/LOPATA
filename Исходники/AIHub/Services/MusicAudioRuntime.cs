@@ -34,17 +34,36 @@ public sealed class MusicAudioRuntime(string directory)
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         token.ThrowIfCancellationRequested();
         using var process = OwnedProcessRegistry.Shared.Start(start, "Music.Audio");
-        var output = ReadAsync(process.StandardOutput, 4 * 1024 * 1024);
+        var output = probe ? ReadProbeAsync(process.StandardOutput, 4 * 1024 * 1024)
+            : ReadAsync(process.StandardOutput, 4 * 1024 * 1024);
         var diagnostic = ReadAsync(process.StandardError, 65536);
         try { await process.WaitForExitAsync(timeout.Token); }
         catch (OperationCanceledException) {
             if (!process.HasExited) process.Kill(true);
-            await process.WaitForExitAsync(CancellationToken.None); await Task.WhenAll(output, diagnostic);
+            await process.WaitForExitAsync(CancellationToken.None);
+            try { await Task.WhenAll(output, diagnostic); }
+            catch (InvalidDataException) { /* Cancellation or timeout takes precedence over the partial response. */ }
             token.ThrowIfCancellationRequested(); throw new TimeoutException("Audio codec operation timed out.");
         }
         var text = await output; var error = await diagnostic;
         if (process.ExitCode != 0) throw new InvalidDataException("Audio codec failed: " + error);
         return text;
+    }
+
+    internal static async Task<string> ReadProbeAsync(TextReader reader, int limit)
+    {
+        var text = new StringBuilder();
+        var buffer = new char[4096];
+        var exceeded = false;
+        int count;
+        while ((count = await reader.ReadAsync(buffer)) != 0)
+        {
+            if (count > limit - text.Length) exceeded = true;
+            if (!exceeded) text.Append(buffer, 0, count);
+        }
+        // Drain stdout even after hitting the limit so the process can exit.
+        if (exceeded) throw new InvalidDataException("AudioShell.ProbeTooLarge");
+        return text.ToString();
     }
     private static async Task<string> ReadAsync(StreamReader reader, int limit)
     {

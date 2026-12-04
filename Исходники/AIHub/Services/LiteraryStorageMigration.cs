@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using Lopata.Updates;
 
 namespace AIHub.Services;
 
@@ -8,53 +9,72 @@ public static class LiteraryStorageMigration
     public static async Task MigrateAsync(string directory, IProgress<LiteraryPreparationProgress> progress, CancellationToken ct)
     {
         var layout = new LiteraryProjectLayout(directory);
-        if (layout.Migrated) { layout.Initialize(); return; }
-        // Persistent backup and all intermediate artifacts belong to this same project.
-        var backup = Path.Combine(directory, "MigrationBackup-v1");
-        if (!File.Exists(Path.Combine(backup, ".complete")))
+        var retirement = Path.Combine(layout.Root, ".legacy-rag-retirement");
+        SafeUpdatePath.RejectLinks(retirement);
+        if (layout.Migrated && !File.Exists(retirement)) { layout.Initialize(); return; }
+        var lockPath = Path.Combine(layout.Root, ".storage-migration.lock");
+        SafeUpdatePath.RejectLinks(lockPath);
+        using var migrationLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        if (!layout.Migrated)
         {
-            Directory.CreateDirectory(backup);
-            foreach (var name in new[] { "project.json", "chapters", "Materials", "Rag", "working-draft.txt" })
+            await LiteraryMigrationSnapshot.VerifyOrCreateAsync(layout, ct);
+            layout.Initialize();
+            if (ReadSourceManifest(layout) is { } manifest)
             {
-                var source = Path.Combine(directory, name); var target = Path.Combine(backup, name);
-                if (Directory.Exists(source)) CopyTree(source, target);
-                else if (File.Exists(source) && !File.Exists(target)) File.Copy(source, target);
+                var runtime = layout.CreateRuntime();
+                try
+                {
+                    layout.EnsurePresent();
+                    var count = await LiteraryRagImport.ReplaceAsync(runtime, manifest.Id,
+                        Path.Combine(layout.Rag, "Source", "vectors.jsonl"), progress, ct);
+                    if (count != manifest.Points) throw new InvalidDataException("Migrated point count mismatch.");
+                }
+                finally { await runtime.StopAsync(); }
+                LiteraryChapterFiles.Write(retirement, manifest.Id);
             }
-            LiteraryChapterFiles.Write(Path.Combine(backup, ".complete"), "Original project files copied before storage migration.");
+            ct.ThrowIfCancellationRequested();
+            layout.CommitLayout();
         }
-        layout.Initialize();
+        if (File.Exists(retirement)) await RetireOldIndexAsync(layout, retirement, ct);
+        progress.Report(new("Ready", 100, ""));
+    }
+
+    private static LiterarySourceIndex.Manifest? ReadSourceManifest(LiteraryProjectLayout layout)
+    {
         var manifestPath = Path.Combine(layout.Rag, "Source", "manifest.json");
-        if (File.Exists(manifestPath))
+        SafeUpdatePath.RejectLinks(manifestPath);
+        if (!File.Exists(manifestPath)) return null;
+        var manifest = JsonSerializer.Deserialize<LiterarySourceIndex.Manifest>(File.ReadAllText(manifestPath))
+            ?? throw new InvalidDataException("Invalid source manifest.");
+        if (manifest.Dimension != 1024 || manifest.ModelRevision != GigaEmbeddingInstallation.Revision || manifest.Kind != "reference")
+            throw new InvalidDataException("Unsupported source index.");
+        return manifest;
+    }
+
+    private static async Task RetireOldIndexAsync(LiteraryProjectLayout layout, string receipt, CancellationToken ct)
+    {
+        try
         {
-            var manifest = JsonSerializer.Deserialize<LiterarySourceIndex.Manifest>(File.ReadAllText(manifestPath))
-                ?? throw new InvalidDataException("Invalid source manifest.");
-            if (manifest.Dimension != 1024 || manifest.ModelRevision != GigaEmbeddingInstallation.Revision || manifest.Kind != "reference")
-                throw new InvalidDataException("Unsupported source index.");
+            var manifest = ReadSourceManifest(layout);
+            if (manifest is null || manifest.Id != LiteraryChapterFiles.Read(receipt))
+                throw new InvalidDataException("The current literary index does not match the migration receipt.");
             var runtime = layout.CreateRuntime();
             try
             {
-                layout.EnsurePresent();
-                var count = await LiteraryRagImport.ReplaceAsync(runtime, manifest.Id,
-                    Path.Combine(layout.Rag, "Source", "vectors.jsonl"), progress, ct);
-                if (count != manifest.Points) throw new InvalidDataException("Migrated point count mismatch.");
+                await runtime.StartAsync(ct);
+                if (await runtime.LiteraryPointCountAsync(manifest.Id, ct) != manifest.Points)
+                    throw new InvalidDataException("Migrated point count mismatch.");
             }
             finally { await runtime.StopAsync(); }
-            // Retire the external collection only after the project-owned copy was verified.
-            await QdrantRuntime.Shared.DeleteLiteraryIndexAsync(manifest.Id, ct);
-            await QdrantRuntime.Shared.StopAsync();
+            layout.EnsurePresent();
+            try { await QdrantRuntime.Shared.DeleteLiteraryIndexAsync(manifest.Id, ct); }
+            finally { await QdrantRuntime.Shared.StopAsync(); }
+            File.Delete(receipt);
         }
-        layout.CommitLayout();
-        progress.Report(new("Ready", 100, ""));
-    }
-    private static void CopyTree(string source, string target)
-    {
-        LiteraryProjectLayout.CheckTreePath(source); Directory.CreateDirectory(target);
-        foreach (var file in Directory.EnumerateFiles(source))
+        catch (Exception error) when (error is not OperationCanceledException)
         {
-            if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) throw new IOException("Linked project file.");
-            var destination = Path.Combine(target, Path.GetFileName(file));
-            if (!File.Exists(destination)) File.Copy(file, destination, false);
+            // The new layout is committed. A failed cleanup stays queued for a later attempt.
+            OwnedProcessRegistry.Log("literary_legacy_index_retirement_failed", "Literary", detail: error.GetType().Name);
         }
-        foreach (var folder in Directory.EnumerateDirectories(source)) CopyTree(folder, Path.Combine(target, Path.GetFileName(folder)));
     }
 }
