@@ -17,6 +17,9 @@ internal static class GeekatplayBinding
         new("song_clip_geek.py", 18246, "6EC05CB1DB6B0016039CB8B6DA7CB6A8219EDD6E7E5044352CA9393FA6A54044"),
         new("song_clip_geek_native.py", 9975, "5800F4AA1CB2CACFB825F555A8D27A2DF1AA5C6F2B1645CDA0647F178D66D27B")];
 
+    private static readonly PinnedTreeFile[] BeforeReferenceStorage = [
+        new("song_clip_geek.py", 19738, "C1952EA5E3B7D7FCA7CEA0C2F448C0F011EF7317E44AE97DBD22F7C61EB03571")];
+
     internal static readonly (string File, string Resource)[] Scripts = [
         ("song_clip_geek.py", "AIHub.SongClip.GeekWorker"), ("song_clip_geek_native.py", "AIHub.SongClip.GeekNative"),
         ("song_clip_geek_state.py", "AIHub.SongClip.GeekState"), ("song_clip_motion_state.py", "AIHub.SongClip.MotionState"),
@@ -43,7 +46,9 @@ internal static class GeekatplayBinding
         var path = Path.Combine(job, "geek-input-binding.json");
         if (File.Exists(path)) {
             using var old = JsonDocument.Parse(await File.ReadAllTextAsync(path, token));
-            bool MatchesLegacy() => !piH3 && new[] { BeforePiH3, PriorMedia, PriorAdapters }.Any(files =>
+            PinnedTreeFile[][] compatible = piH3 ? [BeforeReferenceStorage]
+                : [BeforeReferenceStorage, BeforePiH3, PriorMedia, PriorAdapters];
+            bool MatchesLegacy() => compatible.Any(files =>
                 JsonElement.DeepEquals(old.RootElement, Identity(H3MontageBinding.WithAdapters(adapters, files))));
             if (!JsonElement.DeepEquals(old.RootElement, identity) && !MatchesLegacy())
                 throw new InvalidDataException("SongClip.VisualPlanMismatch");

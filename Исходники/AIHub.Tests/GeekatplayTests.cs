@@ -157,6 +157,58 @@ public sealed class GeekatplayTests
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
     }
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ExternalAttemptBindsProjectReferenceAndResumesPreviousAdapter(bool piH3)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "geek-reference-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new SongClipStore(Path.Combine(root, "projects"));
+            var reference = "sources/" + new string('a', 64) + ".json";
+            var attempt = Attempt() with
+            {
+                Model = piH3 ? PiH3Components.ModelId : GeekatplayRunner.ModelId,
+                Reference = reference,
+                References = [new(reference, "performer", "Singer")]
+            };
+            var job = Path.Combine(root, "cache", attempt.Id);
+            Directory.CreateDirectory(job);
+            var image = Path.Combine(root, "singer.png");
+            await File.WriteAllBytesAsync(image, [1]);
+            SongClipStore.Atomic(Path.Combine(store.Folder(attempt.ProjectId), reference), image);
+            var song = store.Resolve(attempt.ProjectId, attempt.Song);
+            Directory.CreateDirectory(Path.GetDirectoryName(song)!);
+            await File.WriteAllBytesAsync(song, [2]);
+
+            var cards = GeekatplayComponents.Cards(root, attempt.Model);
+            var python = new AIHub.Services.ManagedPythonSelection(new(), AIHub.Services.PythonRuntimeProfile.Cpu, "python", "cpu", 0, "");
+            var h3 = new AIHub.Services.VideoPreparation.VideoH3Environment(python, root, root, root, root, root, root, []);
+            var environment = new GeekatplayEnvironment(h3, root, root, root, cards,
+                piH3 ? new PiH3Runtime(root, root, root) : null);
+            var request = GeekatplayRunner.Request(attempt, store, job, environment);
+            Assert.AreEqual(image, request["references"]![0]!["file"]!.GetValue<string>());
+            Assert.AreEqual(store.Folder(attempt.ProjectId), request["referenceStorage"]!["project"]!.GetValue<string>());
+            Assert.AreEqual(reference, request["referenceStorage"]!["files"]![0]!.GetValue<string>());
+
+            await GeekatplayBinding.EnsureAsync(attempt, store, job, cards, CancellationToken.None);
+            var bindingPath = Path.Combine(job, "geek-input-binding.json");
+            var binding = JsonNode.Parse(await File.ReadAllTextAsync(bindingPath))!;
+            var worker = binding["scripts"]!.AsArray().Single(script => script!["Path"]!.GetValue<string>() == "song_clip_geek.py")!;
+            worker["Size"] = 19738;
+            worker["Sha256"] = "C1952EA5E3B7D7FCA7CEA0C2F448C0F011EF7317E44AE97DBD22F7C61EB03571";
+            var prior = binding.ToJsonString();
+            await File.WriteAllTextAsync(bindingPath, prior);
+            await GeekatplayBinding.EnsureAsync(attempt, store, job, cards, CancellationToken.None);
+            Assert.AreEqual(prior, await File.ReadAllTextAsync(bindingPath));
+
+            await File.WriteAllBytesAsync(image, [3]);
+            await Assert.ThrowsAsync<InvalidDataException>(() => GeekatplayBinding.EnsureAsync(attempt, store, job, cards, CancellationToken.None));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     private static SongClipAttempt Attempt()=>new(Guid.NewGuid().ToString("N"),Guid.NewGuid().ToString("N"),"attachments/song.wav","","test","кот","",
         new(){Seed=742,Geek=new()},Path.GetTempPath(),8){Model=GeekatplayRunner.ModelId,PlanningVersion=1,References=[]};
 }

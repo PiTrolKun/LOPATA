@@ -66,12 +66,44 @@ def validate(request):
         raise ValueError('Invalid reference strength.')
     refs = request.get('references', [])
     if not isinstance(refs, list) or len(refs) > 9: raise ValueError('Invalid references.')
-    project = Path(request['job']).resolve().parent.parent
-    for ref in refs:
-        path = Path(ref['file']); reject_links(path)
-        if (ref.get('kind') not in ('performer', 'world', 'object') or not ref.get('description', '').strip()
-                or not path.is_file() or not path.resolve().is_relative_to(project)):
+    storage = request.get('referenceStorage')
+    if 'referenceStorage' in request:
+        if (not isinstance(storage, dict) or not isinstance(storage.get('project'), str)
+                or not Path(storage['project']).is_absolute() or not isinstance(storage.get('files'), list)
+                or len(storage['files']) != len(refs)):
+            raise ValueError('Invalid Geekatplay reference storage.')
+        project = Path(storage['project'])
+        reject_links(project)
+    else:
+        project = Path(request['job']).resolve().parent.parent
+    for index, ref in enumerate(refs):
+        if (not isinstance(ref, dict) or ref.get('kind') not in ('performer', 'world', 'object')
+                or not isinstance(ref.get('description'), str) or not ref['description'].strip()
+                or not isinstance(ref.get('file'), str) or not Path(ref['file']).is_absolute()):
             raise ValueError('Reference must be a typed owned project image.')
+        path = Path(ref['file'])
+        reject_links(path)
+        if not path.is_file():
+            raise ValueError('Reference must be a typed owned project image.')
+        path = path.resolve()
+        matches = (path.is_relative_to(project) if storage is None
+                   else matches_project_reference(path, project, storage['files'][index]))
+        if not matches:
+            raise ValueError('Reference must be a typed owned project image.')
+
+
+def matches_project_reference(path, project, name):
+    if not isinstance(name, str):
+        return False
+    if re.fullmatch(r'sources/[0-9a-f]{64}\.json', name):
+        entry = contained(project, name)
+        if not entry.is_file() or entry.stat().st_size > 65536:
+            return False
+        source = json.loads(entry.read_text(encoding='utf-8'))
+        return isinstance(source, str) and Path(source).is_absolute() and Path(source).resolve() == path
+    if name.startswith('attachments/'):
+        return contained(project, name) == path
+    return False
 
 
 def identity(request, plan=True):
@@ -103,14 +135,21 @@ BEFORE_PI_H3 = {
 }
 
 
+BEFORE_REFERENCE_STORAGE = {
+    'song_clip_geek.py': 'c1952ea5e3b7d7fca7cea0c2f448c0f011ef7317e44ae97dbd22f7c61eb03571',
+}
+
+
 def checkpoint_identity(recorded, current):
     if recorded == current:
         return current
+    compatible = (BEFORE_REFERENCE_STORAGE,)
     if 'song_clip_pi_h3.py' not in current['adapters']:
-        for adapters in (BEFORE_PI_H3, PRIOR_MEDIA, PRIOR_ADAPTERS):
-            prior = {**current, 'adapters': {**current['adapters'], **adapters}}
-            if recorded == prior:
-                return prior
+        compatible += (BEFORE_PI_H3, PRIOR_MEDIA, PRIOR_ADAPTERS)
+    for adapters in compatible:
+        prior = {**current, 'adapters': {**current['adapters'], **adapters}}
+        if recorded == prior:
+            return prior
     raise ValueError('Geekatplay checkpoint inputs changed; start a new attempt.')
 
 

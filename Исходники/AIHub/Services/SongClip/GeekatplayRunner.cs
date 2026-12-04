@@ -63,17 +63,22 @@ internal static class GeekatplayRunner
             GeekatplayBinding.AdapterFiles(accelerated), token);
         var request = Request(attempt, store, job, environment);
         var analysisRequest = Path.Combine(job, "geek-analysis-request.json");
+        var analysisResult = Path.Combine(job, "geek-analysis.json");
         var input = Path.Combine(job, "request.json");
         var savedRequest = File.Exists(input) ? input : analysisRequest;
         // The immutable worker input includes the version that created the attempt.
         // The worker receives the actual producing build separately for new artifacts.
-        if (File.Exists(savedRequest)
-            && JsonNode.Parse(await File.ReadAllTextAsync(savedRequest, token))?["programVersion"] is JsonValue savedVersion
-            && savedVersion.TryGetValue<string>(out var version))
-            request["programVersion"] = version;
+        if (File.Exists(savedRequest) && JsonNode.Parse(await File.ReadAllTextAsync(savedRequest, token)) is JsonObject saved)
+        {
+            if (saved["programVersion"] is JsonValue savedVersion && savedVersion.TryGetValue<string>(out var version))
+                request["programVersion"] = version;
+            // Keep the accepted request identity for existing analysis and render checkpoints.
+            if (!saved.ContainsKey("referenceStorage") && (File.Exists(input) || File.Exists(analysisResult)))
+                request.Remove("referenceStorage");
+        }
         SongClipStore.Atomic(analysisRequest, request);
         await Worker("--analyze", analysisRequest);
-        using var analysis = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(job, "geek-analysis.json"), token));
+        using var analysis = JsonDocument.Parse(await File.ReadAllTextAsync(analysisResult, token));
         var slots = Slots(attempt, analysis.RootElement);
         var plan = await SongClipPlanning.EnsureAsync(attempt, store, job, progress, token, slots)
             ?? throw new InvalidDataException(SongClipVisualProtocol.InvalidReply);
@@ -172,6 +177,8 @@ internal static class GeekatplayRunner
                 ["text_encoders"] = Path.Combine(shared.InstallDirectory, "text_encoders"), ["vae"] = Path.Combine(shared.InstallDirectory, "vae") },
             pins = environment.Cards.ToDictionary(c => c.ModelArtifactId, c => c.Revision)
         })!.AsObject();
+        if (attempt.References is { Length: > 0 } && H3MusicRunner.ReferenceStorage(attempt, store, job) is { } referenceStorage)
+            request["referenceStorage"] = JsonSerializer.SerializeToNode(referenceStorage);
         if (environment.PiH3 is { } pi)
         {
             var adapters = environment.Cards.Single(c => c.ModelArtifactId == PiH3Components.AdaptersId);
