@@ -40,6 +40,66 @@ public sealed partial class UpdateTransaction
         return removed;
     }
 
+    /// <summary>Cancels a downloaded patch and returns whether its unshared cached files were removed.</summary>
+    public async Task<bool> DiscardPreparedPatchAsync(PreparedApplicationUpdate selected, string profile)
+    {
+        using var lease = Acquire();
+        if (ReadJournal() is { Phase: not (UpdatePhase.Healthy or UpdatePhase.RolledBack) })
+            throw new IOException("An update is being applied or recovered.");
+
+        var store = new PreparedUpdateStore(_stateDirectory, _keys);
+        var pending = store.Read();
+        if (pending is null) return true;
+        if (pending.Delivery != UpdateDelivery.FilePatch || pending.Files is null || pending.Files != selected.Files)
+            throw new IOException("The prepared patch has changed.");
+
+        var target = pending.Files.Verify(_keys);
+        // Cancel automatic installation even if the configured cache drive cannot be reached.
+        store.Clear();
+        try
+        {
+            var retained = RetainedStorageManifests(RollbackChain(ProtectedRollbackVersions));
+            var sharedPackages = retained.SelectMany(manifest => manifest.Packages)
+                .Select(package => package.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var version = UpdateManifest.NumericVersion(target.Version);
+            var removeStage = !retained.Any(manifest => UpdateManifest.NumericVersion(manifest.Version) == version);
+            var workspace = ConfiguredUpdateWorkspace.Resolve(profile, _stateDirectory);
+            var cleaned = true;
+            foreach (var directory in new[] { _stateDirectory, workspace }.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                foreach (var package in target.Packages.Where(package => !sharedPackages.Contains(package.Id)))
+                    cleaned &= await RemoveCachedFileAsync(directory, "packages/" + package.Id, package.Size, package.Sha256);
+
+                var stage = SafeUpdatePath.Resolve(directory, $"staging/{version}");
+                if (!removeStage || !Directory.Exists(stage)) continue;
+                foreach (var file in target.Files)
+                    cleaned &= await RemoveCachedFileAsync(stage, file.Key, file.Size, file.Sha256);
+            }
+            return cleaned;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<bool> RemoveCachedFileAsync(string cache, string key, long length, string sha256)
+    {
+        var path = SafeUpdatePath.Resolve(cache, key);
+        if (!File.Exists(path)) return !Directory.Exists(path);
+        if (!await UpdatePlanner.MatchesAsync(path, length, sha256, CancellationToken.None)) return false;
+        File.Delete(path);
+        return true;
+    }
+
+    private List<UpdateManifest> RetainedStorageManifests(IReadOnlyList<UpdateJournal> rollbackChain)
+    {
+        var installed = SignedManifest.Read(File.ReadAllBytes(InstalledManifestPath)).Verify(_keys);
+        var manifests = new List<UpdateManifest> { installed };
+        manifests.AddRange(rollbackChain.SelectMany(journal => new[] { journal.Target.Verify(_keys), journal.Previous!.Verify(_keys) }));
+        return manifests;
+    }
+
     private UpdateStoragePlan PlanStorageCleanupLocked(string workspace, long threshold)
     {
         if (threshold <= 0) throw new ArgumentOutOfRangeException(nameof(threshold));
@@ -56,14 +116,12 @@ public sealed partial class UpdateTransaction
         // Pending files and resumable package parts remain available until the pending operation is resolved.
         if (new PreparedUpdateStore(_stateDirectory, _keys).Read() is not null) return new(total, threshold, []);
 
-        var installed = SignedManifest.Read(File.ReadAllBytes(InstalledManifestPath)).Verify(_keys);
         var history = HealthyTransactions();
         var chain = RollbackChain(ProtectedRollbackVersions);
         var reserved = chain.Sum(journal => _roots.RootIds.Sum(root => DirectorySize(
             _roots.Internal(root, $".lopata-update/{journal.Id}/backup"))));
         var protectedJournals = chain.Select(x => x.Id).Append(ReadJournal()?.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var manifestAuthority = new List<UpdateManifest> { installed };
-        manifestAuthority.AddRange(chain.SelectMany(j => new[] { j.Target.Verify(_keys), j.Previous!.Verify(_keys) }));
+        var manifestAuthority = RetainedStorageManifests(chain);
         var keepPackages = manifestAuthority.SelectMany(m => m.Packages).Select(p => p.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var keepVersions = manifestAuthority.Select(m => UpdateManifest.NumericVersion(m.Version)).ToHashSet();
         var keepWorkers = manifestAuthority.SelectMany(m => m.Files)

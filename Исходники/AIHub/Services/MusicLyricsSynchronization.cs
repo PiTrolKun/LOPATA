@@ -36,7 +36,10 @@ public sealed class MusicLyricsSynchronization : IMusicLyricsSynchronization
 
     public static bool NeedsUpgrade(MusicTimedLyrics timing) =>
         timing.Provider is MusicLyricsAlignmentService.LegacyProvider or MusicLyricsAlignmentService.RetiredCtcProvider ||
-        timing.Provider == MusicLyricsAlignmentService.Provider && timing.ProviderVersion != MusicLyricsAlignmentService.ProviderVersion;
+        timing.Provider == MusicLyricsAlignmentService.Provider && timing.ProviderVersion != MusicLyricsAlignmentService.ProviderVersion &&
+        // Manually accepted words and vocal events can have no machine word intervals.
+        timing.Performance?.Entries.Any(line => line.Kind == MusicPerformedLine.VocalEvent ||
+            line.Kind == MusicPerformedLine.Addition && line.Words.Length == 0) != true;
     public async Task<MusicTimedLyrics?> ReadAdditionalAsync(MusicGenerationJob job, int index, CancellationToken token)
     {
         var timing = await _store.ReadAdditionalAsync(job, index, token);
@@ -106,7 +109,8 @@ public sealed class MusicLyricsSynchronization : IMusicLyricsSynchronization
         // Recognition ran on a copy; confirm that the submitted performance has not changed meanwhile.
         await VerifyTrackAsync(_jobs.Load(jobId), index, variant.ResultPath, token);
         if (result.Performance?.Entries.Length is null or 0 ||
-            result.State == "unavailable" && cached?.HasPlaybackTiming == true) {
+            result.State == "unavailable" && cached?.HasPlaybackTiming == true &&
+            cached.Provider != MusicLyricsAlignmentService.Provider) {
             var temporary = unavailablePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try {
                 await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(new Unavailable(lyricsHash, payload,

@@ -10,6 +10,7 @@ public sealed partial class ModelExpertWindow
 {
     private void RenderStudioSolver()
     {
+        var supportsAb2 = MusicFtwCatalog.IsFtw(_draft.Variation) || MusicStudioRuntime.SelectedProfile.SupportsAb2;
         _parameters.Children.Add(MusicWishUi.Text(L("StudioSolver"), true));
         _parameters.Children.Add(MusicWishUi.Text(L("StudioSolverDescription")));
         var selector = new ComboBox
@@ -20,8 +21,8 @@ public sealed partial class ModelExpertWindow
         selector.Items.Add(new ComboBoxItem { Content = L("Choice.Midpoint"), Tag = "midpoint" });
         selector.Items.Add(new ComboBoxItem
         {
-            Content = L("Choice.Ab2"), Tag = "ab2", IsEnabled = MusicStudioRuntime.SelectedProfile.SupportsAb2,
-            ToolTip = MusicStudioRuntime.SelectedProfile.SupportsAb2 ? L("StudioSolverDescription") : L("UnsupportedSolver")
+            Content = L("Choice.Ab2"), Tag = "ab2", IsEnabled = supportsAb2,
+            ToolTip = supportsAb2 ? L("StudioSolverDescription") : L("UnsupportedSolver")
         });
         selector.SelectedIndex = _draft.StudioSolver == "ab2" ? 1 : 0;
         AutomationProperties.SetAutomationId(selector, "Music.Expert.StudioSolver");

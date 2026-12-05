@@ -43,13 +43,21 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
     public void ShowModelMenu(Button anchor)
     {
         var menu = new ContextMenu { PlacementTarget = anchor };
-        foreach (var id in new[] { MusicStudioRuntime.Variation, MusicAceCatalog.Variation, MusicDiffRhythmCatalog.Variation, MusicHeartMuLaCatalog.Variation }) {
+        var selections = new List<string> { MusicStudioRuntime.Variation, MusicAceCatalog.Variation, MusicDiffRhythmCatalog.Variation, MusicHeartMuLaCatalog.Variation };
+        if (_workspace?.Generation.Variation is { } current && MusicFtwCatalog.IsFtw(current)) selections.AddRange(MusicFtwCatalog.Variations);
+        else if (MusicFtwCatalog.Recommended(MusicFtwCatalog.DedicatedMemory()) is { } recommended) selections.Add(recommended);
+        foreach (var id in selections) {
+            var experimental = MusicFtwCatalog.IsFtw(id);
             var cards = MusicModelVariants.Cards(_root, id);
             var installed = cards.All(c => c.Files.All(f => System.IO.File.Exists(System.IO.Path.Combine(c.InstallDirectory, f.RelativePath))));
-            if (!installed || id == MusicStudioRuntime.Variation && !MusicStudioRuntime.Available) continue;
-            var item = new MenuItem { Header = MusicModelVariants.Name(id), IsCheckable = true,
-                IsChecked = _workspace?.Generation.Variation == id, IsEnabled = installed && CanChangeModel };
+            if (!experimental && !installed || id == MusicStudioRuntime.Variation && !MusicStudioRuntime.Available) continue;
+            var label = experimental ? MusicFtwCatalog.Family + " · " + MusicAudioUi.FtwWeightLabel(id, _l)
+                : MusicModelVariants.Name(id);
+            var item = new MenuItem { Header = label + (experimental && !installed ? " · " + _l("Music.Missing") : ""), IsCheckable = true,
+                IsChecked = _workspace?.Generation.Variation == id, IsEnabled = CanChangeModel };
             item.Click += async (_, _) => {
+                if (experimental && !installed) { await SelectModelAsync(MusicFtwCatalog.SelectionId, id); return; }
+                if (_workspace?.Generation.Variation == id) return;
                 var previous = _variation; IsBusy = true; WorkspaceChanged?.Invoke();
                 try {
                     _preparation.Variation = id;
@@ -58,6 +66,7 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
                     var hardware = id == MusicModelVariants.Bf16 ? await MusicBf16Worker.ProbeAsync(_root, ApplicationBackgroundOperations.ExitToken,
                         line => _workspace!.Status.AppendLog(line)) : null;
                     _workspace!.Projects.SwitchModel(id, hardware); _variation = id; _cards = checkedCards;
+                    _models.IsExperimental = experimental;
                 }
                 catch (Exception error) { _preparation.Variation = previous; _workspace?.Status.AppendLog(error.Message); }
                 finally { IsBusy = false; WorkspaceChanged?.Invoke(); }
@@ -66,7 +75,7 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
         }
         menu.Items.Add(new Separator());
         var all = new MenuItem { Header = _l("Music.Models.All"), IsEnabled = CanChangeModel };
-        all.Click += (_, _) => { IsWorkspace = false; IsModelSelection = true; Render(); };
+        all.Click += (_, _) => { _models.IsExperimental = false; IsWorkspace = false; IsModelSelection = true; Render(); };
         menu.Items.Add(all);
         anchor.ContextMenu = menu; menu.IsOpen = true;
     }
@@ -110,14 +119,15 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
     public bool UsesArtifact(string id) => CoverUsesArtifact(id) || (IsBusy && !_removingModel || PendingMusicOperation || _workspace?.Session.HasPendingOrRunning == true) &&
         (ComponentCatalog.ResolveDependencies([MusicLyricsComponentCatalog.ModelId]).Any(entry => entry.Id == id)
             || MusicComponentCatalog.ComponentIds.Contains(id) || MusicModelVariants.Components(MusicModelVariants.Bf16).Contains(id)
-            || MusicModelVariants.Components(MusicStudioRuntime.Variation).Contains(id) || MusicAceCatalog.Components.Contains(id) || MusicDiffRhythmCatalog.Components.Contains(id) || MusicHeartMuLaCatalog.Components.Contains(id));
+            || MusicModelVariants.Components(MusicStudioRuntime.Variation).Contains(id) || MusicAceCatalog.Components.Contains(id) || MusicDiffRhythmCatalog.Components.Contains(id) || MusicHeartMuLaCatalog.Components.Contains(id)
+            || MusicFtwCatalog.IsFtw(id) || id is MusicFtwCatalog.RuntimeId or MusicFtwCatalog.DecoderId);
     public Task OpenAsync()
     {
         if (_disposed || IsBusy) return Task.CompletedTask;
         if (PendingMusicOperation && ApplicationBackgroundOperations.Current?.HasPending == true && _preparation.HasRetiredLyricsModel)
             return RunAsync(false, false, true);
         if (ShowPendingWorkspace()) return Task.CompletedTask;
-        IsWorkspace = false; IsModelSelection = true; Render();
+        _models.IsExperimental = false; IsWorkspace = false; IsModelSelection = true; Render();
         return Task.CompletedTask;
     }
     public Task SelectModelAsync(string modelId, string variantId)
@@ -125,6 +135,8 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
         if (_disposed || IsBusy || !MusicModelSelectionCatalog.CanOpen(modelId, variantId)) return Task.CompletedTask;
         if (ShowPendingWorkspace()) return Task.CompletedTask;
         _pendingExample = null;
+        _models.IsExperimental = modelId == MusicFtwCatalog.SelectionId;
+        _cards = [];
         _variation = MusicModelVariants.Normalize(variantId); _preparation.Variation = _variation;
         _applySelection = true;
         IsModelSelection = false; return CheckAsync();
@@ -212,7 +224,11 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
     {
         if (_embeddedPoetry is not null) { _embeddedPoetry.Close(); return true; }
         if (IsBusy) { _cancel?.Cancel(); return true; }
-        if (!IsWorkspace) { if (IsModelSelection) return false; _pendingExample = null; IsModelSelection = true; Render(); return true; }
+        if (!IsWorkspace) {
+            if (IsModelSelection && !_models.IsExperimental) return false;
+            if (IsModelSelection) _models.IsExperimental = false;
+            _pendingExample = null; IsModelSelection = true; Render(); return true;
+        }
         IsWorkspace = false; Render(); return true;
     }
 
@@ -239,7 +255,7 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
         try
         {
             var filesWatch = System.Diagnostics.Stopwatch.StartNew();
-            if (_preparation.HasRetiredLyricsModel)
+            if (_preparation.HasRetiredLyricsModel && (!MusicFtwCatalog.IsFtw(_variation) || download))
             {
                 _showLyricsMigration(_l("Music.Preparation.LyricsMigration"), _l("Music.Preparation.LyricsMigrationTitle"));
                 operation.Token.ThrowIfCancellationRequested();
@@ -355,6 +371,11 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
             return;
         }
         var panel = new StackPanel { MaxWidth = 1000, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(24) };
+        if (MusicFtwCatalog.IsFtw(_variation))
+        {
+            panel.Children.Add(Text(_l("Music.Ftw.Title"), true));
+            panel.Children.Add(Text(MusicFtwCatalog.Attribution));
+        }
         panel.Children.Add(Text(_l(MusicHeartMuLaCatalog.IsHeart(_variation) ? "Music.HeartMuLa.PreparationTitle" : MusicDiffRhythmCatalog.IsDiff(_variation) ? "Music.DiffRhythm.PreparationTitle" : MusicAceCatalog.IsAce(_variation) ? "Music.Ace.PreparationTitle" : "Music.Preparation.Title"), true));
         panel.Children.Add(Text(_l("Music.Preparation.Hint")));
         foreach (var card in MusicModelVariants.Cards(_root, _variation))

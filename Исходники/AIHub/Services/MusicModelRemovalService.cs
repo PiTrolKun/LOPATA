@@ -5,9 +5,10 @@ using Lopata.Updates;
 namespace AIHub.Services;
 
 internal sealed record MusicRemovalFile(string Path, long Bytes, long WriteTicks);
+internal sealed record MusicRemovalRegistration(string ArtifactId, string InstallDirectory);
 internal sealed record MusicRemovalPlan(string Variation, IReadOnlyList<string> Roots,
     IReadOnlyList<MusicRemovalFile> Files, IReadOnlyList<string> Components,
-    IReadOnlyList<string> Preserved, IReadOnlyList<string> Directories)
+    IReadOnlyList<string> Preserved, IReadOnlyList<string> Directories, IReadOnlyList<MusicRemovalRegistration> Registrations)
 {
     public long Bytes => Files.Sum(f => f.Bytes);
 }
@@ -80,6 +81,7 @@ internal sealed class MusicModelRemovalService(ManagedModelLibraryStore store, I
         var foreign = registered.Where(c => !ids.Contains(c.ModelArtifactId)).ToArray();
         var files = new Dictionary<string, MusicRemovalFile>(StringComparer.OrdinalIgnoreCase);
         var directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var registrations = new Dictionary<string, MusicRemovalRegistration>(StringComparer.OrdinalIgnoreCase);
         var components = new HashSet<string>(); var preserved = new HashSet<string>();
         foreach (var card in cards) {
             var install = Path.GetFullPath(card.InstallDirectory);
@@ -90,9 +92,14 @@ internal sealed class MusicModelRemovalService(ManagedModelLibraryStore store, I
             if (!fullRoots.Any(r => Inside(r, install)) || !Same(card.ModelsRoot, fullRoots.First(r => Inside(r, install))))
                 throw new InvalidDataException("Model path escapes configured storage.");
             SafeUpdatePath.RejectLinks(install);
-            var shared = foreign.Any(other => Shares(card, other)) || registered.Any(c => c.ModelArtifactId == card.ModelArtifactId
+            var ftwShared = MusicFtwCatalog.IsFtw(variation) && (card.ModelArtifactId is MusicFtwCatalog.RuntimeId or MusicFtwCatalog.DecoderId)
+                && MusicFtwCatalog.Variations.Where(id => id != variation)
+                    .Any(id => HasFiles(id, fullRoots, weightsOnly: true));
+            var shared = ftwShared || foreign.Any(other => Shares(card, other)) || registered.Any(c => c.ModelArtifactId == card.ModelArtifactId
                 && c.Consumers.Any(consumer => consumer.Id != ScenarioNavigationCatalog.Music));
             if (shared) { preserved.Add(card.DisplayName); continue; }
+            if (registered.Any(entry => entry.ModelArtifactId == card.ModelArtifactId && Same(entry.InstallDirectory, install)))
+                registrations.TryAdd(card.ModelArtifactId, new(card.ModelArtifactId, install));
             var before = files.Count;
             foreach (var file in card.Files) {
                 var path = FilePath(install, file.RelativePath);
@@ -122,7 +129,8 @@ internal sealed class MusicModelRemovalService(ManagedModelLibraryStore store, I
             }
         }
         return new(variation, fullRoots, files.Values.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToArray(),
-            components.ToArray(), preserved.ToArray(), directories.OrderByDescending(p => p.Length).ToArray());
+            components.ToArray(), preserved.ToArray(), directories.OrderByDescending(p => p.Length).ToArray(),
+            registrations.Values.OrderBy(entry => entry.ArtifactId, StringComparer.OrdinalIgnoreCase).ToArray());
 
         void Add(string path) {
             SafeUpdatePath.RejectLinks(path);
@@ -143,17 +151,24 @@ internal sealed class MusicModelRemovalService(ManagedModelLibraryStore store, I
         }
     }
 
+    private bool HasFiles(string variation, IReadOnlyList<string> roots, bool weightsOnly) =>
+        roots.SelectMany(root => _catalog(root, variation))
+            .Where(card => !weightsOnly || card.ModelArtifactId == variation)
+            .Any(card => card.Files.Any(file => HasArtifact(Path.Combine(card.InstallDirectory, file.RelativePath))));
+
     public long Remove(MusicRemovalPlan confirmed)
     {
         // Dialog is not a lock: re-check ownership, pins, usage, links and exact inventory.
         var current = Preview(confirmed.Variation, confirmed.Roots);
-        if (!current.Files.SequenceEqual(confirmed.Files) || !current.Preserved.Order().SequenceEqual(confirmed.Preserved.Order()))
+        if (!current.Files.SequenceEqual(confirmed.Files) || !current.Preserved.Order().SequenceEqual(confirmed.Preserved.Order())
+            || !current.Registrations.SequenceEqual(confirmed.Registrations))
             throw new InvalidOperationException("Removal plan changed. Review and confirm again.");
         var ids = current.Roots.SelectMany(r => _catalog(r, current.Variation)).Select(c => c.ModelArtifactId).ToHashSet();
-        var registered = store.LoadAll();
-        var affected = registered.Where(c => ids.Contains(c.ModelArtifactId)
-            && !registered.Where(other => !ids.Contains(other.ModelArtifactId)).Any(other => Shares(c, other))
-            && !c.Consumers.Any(consumer => consumer.Id != ScenarioNavigationCatalog.Music)).ToArray();
+        var affected = current.Registrations.Select(entry => {
+            var card = store.Load(entry.ArtifactId);
+            return card is not null && Same(card.InstallDirectory, entry.InstallDirectory)
+                ? card : throw new InvalidOperationException("Model registration changed. Review and confirm again.");
+        }).ToArray();
         // Invalidate before mutation so an interrupted operation cannot retain a ready receipt.
         foreach (var card in affected) SaveStatus(card, ManagedModelStatuses.NeedsVerification);
         long removed = 0;

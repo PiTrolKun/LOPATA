@@ -36,6 +36,16 @@ public sealed class MusicExamplePlayerControl : UserControl, IDisposable
         var title = MusicAudioUi.Text(18); title.Text = l(example.Cloud ? "Music.Models.CloudExample" : "Music.Models.LocalExample");
         title.FontWeight = FontWeights.SemiBold; title.TextWrapping = TextWrapping.Wrap; body.Children.Add(title);
         var name = MusicAudioUi.Text(13); name.Text = example.DisplayTitle(l); name.Margin = new(0, 10, 0, 10); body.Children.Add(name);
+        if (example.GenerationSeconds is { } elapsed) {
+            name.Margin = new(0, 10, 0, 3);
+            name.TextWrapping = TextWrapping.Wrap;
+            var generationTime = MusicAudioUi.Text(12);
+            generationTime.Text = string.Format(l("Music.Examples.GenerationTime"),
+                MusicAudioUi.Time(TimeSpan.FromSeconds(Math.Round(elapsed))));
+            generationTime.Margin = new(0, 0, 0, 10);
+            AutomationProperties.SetAutomationId(generationTime, "Music.Examples.GenerationTime." + example.Id);
+            body.Children.Add(generationTime);
+        }
         var tools = new StackPanel { Orientation = Orientation.Horizontal };
         _play = MusicAudioUi.IconButton("Example.Play", "M7,3 L21,12 L7,21 Z", () => _ = ToggleAsync());
         _play.Width = _play.Height = 36;

@@ -36,7 +36,8 @@ internal static partial class AgentProjects
     }
 
     private static readonly string[] MusicProjectVariations = MusicModelSelectionCatalog.All.SelectMany(model => model.Variants)
-        .Where(variation => variation.Connected).Select(variation => MusicModelVariants.Normalize(variation.Id)).ToArray();
+        .Where(variation => variation.Connected).Select(variation => MusicModelVariants.Normalize(variation.Id))
+        .Concat(MusicFtwCatalog.Variations).ToArray();
 
     internal static string MusicStudioRevisionForAgent()
     {

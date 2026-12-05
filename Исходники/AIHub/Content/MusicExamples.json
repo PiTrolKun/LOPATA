@@ -158,5 +158,44 @@
   "Request": "",
   "Genre": "blues rock; jazz",
   "Variation": "music-heartmula3b"
+},
+{
+  "Id": "ftw-bf16-symphonic-metal",
+  "File": "ftw-bf16-symphonic-metal.mp3",
+  "Title": "ЛОПАТА — Симфо метал · BF16",
+  "Cloud": false,
+  "Sha256": "2F61AD95F14E97B3B22B7A55EB6186F49272EDBACB479767C68B72E5FA700F5F",
+  "Bytes": 9415070,
+  "DurationSeconds": 201.798667,
+  "GenerationSeconds": 116.1341259,
+  "Request": "",
+  "Genre": "symphonic metal",
+  "Variation": "music-yue2-ftw-bf16"
+},
+{
+  "Id": "ftw-q8-death-metal",
+  "File": "ftw-q8-death-metal.mp3",
+  "Title": "ЛОПАТА — Дэт-метал · Q8_0",
+  "Cloud": false,
+  "Sha256": "F515CA143E56C5D7B7CE72D07BDBFF5848FAC74BA6B04F25B585E77B01EBD666",
+  "Bytes": 7437035,
+  "DurationSeconds": 152.358667,
+  "GenerationSeconds": 82.7443229,
+  "Request": "",
+  "Genre": "death metal",
+  "Variation": "music-yue2-ftw-q8"
+},
+{
+  "Id": "ftw-q6-russian-chanson",
+  "File": "ftw-q6-russian-chanson.mp3",
+  "Title": "ЛОПАТА — Шансон · Q6_K",
+  "Cloud": false,
+  "Sha256": "9CF9434EA72C8C3BF8381D0B47B008F2F140344EA76224CEE3070D42D5EB1954",
+  "Bytes": 6285681,
+  "DurationSeconds": 123.518667,
+  "GenerationSeconds": 75.0301379,
+  "Request": "",
+  "Genre": "russian chanson",
+  "Variation": "music-yue2-ftw-q6"
 }
 ]

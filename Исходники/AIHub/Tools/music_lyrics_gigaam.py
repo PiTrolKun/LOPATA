@@ -11,7 +11,7 @@ import time
 import wave
 
 PROVIDER = 'GigaAM-Multilingual-v2-RNNT'
-VERSION = 'multilingual_v2_rnnt@e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/full-mix-1'
+VERSION = 'multilingual_v2_rnnt@e9bbf2e773eedd217c6f0d3b89b9728c41332b7d/full-mix-2'
 MODEL = 'multilingual_v2_rnnt'
 WEIGHTS = MODEL + '.ckpt'
 UPSTREAM_MD5 = '4c24acddcf2f81d512563067b40ca36d'

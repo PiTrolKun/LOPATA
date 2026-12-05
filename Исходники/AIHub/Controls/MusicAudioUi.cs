@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using AIHub.Services;
 using Button = System.Windows.Controls.Button;
 using Brushes = System.Windows.Media.Brushes;
 using FlowDirection = System.Windows.FlowDirection;
@@ -35,6 +36,9 @@ internal static class MusicAudioUi
     }
     public static void Label(Button button, string text) { button.ToolTip = text; AutomationProperties.SetName(button, text); }
     public static string Time(TimeSpan value) => value.TotalHours >= 1 ? value.ToString(@"h\:mm\:ss") : value.ToString(@"mm\:ss");
+    public static string FtwWeightLabel(string variation, Func<string, string> localize) =>
+        MusicFtwCatalog.Format(variation) + " · " +
+        string.Format(localize("ModelStorage.Bytes"), MusicFtwCatalog.WeightBytes(variation) / 1_000_000_000d);
     public static string Shorten(string path, double width, Func<string, double> measure)
     {
         if (measure(path) <= width) return path;

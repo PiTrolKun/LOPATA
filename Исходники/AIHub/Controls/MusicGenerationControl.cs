@@ -43,6 +43,8 @@ public sealed class MusicGenerationControl : UserControl
     private bool _refreshingDuration;
     private (int Manual, int Automatic) _displayedDurationLimits;
     private readonly TextBlock _durationLimit = MusicAudioUi.Text(11);
+    private readonly DockPanel _layout = new() { Margin = new(12) };
+    private readonly Border _toolbar;
     private readonly Button _start, _cancel, _poetry, _expert, _recipes, _video;
     private readonly MusicPoetryButtonIndicator _poetryIndicator;
     private MusicExpertSettings _expertSettings = new();
@@ -107,12 +109,13 @@ public sealed class MusicGenerationControl : UserControl
     {
         _outputPreferences = outputPreferences ?? MusicOutputPreferences.Default;
         AutomationProperties.SetAutomationId(this, "Music.Generation");
-        var root = new DockPanel { Margin = new(12) };
+        var root = _layout;
         var top = new Grid(); top.ColumnDefinitions.Add(new()); top.ColumnDefinitions.Add(new() { Width = new(70) });
+        for (var i = 0; i < 3; i++) top.RowDefinitions.Add(new() { Height = GridLength.Auto });
         DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
         _settings.Margin = new(0, 0, 12, 0);
         _settings.ColumnDefinitions.Add(new()); _settings.ColumnDefinitions.Add(new());
-        for (var i = 0; i < 6; i++) _settings.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        for (var i = 0; i < 3; i++) _settings.RowDefinitions.Add(new() { Height = GridLength.Auto });
         var header = new Grid(); header.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); header.ColumnDefinitions.Add(new());
         _heading.FontWeight = FontWeights.SemiBold; _heading.Margin = new(0, 0, 10, 0); header.Children.Add(_heading);
         Grid.SetColumn(_commentInput, 1); header.Children.Add(_commentInput); Add(header, 0, 0, 2);
@@ -131,12 +134,16 @@ public sealed class MusicGenerationControl : UserControl
         _durationLimit.Margin = new(0, 3, 0, 0);
         durations.Children.Add(_durationLimit);
         _output.Margin = new(0, 4, 0, 0); durations.Margin = new(0, 4, 12, 0);
-        choices.Children.Add(counts); choices.Children.Add(durations); choices.Children.Add(_output); Add(choices, 0, 3, 2);
-        _settings.SizeChanged += (_, _) => SizeChoices(_settings.ActualWidth);
-        _hardware.TextWrapping = TextWrapping.Wrap; Add(_hardware, 0, 4, 2);
+        choices.Children.Add(counts); choices.Children.Add(durations); choices.Children.Add(_output);
+        Grid.SetRow(choices, 1); Grid.SetColumnSpan(choices, 2); top.Children.Add(choices);
+        top.SizeChanged += (_, _) => SizeChoices(top.ActualWidth);
+        var notices = new StackPanel();
+        _hardware.TextWrapping = TextWrapping.Wrap; notices.Children.Add(_hardware);
         AutomationProperties.SetAutomationId(_hardware, "Music.Generation.Hardware");
         _readiness.TextWrapping = TextWrapping.Wrap; _readiness.Margin = new(0, 8, 0, 0);
-        Add(_readiness, 0, 5, 2); top.Children.Add(_settings);
+        notices.Children.Add(_readiness);
+        Grid.SetRow(notices, 2); Grid.SetColumnSpan(notices, 2); top.Children.Add(notices);
+        top.Children.Add(_settings);
         foreach (var value in Enumerable.Range(1, 8)) _count.Items.Add(value); _count.SelectedIndex = 0;
         _start = new Button { Width = 56, Height = 56, MinWidth = 0, MinHeight = 0, Padding = new(0),
             Background = Brushes.Red, Foreground = Brushes.White, BorderThickness = new(0), HorizontalAlignment = HorizontalAlignment.Center };
@@ -184,15 +191,17 @@ public sealed class MusicGenerationControl : UserControl
         _recipes.Width = _recipes.Height = 42; Grid.SetColumn(_recipes, 2); lower.Children.Add(_recipes);
         _expert.Width = _expert.Height = 42; Grid.SetColumn(_expert, 3); lower.Children.Add(_expert);
         var toolScroll=new ScrollViewer{Content=lower,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled};
-        var toolbar = new Border { Child = toolScroll, CornerRadius = new(10), BorderThickness = new(1),
+        var toolbar = _toolbar = new Border { Child = toolScroll, CornerRadius = new(10), BorderThickness = new(1),
             Padding = new(3), Margin = new(0, 12, 0, 0) };
         toolbar.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
         toolbar.SizeChanged+=(_,_)=>lower.MinWidth=Math.Max(0,toolbar.ActualWidth-8);
         DockPanel.SetDock(toolbar, Dock.Bottom);
-        root.Children.Insert(0, toolbar); root.Children.Add(Tuning);
+        root.Children.Insert(0, toolbar);
+        root.Children.Add(Tuning);
         try { _expertSettings = ModelExpertPresets.Default.Current(); }
         catch (Exception e) when (e is System.IO.IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { _expertLoadError = e; }
         Tuning.Refresh(_expertSettings);
+        ApplyPanelSpacing();
         try { _output.Set(_outputPreferences.Load()); }
         catch (Exception error) when (error is System.IO.IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { _outputError = error; }
         _output.Changed += () => { _saveOutput.Stop(); _saveOutput.Start(); OptionsChanged?.Invoke(); };
@@ -230,13 +239,13 @@ public sealed class MusicGenerationControl : UserControl
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        if (double.IsFinite(availableSize.Width)) SizeChoices(availableSize.Width - 106);
+        if (double.IsFinite(availableSize.Width)) SizeChoices(availableSize.Width - 24);
         return base.MeasureOverride(availableSize);
     }
     private void SizeChoices(double available)
     {
         // Reserve the complete output group, including its permanent two-layer heading.
-        _duration.Width = available >= 430 ? Math.Clamp(available - 335, 95, 190) : Math.Clamp(available - 89, 70, 190);
+        _duration.Width = available >= 395 ? Math.Clamp(available - 322, 70, 165) : Math.Clamp(available - 89, 70, 165);
         _output.Width = Math.Clamp(available, 149, 238);
     }
 
@@ -434,12 +443,22 @@ public sealed class MusicGenerationControl : UserControl
     {
         if (settings.Variation != Variation) { settings.Validate(); FlushTuning(); if (!MusicHeartMuLaCatalog.NoCircle(settings.Variation)) Tuning.ConfigureVariation(settings.Variation); }
         settings.Validate(); _expertSettings = settings.Snapshot(); _expertLoadError = null;
+        ApplyPanelSpacing();
         Tuning.Visibility = _recipes.Visibility = MusicHeartMuLaCatalog.NoCircle(settings.Variation) ? Visibility.Collapsed : Visibility.Visible;
         RefreshDuration();
         if (!MusicHeartMuLaCatalog.NoCircle(settings.Variation)) Tuning.Refresh(_expertSettings); OptionsChanged?.Invoke();
         RefreshScores();
         if (persist) { _saveTuning.Stop(); _saveTuning.Start(); }
     }
+
+    private void ApplyPanelSpacing()
+    {
+        var ftw = MusicFtwCatalog.IsFtw(Variation);
+        _layout.Margin = ftw ? new(12, 6, 12, 6) : new(12);
+        _toolbar.Margin = new(0, ftw ? 4 : 12, 0, 0);
+        _readiness.Margin = new(0, ftw ? 3 : 8, 0, 0);
+    }
+
     private void PersistTuning()
     {
         try { ModelExpertPresets.For(Variation).SetCurrent(_expertSettings); }

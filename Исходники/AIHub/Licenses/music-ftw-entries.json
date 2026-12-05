@@ -1,0 +1,90 @@
+[
+  {
+    "Id": "music-yue2-ftw-bf16",
+    "Name": "YuE2 Full Tsunami Wave 4.6B · BF16",
+    "Version": "32da3a2bec7c6316cdbc43b62129171420be7c43",
+    "Author": "Ruach Studio / goldhub; based on m-a-p YuE2",
+    "License": "CC BY-NC-SA 4.0",
+    "Source": "https://huggingface.co/goldhub/YuE2-RS-FTW-4.6B",
+    "Checked": "2026-12-05",
+    "Ru": "Веса ранней версии для некоммерческого использования. При распространении переработанных весов действуют условия той же лицензии.",
+    "En": "Early preview weights for non-commercial use. Sharing adapted weights is subject to the same license.",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "AF508AB370F7CE0548A65AA9A237C11B741F47EB58A936429E87A9956E37AB76",
+    "Texts": [
+      "texts/music-ftw-weights-LICENSE.txt"
+    ]
+  },
+  {
+    "Id": "music-yue2-ftw-q8",
+    "Name": "YuE2 Full Tsunami Wave 4.6B · Q8_0",
+    "Version": "32da3a2bec7c6316cdbc43b62129171420be7c43",
+    "Author": "Ruach Studio / goldhub; based on m-a-p YuE2",
+    "License": "CC BY-NC-SA 4.0",
+    "Source": "https://huggingface.co/goldhub/YuE2-RS-FTW-4.6B",
+    "Checked": "2026-12-05",
+    "Ru": "Веса ранней версии для некоммерческого использования. При распространении переработанных весов действуют условия той же лицензии.",
+    "En": "Early preview weights for non-commercial use. Sharing adapted weights is subject to the same license.",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "AF508AB370F7CE0548A65AA9A237C11B741F47EB58A936429E87A9956E37AB76",
+    "Texts": [
+      "texts/music-ftw-weights-LICENSE.txt"
+    ]
+  },
+  {
+    "Id": "music-yue2-ftw-q6",
+    "Name": "YuE2 Full Tsunami Wave 4.6B · Q6_K",
+    "Version": "32da3a2bec7c6316cdbc43b62129171420be7c43",
+    "Author": "Ruach Studio / goldhub; based on m-a-p YuE2",
+    "License": "CC BY-NC-SA 4.0",
+    "Source": "https://huggingface.co/goldhub/YuE2-RS-FTW-4.6B",
+    "Checked": "2026-12-05",
+    "Ru": "Веса ранней версии для некоммерческого использования. При распространении переработанных весов действуют условия той же лицензии.",
+    "En": "Early preview weights for non-commercial use. Sharing adapted weights is subject to the same license.",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "AF508AB370F7CE0548A65AA9A237C11B741F47EB58A936429E87A9956E37AB76",
+    "Texts": [
+      "texts/music-ftw-weights-LICENSE.txt"
+    ]
+  },
+  {
+    "Id": "music-yue2-ftw-vae",
+    "Name": "YuE2 VAE-RS x3 v1 · F32",
+    "Version": "34fffc5d08d7f0595a0ec6b9405b4e1aded70803",
+    "Author": "Ruach Studio / goldhub",
+    "License": "CC BY-NC 4.0",
+    "Source": "https://huggingface.co/goldhub/YuE2-VAE-RS-x3",
+    "Checked": "2026-12-05",
+    "Ru": "Декодер переводит музыкальные латенты в стереозвук. Веса предназначены для некоммерческого использования.",
+    "En": "The decoder turns music latents into stereo audio. The weights are for non-commercial use.",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "71A3AC3704AE2FD384480030874DF8B0A7F11BB9C63C964851264088ADA27FC8",
+    "Texts": [
+      "texts/music-ftw-decoder-LICENSE.txt"
+    ]
+  },
+  {
+    "Id": "runtime-music-yue2-ftw",
+    "Name": "Ruach Studio 2.1.0 · Windows x64",
+    "Version": "v2.1.0",
+    "Author": "Viktor Zhuromskyy and the yue2.cpp authors",
+    "License": "MIT (yue-synth); AGPL-3.0-or-later with additional terms and third-party notices (archive)",
+    "Source": "https://github.com/igrbible/Ruach_Studio/releases/tag/v2.1.0",
+    "Checked": "2026-12-05",
+    "Ru": "ЛОПАТА получает официальный архив и использует yue-synth для локальной генерации песен.",
+    "En": "LOPATA acquires the official archive and uses yue-synth for local song generation.",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "4F9673A941651BDD558F8F262ECAEA3CBEF8E0108F25810253D7E62823E95E38",
+    "Texts": [
+      "texts/music-ftw-engine-MIT.txt",
+      "texts/music-ftw-ruach-AGPL.txt",
+      "texts/music-ftw-ruach-additional.txt",
+      "texts/music-ftw-ruach-NOTICE.txt"
+    ]
+  }
+]

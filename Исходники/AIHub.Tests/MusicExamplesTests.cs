@@ -81,7 +81,7 @@ public sealed class MusicExamplesTests
     [TestMethod]
     public async Task PackagedAudioIsExactAndRestoresItsActualTags()
     {
-        Assert.HasCount(13, MusicExamples.All);
+        Assert.HasCount(16, MusicExamples.All);
         foreach (var item in MusicExamples.All) await MusicExamples.VerifyAsync(item, default);
         var local = MusicExamples.All.Single(e => !e.Cloud && e.Variation == MusicComponentCatalog.ModelId);
         var metadata = await MusicExamples.ReadAsync(local, default);
@@ -363,6 +363,51 @@ public sealed class MusicExamplesTests
         invalid = new(metadata.Tags) { ["LOPATA_PARAMETERS"] = metadata.Tags["LOPATA_PARAMETERS"].Replace("cfg_scale=1.9", "cfg_scale=99") };
         Assert.Throws<InvalidDataException>(() => new MusicExampleMetadata(invalid, "{}").Restore());
     }
+
+    [TestMethod]
+    [DataRow(MusicFtwCatalog.Bf16, "symphonic metal", "Симфо метал", 116.1341259, "01:56")]
+    [DataRow(MusicFtwCatalog.Q8, "death metal", "Дэт-метал", 82.7443229, "01:23")]
+    [DataRow(MusicFtwCatalog.Q6, "russian chanson", "Шансон", 75.0301379, "01:15")]
+    public async Task FtwExampleRestoresItsWeightAndShowsMeasuredGenerationTime(
+        string variation, string genre, string title, double seconds, string elapsed)
+    {
+        var example = MusicExamples.ForVariation(variation, false).Single();
+        Assert.AreEqual(genre, example.Genre);
+        Assert.AreEqual(seconds, example.GenerationSeconds);
+        foreach (var other in MusicFtwCatalog.Variations.Where(id => id != variation))
+            Assert.IsFalse(MusicExamples.ForVariation(other, false).Any(item => item.Id == example.Id));
+        var metadata = await MusicExamples.ReadAsync(example, default);
+        Assert.AreEqual(seconds, double.Parse(metadata.Tags["LOPATA_GENERATION_SECONDS"],
+            System.Globalization.CultureInfo.InvariantCulture));
+        var restored = metadata.Restore();
+        Assert.AreEqual(title, restored.Title);
+        Assert.AreEqual("ЛОПАТА", restored.Artist);
+        Assert.AreEqual(variation, restored.Variation);
+        Assert.AreEqual(2.43, restored.Expert.Guidance);
+        Assert.AreEqual(1.65, restored.Expert.Ftw!.LyricsGuidance);
+        CollectionAssert.AreEqual(new[] { genre }, restored.Wishes.Selections["genres"]);
+        await ScenarioNavigationTests.Sta(() => {
+            var l = new LocalizationService(); l.Load("ru");
+            using var cards = new MusicModelSelectionControl { IsExperimental = true }; cards.Localize(l.T);
+            var player = ScenarioNavigationTests.LogicalDescendants(cards).OfType<MusicExamplePlayerControl>()
+                .Single(item => AutomationProperties.GetAutomationId(item) == "Music.Examples.Player." + example.Id);
+            var time = ScenarioNavigationTests.LogicalDescendants(player).OfType<System.Windows.Controls.TextBlock>()
+                .Single(item => AutomationProperties.GetAutomationId(item) == "Music.Examples.GenerationTime." + example.Id);
+            Assert.AreEqual("Генерация заняла " + elapsed, time.Text);
+        });
+    }
+
+    [TestMethod]
+    public Task FtwSelectorShowsDownloadSizeForEveryWeight() => ScenarioNavigationTests.Sta(() => {
+        var l = new LocalizationService(); l.Load("ru");
+        using var cards = new MusicModelSelectionControl { IsExperimental = true }; cards.Localize(l.T);
+        var selector = ScenarioNavigationTests.LogicalDescendants(cards).OfType<System.Windows.Controls.ComboBox>()
+            .Single(item => AutomationProperties.GetAutomationId(item) == "Music.Models.Variants." + MusicFtwCatalog.SelectionId);
+        var expected = new[] { "BF16", "Q8_0", "Q6_K" }.Zip(new[] { 9.18, 4.88, 3.77 },
+            (format, size) => format + " · " + string.Format(l.T("ModelStorage.Bytes"), size)).ToArray();
+        CollectionAssert.AreEqual(expected,
+            selector.Items.OfType<System.Windows.Controls.ComboBoxItem>().Select(item => (string)item.Content).ToArray());
+    });
 
     [TestMethod]
     public Task PackagedSamplesDecodeAndPlaySilently() => ScenarioNavigationTests.Sta(() => {

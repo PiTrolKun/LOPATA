@@ -21,6 +21,7 @@ public sealed class MusicModelSelectionControl : UserControl, IDisposable
     public Func<bool> CanApplyExample { get; set; } = () => true;
     public Func<string, bool> CanRemoveModel { get; set; } = _ => false;
     public event Func<string, Task>? RemoveRequested;
+    internal bool IsExperimental { get; set; }
 
     public MusicModelSelectionControl() => AutomationProperties.SetAutomationId(this, "Music.Models");
 
@@ -33,8 +34,9 @@ public sealed class MusicModelSelectionControl : UserControl, IDisposable
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         root.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         var heading = new StackPanel();
-        heading.Children.Add(Text(_l("Music.Models.Title"), true));
-        heading.Children.Add(Text(_l("Music.Models.Hint"))); root.Children.Add(heading);
+        heading.Children.Add(Text(_l(IsExperimental ? "Music.Ftw.Title" : "Music.Models.Title"), true));
+        if (!IsExperimental) heading.Children.Add(Text(_l("Music.Models.Hint")));
+        root.Children.Add(heading);
         var actions = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
         var label = Text(_l("Music.Models.Subscenarios")); label.Margin = new(0, 8, 20, 8); actions.Children.Add(label);
         var poetry = new Button { Content = _l("Music.Models.Poetry"), ToolTip = _l("Music.Models.PoetryHint"),
@@ -42,14 +44,26 @@ public sealed class MusicModelSelectionControl : UserControl, IDisposable
         poetry.SetResourceReference(StyleProperty, "SettingsActionButtonStyle");
         AutomationProperties.SetAutomationId(poetry, "Music.Models.Poetry");
         poetry.Click += (_, _) => { PauseExamples(); PoetryRequested?.Invoke(); }; actions.Children.Add(poetry);
+        var ftw = new Button { Content = _l("Music.Ftw.Title"), Padding = new(14, 8, 14, 8), Margin = new(0, 4, 8, 4) };
+        ftw.SetResourceReference(StyleProperty, "SettingsActionButtonStyle");
+        AutomationProperties.SetAutomationId(ftw, "Music.Models.Ftw");
+        ftw.Click += (_, _) => { IsExperimental = true; Localize(_l); }; actions.Children.Add(ftw);
         var subscenarios = new Border { Child = actions, Padding = new(14, 6, 14, 6), Margin = new(0, 8, 0, 10),
             CornerRadius = new(10), BorderThickness = new(1),
             BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(80, 133, 119)) };
         subscenarios.SetResourceReference(BackgroundProperty, "PanelBrush");
         AutomationProperties.SetAutomationId(subscenarios, "Music.Models.Subscenarios");
         Grid.SetRow(subscenarios, 1); root.Children.Add(subscenarios);
+        subscenarios.Visibility = IsExperimental ? Visibility.Collapsed : Visibility.Visible;
         var panel = new StackPanel();
-        foreach (var model in MusicModelSelectionCatalog.All) panel.Children.Add(Card(model));
+        if (IsExperimental)
+        {
+            var recommended = MusicFtwCatalog.Recommended(MusicFtwCatalog.DedicatedMemory());
+            _choices.TryAdd(MusicFtwCatalog.SelectionId, recommended ?? MusicFtwCatalog.Q6);
+            panel.Children.Add(Card(new(MusicFtwCatalog.SelectionId, MusicFtwCatalog.Family, "Music.Ftw.Description",
+                MusicFtwCatalog.Variations.Select(id => new MusicModelVariant(id, MusicFtwCatalog.Format(id), true)).ToArray())));
+        }
+        else foreach (var model in MusicModelSelectionCatalog.All) panel.Children.Add(Card(model));
         var scroll = new ScrollViewer { Content = panel, Margin = new(0, 0, 0, 6), ClipToBounds = true,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
@@ -59,10 +73,11 @@ public sealed class MusicModelSelectionControl : UserControl, IDisposable
 
     private Grid Card(MusicModelCandidate model)
     {
+        var ftw = model.Id == MusicFtwCatalog.SelectionId;
         var row = new Grid { Margin = new(0, 8, 0, 12) };
         row.ColumnDefinitions.Add(new() { Width = new(2, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        if (model.Id is not ("diffrhythm" or "heartmula")) row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        if (!ftw && model.Id is not ("diffrhythm" or "heartmula")) row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         var body = new StackPanel();
         var remove = MusicAudioUi.RemoveModelButton(() => { });
         remove.Width = remove.Height = 36;
@@ -84,7 +99,9 @@ public sealed class MusicModelSelectionControl : UserControl, IDisposable
             AutomationProperties.SetName(selector, string.Format(_l("Music.Models.Variations"), model.Name));
             selector.ToolTip = _l("Music.Models.VariationHint");
             foreach (var variant in model.Variants)
-                selector.Items.Add(new ComboBoxItem { Tag = variant, Content = model.Name + " · " + _l("Music.Models.Variant." + variant.LabelKey) });
+                selector.Items.Add(new ComboBoxItem { Tag = variant, Content = ftw
+                    ? MusicAudioUi.FtwWeightLabel(variant.Id, _l)
+                    : model.Name + " · " + _l("Music.Models.Variant." + variant.LabelKey) });
             var chosen = _choices.GetValueOrDefault(model.Id, model.Variants[0].Id);
             selector.SelectedIndex = Math.Max(0, model.Variants.ToList().FindIndex(v => v.Id == chosen));
             body.Children.Add(selector);
@@ -92,6 +109,13 @@ public sealed class MusicModelSelectionControl : UserControl, IDisposable
         MusicModelVariant CurrentVariant() => selector?.SelectedItem is ComboBoxItem item
             ? (MusicModelVariant)item.Tag : model.Variants[0];
         var description = Text(_l(model.DescriptionKey)); body.Children.Add(description);
+        if (ftw)
+        {
+            var recommended = MusicFtwCatalog.Recommended(MusicFtwCatalog.DedicatedMemory());
+            body.Children.Add(Text(recommended is null ? _l("Music.Ftw.NoRecommendation")
+                : string.Format(_l("Music.Ftw.Recommended"), MusicFtwCatalog.Format(recommended))));
+            body.Children.Add(Text(MusicFtwCatalog.Attribution));
+        }
         if (model.Id == "diffrhythm") {
             body.Children.Add(Text(_l("Music.Diff.LicenseHint")));
             body.Children.Add(Text(_l("Music.Models.diffrhythm.Memory")));
@@ -163,7 +187,7 @@ public sealed class MusicModelSelectionControl : UserControl, IDisposable
         row.Children.Add(Frame(bodyFrame, new(0, 0, 12, 0)));
         if (model.Id == "diffrhythm") AddExample("LocalExample", 0);
         AddExample("LocalExample", 1);
-        if (model.Id is not ("diffrhythm" or "heartmula")) AddExample("CloudExample", 2);
+        if (!ftw && model.Id is not ("diffrhythm" or "heartmula")) AddExample("CloudExample", 2);
         UpdateExamples(CurrentVariant());
         return row;
 
@@ -185,7 +209,8 @@ public sealed class MusicModelSelectionControl : UserControl, IDisposable
             foreach (var border in examples) {
                 if (examplePlayers.Remove(border, out var previous))
                     foreach (var old in previous) { old.Dispose(); _players.Remove(old); }
-                var entries = model.Id is "yue2" or "diffrhythm" or "heartmula" || model.Id == "ace-step" && variant.Id == "xl-turbo"
+                var entries = ftw ? MusicFtwCatalog.Variations.SelectMany(id => MusicExamples.ForVariation(id, false)).ToArray()
+                    : model.Id is "yue2" or "diffrhythm" or "heartmula" || model.Id == "ace-step" && variant.Id == "xl-turbo"
                     ? MusicExamples.ForVariation(MusicModelVariants.Normalize(variant.Id), Grid.GetColumn(border) == 2)
                     : Array.Empty<MusicExample>();
                 if (model.Id == "diffrhythm") entries = entries.Where(e =>

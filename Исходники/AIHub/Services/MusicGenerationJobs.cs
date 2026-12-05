@@ -45,6 +45,8 @@ public sealed record MusicGenerationJob(string Id, string ModelsRoot, string Out
     public string RuntimePack { get; init; } = MusicYueRuntime.CpuPack;
     public MusicExpertSettings Expert { get; init; } = new();
     public MusicWishSnapshot? Wishes { get; init; }
+    // Absent on older jobs, which used their original style and lyrics directly.
+    public MusicFtwPrompt? FtwPrompt { get; init; }
     public MusicLora.MusicLoraUse[] Loras { get; init; } = [];
     // Null means the original WAV-only job contract, including recovery of old jobs.
     public MusicOutputSettings? Output { get; init; }
@@ -139,10 +141,12 @@ public sealed class MusicGenerationJobs(string? directory)
         var job = new MusicGenerationJob(Guid.NewGuid().ToString("N"), Path.GetFullPath(modelsRoot), output,
             (outputSettings is null || separateTracks) && string.IsNullOrWhiteSpace(title) ? name : title.Trim(), style, lyrics, duration, now, variants)
             { Schema = 2, EngineSetId = engineSetId, Variation = settings.Variation, ModelRevision = MusicModelVariants.Revision(settings.Variation),
-                DecoderRevision = MusicHeartMuLaCatalog.IsHeart(settings.Variation) ? MusicHeartMuLaCatalog.CompanionRevision : MusicDiffRhythmCatalog.IsDiff(settings.Variation) ? MusicDiffRhythmCatalog.CompanionRevision : MusicAceCatalog.IsAce(settings.Variation) ? MusicAceCatalog.CompanionRevision : settings.Variation == MusicModelVariants.Bf16 ? MusicModelVariants.VaeRevision : MusicComponentCatalog.Revision,
-                RuntimeRevision = MusicHeartMuLaCatalog.IsHeart(settings.Variation) ? MusicHeartMuLaCatalog.SourceRevision : MusicDiffRhythmCatalog.IsDiff(settings.Variation) ? MusicDiffRhythmCatalog.SourceRevision : MusicAceCatalog.IsAce(settings.Variation) ? MusicAceCatalog.SourceRevision : studioProfile is not null ? studioProfile.Revision : settings.Variation == MusicModelVariants.Bf16 ? MusicModelVariants.RuntimeRevision : MusicYueRuntime.Revision,
-                RuntimePack = MusicHeartMuLaCatalog.IsHeart(settings.Variation) ? MusicHeartMuLaCatalog.RuntimeRevision : MusicDiffRhythmCatalog.IsDiff(settings.Variation) ? MusicDiffRhythmCatalog.RuntimeRevision : MusicAceCatalog.IsAce(settings.Variation) ? MusicAceCatalog.RuntimeRevision : studioProfile is not null ? studioProfile.Pack : settings.Variation == MusicModelVariants.Bf16 ? "pytorch-bf16" : Path.GetFileName(MusicYueRuntime.DirectoryPath), Expert = settings, Wishes = wishes?.Snapshot(), DurationAutomatic = durationAutomatic,
+                DecoderRevision = MusicFtwCatalog.IsFtw(settings.Variation) ? MusicFtwCatalog.VaeRevision : MusicHeartMuLaCatalog.IsHeart(settings.Variation) ? MusicHeartMuLaCatalog.CompanionRevision : MusicDiffRhythmCatalog.IsDiff(settings.Variation) ? MusicDiffRhythmCatalog.CompanionRevision : MusicAceCatalog.IsAce(settings.Variation) ? MusicAceCatalog.CompanionRevision : settings.Variation == MusicModelVariants.Bf16 ? MusicModelVariants.VaeRevision : MusicComponentCatalog.Revision,
+                RuntimeRevision = MusicFtwCatalog.IsFtw(settings.Variation) ? MusicFtwCatalog.RuntimeRevision : MusicHeartMuLaCatalog.IsHeart(settings.Variation) ? MusicHeartMuLaCatalog.SourceRevision : MusicDiffRhythmCatalog.IsDiff(settings.Variation) ? MusicDiffRhythmCatalog.SourceRevision : MusicAceCatalog.IsAce(settings.Variation) ? MusicAceCatalog.SourceRevision : studioProfile is not null ? studioProfile.Revision : settings.Variation == MusicModelVariants.Bf16 ? MusicModelVariants.RuntimeRevision : MusicYueRuntime.Revision,
+                RuntimePack = MusicFtwCatalog.IsFtw(settings.Variation) ? MusicFtwCatalog.RuntimePack : MusicHeartMuLaCatalog.IsHeart(settings.Variation) ? MusicHeartMuLaCatalog.RuntimeRevision : MusicDiffRhythmCatalog.IsDiff(settings.Variation) ? MusicDiffRhythmCatalog.RuntimeRevision : MusicAceCatalog.IsAce(settings.Variation) ? MusicAceCatalog.RuntimeRevision : studioProfile is not null ? studioProfile.Pack : settings.Variation == MusicModelVariants.Bf16 ? "pytorch-bf16" : Path.GetFileName(MusicYueRuntime.DirectoryPath), Expert = settings, Wishes = wishes?.Snapshot(), DurationAutomatic = durationAutomatic,
                 UseNativeDurationPolicy = useNativeDurationPolicy, Output = outputSettings, Artist = artist.Trim(), Comment = comment, Cover = cover, Loras = loras?.ToArray() ?? [], SeparateTracks = separateTracks };
+        if (MusicFtwCatalog.IsFtw(job.Variation))
+            job = job with { FtwPrompt = repeatSource is null ? MusicFtwPrompt.Prepare(style, lyrics, job.Wishes) : repeatSource.FtwPrompt };
         if (settings.Variation == MusicModelVariants.Bf16 || MusicModelVariants.ExternalPipeline(settings.Variation)) job = job with { Variants = job.Variants.Select(v => v with { LanguageSeed = v.SoundSeed }).ToArray() };
         if (directory is null) _ = ManagedWorkStorage.Current.Job("Music/Jobs", job.Id, outputDirectory: output);
         Save(job); return job;
@@ -193,6 +197,7 @@ public sealed class MusicGenerationJobs(string? directory)
             : MusicWaveFile.ReadDuration(variant.ResultPath), job.CreatedAt)
         { JobId = job.Id, Variant = index, AdditionalPath = variant.AdditionalPath, KaraokeReadiness = variant.KaraokeReadiness,
             DurationStopReason = variant.DurationStopReason,
+            ScoreSeed = MusicFtwCatalog.IsFtw(job.Variation) ? MusicFtwWorker.ReadScoreSeed(variant.ExecutionReceipt) : null,
             BundleFolder = variant.Stems?.Published == true ? Path.GetDirectoryName(variant.ResultPath) : null,
             MusicPath = variant.Stems?.Published == true ? MusicStemBundle.MusicPath(variant) : null,
             AdditionalMusicPath = variant.Stems?.Published == true && variant.AdditionalPath is not null ? MusicStemBundle.MusicPath(variant, true) : null };
@@ -230,16 +235,17 @@ public sealed class MusicGenerationJobs(string? directory)
         var ace = MusicAceCatalog.IsAce(job.Variation);
         var diff = MusicDiffRhythmCatalog.IsDiff(job.Variation);
         var heart = MusicHeartMuLaCatalog.IsHeart(job.Variation);
+        var ftw = MusicFtwCatalog.IsFtw(job.Variation);
         if (job.Melody is { Enabled: true } melody && (job.DurationAutomatic
             || job.DurationSeconds != Math.Max(1, (int)Math.Ceiling(melody.Seconds)) || studio && job.Expert.Cot != "melody"))
             throw new InvalidDataException("Music.Midi.Invalid");
         var maximum = job.UseNativeDurationPolicy ? MusicDurationPolicy.MaximumManualSeconds(job.Variation, job.RuntimeRevision)
             : MusicDurationPolicy.LegacyMaximumSeconds(job.Variation);
-        if (job.Schema is not (1 or 2) || job.Schema == 1 && (bf16 || studio || ace || diff || heart) || !MusicModelVariants.Supported(job.Variation) || job.Expert.Variation != job.Variation
+        if (job.Schema is not (1 or 2) || job.Schema == 1 && (bf16 || studio || ace || diff || heart || ftw) || !MusicModelVariants.Supported(job.Variation) || job.Expert.Variation != job.Variation
             || job.ModelRevision != MusicModelVariants.Revision(job.Variation)
-            || job.DecoderRevision != (heart ? MusicHeartMuLaCatalog.CompanionRevision : diff ? MusicDiffRhythmCatalog.CompanionRevision : ace ? MusicAceCatalog.CompanionRevision : bf16 ? MusicModelVariants.VaeRevision : MusicComponentCatalog.Revision)
-            || (studio ? !MusicStudioRuntime.IsSupported(job.RuntimeRevision, job.RuntimePack) : job.RuntimeRevision != (heart ? MusicHeartMuLaCatalog.SourceRevision : diff ? MusicDiffRhythmCatalog.SourceRevision : ace ? MusicAceCatalog.SourceRevision : bf16 ? MusicModelVariants.RuntimeRevision : MusicYueRuntime.Revision))
-            || (heart ? job.RuntimePack != MusicHeartMuLaCatalog.RuntimeRevision : diff ? job.RuntimePack != MusicDiffRhythmCatalog.RuntimeRevision : ace ? job.RuntimePack != MusicAceCatalog.RuntimeRevision : studio ? false : bf16 ? job.RuntimePack != "pytorch-bf16" : job.RuntimePack is not (MusicYueRuntime.CpuPack or MusicYueRuntime.CudaPack))
+            || job.DecoderRevision != (ftw ? MusicFtwCatalog.VaeRevision : heart ? MusicHeartMuLaCatalog.CompanionRevision : diff ? MusicDiffRhythmCatalog.CompanionRevision : ace ? MusicAceCatalog.CompanionRevision : bf16 ? MusicModelVariants.VaeRevision : MusicComponentCatalog.Revision)
+            || (studio ? !MusicStudioRuntime.IsSupported(job.RuntimeRevision, job.RuntimePack) : job.RuntimeRevision != (ftw ? MusicFtwCatalog.RuntimeRevision : heart ? MusicHeartMuLaCatalog.SourceRevision : diff ? MusicDiffRhythmCatalog.SourceRevision : ace ? MusicAceCatalog.SourceRevision : bf16 ? MusicModelVariants.RuntimeRevision : MusicYueRuntime.Revision))
+            || (ftw ? job.RuntimePack != MusicFtwCatalog.RuntimePack : heart ? job.RuntimePack != MusicHeartMuLaCatalog.RuntimeRevision : diff ? job.RuntimePack != MusicDiffRhythmCatalog.RuntimeRevision : ace ? job.RuntimePack != MusicAceCatalog.RuntimeRevision : studio ? false : bf16 ? job.RuntimePack != "pytorch-bf16" : job.RuntimePack is not (MusicYueRuntime.CpuPack or MusicYueRuntime.CudaPack))
             || job.Variants.Length is < 1 or > 8 || !Path.IsPathFullyQualified(job.ModelsRoot)
             || !Path.IsPathFullyQualified(job.OutputFolder) || job.DurationSeconds < 1 || job.DurationSeconds > maximum)
             throw new InvalidDataException("Unsupported music job.");

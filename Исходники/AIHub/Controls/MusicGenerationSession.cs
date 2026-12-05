@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 using AIHub.Models;
 using AIHub.Services;
@@ -58,6 +58,11 @@ public sealed class MusicGenerationSession : IDisposable
         try
         {
             var token = ApplicationBackgroundOperations.ExitToken;
+            if (MusicFtwCatalog.IsFtw(variation)) {
+                await MusicFtwWorker.VerifyAsync(_modelsRoot, variation, token);
+                if (!_disposed && check == _modelCheck) { _view.Generation.SetHardware(_l("Music.Ftw.HardwareOnStart")); _ready = true; }
+                return;
+            }
             if (MusicAceCatalog.IsAce(variation)) {
                 var hardware = await MusicAceWorker.ProbeAsync(_modelsRoot, token,
                     line => { if (!_disposed && check == _modelCheck) NativeLog(line); });
@@ -159,9 +164,12 @@ public sealed class MusicGenerationSession : IDisposable
     {
         if (_disposed) return;
         var request = EditorRequest();
-        _view.Editor.ConfigureRequest(_view.Wishes.RequestStyle, request.Instruction, request.EditorOutputReserve, _view.Wishes.State.Instrumental,
+        var wishes = _view.Wishes.State;
+        var ftwWishes = MusicFtwCatalog.IsFtw(request.EffectiveExpert.Variation) ? MusicWishSnapshot.Capture(wishes) : null;
+        _view.Editor.ConfigureRequest(request.Style, request.Instruction, request.EditorOutputReserve, wishes.Instrumental,
             MusicModelVariants.ExternalPipeline(_view.Generation.Variation),
-            MusicHeartMuLaCatalog.IsHeart(_view.Generation.Variation) ? "Music.HeartMuLa.EditorHint" : MusicDiffRhythmCatalog.IsDiff(_view.Generation.Variation) ? "Music.Diff.EditorHint" : "Music.Ace.EditorHint");
+            MusicHeartMuLaCatalog.IsHeart(_view.Generation.Variation) ? "Music.HeartMuLa.EditorHint" : MusicDiffRhythmCatalog.IsDiff(_view.Generation.Variation) ? "Music.Diff.EditorHint" : "Music.Ace.EditorHint",
+            ftwWishes);
         RefreshButtons();
     }
     private async Task StartPauseAsync()
@@ -324,7 +332,7 @@ public sealed class MusicGenerationSession : IDisposable
         _worker.Log -= NativeLog; if (_worker is MusicYueWorker oldNative) oldNative.HardwareChanged -= HardwareChanged;
         if (_worker is MusicStudioWorker oldStudio) oldStudio.HardwareChanged -= HardwareChanged;
         // Re-evaluate hardware on resume, even for a job originally created on CPU.
-        _worker = MusicHeartMuLaCatalog.IsHeart(job.Variation) ? new MusicHeartMuLaWorker() : MusicDiffRhythmCatalog.IsDiff(job.Variation) ? new MusicDiffRhythmWorker() : MusicAceCatalog.IsAce(job.Variation) ? new MusicAceWorker() : job.Variation == MusicStudioRuntime.Variation ? new MusicStudioWorker()
+        _worker = MusicFtwCatalog.IsFtw(job.Variation) ? new MusicFtwWorker(job.ModelsRoot, job.Variation) : MusicHeartMuLaCatalog.IsHeart(job.Variation) ? new MusicHeartMuLaWorker() : MusicDiffRhythmCatalog.IsDiff(job.Variation) ? new MusicDiffRhythmWorker() : MusicAceCatalog.IsAce(job.Variation) ? new MusicAceWorker() : job.Variation == MusicStudioRuntime.Variation ? new MusicStudioWorker()
             : job.Variation == MusicModelVariants.Bf16 ? new MusicBf16Worker() : new MusicYueWorker(MusicYueRuntime.DirectoryPath);
         _worker.Log += NativeLog; if (_worker is MusicYueWorker native) native.HardwareChanged += HardwareChanged;
         if (_worker is MusicStudioWorker studio) studio.HardwareChanged += HardwareChanged;
@@ -439,12 +447,12 @@ public sealed class MusicGenerationSession : IDisposable
                 if (_disposed || _loraWarningOperation == operation) return;
                 _loraWarningOperation = operation; MusicLoraNotices.Show(_view, message, _l);
             });
-        if ((_worker is MusicDiffRhythmWorker or MusicHeartMuLaWorker) && message.StartsWith("[Hardware]", StringComparison.Ordinal)
+        if ((_worker is MusicDiffRhythmWorker or MusicHeartMuLaWorker or MusicFtwWorker) && message.StartsWith("[Hardware]", StringComparison.Ordinal)
             && !_view.Dispatcher.HasShutdownStarted)
             _view.Dispatcher.Invoke(() => { if (!_disposed) _view.Generation.SetHardware(MusicModelVariants.Family(_view.Generation.Variation) + " · " + message[10..].Trim()); });
         MusicGenerationStage? stage = message.StartsWith("[Stems]", StringComparison.Ordinal) ? MusicGenerationStage.Separating
             : message.StartsWith("[Load]", StringComparison.Ordinal) ? MusicGenerationStage.Loading
-            : message.StartsWith("[Plan]", StringComparison.Ordinal) || message.StartsWith("[ABC]", StringComparison.Ordinal) || message.StartsWith("[AR] Score", StringComparison.Ordinal) ? MusicGenerationStage.Planning
+            : message.StartsWith("[Plan]", StringComparison.Ordinal) || message.StartsWith("[ABC]", StringComparison.Ordinal) || message.StartsWith("[AR] Score", StringComparison.Ordinal) || message.StartsWith("[Pipeline] The score", StringComparison.Ordinal) ? MusicGenerationStage.Planning
             : message.StartsWith("[AR]", StringComparison.Ordinal) ? MusicGenerationStage.Sequence
             : message.StartsWith("[Synth]", StringComparison.Ordinal) || message.StartsWith("[NAR]", StringComparison.Ordinal) || message.StartsWith("[VAE]", StringComparison.Ordinal) ? MusicGenerationStage.Sound : null;
         if (stage is { } value) _view.Status.Telemetry.Report(operation, value);
@@ -479,6 +487,12 @@ public sealed class MusicGenerationSession : IDisposable
             : error is MusicStemsException || error.Message.StartsWith("Music.Lora.", StringComparison.Ordinal) ||
                 error.Message.StartsWith("Music.Transform.", StringComparison.Ordinal) || error.Message.StartsWith("Music.Midi.", StringComparison.Ordinal)
                 ? _l(error.Message) : error.Message;
+        if (error.Message.StartsWith("Music.Ftw.", StringComparison.Ordinal))
+        {
+            var newline = error.Message.IndexOf('\n');
+            reason = newline < 0 ? _l(error.Message) : _l(error.Message[..newline]);
+            if (newline >= 0) _view.Status.AppendLog(error.Message[(newline + 1)..]);
+        }
         if (GenerationInspectorAttempt.Evidence(error) is { Outcome: not Lopata.Inspector.InspectorOutcome.Failure } diagnosis
             && ApplicationInspector.Explain(diagnosis) is { } explanation)
         {

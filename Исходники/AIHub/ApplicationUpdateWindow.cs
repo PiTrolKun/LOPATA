@@ -38,15 +38,15 @@ public sealed class ApplicationUpdateWindow : Window
         MinHeight = 100, MaxHeight = 260, Padding = new(12)
     };
     private readonly ProgressBar _progress = new() { Height = 8, Minimum = 0, Maximum = 100, Margin = new(0, 12, 0, 12), Visibility = Visibility.Collapsed };
-    private readonly Button _retry = new(), _download = new(), _cancel = new();
+    private readonly Button _retry = new(), _download = new(), _cancel = new(), _discardPatch = new();
     private readonly RadioButton _stable, _beta;
     private CancellationTokenSource? _operation;
     private PublishedUpdateCandidate? _update;
     private PreparedApplicationUpdate? _ready;
     private UpdateDelivery? _direction;
     private bool _backgroundCheckBusy, _receivedBackgroundCheck;
-    private bool _checkFailed, _downloading, _choosing, _installing, _closed;
-    public bool IsBusy => _operation is not null || _choosing || _installing;
+    private bool _checkFailed, _downloading, _choosing, _installing, _discarding, _closed;
+    public bool IsBusy => _operation is not null || _choosing || _installing || _discarding;
     public PublishedUpdateCandidate? AvailableUpdate => _update;
 
     public void SetBackgroundCheckBusy(bool busy)
@@ -116,6 +116,7 @@ public sealed class ApplicationUpdateWindow : Window
         AddButton(buttons, _retry, "Updates.Retry", CheckAsync);
         AddButton(buttons, _download, "Updates.DownloadAction", ChooseTimingAsync, primary: true);
         AddButton(buttons, _cancel, "Updates.Pause", () => { _operation?.Cancel(); return Task.CompletedTask; });
+        AddButton(buttons, _discardPatch, "Updates.DiscardPatch", DiscardPatchAsync);
         Closed += (_, _) => { _closed = true; _operation?.Cancel(); };
         if (_update is not null) _checkStatus.Text = _text("Updates.Available") + " " + _update.Version;
         ShowRelease(); RefreshButtons();
@@ -260,6 +261,48 @@ public sealed class ApplicationUpdateWindow : Window
         else await DownloadAsync(nextLaunch.Value);
     }
 
+    private async Task DiscardPatchAsync()
+    {
+        if (_closed || _backgroundCheckBusy || IsBusy || _ready is not { Delivery: UpdateDelivery.FilePatch } prepared) return;
+        _discarding = true;
+        RefreshButtons();
+        bool cleaned;
+        try
+        {
+            var answer = System.Windows.MessageBox.Show(this, string.Format(_text("Updates.ConfirmDiscardPatch"), prepared.Version),
+                _text("Updates.Title"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) return;
+
+            _status.Text = _text("Updates.DiscardingPatch");
+            _status.Visibility = Visibility.Visible;
+            cleaned = await _service.DiscardPreparedPatchAsync(prepared);
+            if (_closed) return;
+            _ready = null;
+            _update = null;
+            _candidateChanged(null, false);
+            ShowRelease();
+        }
+        catch (Exception error)
+        {
+            ApplicationUpdateDiagnostics.RecordFailure(prepared.Version, error, "discard_patch");
+            if (!_closed)
+            {
+                _status.Text = _text("Updates.DiscardPatchFailed");
+                _status.Visibility = Visibility.Visible;
+            }
+            return;
+        }
+        finally { _discarding = false; RefreshButtons(); }
+
+        await CheckAsync();
+        if (!_closed && !cleaned)
+        {
+            _status.Text = string.IsNullOrEmpty(_status.Text) ? _text("Updates.DiscardPatchCacheIncomplete")
+                : _status.Text + Environment.NewLine + _text("Updates.DiscardPatchCacheIncomplete");
+            _status.Visibility = Visibility.Visible;
+        }
+    }
+
     private async Task ApplyTimingAsync(bool nextLaunch)
     {
         if (_closed || _ready is null) return;
@@ -336,6 +379,8 @@ public sealed class ApplicationUpdateWindow : Window
             && (candidate.Delivery == UpdateDelivery.FullInstaller || _service.Installation is not null));
         _cancel.Visibility = _downloading ? Visibility.Visible : Visibility.Collapsed;
         _cancel.IsEnabled = !_closed && _operation?.IsCancellationRequested == false;
-        foreach (var button in new[] { _retry, _download, _cancel }) button.Opacity = button.IsEnabled ? 1 : 0.45;
+        _discardPatch.Visibility = _ready?.Delivery == UpdateDelivery.FilePatch ? Visibility.Visible : Visibility.Collapsed;
+        _discardPatch.IsEnabled = idle && _service.Installation is not null;
+        foreach (var button in new[] { _retry, _download, _cancel, _discardPatch }) button.Opacity = button.IsEnabled ? 1 : 0.45;
     }
 }

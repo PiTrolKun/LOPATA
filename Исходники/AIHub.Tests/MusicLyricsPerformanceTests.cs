@@ -36,7 +36,7 @@ public sealed class MusicLyricsPerformanceTests
     }
 
     [TestMethod]
-    public void FullMixKeepsTimedMultiwordPhrasesWithWeakerCorroboration()
+    public void TimingAloneDoesNotConfirmUncorroboratedPhrases()
     {
         const string lyrics = "Ло-па-та! Ло-па-та!\nИсходная строка";
         var raw = new[] { Word("лопота", 1, 2), Word("лопа", 2.1, 2.8), Word("слово", 5, 5.5),
@@ -51,14 +51,22 @@ public sealed class MusicLyricsPerformanceTests
 
         var result = MusicLyricsRnnProtocol.Read(json, lyrics, 17);
         var entries = result.Performance!.Entries;
-        Assert.AreEqual("лопота лопа", result.Performance.Text());
-        Assert.AreEqual(MusicPerformedLine.Addition, entries[0].Kind);
+        Assert.AreEqual("", result.Performance.Text());
+        Assert.AreEqual(MusicPerformedLine.Candidate, entries[0].Kind);
         Assert.AreEqual(1d, entries[0].StartSeconds);
         Assert.AreEqual(2.8d, entries[0].EndSeconds);
         Assert.IsTrue(entries.Skip(1).All(entry => entry.Kind == MusicPerformedLine.Candidate));
         CollectionAssert.AreEqual(new[] { "слово", "а а", "только начало", "мнимый текст" },
             entries.Skip(1).Select(entry => entry.Text).ToArray());
         Assert.IsEmpty(result.Lines);
+    }
+
+    [TestMethod]
+    public void SeparatePassesCannotConfirmOnePhraseByContributingDifferentWords()
+    {
+        var raw = new[] { new MusicPerformedWord("Пятый", 1, 1.4), new MusicPerformedWord("маршрут", 1.5, 2) };
+        var result = MusicLyricsPerformanceMatcher.Match("Авторская строка", 10, raw, [[raw[0]], [raw[1]]]);
+        Assert.AreEqual(MusicPerformedLine.Candidate, result.Performance!.Entries.Single().Kind);
     }
 
     [TestMethod]

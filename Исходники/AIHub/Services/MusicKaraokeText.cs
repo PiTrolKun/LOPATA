@@ -113,8 +113,39 @@ internal sealed partial record MusicKaraokeText(string Text, MusicKaraokeCue[] C
         }
         result.Append(source, cursor, source.Length - cursor);
 
+        // A take can sing the chorus before an earlier verse. Build the result in
+        // playback order whenever projecting it onto the draft would jump backwards.
+        var previousResult = -1;
+        for (var index = 0; index < results.Length; index++)
+        {
+            if (results[index] is not { } target || entries[index].StartSeconds is null || entries[index].EndSeconds is null)
+                continue;
+            if (target.Start < previousResult)
+            {
+                RebuildInPlaybackOrder();
+                break;
+            }
+            previousResult = target.Start;
+        }
+
         return new(result.ToString(), entries.Select((line, i) =>
             new MusicKaraokeCue(line, intentions[i], marks[i], results[i])).ToArray(), changes.ToArray(), unconfirmed.ToArray());
+
+        void RebuildInPlaybackOrder()
+        {
+            result.Clear();
+            changes.Clear(); unconfirmed.Clear();
+            var inPlaybackOrder = edits.Where(edit => edit.Cue.HasValue).OrderBy(edit => edit.Cue);
+            foreach (var edit in inPlaybackOrder.Concat(edits.Where(edit => edit.Cue is null)))
+            {
+                if (result.Length > 0) result.Append('\n');
+                var range = new MusicPlaybackTextRange(result.Length, edit.Text.Length);
+                result.Append(edit.Text);
+                if (edit.Cue is { } cue) results[cue] = range;
+                else unconfirmed.Add(range);
+                if (edit.Changed) changes.Add(range);
+            }
+        }
 
         int Offset(int canonical) => MusicLyricsPlaybackBinding.OriginalOffset(authored, canonical);
         int Before(MusicLyricsCtcProtocol.SourceRow row) =>
@@ -133,7 +164,7 @@ internal sealed partial record MusicKaraokeText(string Text, MusicKaraokeCue[] C
         var found = new Dictionary<int, int>();
         for (var i = 1; i < entries.Length - 1; i++)
         {
-            if (entries[i] is not { Kind: MusicPerformedLine.Candidate or MusicPerformedLine.Addition,
+            if (entries[i] is not { Kind: MusicPerformedLine.Addition,
                     StartSeconds: { } start, EndSeconds: { } end } ||
                 directAnchors[i - 1] is not { } before || directAnchors[i + 1] != before + 2 ||
                 entries[i - 1].EndSeconds is not { } leftEnd || entries[i + 1].StartSeconds is not { } rightStart ||
@@ -141,7 +172,7 @@ internal sealed partial record MusicKaraokeText(string Text, MusicKaraokeCue[] C
                 start - leftEnd > maxNeighborGapSeconds || rightStart - end > maxNeighborGapSeconds)
                 continue;
 
-            // Locate a close phrase by its neighbors without promoting a stored candidate in the saved take.
+            // Locate a supported phrase by its neighbors without binding it to a different repeat.
             if (Key(entries[i - 1].Text) == Key(rows[before].Text) &&
                 Key(entries[i + 1].Text) == Key(rows[before + 2].Text) &&
                 IsClosePartialPhrase(rows[before + 1].Text, entries[i].Text))

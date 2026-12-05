@@ -31,6 +31,12 @@ public sealed class MusicWorkspaceControl : UserControl, IDisposable
     public MusicAceIdeaController AceIdeas {get;}
     private bool _outputConfigured;
     private Func<string, string> _characterLocalize = key => key;
+    private readonly Border _statusCard, _generationCard;
+    private readonly TextBlock _experimentalBanner = new()
+    {
+        FontSize = 26, FontWeight = FontWeights.SemiBold, Foreground = System.Windows.Media.Brushes.Crimson,
+        TextAlignment = TextAlignment.Center, Margin = new(0, 0, 0, 4), Visibility = Visibility.Collapsed
+    };
     public MusicWorkspaceControl(MusicProjects? projects = null, MusicGenerationJobs? jobs = null, MusicOutputPreferences? outputPreferences = null,
         IMusicLyricsSynchronization? synchronizeLyrics = null, IMusicAudioPlayer? audioPlayer = null, MusicCoverStore? coverStore = null)
     {
@@ -58,6 +64,7 @@ public sealed class MusicWorkspaceControl : UserControl, IDisposable
         grid.ColumnDefinitions.Add(new() { Width = new(140) });
         grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star), MinWidth = 220 });
         grid.ColumnDefinitions.Add(new() { Width = new(1.4, GridUnitType.Star), MinWidth = 330 });
+        grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new() { Height = new(110) });
         grid.RowDefinitions.Add(new() { Height = new(190) });
         grid.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
@@ -71,7 +78,8 @@ public sealed class MusicWorkspaceControl : UserControl, IDisposable
         { if (grid.ActualWidth > 0) editorWidth.Width = new(Math.Clamp(editorWidth.Width.Value, 250, MaximumWidth())); };
         Add(divider, 1, 0, 3);
         Add(Card(Wishes), 2, 0, 3);
-        Add(Card(Status), 3, 0, 1, 2);
+        _statusCard = Card(Status);
+        Add(_statusCard, 3, 0, 1, 2);
         Add(Card(Player), 3, 1);
         var tracks = new Grid(); tracks.ColumnDefinitions.Add(new() { Width = new(54) }); tracks.ColumnDefinitions.Add(new());
         TextActions = new MusicTextActionsControl(Editor, () => Wishes.State.Performers);
@@ -86,7 +94,14 @@ public sealed class MusicWorkspaceControl : UserControl, IDisposable
         Tracks.FolderChanged += Player.ConfigureFolder;
         Player.PlaybackChanged += () => Tracks.SetPlaying(Player.IsPlaying);
         Add(tracks, 3, 2);
-        Add(Card(Generation), 4, 1, 2);
+        _generationCard = Card(Generation);
+        Add(_generationCard, 4, 1, 2);
+        Grid.SetColumnSpan(_experimentalBanner, grid.ColumnDefinitions.Count);
+        AutomationProperties.SetAutomationId(_experimentalBanner, "Music.Ftw.Experimental");
+        grid.Children.Add(_experimentalBanner);
+        Generation.OptionsChanged += RefreshExperimentalBanner;
+        Player.TrackChanged += track => Generation.Tuning.SetPerformedScoreSeed(track?.ScoreSeed);
+        RefreshExperimentalBanner();
         Content = grid;
         Session = new(this, jobs);
         LyricsPlayback = new(this, jobs ?? MusicGenerationJobs.Default, synchronizeLyrics);
@@ -99,11 +114,13 @@ public sealed class MusicWorkspaceControl : UserControl, IDisposable
         AceIdeas=new(this,jobs??MusicGenerationJobs.Default);
         double MaximumWidth() => Math.Max(250, grid.ActualWidth - 140 - 12 - 220 - 330);
         void Add(UIElement element, int column, int row, int rowSpan = 1, int columnSpan = 1)
-        { Grid.SetColumn(element, column); Grid.SetRow(element, row); Grid.SetRowSpan(element, rowSpan); Grid.SetColumnSpan(element, columnSpan); grid.Children.Add(element); }
+        { Grid.SetColumn(element, column); Grid.SetRow(element, row + 1); Grid.SetRowSpan(element, rowSpan); Grid.SetColumnSpan(element, columnSpan); grid.Children.Add(element); }
     }
     public void Localize(Func<string, string> localize)
     {
         _characterLocalize = localize;
+        _experimentalBanner.Text = localize("Music.Ftw.Badge");
+        _experimentalBanner.ToolTip = localize("Music.Ftw.Title");
         Editor.Localize(localize);
         Wishes.Localize(localize);
         TextActions.Localize(localize);
@@ -124,6 +141,15 @@ public sealed class MusicWorkspaceControl : UserControl, IDisposable
         var grid = (Grid)Content;
         var divider = (Thumb)grid.Children[1]; divider.ToolTip = localize("Music.Editor.Resize");
         AutomationProperties.SetName(divider, localize("Music.Editor.Resize"));
+    }
+    private void RefreshExperimentalBanner()
+    {
+        var ftw = MusicFtwCatalog.IsFtw(Generation.Variation);
+        _experimentalBanner.Visibility = ftw ? Visibility.Visible : Visibility.Collapsed;
+        // FTW uses the full height of its column for the two tuning surfaces.
+        Grid.SetColumnSpan(_statusCard, ftw ? 1 : 2);
+        Grid.SetRow(_generationCard, ftw ? 1 : 2);
+        Grid.SetRowSpan(_generationCard, ftw ? 3 : 2);
     }
     private static Border Card(UIElement child)
     {

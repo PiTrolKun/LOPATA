@@ -64,7 +64,7 @@ public sealed class MusicKaraokeModesTests
     }
 
     [TestMethod]
-    [DataRow(MusicPerformedLine.Candidate, "лопота лопа", 79.08, 81.48, true)]
+    [DataRow(MusicPerformedLine.Candidate, "лопота лопа", 79.08, 81.48, false)]
     [DataRow(MusicPerformedLine.Addition, "лопота лопа", 79.08, 81.48, true)]
     [DataRow(MusicPerformedLine.Candidate, "лопота", 79.08, 81.48, false)]
     [DataRow(MusicPerformedLine.Candidate, "лопо лопа", 79.08, 81.48, false)]
@@ -116,6 +116,24 @@ public sealed class MusicKaraokeModesTests
         Assert.IsFalse(unrelated.Cues.Any(cue => cue.Mark is not null || cue.Intent is not null));
         CollectionAssert.AreEqual(new[] { "я бегу туда", "эх" },
             unrelated.Changes.Select(range => unrelated.Text.Substring(range.Start, range.Length)).ToArray());
+    }
+
+    [TestMethod]
+    public void ResultFollowsPlaybackWhenTheSingerSwapsTwoAuthorLines()
+    {
+        const string source = "[Verse]\nПервый куплет\n[Chorus]\nЗнакомый припев\nНеслышная строка";
+        var timing = Timing(source, [
+            new("Знакомый припев", 1, 2, MusicPerformedLine.Matched),
+            new("Эй", 3, 4, MusicPerformedLine.Addition),
+            new("Первый куплет", 5, 6, MusicPerformedLine.Matched)]);
+
+        var projection = MusicKaraokeText.Build(timing, source, bindsDraft: true)!;
+
+        Assert.AreEqual("Знакомый припев\nЭй\nПервый куплет\nНеслышная строка", projection.Text);
+        Assert.IsTrue(projection.At(1.5)!.Result!.Value.Start < projection.At(3.5)!.Result!.Value.Start);
+        Assert.IsTrue(projection.At(3.5)!.Result!.Value.Start < projection.At(5.5)!.Result!.Value.Start);
+        Assert.IsTrue(projection.At(1.5)!.Intent!.Value.Start > projection.At(5.5)!.Intent!.Value.Start);
+        Assert.AreEqual("Неслышная строка", projection.Text.Substring(projection.Unconfirmed[0].Start, projection.Unconfirmed[0].Length));
     }
 
     [TestMethod, DataRow(true), DataRow(false)]

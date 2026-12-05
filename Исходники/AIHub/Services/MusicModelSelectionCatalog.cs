@@ -14,7 +14,8 @@ public static class MusicModelSelectionCatalog
         Model("heartmula", "HeartMuLa", V("heart3b", "Heart3B", true))
     });
 
-    public static bool CanOpen(string modelId, string variantId) => All.Any(model => model.Id == modelId &&
+    public static bool CanOpen(string modelId, string variantId) => modelId == MusicFtwCatalog.SelectionId
+        ? MusicFtwCatalog.IsFtw(variantId) : All.Any(model => model.Id == modelId &&
         model.Variants.Any(variant => variant.Id == variantId && variant.Connected));
     private static MusicModelVariant V(string id, string key, bool connected = false) => new(id, key, connected);
     private static MusicModelCandidate Model(string id, string name, params MusicModelVariant[] variants) =>

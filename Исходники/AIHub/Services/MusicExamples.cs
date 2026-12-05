@@ -13,6 +13,7 @@ public sealed record MusicExample(string Id, string File, string Title, bool Clo
     public string Variation { get; init; } = MusicComponentCatalog.ModelId;
     public string Pair { get; init; } = "";
     public string TitleKey { get; init; } = "";
+    public double? GenerationSeconds { get; init; }
     public string DisplayTitle(Func<string, string> localize) => TitleKey.Length > 0 ? localize(TitleKey) : Title;
     public string Path => System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "MusicExamples", File);
 }
@@ -44,6 +45,9 @@ public sealed record MusicExampleMetadata(Dictionary<string, string> Tags, strin
             textValues[key] = raw.TryGetValue(key, out var value) ? value : throw new InvalidDataException("Missing parameter: " + key);
         var expert = defaults with { Values = values, TextValues = textValues, Tuning = Tags.TryGetValue("LOPATA_TUNING", out var tuning)
             ? JsonSerializer.Deserialize<ModelTuningState>(tuning) : null };
+        if (MusicFtwCatalog.IsFtw(variation))
+            expert = expert with { Ftw = JsonSerializer.Deserialize<MusicFtwSettings>(Required("LOPATA_FTW_SETTINGS")),
+                StudioSolver = Required("LOPATA_FTW_SOLVER") };
         expert.Validate();
         var duration = Required("LOPATA_DURATION_REQUEST_SECONDS");
         var snapshot = new MusicProjectSnapshot {
@@ -76,6 +80,7 @@ public static class MusicExamples
         foreach (var item in entries)
             if (System.IO.Path.GetFileName(item.File) != item.File || System.IO.Path.GetExtension(item.File) is not (".mp3" or ".opus")
                 || item.Sha256.Length != 64 || item.Bytes <= 0 || !double.IsFinite(item.DurationSeconds) || item.DurationSeconds <= 0
+                || item.GenerationSeconds is { } seconds && (!double.IsFinite(seconds) || seconds <= 0)
                 || !item.Cloud && !MusicModelVariants.Supported(item.Variation))
                 throw new InvalidDataException("Invalid music example.");
         if (entries.Select(e => e.Id).Distinct(StringComparer.Ordinal).Count() != entries.Length)

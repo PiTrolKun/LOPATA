@@ -15,6 +15,7 @@ public static class MusicDurationPolicy
             => FallbackSeconds,
         MusicAceCatalog.Variation or MusicDiffRhythmCatalog.Variation => FallbackSeconds,
         MusicHeartMuLaCatalog.Variation => (HeartMuLaFrames - 1) * HeartMuLaFrameMilliseconds / 1000,
+        _ when MusicFtwCatalog.IsFtw(variation) => MusicFtwCatalog.MaximumSeconds,
         _ => LegacySeconds
     };
 
@@ -23,6 +24,7 @@ public static class MusicDurationPolicy
         MaximumManualSeconds(variation, studioRevision);
 
     internal static int LegacyMaximumSeconds(string variation) =>
+        MusicFtwCatalog.IsFtw(variation) ? MusicFtwCatalog.MaximumSeconds :
         MusicDiffRhythmCatalog.IsDiff(variation) ? MusicDiffRhythmCatalog.MaximumDuration : LegacySeconds;
 
     internal static int SequenceTokens(MusicYueRequest request)

@@ -1,8 +1,9 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Threading;
+using AIHub.Models;
 using AIHub.Services;
 using TextBox = System.Windows.Controls.TextBox;
 using UserControl = System.Windows.Controls.UserControl;
@@ -23,6 +24,7 @@ public sealed partial class MusicLyricsEditor : UserControl, IDisposable
     private IMusicTokenizer? _tokenizer;
     private CancellationTokenSource? _loadCancel, _countCancel;
     private string _modelPath = "", _tags = "", _instruction = MusicTextBudget.DefaultInstruction;
+    private MusicWishSnapshot? _ftwWishes;
     private int _outputReserve, _revision;
     private bool _disposed, _instrumental, _ace, _counting = true;
     private string _stateKey = "Music.Editor.Loading";
@@ -151,11 +153,12 @@ public sealed partial class MusicLyricsEditor : UserControl, IDisposable
     }
 
     public void ConfigureRequest(string tags, string instruction, int outputReserve = 0, bool instrumental = false, bool ace = false,
-        string externalHintKey = "Music.Ace.EditorHint")
+        string externalHintKey = "Music.Ace.EditorHint", MusicWishSnapshot? ftwWishes = null)
     {
         if (outputReserve < 0) throw new ArgumentOutOfRangeException(nameof(outputReserve));
         if (ace != _ace) { ResetTokenizer(); _ace = ace; }
         _externalHintKey = externalHintKey;
+        _ftwWishes = ftwWishes;
         _tags = tags; _instruction = instruction; _outputReserve = outputReserve; _instrumental = instrumental; InvalidateCounts();
     }
     // Every future launch handler must take this snapshot, not read the textbox directly.
@@ -181,10 +184,18 @@ public sealed partial class MusicLyricsEditor : UserControl, IDisposable
         _countCancel?.Cancel(); using var cancel = new CancellationTokenSource(); _countCancel = cancel;
         var revision = _revision; var tokenizer = _tokenizer; var text = _editor.Text;
         var tags = _tags; var instruction = _instruction; var reserve = _outputReserve; var instrumental = _instrumental;
+        var ftwWishes = _ftwWishes;
         _counting = true; _stateKey = "Music.Editor.Counting"; UpdateLabels(); ValidityChanged?.Invoke(this, EventArgs.Empty);
         try
         {
-            var usage = await Task.Run(() => MusicTextBudget.Measure(tokenizer, text, tags, instruction, reserve, cancel.Token, instrumental), cancel.Token);
+            var usage = await Task.Run(() =>
+            {
+                if (ftwWishes is null)
+                    return MusicTextBudget.Measure(tokenizer, text, tags, instruction, reserve, cancel.Token, instrumental);
+                var prompt = MusicFtwPrompt.Prepare(tags, text, ftwWishes);
+                return MusicTextBudget.Measure(tokenizer, prompt.Lyrics, prompt.Style, instruction, reserve, cancel.Token, instrumental)
+                    with { Characters = MusicTextBudget.CharacterCount(text) };
+            }, cancel.Token);
             cancel.Token.ThrowIfCancellationRequested();
             if (_disposed || revision != _revision || _countCancel != cancel) return;
             Usage = usage; _counting = false; _stateKey = usage.Exceeded ? "Music.Editor.Exceeded" : "";

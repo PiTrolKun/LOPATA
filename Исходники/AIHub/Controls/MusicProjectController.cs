@@ -163,7 +163,10 @@ public sealed class MusicProjectController
         _modelSettings[_view.Generation.Variation] = _view.Generation.ExpertSettings;
         var previous = _view.Generation.ExpertSettings;
         try {
-            _view.Generation.ConfigureVariation(variation, _modelSettings.GetValueOrDefault(variation));
+            var next = MusicFtwCatalog.IsFtw(previous.Variation) && MusicFtwCatalog.IsFtw(variation)
+                ? MusicModelVariants.Transfer(previous, variation)
+                : MusicFtwCatalog.IsFtw(variation) ? MusicModelVariants.Defaults(variation) : _modelSettings.GetValueOrDefault(variation);
+            _view.Generation.ConfigureVariation(variation, next);
             Current = _store.SaveWorkspace(Current, Capture()); _view.Session.ModelChanged(verifiedHardware); _view.Lora.Refresh(); History.Refresh();
         }
         catch { _view.Generation.ConfigureVariation(previous.Variation, previous); _view.Session.ModelChanged(); throw; }

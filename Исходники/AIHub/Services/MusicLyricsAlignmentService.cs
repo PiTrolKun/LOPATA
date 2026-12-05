@@ -14,8 +14,8 @@ public sealed class MusicLyricsAlignmentService(ComponentManager? components = n
     internal const string RetiredCtcProvider = "GigaAM-v3-CTC/whole-line-search";
     internal const string RetiredCtcVersion = "v3_ctc@7447938d791c4f3e643386ee22c33777004293a5/whole-line-1";
     public const string LegacyProvider = "whisper.cpp/source-occurrence-match";
-    public const string MatcherVersion = "gigaam-performed-mix-2";
-    public const string ProviderVersion = "multilingual_v2_rnnt@" + MusicLyricsComponentCatalog.SourceRevision + "/full-mix-1";
+    public const string MatcherVersion = "gigaam-performed-mix-3";
+    public const string ProviderVersion = "multilingual_v2_rnnt@" + MusicLyricsComponentCatalog.SourceRevision + "/full-mix-2";
     public static readonly string[] RequiredComponents = [.. MusicLyricsComponentCatalog.ComponentIds];
     public event Action<string>? Log;
     private readonly ComponentManager _components = components ?? new();

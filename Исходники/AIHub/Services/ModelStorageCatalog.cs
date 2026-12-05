@@ -57,6 +57,10 @@ internal static class ModelStorageCatalog
             .Select(card => Group(card.ModelArtifactId, card.DisplayName, [card])).ToList();
         musicGroups.Insert(0, Group(MusicAceCatalog.Variation, MusicModelVariants.Name(MusicAceCatalog.Variation),
             MusicAceCatalog.Cards(root).Where(card => card.ModelArtifactId != MusicAceCatalog.RuntimeId)));
+        var ftw = MusicFtwCatalog.Variations.SelectMany(id => MusicFtwCatalog.Cards(root, id))
+            .DistinctBy(card => card.ModelArtifactId).Select(card => Installed(card, registered))
+            .OfType<ManagedModelArtifactCard>().ToArray();
+        if (ftw.Length > 0) musicGroups.Add(new(MusicFtwCatalog.SelectionId, MusicFtwCatalog.Family, ftw));
         ModelStorageGroup?[] videoBundles =
         [
             Group(VideoPreparation.VideoVaceCatalog.ModelId, "Wan2.1 VACE 1.3B", VideoPreparation.VideoVaceCatalog.Cards(root)),

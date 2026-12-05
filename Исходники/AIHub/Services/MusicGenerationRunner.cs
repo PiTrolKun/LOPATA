@@ -27,12 +27,7 @@ public sealed class MusicGenerationRunner(MusicGenerationJobs jobs, IMusicYueWor
                 var elapsed = Stopwatch.StartNew();
                 var previousSeconds = variant.GenerationSeconds ?? 0;
                 try {
-                var request = new MusicYueRequest(job.Style, job.Lyrics, variant.LanguageSeed, variant.SoundSeed, job.DurationSeconds)
-                    { Expert = job.Expert.Snapshot(), Wishes = job.Wishes?.Snapshot(), DurationAutomatic = job.DurationAutomatic,
-                        UseNativeDurationPolicy = job.UseNativeDurationPolicy, Loras = job.Loras.ToArray(),
-                        StudioRuntimeRevision = job.Variation == MusicStudioRuntime.Variation ? job.RuntimeRevision : null,
-                        StudioRuntimePack = job.Variation == MusicStudioRuntime.Variation ? job.RuntimePack : null,
-                        FollowScoreSections=job.Scores?.FollowSections==true,ScoreLyricTiming=job.Scores?.LyricTiming==true,AceIdea=variant.AceIdea };
+                var request = BuildRequest(job, variant);
                 var transform = new MusicAudioTaskPipeline(coverScoreWorker, stemsWorker, log, layerFitter);
                 if (job.Melody is { Enabled: true }) {
                     request = await MusicMidi.MusicMelodyPipeline.PrepareAsync(jobs, job, variant, request, Save, token);
@@ -43,14 +38,15 @@ public sealed class MusicGenerationRunner(MusicGenerationJobs jobs, IMusicYueWor
                     variant = jobs.Load(id).Variants[i];
                 }
                 var restoration = job.AudioTask is { Enabled: true, Mode: MusicAudioTaskMode.Restore };
-                if (!restoration && job.Expert.Cot != "off" && variant.PlanHash is null)
+                var ftw = worker as MusicFtwWorker;
+                if (!restoration && ftw is null && job.Expert.Cot != "off" && variant.PlanHash is null)
                 {
                     var plan = jobs.StagePath(id, ".abc"); Stage?.Invoke(MusicGenerationStage.Loading);
                     await worker.PlanAsync(Artifact(job.Variation), request, jobs.StagePath(id, ".json"), plan, token);
                     variant = variant with { PlanFile = plan, PlanHash = await HashAsync(plan, token),
                         GenerationSeconds = previousSeconds + elapsed.Elapsed.TotalSeconds, PlanHardware = worker.LastHardware }; Save(variant);
                 }
-                if (!restoration && job.Expert.Cot != "off") await MatchHashAsync(variant.PlanFile!, variant.PlanHash!, token);
+                if (!restoration && variant.PlanHash is not null) await MatchHashAsync(variant.PlanFile!, variant.PlanHash, token);
                 if (variant.AudioHash is null)
                 {
                     if (restoration) variant = await transform.FinishAsync(job, variant, Save, token);
@@ -58,10 +54,18 @@ public sealed class MusicGenerationRunner(MusicGenerationJobs jobs, IMusicYueWor
                         variant = await transform.FinishAsync(job, variant, Save, token);
                     else {
                     var audio = jobs.StagePath(id, ".wav"); Stage?.Invoke(MusicGenerationStage.Loading);
-                    if (job.Expert.Cot != "off") request = request with { Abc = await File.ReadAllTextAsync(variant.PlanFile!, token) };
+                    if (variant.PlanFile is { } savedScore) request = request with { Abc = await File.ReadAllTextAsync(savedScore, token) };
                     await MusicScore.MusicScorePipeline.CheckSchedulingAsync(request,token);
-                    await worker.SynthesizeAsync(Artifact(job.Variation), Artifact(MusicModelVariants.Decoder(job.Variation)), request,
-                        jobs.StagePath(id, ".json"), audio, token);
+                    var model = Artifact(job.Variation);
+                    var decoder = Artifact(MusicModelVariants.Decoder(job.Variation));
+                    var requestPath = jobs.StagePath(id, ".json");
+                    if (ftw is null) await worker.SynthesizeAsync(model, decoder, request, requestPath, audio, token);
+                    else
+                    {
+                        var score = job.Expert.Cot == "off" ? null : jobs.StagePath(id, ".abc");
+                        await ftw.SynthesizeWithScoreAsync(model, decoder, request, requestPath, audio, score, token);
+                        if (score is not null) variant = variant with { PlanFile = score, PlanHash = await HashAsync(score, token), PlanHardware = worker.LastHardware };
+                    }
                     var receipt = worker.LastRequestReceipt;
                     MusicAceIdeas.MusicAceIdeaPipeline.Confirm(variant.AceIdea, receipt, variant.SoundSeed);
                     variant = await MusicScore.MusicScorePipeline.SaveEffectiveAsync(jobs, job, variant, receipt, token);
@@ -164,6 +168,21 @@ public sealed class MusicGenerationRunner(MusicGenerationJobs jobs, IMusicYueWor
             foreach (var track in jobs.Tracks(id)) TrackReady?.Invoke(track);
         }
     }
+    internal static MusicYueRequest BuildRequest(MusicGenerationJob job, MusicGenerationVariant variant)
+    {
+        var prompt = MusicFtwCatalog.IsFtw(job.Variation) ? job.FtwPrompt : null;
+        return new(prompt?.Style ?? job.Style, prompt?.Lyrics ?? job.Lyrics,
+            variant.LanguageSeed, variant.SoundSeed, job.DurationSeconds)
+        {
+            Expert = job.Expert.Snapshot(), Wishes = job.Wishes?.Snapshot(), DurationAutomatic = job.DurationAutomatic,
+            UseNativeDurationPolicy = job.UseNativeDurationPolicy, Loras = job.Loras.ToArray(),
+            StudioRuntimeRevision = job.Variation == MusicStudioRuntime.Variation ? job.RuntimeRevision : null,
+            StudioRuntimePack = job.Variation == MusicStudioRuntime.Variation ? job.RuntimePack : null,
+            FollowScoreSections = job.Scores?.FollowSections == true, ScoreLyricTiming = job.Scores?.LyricTiming == true,
+            AceIdea = variant.AceIdea
+        };
+    }
+
     private static async Task<string> HashAsync(string path, CancellationToken token)
     { using var input = File.OpenRead(path); return Convert.ToHexString(await SHA256.HashDataAsync(input, token)); }
     private static async Task MatchHashAsync(string path, string expected, CancellationToken token)

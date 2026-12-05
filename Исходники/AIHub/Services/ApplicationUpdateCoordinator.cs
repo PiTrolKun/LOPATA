@@ -36,7 +36,12 @@ public sealed class ApplicationUpdateCoordinator
         var prepared = _prepared.Read() ?? throw new InvalidOperationException("No verified update is prepared.");
         _prepared.Save(prepared with { ApplyOnNextLaunch = nextLaunch });
     }
-    public void CancelPrepared() => _prepared.Clear();
+    public Task<bool> DiscardPreparedPatchAsync(PreparedApplicationUpdate prepared)
+    {
+        var installation = Installation ?? throw new InvalidOperationException("No installed copy is registered.");
+        var transaction = new UpdateTransaction(installation.Roots(), UpdateReleaseKeys.Trusted, installation.StateDirectory);
+        return Task.Run(() => transaction.DiscardPreparedPatchAsync(prepared, InstalledUpdateState.UserDataDirectory));
+    }
 
     public Task<PublishedUpdateCandidate?> CheckAsync(string current, UpdateDelivery delivery, CancellationToken token,
         Action<PublishedUpdateCandidate> onFirstCandidate) =>

@@ -110,6 +110,21 @@ public static class MusicSongMetadata
             if (variant.ExecutionReceipt is { Length: > 0 } receipt) result["LOPATA_STUDIO_REQUEST"] = receipt;
         }
         if (job.Expert.Tuning is { } tuning) result["LOPATA_TUNING"] = JsonSerializer.Serialize(tuning);
+        if (job.Expert.Ftw is { } ftw)
+        {
+            result.Remove("LOPATA_GGML_REVISION");
+            result["LOPATA_ENGINE_REVISION"] = MusicFtwCatalog.RuntimeRevision;
+            result["LOPATA_ADAPTER"] = "Ruach yue-synth; VAE-RS x3 v1";
+            result["LOPATA_PRECISION"] = MusicFtwCatalog.Format(job.Variation);
+            result["LOPATA_FTW_SETTINGS"] = JsonSerializer.Serialize(ftw);
+            result["LOPATA_FTW_SOLVER"] = job.Expert.StudioSolver;
+            if (variant.ExecutionReceipt is { } replay && job.Expert.Cot != "off")
+            {
+                using var json = JsonDocument.Parse(replay);
+                if (json.RootElement.TryGetProperty("plan_seed", out var seed) && seed.TryGetInt64(out var actual))
+                    result["LOPATA_SCORE_SEED"] = actual.ToString(culture);
+            }
+        }
         if (job.Output is { } output) result["LOPATA_OUTPUT"] = JsonSerializer.Serialize(output);
         if (job.ProjectId is { } project) {
             result["LOPATA_PROJECT"] = project;
@@ -127,6 +142,9 @@ public static class MusicSongMetadata
                 foreach (var key in new[] { "LOPATA_VARIATION", "LOPATA_DURATION_REQUEST_SECONDS", "LOPATA_MODEL", "LOPATA_MODEL_REVISION", "LOPATA_DECODER_REVISION", "LOPATA_RUNTIME_REVISION", "LOPATA_RUNTIME_PACK", "LOPATA_ENGINE_REVISION", "LOPATA_STUDIO_SOURCE", "LOPATA_STUDIO_POLICY", "LOPATA_STUDIO_SOLVER", "LOPATA_PRECISION", "LOPATA_PARAMETERS", "LOPATA_LORAS", "LOPATA_LORA_RUNTIME", "LOPATA_SEED", "LOPATA_LM_SEED", "LOPATA_ACE_REQUEST", "LOPATA_STUDIO_REQUEST" }) result.Remove(key);
                 result.Remove("LOPATA_DURATION_EFFECTIVE_LIMIT_SECONDS");
                 result.Remove("LOPATA_DURATION_STOP_REASON");
+                result.Remove("LOPATA_FTW_SETTINGS");
+                result.Remove("LOPATA_FTW_SOLVER");
+                result.Remove("LOPATA_SCORE_SEED");
                 result["LOPATA_ADAPTER"] = "LOPATA PCM soft pause gate / peak normalization; no music generation model used; input model history unknown";
             }
         }

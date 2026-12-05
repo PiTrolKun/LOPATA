@@ -50,7 +50,7 @@ public sealed partial class ModelExpertWindow : Window
         if (MusicAceCatalog.IsAce(_draft.Variation)) { RenderAce(); return; }
         if (_store.Collection == "Simple") {
             _parameters.Children.Add(MusicWishUi.Text(_l("Music.Tuning.FullSnapshot")));
-            if (_draft.Variation == MusicStudioRuntime.Variation)
+            if (_draft.Variation == MusicStudioRuntime.Variation || MusicFtwCatalog.IsFtw(_draft.Variation))
                 _parameters.Children.Add(MusicWishUi.Text(L("StudioSolver") + ": "
                     + L(_draft.StudioSolver == "ab2" ? "Choice.Ab2" : "Choice.Midpoint")));
             foreach (var p in MusicExpertCatalog.Parameters.Where(p => MusicModelVariants.SupportsParameter(_draft.Variation, p.Key))) _parameters.Children.Add(MusicWishUi.Text(
@@ -59,13 +59,57 @@ public sealed partial class ModelExpertWindow : Window
             return;
         }
         _parameters.Children.Add(MusicWishUi.Text(L("Warning")));
-        if (_draft.Variation == MusicStudioRuntime.Variation) RenderStudioSolver();
+        if (_draft.Variation == MusicStudioRuntime.Variation || MusicFtwCatalog.IsFtw(_draft.Variation)) RenderStudioSolver();
+        if (MusicFtwCatalog.IsFtw(_draft.Variation))
+            RenderFtwSettings();
         foreach (var group in MusicExpertCatalog.Parameters.Where(p => MusicModelVariants.SupportsParameter(_draft.Variation, p.Key)).GroupBy(p => p.Group))
         {
             _parameters.Children.Add(MusicWishUi.Text(L("Group." + group.Key), true));
             foreach (var parameter in group) AddParameter(parameter);
         }
         _parameters.Children.Add(MusicWishUi.Text(L("Managed")));
+    }
+
+    private void RenderFtwSettings()
+    {
+        var ftw = _draft.Ftw!;
+        _parameters.Children.Add(MusicWishUi.Text(_l("Music.Ftw.ExpertHint")));
+        var separate = MusicWishUi.Check(_l("Music.Ftw.SeparateLyrics"), ftw.SeparateLyricsGuidance, enabled =>
+        {
+            _draft = _draft with { Ftw = _draft.Ftw! with { SeparateLyricsGuidance = enabled } };
+            Render(); Changed();
+        });
+        separate.ToolTip = _l("Music.Ftw.SeparateLyricsHint");
+        AutomationProperties.SetAutomationId(separate, "Music.Expert.Ftw.SeparateLyrics");
+        _parameters.Children.Add(separate);
+        var lyrics = Entry("LyricsGuidance", "cfg_lyrics", Number(ftw.LyricsGuidance));
+        lyrics.IsEnabled = ftw.SeparateLyricsGuidance;
+        lyrics.TextChanged += (_, _) =>
+        {
+            if (!double.TryParse(lyrics.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value)
+                && !double.TryParse(lyrics.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)) value = double.NaN;
+            _draft = _draft with { Ftw = _draft.Ftw! with { LyricsGuidance = value } }; Changed();
+        };
+        var seed = Entry("ScoreSeed", "abc_seed", ftw.ScoreSeed?.ToString(CultureInfo.CurrentCulture) ?? "");
+        seed.ToolTip = _l("Music.Ftw.ScoreSeedHint");
+        seed.TextChanged += (_, _) =>
+        {
+            int? value = string.IsNullOrWhiteSpace(seed.Text) ? null
+                : int.TryParse(seed.Text, NumberStyles.None, CultureInfo.CurrentCulture, out var parsed) ? parsed : -1;
+            _draft = _draft with { Ftw = _draft.Ftw! with { ScoreSeed = value } }; Changed();
+        };
+
+        TextBox Entry(string key, string parameter, string value)
+        {
+            var title = _l("Music.Ftw." + key);
+            _parameters.Children.Add(MusicWishUi.Text(title + " (" + parameter + ")"));
+            var input = new TextBox { Text = value, MinWidth = 120, Padding = new(4), Margin = new(0, 0, 0, 6),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
+            AutomationProperties.SetAutomationId(input, "Music.Expert." + parameter);
+            AutomationProperties.SetName(input, title);
+            _parameters.Children.Add(input);
+            return input;
+        }
     }
     private void AddParameter(ExpertParameter p)
     {

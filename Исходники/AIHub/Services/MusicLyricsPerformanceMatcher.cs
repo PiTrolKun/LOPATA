@@ -18,8 +18,8 @@ internal static class MusicLyricsPerformanceMatcher
         var anchors = new List<Anchor>();
         var seen = new HashSet<int>();
         var tokens = raw.Select(word => Key(word.Text)).ToArray();
-        var support = checks.SelectMany(words => words).Where(word => word.StartSeconds is not null)
-            .ToLookup(word => Key(word.Text), StringComparer.Ordinal);
+        var support = checks.Select(words => words.Where(word => word.StartSeconds is not null)
+            .ToLookup(word => Key(word.Text), StringComparer.Ordinal)).ToArray();
         var pending = new List<MusicPerformedWord>();
         for (var position = 0; position < raw.Length;)
         {
@@ -98,7 +98,9 @@ internal static class MusicLyricsPerformanceMatcher
                 if (characters > 2000 || raw[i].StartSeconds - (raw[i - 1].EndSeconds ?? raw[i - 1].StartSeconds) > 1.5)
                     return false;
             }
-            return Similarity(phrase, position) >= Math.Ceiling(phrase.Length * .8);
+            var matches = Similarity(phrase, position);
+            return matches == phrase.Length || matches >= Math.Ceiling(phrase.Length * .8)
+                && Corroborated(raw.AsSpan(position, phrase.Length));
         }
 
         int Similarity(string[] phrase, int position)
@@ -112,26 +114,34 @@ internal static class MusicLyricsPerformanceMatcher
         void Flush()
         {
             if (pending.Count == 0) return;
-            var corroborated = pending.All(word => word.StartSeconds is { } start && support[Key(word.Text)].Any(candidate =>
-                Math.Abs((candidate.StartSeconds!.Value + (candidate.EndSeconds ?? candidate.StartSeconds.Value)) / 2 -
-                         (start + (word.EndSeconds ?? start)) / 2) <= .6));
-            var kind = corroborated || IsTimedPhrase(pending) ? MusicPerformedLine.Addition : MusicPerformedLine.Candidate;
-            entries.Add(Line(pending.ToArray(), kind));
+            var words = pending.ToArray();
+            var kind = Corroborated(words) ? MusicPerformedLine.Addition : MusicPerformedLine.Candidate;
+            entries.Add(Line(words, kind));
             pending.Clear();
         }
-    }
 
-    private static bool IsTimedPhrase(List<MusicPerformedWord> words)
-    {
-        if (words.Count < 2 || !words.Any(word => Key(word.Text).Count(char.IsLetter) >= 2)) return false;
-        var previousEnd = 0d;
-        foreach (var word in words)
+        bool Corroborated(ReadOnlySpan<MusicPerformedWord> words)
         {
-            if (word.StartSeconds is not { } start || word.EndSeconds is not { } end || start < previousEnd || end <= start)
-                return false;
-            previousEnd = end;
+            // Require one other pass to hear the same words in order at the same time.
+            foreach (var head in support)
+            {
+                var startAfter = double.NegativeInfinity;
+                var matched = 0;
+                foreach (var word in words)
+                {
+                    if (word.StartSeconds is not { } start || word.EndSeconds is not { } end || end <= start) break;
+                    var center = (start + end) / 2;
+                    var candidate = head[Key(word.Text)].FirstOrDefault(other =>
+                        other.StartSeconds!.Value > startAfter &&
+                        Math.Abs((other.StartSeconds.Value + (other.EndSeconds ?? other.StartSeconds.Value)) / 2 - center) <= .6);
+                    if (candidate is null) break;
+                    startAfter = candidate.StartSeconds!.Value;
+                    matched++;
+                }
+                if (matched == words.Length) return true;
+            }
+            return false;
         }
-        return true;
     }
 
     private static MusicPerformedLine Line(MusicPerformedWord[] words, string kind)

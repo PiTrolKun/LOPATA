@@ -69,7 +69,7 @@ public sealed record MusicYueRequest(string Style, string Lyrics, int LanguageSe
     public void Validate()
     {
         Expert?.Validate(); MusicLora.MusicLoraCatalog.Validate(Loras, EffectiveExpert.Variation);
-        var maximum = UseNativeDurationPolicy
+        var maximum = UseNativeDurationPolicy || MusicFtwCatalog.IsFtw(EffectiveExpert.Variation)
             ? MusicDurationPolicy.MaximumManualSeconds(EffectiveExpert.Variation, StudioRuntimeRevision)
             : MusicDurationPolicy.LegacySeconds;
         if (LanguageSeed < 0 || SoundSeed < 0 || DurationSeconds < 1 || DurationSeconds > maximum || PlanTokenLimit is < 32 or > 4096)

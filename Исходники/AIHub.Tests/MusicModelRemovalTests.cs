@@ -16,6 +16,7 @@ public sealed class MusicModelRemovalTests
     [DataRow(MusicAceCatalog.Variation)]
     [DataRow(MusicDiffRhythmCatalog.Variation)]
     [DataRow(MusicHeartMuLaCatalog.Variation)]
+    [DataRow(MusicFtwCatalog.Q6)]
     public void RealCatalogEachConnectedFamilyRemovesItsCompletePackageInTemporaryStorage(string variation)
     {
         using var fixture = new Fixture();
@@ -32,6 +33,47 @@ public sealed class MusicModelRemovalTests
         foreach (var card in cards) {
             Assert.IsFalse(File.Exists(Path.Combine(card.InstallDirectory, card.Files[0].RelativePath)));
             Assert.AreEqual(ManagedModelStatuses.FilesRemoved, fixture.Store.Load(card.ModelArtifactId)!.Status);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(MusicFtwCatalog.Q6, MusicFtwCatalog.Q8)]
+    [DataRow(MusicFtwCatalog.Q8, MusicFtwCatalog.Bf16)]
+    [DataRow(MusicFtwCatalog.Bf16, MusicFtwCatalog.Q6)]
+    public void FtwRemovalPreservesSharedInstallationsAndTheirVerification(string removed, string kept)
+    {
+        using var fixture = new Fixture();
+        var cards = MusicModelVariants.Cards(fixture.Models, removed);
+        var remainingWeights = MusicModelVariants.Cards(fixture.Models, kept)
+            .Single(card => card.ModelArtifactId == kept);
+        foreach (var card in cards.Append(remainingWeights)) {
+            var file = card.Files.Single();
+            var path = Path.Combine(card.InstallDirectory, file.RelativePath);
+            Fixture.Write(path);
+            card.Status = ManagedModelStatuses.Installed;
+            card.StoredBytes = new FileInfo(path).Length;
+            card.LastVerifiedAt = card.RuntimeVerifiedAt = DateTimeOffset.UtcNow;
+            file.VerifiedSizeBytes = card.StoredBytes;
+            file.VerifiedLastWriteTimeUtc = File.GetLastWriteTimeUtc(path);
+            fixture.Store.Upsert(card);
+        }
+
+        var preserved = cards.Where(card => card.ModelArtifactId != removed).Append(remainingWeights)
+            .ToDictionary(card => card.ModelArtifactId,
+                card => System.Text.Json.JsonSerializer.Serialize(fixture.Store.Load(card.ModelArtifactId)));
+        var service = new MusicModelRemovalService(fixture.Store, new NullModelUsageGuard(), cacheDirectories: _ => []);
+        var plan = service.Preview(removed, [fixture.Models]);
+        Assert.HasCount(2, plan.Preserved);
+        Assert.AreEqual(3L, service.Remove(plan));
+        var weights = fixture.Store.Load(removed)!;
+        Assert.AreEqual(ManagedModelStatuses.FilesRemoved, weights.Status);
+        Assert.AreEqual(0L, weights.StoredBytes);
+        Assert.IsNull(weights.LastVerifiedAt);
+        Assert.IsFalse(File.Exists(Path.Combine(weights.InstallDirectory, weights.Files.Single().RelativePath)));
+        foreach (var (id, before) in preserved) {
+            var after = fixture.Store.Load(id)!;
+            Assert.AreEqual(before, System.Text.Json.JsonSerializer.Serialize(after), id);
+            Assert.IsTrue(File.Exists(Path.Combine(after.InstallDirectory, after.Files.Single().RelativePath)), id);
         }
     }
 
