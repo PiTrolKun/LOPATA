@@ -18,6 +18,16 @@ SAGE_KERNEL = "sageattn_qk_int8_pv_fp16_cuda"
 LATENT_MODEL = "minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors"
 
 
+def pass_sigmas(sigmas, start, steps, primary):
+    segment = sigmas[start:start + steps + 1]
+    if start == 0 and primary:
+        index = int((segment[:-1] - segment[1:]).argmax().item()) + 1
+        midpoint = (segment[index - 1:index] + segment[index:index + 1]) / 2
+        import torch
+        return torch.cat((segment[:index], midpoint, segment[index:]))
+    return segment
+
+
 class DenoMontage(montage.NativeMontage):
     def __init__(self, request, job):
         super().__init__(request, job)
@@ -99,8 +109,9 @@ class DenoMontage(montage.NativeMontage):
                     if video["samples"].shape[-2:] != (height // 16, width // 16):
                         raise RuntimeError("H3 latent upscaler returned unexpected dimensions.")
                     latent = LTXVConcatAVLatent.execute(video, sound)[0]
-                montage.emit("deno-pass", index=shot["index"], offset=start, steps=steps, width=width, height=height)
-                latent = self.sampler.sample(noise, guider, sampler, sigmas[start:start + steps + 1], latent)[1]
+                segment = pass_sigmas(sigmas, start, steps, self.request["deno"].get("primary", False))
+                montage.emit("deno-pass", index=shot["index"], offset=start, steps=len(segment) - 1, width=width, height=height)
+                latent = self.sampler.sample(noise, guider, sampler, segment, latent)[1]
                 start += steps
             if self.sage_patch is not None and self.sage_calls == before:
                 raise RuntimeError("SageAttention did not run during H3 sampling.")

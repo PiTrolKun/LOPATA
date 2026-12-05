@@ -83,10 +83,20 @@ internal sealed record VideoH3Job(string ProjectId, string ArchivePath, string M
             hashInput.Append(JsonSerializer.Serialize(item with { Images = [] }));
             foreach (var image in item.Images) { using var input = File.OpenRead(image); hashInput.Append(Convert.ToHexString(SHA256.HashData(input))); }
         }
-        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(hashInput.ToString())));
+        var binding = hashInput.ToString();
+        var hash = InputHash(binding);
         var run = state.Runs.LastOrDefault(r => r.InputHash == hash && !r.Complete);
+        if (run is null && deno is { Quality: AIHub.Models.DenoQuality.None })
+        {
+            // A saved stock run can continue because the original passes are unchanged.
+            var previous = InputHash(binding.Replace(VideoH3DenoProfile.Pin().Sha256,
+                "5830C2968186FAE717ACF647FD6CD1BD5FA200CEB0B885480AD4D91AE168C40E", StringComparison.Ordinal));
+            run = state.Runs.LastOrDefault(r => r.InputHash == previous && !r.Complete);
+        }
         if (run is null) { run = new() { InputHash = hash, GenerationSeconds = 0 }; state.Runs.Add(run); }
         return new(project.Id, archive, root, connections, settings, items, run)
         { ModelId = modelId, Deno = deno, MaintenanceComfy = maintenanceComfy };
+
+        static string InputHash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     }
 }

@@ -214,11 +214,12 @@ public sealed class VideoUpscaleUiTests
                 dialog.UpdateLayout();
                 var choices = Descendants(dialog).OfType<Button>().Where(b =>
                     AutomationProperties.GetAutomationId(b).StartsWith("VideoUpscale.Mode.", StringComparison.Ordinal)).ToArray();
-                CollectionAssert.AreEqual(new[] { "Manual", "Balanced", "Heavy", "Deno" }, choices.Select(b =>
+                CollectionAssert.AreEqual(new[] { "Manual", "Balanced", "Heavy", "Deno", "Kandinsky" }, choices.Select(b =>
                     AutomationProperties.GetAutomationId(b)["VideoUpscale.Mode.".Length..]).ToArray());
-                Assert.IsTrue(choices[^1].ActualHeight > 0);
+                var deno = choices.Single(b => AutomationProperties.GetAutomationId(b) == "VideoUpscale.Mode.Deno");
+                Assert.IsTrue(deno.ActualHeight > 0);
                 CaptureWpf(dialog, Path.Combine(folder, "presets.png"));
-                choices[^1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                deno.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             }
             finally { if (dialog.IsVisible) dialog.Close(); }
         }, DispatcherPriority.Background);
@@ -236,12 +237,19 @@ public sealed class VideoUpscaleUiTests
         void Select(string id) => Find<CheckBox>(id).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         Assert.AreEqual("VideoUpscale.Settings", AutomationProperties.GetAutomationId(dialog));
         Assert.IsFalse(Descendants(dialog).OfType<System.Windows.Controls.ComboBox>().Any(), "No hidden dropdown choices");
-        Assert.AreEqual(8, Descendants(dialog).OfType<CheckBox>().Count(e => AutomationProperties.GetAutomationId(e).StartsWith("VideoUpscale.EngineChoice.")));
+        Assert.AreEqual(9, Descendants(dialog).OfType<CheckBox>().Count(e => AutomationProperties.GetAutomationId(e).StartsWith("VideoUpscale.EngineChoice.")));
+        Assert.IsNotNull(Find<CheckBox>("VideoUpscale.EngineChoice.Kandinsky"));
         var step = project.Steps.FirstOrDefault(s => s.Engine == UpscaleEngine.Scale) ?? project.Steps.Single();
         if (project.Mode == UpscaleMode.Deno)
         {
             Assert.IsTrue(Find<CheckBox>("VideoUpscale.EngineChoice.Deno").IsChecked == true);
             Assert.IsFalse(Descendants(dialog).OfType<CheckBox>().Any(e => AutomationProperties.GetAutomationId(e) == "VideoUpscale.Resolution.7680x4320"));
+            Select("VideoUpscale.EngineChoice.Scale");
+        }
+        if (project.Mode == UpscaleMode.Kandinsky)
+        {
+            Assert.IsTrue(Find<CheckBox>("VideoUpscale.EngineChoice.Kandinsky").IsChecked == true);
+            Assert.IsFalse(Descendants(dialog).OfType<CheckBox>().Any(e => AutomationProperties.GetAutomationId(e) == "VideoUpscale.Algorithm.bicubic"));
             Select("VideoUpscale.EngineChoice.Scale");
         }
         if (project.Mode == UpscaleMode.Manual) {
@@ -270,7 +278,7 @@ public sealed class VideoUpscaleUiTests
         var check = window.Dispatcher.InvokeAsync(() => {
             var dialog = window.OwnedWindows.OfType<Window>().Single(w => w.IsVisible);
             try {
-                Assert.AreEqual(8, Descendants(dialog).OfType<CheckBox>().Count());
+                Assert.AreEqual(9, Descendants(dialog).OfType<CheckBox>().Count());
                 Descendants(dialog).OfType<CheckBox>().Single(e => AutomationProperties.GetAutomationId(e) == "VideoUpscale.EngineChoice.Flash").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 Descendants(dialog).OfType<Button>().Single(e => AutomationProperties.GetAutomationId(e) == "VideoUpscale.AddSelectedStep").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             } finally { if (dialog.IsVisible) dialog.Close(); }

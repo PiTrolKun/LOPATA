@@ -47,6 +47,7 @@ internal sealed partial class ShortsControl : UserControl
     private readonly List<(FrameworkElement Element, string Key)> _localized = [];
     private Func<string, string> _localize;
     private ShortsDraft _draft;
+    private readonly DenoQualityOptions _denoQuality;
     private string _root = "";
     private int _connections;
     private double _songSeconds;
@@ -110,6 +111,8 @@ internal sealed partial class ShortsControl : UserControl
         _inputs.Children.Add(_imageRows);
         AddOutputSettings();
         _inputs.Children.Add(_fadeEnding);
+        _denoQuality = new(key => _localize(key), "Shorts.DenoQuality", quality => Edit(_draft with { DenoQuality = quality }));
+        _inputs.Children.Add(_denoQuality);
         AutomationProperties.SetAutomationId(_fadeEnding, "Shorts.FadeEnding");
         _localized.Add((_fadeEnding, "Shorts.FadeEnding"));
         _fadeEnding.Checked += (_, _) => ChangeFade(true);

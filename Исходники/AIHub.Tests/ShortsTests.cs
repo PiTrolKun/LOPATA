@@ -16,6 +16,19 @@ namespace AIHub.Tests;
 public sealed class ShortsTests
 {
     [TestMethod]
+    public void KandinskyReportsVerifiedFramesDuringUpscaling()
+    {
+        const string message = "{\"kind\":\"kandinsky-progress\",\"index\":25,\"total\":125}";
+        var progress = new ShortsProgress().Update(message);
+        Assert.AreEqual(ShortsStage.Upscale, progress.Stage);
+        Assert.AreEqual("DenoQuality.Frames", progress.Detail);
+        Assert.AreEqual(25, progress.Step);
+        Assert.AreEqual(125, progress.Steps);
+        Assert.AreEqual(progress, progress.Update(message.Replace("25,", "126,")));
+        Assert.AreEqual("DenoQuality.Assembling", progress.Update("DenoQuality.Assembling").Detail);
+    }
+
+    [TestMethod]
     public void ComponentBundleMatchesTheSelectedVariant()
     {
         using var files = new VideoPreparationTests.TestFiles();

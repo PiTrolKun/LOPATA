@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using AIHub.Models;
 
 namespace AIHub.Services.SongClip;
 
@@ -9,6 +10,9 @@ internal sealed record SongClipDenoSettings(int Width = 1920, int Height = 1080)
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Turbo { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public DenoQuality Quality { get; init; }
 
     internal bool UsesAcceleration => Accelerate || Turbo;
 }
@@ -23,7 +27,13 @@ internal static class SongClipDeno
     internal const string FinishWorker = "song_clip_deno_finish.py";
     internal static readonly SongClipDenoSettings[] Sizes = [new(1920, 1080), new(3840, 2160), new(1080, 1920), new(2160, 3840)];
 
-    internal static SongClipDenoSettings Output(SongClipSettings settings) => settings.Deno ?? new();
+    internal static SongClipDenoSettings Output(SongClipSettings settings)
+    {
+        var deno = settings.Deno ?? new();
+        return deno.Quality == DenoQuality.None ? deno : deno.Width < deno.Height
+            ? deno with { Width = 2160, Height = 3840 }
+            : deno with { Width = 3840, Height = 2160 };
+    }
     internal static bool Accelerated(SongClipAttempt attempt) =>
         attempt.Model == H3MusicRunner.ModelId && SongClipModes.IsDeno(attempt) && attempt.Settings.Deno?.UsesAcceleration == true;
     internal static bool IsTurbo(SongClipAttempt attempt) => Accelerated(attempt) && attempt.Settings.Deno?.Turbo == true;

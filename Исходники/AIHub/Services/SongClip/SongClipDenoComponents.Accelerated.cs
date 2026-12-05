@@ -8,6 +8,17 @@ internal static partial class SongClipDenoComponents
     internal const string SolSageId = "song-clip-deno-sol-sage";
     private const string TorchSource = "https://download.pytorch.org/whl/cu130/";
 
+    internal static async Task<string> PrepareKandinskyTorchAsync(ManagedModelArtifactCard card, CancellationToken token)
+    {
+        await Gate.WaitAsync(token);
+        try
+        {
+            await InstallAsync(card, ReadTrees("DenoSolTrees")[SolTorchId], token);
+            return PackageDirectory(card);
+        }
+        finally { Gate.Release(); }
+    }
+
     internal static ManagedModelArtifactCard[] AcceleratedCards(string root)
     {
         const string torch = "torch-2.10.0+cu130-cp312-cp312-win_amd64.whl";

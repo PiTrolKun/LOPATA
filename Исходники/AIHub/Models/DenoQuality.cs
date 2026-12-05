@@ -1,0 +1,9 @@
+namespace AIHub.Models;
+
+[Flags]
+public enum DenoQuality
+{
+    None = 0,
+    Primary = 1,
+    Kandinsky = 2
+}

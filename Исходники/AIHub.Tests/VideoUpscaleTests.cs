@@ -23,8 +23,13 @@ public sealed class VideoUpscaleTests
     {
         foreach (var mode in Enum.GetValues<UpscaleMode>()) {
             var p = new UpscaleProject { Mode = mode, Steps = UpscaleCatalog.Preset(mode) }; UpscaleCatalog.Validate(p);
-            Assert.AreEqual(mode == UpscaleMode.Deno ? UpscaleEngine.Deno : UpscaleEngine.Scale, p.Steps[^1].Engine);
-            Assert.AreEqual(3840, p.Steps[^1].Width);
+            var expected = mode switch
+            {
+                UpscaleMode.Deno => (UpscaleEngine.Deno, 3840, 2160),
+                UpscaleMode.Kandinsky => (UpscaleEngine.Kandinsky, 1920, 1080),
+                _ => (UpscaleEngine.Scale, 3840, 2160)
+            };
+            Assert.AreEqual(expected, (p.Steps[^1].Engine, p.Steps[^1].Width, p.Steps[^1].Height));
             if (mode == UpscaleMode.Heavy) { Assert.AreEqual(2, p.Steps.Count(s => s.Engine == UpscaleEngine.Flash)); Assert.AreEqual(.25, p.Steps[^2].Mix); }
         }
         var vertical = UpscaleCatalog.Preset(UpscaleMode.Deno, vertical: true).Single();

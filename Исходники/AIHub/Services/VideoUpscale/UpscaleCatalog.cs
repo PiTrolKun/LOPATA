@@ -48,6 +48,7 @@ internal static class UpscaleCatalog
         UpscaleMode.Heavy => [New(UpscaleEngine.Flash, 1920, 1080), New(UpscaleEngine.Scale, 2560, 1440),
             new() { Engine = UpscaleEngine.Flash, Width = 2560, Height = 1440, Mix = .25 }, New(UpscaleEngine.Scale, 3840, 2160)],
         UpscaleMode.Deno => [New(UpscaleEngine.Deno, vertical ? 2160 : 3840, vertical ? 3840 : 2160)],
+        UpscaleMode.Kandinsky => [New(UpscaleEngine.Kandinsky, vertical ? 1080 : 1920, vertical ? 1920 : 1080)],
         _ => [New(UpscaleEngine.Flash, 1920, 1080), New(UpscaleEngine.Scale, 3840, 2160)]
     };
     internal static UpscaleStep New(UpscaleEngine engine, int width = 3840, int height = 2160) => new() { Engine = engine, Width = width, Height = height };
@@ -58,6 +59,8 @@ internal static class UpscaleCatalog
             ? "encoded-parts-2/deno-1" : "encoded-parts-2";
         if (p.VisualEnhancerVersion == UpscaleComponents.VisualEnhancerCurrent && p.Steps.Any(s => s.Enabled && UpscaleComponents.UsesVisualEnhancer(s.Engine)))
             pipeline += "/visual-enhancer-27.5";
+        if (p.Steps.Any(s => s.Enabled && s.Engine == UpscaleEngine.Kandinsky))
+            pipeline += "/kandinsky-vsr-2/" + KandinskyVsr.Revision;
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             JsonSerializer.Serialize(new { Pipeline = pipeline, p.SourceSha256, p.Steps, p.Codec, p.BitrateMbps, p.CpuThreads, p.ChunkSeconds }))));
     }

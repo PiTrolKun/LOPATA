@@ -17,7 +17,13 @@ public sealed partial class ImageUtilityAiService
         if (string.Equals(Path.GetFullPath(inputPath), Path.GetFullPath(outputPngPath), StringComparison.OrdinalIgnoreCase)
             || File.Exists(outputPngPath)) throw new IOException("AI output must be a new separate file.");
         if (!IsReady(methodId)) throw new ImageUtilityException("ImageUtility.Ai.DownloadRequired");
-        var cards = Register(methodId); var card = cards.Single();
+        var cards = Register(methodId);
+        if (methodId == ImageUtilityAiCatalog.Kandinsky)
+        {
+            await ProcessKandinskyAsync(cards, inputPath, outputPngPath, parameters, progress, token);
+            return;
+        }
+        var card = cards.Single();
         await ManagedModelRuntimeAudit.VerifyAsync(_store, card.ModelArtifactId, token);
         await ComponentLicenseGate.EnsureAsync(methodId == "swinir"
             ? [card.ModelArtifactId, GigaEmbeddingInstallation.RuntimeLicenseId] : NativeLicenseIds(card, methodId), token);

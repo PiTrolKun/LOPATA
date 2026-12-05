@@ -22,7 +22,8 @@ internal sealed class VideoPreparationWindow : Window
     private int _attempt;
     internal VideoPreparationWindow(Window owner, Func<string, string> localize, string name,
         Func<bool, IProgress<ManagedModelDownloadProgress>, CancellationToken, Task<bool>> prepare, CancellationToken token,
-        string? details = null, IReadOnlyDictionary<string, string>? componentNames = null, FrameworkElement? choices = null)
+        string? details = null, IReadOnlyDictionary<string, string>? componentNames = null, FrameworkElement? choices = null,
+        bool autoVerify = true, bool autoDownload = false)
     {
         _prepare = prepare; _l = localize; _cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
         _componentNames = componentNames; _choices = choices;
@@ -43,7 +44,7 @@ internal sealed class VideoPreparationWindow : Window
         _download = MusicWishUi.Button(T("DownloadModels"), "VideoEditor.Preparation.Download", () => _ = ExecuteAsync(true));
         actions.Children.Add(_verify); actions.Children.Add(_download); actions.Children.Add(MusicWishUi.Button(T("CancelPreparation"), "VideoEditor.Preparation.Cancel", Close)); panel.Children.Add(actions);
         Content = details is null ? panel : new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Loaded += (_, _) => _ = ExecuteAsync(false);
+        if (autoVerify || autoDownload) Loaded += (_, _) => _ = ExecuteAsync(autoDownload);
         Closing += (_, e) => { if (_busy) { e.Cancel = true; _closing = true; _cancel.Cancel(); } };
         Closed += (_, _) => { _cancel.Cancel(); _cancel.Dispose(); };
     }

@@ -6,7 +6,7 @@ public static class ImageUtilityCatalog
 {
     public static IReadOnlyList<ImageUtilityMethod> Methods { get; } = new[]
     {
-        Method("real-esrgan", true), Method("real-cugan", true), Method("swinir", true),
+        Method("real-esrgan", true), Method("real-cugan", true), Method("swinir", true), Method(ImageUtilityAiCatalog.Kandinsky, true),
         Method("lanczos3"), Method("catmull-rom"), Method("mitchell"), Method("hq2x"),
         Method("bilinear"), Method("nearest"), Method("area")
     };
@@ -24,6 +24,7 @@ public static class ImageUtilityCatalog
         "real-esrgan" => new() { ["scale"] = "4", ["tile"] = "0", ["device"] = "auto", ["tta"] = "false", ["model"] = "realesrgan-x4plus", ["threads"] = "1:2:2" },
         "real-cugan" => new() { ["scale"] = "2", ["tile"] = "0", ["device"] = "auto", ["tta"] = "false", ["noise"] = "-1", ["model"] = "models-se", ["threads"] = "1:2:2", ["syncgap"] = "3" },
         "swinir" => new() { ["scale"] = "4", ["tile"] = "256", ["overlap"] = "32", ["device"] = "auto" },
+        ImageUtilityAiCatalog.Kandinsky => new() { ["creativity"] = "4" },
         _ => new()
     };
 

@@ -278,13 +278,19 @@ public sealed class ManagedModelAcquisitionService : IDisposable
     {
         EnsureEnoughSpaceForFile(file, targetPath);
         var partialPath = targetPath + ".part";
-        await _downloader.DownloadAsync(
-            card,
-            file,
-            targetPath,
-            completedBytes,
-            progress,
-            cancellationToken);
+        progress?.Report(new(card.ModelArtifactId, file.RelativePath,
+            completedBytes + SegmentedModelFileDownloader.GetPartialStoredBytes(targetPath, file.SizeBytes),
+            card.TotalBytes, 0, "connecting"));
+        try
+        {
+            await _downloader.DownloadAsync(card, file, targetPath, completedBytes, progress, cancellationToken);
+        }
+        catch (HttpRequestException error)
+        {
+            var host = new Uri(file.SourceUrl).Host;
+            throw new HttpRequestException(error.HttpRequestError,
+                $"{card.DisplayName} · {file.RelativePath} · {host}: {error.Message}", error, error.StatusCode);
+        }
         if (!await IsFileValidAsync(partialPath, file, cancellationToken))
         {
             DeletePartialArtifacts(targetPath);

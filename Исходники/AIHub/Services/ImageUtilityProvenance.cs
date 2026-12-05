@@ -21,7 +21,9 @@ internal static class ImageUtilityProvenance
         {
             Scenario = "image-utility/" + (options.FormatOnly ? "conversion" : "resize/" + method.Id),
             ModelHistory = ai ? "current-operation-recorded; prior-history-unknown" : "prior-history-unknown",
-            Models = ai ? [new(method.Id + "/" + variant, variant, "", "image upscaling; revision unknown")] : []
+            Models = !ai ? [] : method.Id == ImageUtilityAiCatalog.Kandinsky
+                ? [new(method.Id, "Kandinsky ImageSR 2.0", ImageUtilityAiCatalog.Artifacts.Single(a => a.MethodId == method.Id).Revision, "image super-resolution")]
+                : [new(method.Id + "/" + variant, variant, "", "image upscaling; revision unknown")]
         };
     }
 

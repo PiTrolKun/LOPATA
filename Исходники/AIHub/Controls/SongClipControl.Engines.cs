@@ -16,6 +16,7 @@ public sealed partial class SongClipControl
     private readonly WrapPanel _glitchOptions = new();
     private readonly WrapPanel _motionOptions = new();
     private readonly CheckBox _denoAccelerate = new(), _denoTurbo = new();
+    private DenoQualityOptions? _denoQuality;
     private bool _denoManualAcceleration;
     private TextBlock? _referenceHeading, _referenceUse, _promptHeading;
     private string _deviceSummary = "";
@@ -51,6 +52,10 @@ public sealed partial class SongClipControl
 
     private FrameworkElement BuildDenoOptions()
     {
+        var host = new DockPanel();
+        _denoQuality = new(key => _l(key), "SongClip.DenoQuality", ChangeDenoQuality);
+        DockPanel.SetDock(_denoQuality, Dock.Right);
+        host.Children.Add(_denoQuality);
         var row = new WrapPanel();
         foreach (var (option, id) in new[] { (_denoAccelerate, "DenoAccelerate"), (_denoTurbo, "DenoTurbo") })
         {
@@ -69,7 +74,18 @@ public sealed partial class SongClipControl
         _denoAccelerate.Unchecked += SaveManualAcceleration;
         _denoTurbo.Checked += ApplyTurbo;
         _denoTurbo.Unchecked += ApplyTurbo;
-        return row;
+        host.Children.Add(row);
+        return host;
+    }
+
+    private void ChangeDenoQuality(DenoQuality quality)
+    {
+        if (_loading || _busy || OwnOperation || !IsDeno) return;
+        _project.Settings.Deno = SongClipDeno.Output(_project.Settings) with { Quality = quality };
+        _loading = true;
+        try { LoadOutputSize(); }
+        finally { _loading = false; }
+        Checkpoint();
     }
 
     private void SaveManualAcceleration(object sender, RoutedEventArgs e)
@@ -111,6 +127,11 @@ public sealed partial class SongClipControl
         _glitchOptions.Visibility = HasSceneReferences ? Visibility.Collapsed : Visibility.Visible;
         _motionOptions.Visibility = IsMotion && !IsDeno ? Visibility.Visible : Visibility.Collapsed;
         _denoAccelerate.Visibility = _denoTurbo.Visibility = IsDeno ? Visibility.Visible : Visibility.Collapsed;
+        if (_denoQuality is { } quality)
+        {
+            quality.Visibility = IsDeno ? Visibility.Visible : Visibility.Collapsed;
+            quality.Refresh(_project.Settings.Deno?.Quality ?? DenoQuality.None);
+        }
         RefreshModePresentation();
         var hint = _l(ReferenceHintKey);
         if (_referenceHeading is not null)
@@ -146,7 +167,10 @@ public sealed partial class SongClipControl
         if (message is "Another background operation requires attention or is running." or "Music.Poetry.OtherOperation"
             or "Another model operation is active." or "Resume or discard the pending operation first.")
             return _l("SongClip.OtherOperation");
-        if (message.StartsWith("SongClip.", StringComparison.Ordinal) || message.StartsWith("VideoPrep.", StringComparison.Ordinal)) return _l(message);
+        if (message.StartsWith("SongClip.", StringComparison.Ordinal) || message.StartsWith("VideoPrep.", StringComparison.Ordinal)
+            || message.StartsWith("DenoQuality.", StringComparison.Ordinal)) return _l(message);
+        const string workerEvent = "[H3 event] ";
+        if (message.StartsWith(workerEvent + "{", StringComparison.Ordinal)) message = message[workerEvent.Length..];
         if (!message.StartsWith('{')) return message;
         try
         {

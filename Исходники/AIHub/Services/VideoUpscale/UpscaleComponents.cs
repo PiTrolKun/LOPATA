@@ -43,6 +43,8 @@ internal sealed class UpscaleComponents : IDisposable
         }
         if (project.Steps.Any(s => s.Enabled && s.Engine == UpscaleEngine.Deno))
             cards.Add(SongClipDenoComponents.VfxCard(root));
+        if (project.Steps.Any(s => s.Enabled && s.Engine == UpscaleEngine.Kandinsky))
+            cards.AddRange(KandinskyVsr.Cards(root));
         if (project.Steps.Any(s => s.Enabled && UsesVisualEnhancer(s.Engine)))
         {
             var (id, version, bytes, sha) = project.VisualEnhancerVersion switch
@@ -68,11 +70,13 @@ internal sealed class UpscaleComponents : IDisposable
         ModelsRoot = root, InstallDirectory = Path.Combine(root, "VideoUpscale", id, revision), Origin = ManagedModelOrigins.PredefinedScenario,
         Consumers = [new() { Id = "video_upscale", DisplayName = "Апскейл видео / Video upscale", Kind = "utility" }], Files = files };
     internal static string WeightId(UpscaleStep s) => "video-upscale-flash-" + s.Get("mode", "turbo") + (s.Get("precision", "int8_convrot") == "int8_convrot" ? "-int8" : "-float");
-    internal async Task<bool> PrepareAsync(string root, UpscaleProject project, bool download, IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
+    internal async Task<bool> PrepareAsync(string root, UpscaleProject project, bool download,
+        IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token, bool includeKandinsky = true)
     {
         using var audit = ComponentAudit.CaptureOperation();
         if (!Path.IsPathFullyQualified(root)) throw new InvalidOperationException("VideoEditor.StorageRequired");
-        var cards = Cards(root, project); await ComponentLicenseGate.EnsureAsync(cards.Select(c => c.ModelArtifactId).ToArray(), token);
+        var cards = Cards(root, project).Where(c => !KandinskyVsr.IsCard(c.ModelArtifactId)).ToArray();
+        await ComponentLicenseGate.EnsureAsync(cards.Select(c => c.ModelArtifactId).ToArray(), token);
         var ready = true;
         foreach (var card in cards) {
             var old = _store.Load(card.ModelArtifactId);
@@ -96,6 +100,8 @@ internal sealed class UpscaleComponents : IDisposable
                 }
             }
         }
+        if (includeKandinsky && project.Steps.Any(s => s.Enabled && s.Engine == UpscaleEngine.Kandinsky))
+            ready &= await KandinskyVsr.PrepareAsync(root, download, progress, token) is not null;
         return ready;
     }
     public void Dispose() => _download.Dispose();

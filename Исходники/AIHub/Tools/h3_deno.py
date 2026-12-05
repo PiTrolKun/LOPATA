@@ -110,10 +110,15 @@ class ProgressiveH3(NativeH3):
                 latent = self.concat.execute(video, audio)[0]
             stage_condition, latent, pins = self.apply_pins(item, parent, copy.deepcopy(conditioning), latent)
             self.emit("stage", text="sampling")
-            self.emit("deno-pass", offset=offset, steps=steps, width=width, height=height)
+            segment = sigmas[offset:offset + steps + 1]
+            if offset == 0 and self.request["Deno"].get("primary"):
+                index = int((segment[:-1] - segment[1:]).argmax().item()) + 1
+                midpoint = (segment[index - 1:index] + segment[index:index + 1]) / 2
+                segment = self.torch.cat((segment[:index], midpoint, segment[index:]))
+            self.emit("deno-pass", offset=offset, steps=len(segment) - 1, width=width, height=height)
             guider = sampler_nodes.BasicGuider().get_guider(self.model, stage_condition)[0]
             latent = sampler_nodes.SamplerCustomAdvanced().sample(
-                noise, guider, sampler, sigmas[offset:offset + steps + 1], latent,
+                noise, guider, sampler, segment, latent,
             )[1]
             offset += steps
         if self.sparse:

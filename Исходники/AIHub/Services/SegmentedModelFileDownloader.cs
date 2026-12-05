@@ -189,12 +189,7 @@ public sealed class SegmentedModelFileDownloader
         long offset,
         CancellationToken cancellationToken)
     {
-        using var request = CreateRequest(source);
-        request.Headers.Range = new RangeHeaderValue(offset, offset);
-        using var response = await _httpClient.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
+        using var response = await SendWithConnectionRetriesAsync(source, new(offset, offset), cancellationToken);
         if (response.StatusCode != HttpStatusCode.PartialContent)
         {
             return false;
@@ -218,15 +213,8 @@ public sealed class SegmentedModelFileDownloader
             throw new InvalidDataException("A segmented resume map exists, but the server no longer accepts range requests.");
         }
         var existingBytes = GetFileLength(partialPath);
-        using var request = CreateRequest(source);
-        if (existingBytes > 0)
-        {
-            request.Headers.Range = new RangeHeaderValue(existingBytes, null);
-        }
-        using var response = await _httpClient.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
+        var requestedRange = existingBytes > 0 ? new RangeHeaderValue(existingBytes, null) : null;
+        using var response = await SendWithConnectionRetriesAsync(source, requestedRange, cancellationToken);
         response.EnsureSuccessStatusCode();
         if (existingBytes > 0 && response.StatusCode == HttpStatusCode.OK)
         {
@@ -249,6 +237,27 @@ public sealed class SegmentedModelFileDownloader
         if (GetFileLength(partialPath) != expectedSize)
         {
             throw new EndOfStreamException("The model source closed before the expected file size was received.");
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendWithConnectionRetriesAsync(
+        Uri source, RangeHeaderValue? range, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using var request = CreateRequest(source);
+            request.Headers.Range = range;
+            try
+            {
+                return await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            }
+            catch (HttpRequestException error) when (attempt < MaximumAttempts && !cancellationToken.IsCancellationRequested
+                && error.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError
+                    or HttpRequestError.SecureConnectionError or HttpRequestError.ResponseEnded)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(attempt), cancellationToken);
+            }
         }
     }
 

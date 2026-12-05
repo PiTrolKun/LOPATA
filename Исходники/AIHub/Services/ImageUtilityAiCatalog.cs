@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using AIHub.Models;
+using AIHub.Services.VideoUpscale;
 
 namespace AIHub.Services;
 
@@ -20,7 +21,8 @@ public sealed class ImageUtilityAiArtifact
 
 public static class ImageUtilityAiCatalog
 {
-    public static bool IsAi(string id) => id is "real-esrgan" or "real-cugan" or "swinir";
+    internal const string Kandinsky = "kandinsky-imagesr-2";
+    public static bool IsAi(string id) => id is "real-esrgan" or "real-cugan" or "swinir" or Kandinsky;
     public static string StorageRoot
     {
         get
@@ -44,22 +46,25 @@ public static class ImageUtilityAiCatalog
     {
         if (!IsAi(methodId)) throw new ArgumentException("Unknown image AI method.", nameof(methodId));
         root ??= StorageRoot;
-        return Artifacts.Where(a => a.MethodId == methodId).Select(a => new ManagedModelArtifactCard
+        var cards = Artifacts.Where(a => a.MethodId == methodId).Select(a => new ManagedModelArtifactCard
         {
             ModelArtifactId = a.Id, DisplayName = a.Name, Family = "ImageUtility", Role = ManagedModelRoles.Tool,
-            RepositoryId = a.Repository, SourcePage = "https://github.com/" + a.Repository,
+            RepositoryId = a.Repository, SourcePage = methodId == Kandinsky ? a.Repository : "https://github.com/" + a.Repository,
             Revision = a.Revision, License = a.License, Provider = "Official release",
-            IsManaged = true, CanRemoveFiles = true, ModelsRoot = root, Format = "ZIP / PyTorch",
+            IsManaged = true, CanRemoveFiles = true, ModelsRoot = root, Format = methodId == Kandinsky ? "Safetensors" : "ZIP / PyTorch",
             InstallDirectory = Path.Combine(root, "ImageUtility", a.Id, a.Revision),
-            Origin = ManagedModelOrigins.PredefinedScenario, RuntimeBackend = methodId == "swinir" ? "PyTorch" : "ncnn Vulkan",
+            Origin = ManagedModelOrigins.PredefinedScenario, RuntimeBackend = methodId is "swinir" or Kandinsky ? "PyTorch" : "ncnn Vulkan",
             Consumers = [new() { Id = "image-utility", DisplayName = "Image utility", Kind = "utility" }],
             Files = a.Files.Select(f => new ManagedModelArtifactFile { RelativePath = f.RelativePath, Purpose = f.Purpose,
                 Sha256 = f.Sha256, SizeBytes = f.SizeBytes, SourceUrl = f.SourceUrl }).ToList()
         }).ToArray();
+        return methodId == Kandinsky ? [.. cards, .. KandinskyVsr.SharedRuntimeCards(root)] : cards;
     }
     public static IReadOnlyList<ImageUtilityAiSetting> Settings(string id)
     {
         var result = new List<ImageUtilityAiSetting>();
+        if (id == Kandinsky)
+            return [Setting("creativity", "KandinskyCreativity", "4", ["0", "1", "2", "3", "4", "5", "6", "7", "8"])];
         if (id == "real-esrgan")
         {
             result.Add(Setting("model", "EsrganModel", "realesrgan-x4plus", ["realesrgan-x4plus", "realesrgan-x4plus-anime", "realesr-animevideov3"]));

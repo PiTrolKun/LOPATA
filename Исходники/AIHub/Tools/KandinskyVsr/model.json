@@ -1,0 +1,65 @@
+[
+  {
+    "RelativePath": "Kandinsky-6.0-VSR-2.0-distilled2steps-Q8_0.gguf",
+    "SourceUrl": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-GGUF/resolve/5932d05392420b67c1dac144d74212c442f0079e/Kandinsky-6.0-VSR-2.0-distilled2steps-Q8_0.gguf",
+    "SizeBytes": 1517321824,
+    "Sha256": "c89c35dfcf858cd72c494adad7561a456b1641681b628f7c85ebf1e9f180ea75",
+    "Purpose": "model"
+  },
+  {
+    "RelativePath": "README.md",
+    "SourceUrl": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-GGUF/resolve/5932d05392420b67c1dac144d74212c442f0079e/README.md",
+    "SizeBytes": 7830,
+    "Sha256": "1dc4a61d218d53736a4a5eb23936292eb46e82f82441595d380e343d15c59252",
+    "Purpose": "model"
+  },
+  {
+    "RelativePath": "latent_upscaler/config.json",
+    "SourceUrl": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-GGUF/resolve/5932d05392420b67c1dac144d74212c442f0079e/latent_upscaler/config.json",
+    "SizeBytes": 2258,
+    "Sha256": "a459869598068c6f075c19b9fbb8ebaf62b24b8db848d49640949eaa3726f636",
+    "Purpose": "model"
+  },
+  {
+    "RelativePath": "latent_upscaler/diffusion_pytorch_model.safetensors",
+    "SourceUrl": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-GGUF/resolve/5932d05392420b67c1dac144d74212c442f0079e/latent_upscaler/diffusion_pytorch_model.safetensors",
+    "SizeBytes": 7308101968,
+    "Sha256": "ee43faf02cda418cf368a9c391e27f90045b440d16088ad0c3d1a04b763dcd91",
+    "Purpose": "model"
+  },
+  {
+    "RelativePath": "model_index.json",
+    "SourceUrl": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-GGUF/resolve/5932d05392420b67c1dac144d74212c442f0079e/model_index.json",
+    "SizeBytes": 359,
+    "Sha256": "74ab5c1f007a9cb73d11745d1b0562b71ba44d02cb3c5f6f6724fd7168248d74",
+    "Purpose": "model"
+  },
+  {
+    "RelativePath": "scheduler/scheduler_config.json",
+    "SourceUrl": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-GGUF/resolve/5932d05392420b67c1dac144d74212c442f0079e/scheduler/scheduler_config.json",
+    "SizeBytes": 231,
+    "Sha256": "87ee87edb6683c2044bca8776d40fd8d3ee55f03e4b5a347f01b0f79d05fb99f",
+    "Purpose": "model"
+  },
+  {
+    "RelativePath": "transformer/config.json",
+    "SourceUrl": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-GGUF/resolve/5932d05392420b67c1dac144d74212c442f0079e/transformer/config.json",
+    "SizeBytes": 1214,
+    "Sha256": "9771f94254e0772531d2dec4ce7eb5781a883733d0be79dc1f6e18ff2f8e9509",
+    "Purpose": "model"
+  },
+  {
+    "RelativePath": "vae/config.json",
+    "SourceUrl": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-GGUF/resolve/5932d05392420b67c1dac144d74212c442f0079e/vae/config.json",
+    "SizeBytes": 569,
+    "Sha256": "48e9f4a5f8e911d6abf37126d46de0527e9b32c97df150b0eed046bbeb5d6f9c",
+    "Purpose": "model"
+  },
+  {
+    "RelativePath": "vae/diffusion_pytorch_model.safetensors",
+    "SourceUrl": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-GGUF/resolve/5932d05392420b67c1dac144d74212c442f0079e/vae/diffusion_pytorch_model.safetensors",
+    "SizeBytes": 3477800286,
+    "Sha256": "76460024619d6be1618bea3d676b0164f597106f0a518cae306f71b66433266e",
+    "Purpose": "model"
+  }
+]

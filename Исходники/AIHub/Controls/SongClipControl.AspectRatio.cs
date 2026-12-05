@@ -49,7 +49,8 @@ public sealed partial class SongClipControl
         {
             var saved = SongClipDeno.Output(_project.Settings);
             var size = new FrameSize(saved.Width, saved.Height, true);
-            _size.ItemsSource = DenoOutputSizes;
+            _size.ItemsSource = saved.Quality == AIHub.Models.DenoQuality.None ? DenoOutputSizes
+                : DenoOutputSizes.Where(option => Math.Max(option.Width, option.Height) == 3840).ToArray();
             _size.SelectedItem = DenoOutputSizes.Contains(size) ? size : DenoOutputSizes[0];
             return;
         }

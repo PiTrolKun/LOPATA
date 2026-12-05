@@ -13,8 +13,7 @@ public static class ComponentAuditFailures
     private static DateTime _lastNotice;
     public static event Action<Exception>? Failure;
 
-    internal static bool IsWorkConflict(string reason) => reason is "Music.Poetry.OtherOperation"
-        or "Another background operation requires attention or is running." or "Another model operation is active.";
+    internal static bool IsWorkConflict(string reason) => BackgroundWorkNotice.IsConflict(reason);
 
     public static bool IsEligible(Exception error)
     {

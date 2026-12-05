@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json.Serialization;
+using AIHub.Models;
 
 namespace AIHub.Services.VideoPreparation;
 
@@ -15,6 +16,8 @@ public sealed class VideoH3Settings
     public bool DenoAccelerate { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool DenoTurbo { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public DenoQuality DenoQuality { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int DenoSteps { get; set; }
     public double TargetSeconds { get; set; }

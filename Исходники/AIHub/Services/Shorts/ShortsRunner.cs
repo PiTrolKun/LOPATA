@@ -32,6 +32,8 @@ internal static class ShortsRunner
         }
 
         report("Shorts.Preparing");
+        var kandinsky = job.Description is null ? null
+            : await KandinskyVsr.ForDenoAsync(job.Quality, job.ModelsRoot, report, token);
         using var capacity = ManagedWorkStorage.Current.Reserve(
             ManagedWorkStorage.Current.Temporary("Shorts"), (long)Math.Ceiling(job.OutputSeconds * 32 * 1024 * 1024), temporary: true);
         if (job.SourceSha256 is null)
@@ -45,7 +47,8 @@ internal static class ShortsRunner
         else if (await UpscaleMediaTools.Hash(job.SourcePath(), token) != job.SourceSha256)
             throw new InvalidDataException("Shorts.InvalidResult");
 
-        await PublishAsync(job, job.SourcePath(), report, token);
+        await PublishAsync(job, job.SourcePath(), report, token, kandinsky,
+            () => GenerationHistory.MeasurePublication(ShortsJob.Kind) ?? watch.Elapsed.TotalSeconds);
         ReleaseWorkingMedia(job);
         OwnedProcessRegistry.Log("shorts_result_ready", "Shorts", detail: $"{job.Id} {watch.Elapsed.TotalSeconds:F1}s");
         return job.Output;
@@ -98,7 +101,8 @@ internal static class ShortsRunner
         await VideoH3Runner.RunAsync(request, project, () => { job.Save(); return Task.CompletedTask; }, report, token, preview: preview);
     }
 
-    internal static async Task PublishAsync(ShortsJob job, string source, Action<string> report, CancellationToken token)
+    internal static async Task PublishAsync(ShortsJob job, string source, Action<string> report, CancellationToken token,
+        KandinskyVsr? kandinsky = null, Func<double>? elapsed = null)
     {
         var stage = Stopwatch.StartNew();
         OutputProvenance original;
@@ -116,19 +120,25 @@ internal static class ShortsRunner
             if (job.Description?.Deno is not null)
             {
                 report("SongClip.DenoFinishing");
-                var finished = await ShortsDenoFinish.RunAsync(job, source, crop, report, token);
+                kandinsky ??= await KandinskyVsr.ForDenoAsync(job.Quality, job.ModelsRoot, report, token);
+                var finished = await ShortsDenoFinish.RunAsync(job, source, crop, report, token, kandinsky);
                 source = finished.File;
                 original = original with { Models = [.. original.Models, finished.Model] };
+                if (kandinsky is not null) original = original with { Models = [.. original.Models, KandinskyVsr.Model] };
+                if (job.Quality.HasFlag(DenoQuality.Primary))
+                    original = original with { ModelHistory = original.ModelHistory + "; additional first-pass step" };
             }
             using var probe = await VideoRuntime.ProbeAsync(source, token);
             var video = Stream(probe.RootElement, "video");
-            if (video.GetProperty("width").GetInt32() != ShortsJob.Width ||
-                video.GetProperty("height").GetInt32() != ShortsJob.Height)
+            if (video.GetProperty("width").GetInt32() != job.OutputWidth ||
+                video.GetProperty("height").GetInt32() != job.OutputHeight)
                 throw new InvalidDataException("Shorts.InvalidResult");
             var canCopy = !job.FadeEnding && video.GetProperty("nb_frames").GetString() == job.OutputFrames.ToString(CultureInfo.InvariantCulture)
                 && double.TryParse(probe.RootElement.GetProperty("format").GetProperty("duration").GetString(),
                     NumberStyles.Float, CultureInfo.InvariantCulture, out var duration) && Math.Abs(duration - job.OutputSeconds) <= .001;
             report("Shorts.Exporting");
+            if (job.Quality != DenoQuality.None && elapsed is not null)
+                original = original with { GenerationSeconds = elapsed() };
             await ExportAsync(job, source, "", original, null, token, direct: canCopy);
             return;
         }
@@ -165,7 +175,7 @@ internal static class ShortsRunner
         args.AddRange(pipe ? ShortsFadePipe.InputArguments : ["-i", dlss?.File ?? source]);
         if (dlss is not null) args.AddRange(["-i", source]);
         var normalize = (dlss is null && crop.Length > 0 ? crop + "," : "") +
-            $"scale={ShortsJob.Width}:{ShortsJob.Height}:flags=lanczos,setsar=1,fps={ShortsJob.Fps},format=yuv420p";
+            $"scale={job.OutputWidth}:{job.OutputHeight}:flags=lanczos,setsar=1,fps={ShortsJob.Fps},format=yuv420p";
         var videoFilter = pipe ? "setsar=1" : normalize;
         if (job.FadeEnding)
         {
@@ -177,7 +187,7 @@ internal static class ShortsRunner
         args.AddRange(["-map", "0:v:0", "-map", dlss is null ? "0:a:0?" : "1:a:0?",
             "-map_metadata", "-1", "-t", job.OutputSeconds.ToString("0.#########", CultureInfo.InvariantCulture)]);
         args.AddRange(direct ? ["-c", "copy"] : ["-vf", videoFilter, "-c:v", "libopenh264",
-            "-b:v", "12M", "-c:a", "aac", "-b:a", "192k"]);
+            "-b:v", job.OutputWidth > ShortsJob.Width ? "32M" : "12M", "-c:a", "aac", "-b:a", "192k"]);
         args.AddRange([
             "-metadata", "encoded_by=LOPATA " + facts.ProgramVersion, "-metadata", "LOPATA_VIDEO=" + facts.Json(),
             "-metadata", "LOPATA_OPERATION=" + job.Id, "-movflags", "+faststart+use_metadata_tags", staging]);
@@ -294,8 +304,8 @@ internal static class ShortsRunner
         if (!format.TryGetProperty("duration", out var duration) ||
             !double.TryParse(duration.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) ||
             !double.IsFinite(seconds) || seconds > ShortsJob.MaximumSeconds || Math.Abs(seconds - job.OutputSeconds) > .001
-            || video.ValueKind != JsonValueKind.Object || video.GetProperty("width").GetInt32() != ShortsJob.Width
-            || video.GetProperty("height").GetInt32() != ShortsJob.Height || video.GetProperty("codec_name").GetString() != "h264"
+            || video.ValueKind != JsonValueKind.Object || video.GetProperty("width").GetInt32() != job.OutputWidth
+            || video.GetProperty("height").GetInt32() != job.OutputHeight || video.GetProperty("codec_name").GetString() != "h264"
             || video.GetProperty("avg_frame_rate").GetString() != "24/1"
             || !video.TryGetProperty("nb_frames", out var frames) || frames.GetString() != job.OutputFrames.ToString(CultureInfo.InvariantCulture)
             || audio.ValueKind != JsonValueKind.Object || audio.GetProperty("codec_name").GetString() != "aac"

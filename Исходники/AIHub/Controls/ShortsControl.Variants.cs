@@ -52,6 +52,8 @@ internal sealed partial class ShortsControl
         _standardVariant.Visibility = _denoVariant.Visibility = _draft.FromSong ? Visibility.Collapsed : Visibility.Visible;
         _denoAcceleration.Visibility = !_draft.FromSong && _draft.UseDeno ? Visibility.Visible : Visibility.Collapsed;
         _denoTurbo.Visibility = _draft.FromSong || _draft.UseDeno ? Visibility.Visible : Visibility.Collapsed;
+        _denoQuality.Visibility = _denoTurbo.Visibility;
+        _denoQuality.Refresh(_draft.DenoQuality);
         UpdateAccelerationControls();
     }
 

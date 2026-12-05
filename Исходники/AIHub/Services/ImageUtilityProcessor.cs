@@ -131,7 +131,14 @@ public sealed partial class ImageUtilityProcessor : IImageUtilityProcessor
                 var normalized = Path.Combine(scratch, "input.png");
                 await RunAsync([source, "-auto-orient", "-colorspace", "sRGB", "-depth", "8", "PNG32:" + normalized], token);
                 input = Path.Combine(scratch, "upscaled.png");
-                await _ai.ProcessAsync(method.Id, normalized, input, options.Parameters, progress, token);
+                IReadOnlyDictionary<string, string> parameters = options.Parameters;
+                if (method.Id == ImageUtilityAiCatalog.Kandinsky)
+                    parameters = new Dictionary<string, string>(options.Parameters)
+                    {
+                        ["target-width"] = size.Width.ToString(CultureInfo.InvariantCulture),
+                        ["target-height"] = size.Height.ToString(CultureInfo.InvariantCulture)
+                    };
+                await _ai.ProcessAsync(method.Id, normalized, input, parameters, progress, token);
                 if (!File.Exists(input)) throw new ImageUtilityException("ImageUtility.Error.NoResult", retryable: true);
             }
             var arguments = new List<string> { input, "-auto-orient" };

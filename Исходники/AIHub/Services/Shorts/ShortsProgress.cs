@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AIHub.Services.VideoUpscale;
 
 namespace AIHub.Services.Shorts;
 
@@ -10,6 +11,11 @@ internal sealed record ShortsProgress(ShortsStage Stage = ShortsStage.Prepare, s
     internal ShortsProgress Update(string message)
     {
         if (message == "Shorts.Preparing") return new();
+        if (message == "DenoQuality.Preparing" || message.StartsWith("Kandinsky · ", StringComparison.Ordinal))
+            return new(ShortsStage.Prepare, message);
+        if (message.StartsWith("DenoQuality.", StringComparison.Ordinal)) return new(ShortsStage.Upscale, message);
+        if (KandinskyFrameProgress.TryRead(message, out var frames))
+            return new(ShortsStage.Upscale, "DenoQuality.Frames", Step: frames.Processed, Steps: frames.Total);
         if (message is "Shorts.Upscaling" or "Shorts.Dlss" or "Shorts.SoftwareScale")
             return new(ShortsStage.Upscale, message);
         if (message == "Shorts.Exporting") return new(ShortsStage.Save, message);

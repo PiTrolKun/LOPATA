@@ -3,8 +3,10 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using AIHub.Models;
 using AIHub.Services.SongClip;
 using AIHub.Services.VideoEditor;
+using AIHub.Services.VideoUpscale;
 
 namespace AIHub.Services.VideoPreparation;
 
@@ -37,6 +39,8 @@ internal static class VideoH3Runner
         var environment = await VideoH3Runtime.PrepareAsync(job.ModelsRoot, job.Connections, token, log, library, lite,
             device: job.Deno is null ? "auto" : "cuda", deno: job.Deno is not null, maintenanceComfy: job.MaintenanceComfy);
         var profile = job.Deno;
+        var kandinsky = profile is { Output: > 0 } && !probeOnly && job.Settings.RunMode != "review"
+            ? await KandinskyVsr.ForDenoAsync(profile.Quality, job.ModelsRoot, log, token) : null;
         if (profile?.Turbo == true) log("VideoPrep.H3DenoTurboActive");
         var deno = profile is not null
             ? await SongClipDenoComponents.PrepareRuntimeAsync(job.ModelsRoot, job.Connections, environment.Python, profile.UsesAcceleration, log, token)
@@ -76,7 +80,8 @@ internal static class VideoH3Runner
             {
                 torch = deno.AcceleratedTorch, kjNodes = environment.KjNodes,
                 libraries = deno.Attention.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries),
-                passes = job.Deno!.Passes(job.Settings)
+                passes = job.Deno!.Passes(job.Settings),
+                primary = job.Deno.Quality.HasFlag(DenoQuality.Primary)
             },
             ModelFolders = VideoH3Profile.Folders(environment, lite, deno is not null),
             Models = VideoH3Profile.Models(lite)
@@ -197,7 +202,7 @@ internal static class VideoH3Runner
                 var artifact = source.GetProperty("files").Deserialize<WorkerFile[]>()!.Single(file => file.RelativePath == video);
                 var raw = RuntimeFileAudit.Contained(output, video);
                 await VerifyFile(raw, artifact.Size, artifact.Sha256, token);
-                var final = await VideoH3DenoFinish.WorkshopAsync(job, environment.Python, deno!, directory, raw, elapsed, log, token);
+                var final = await VideoH3DenoFinish.WorkshopAsync(job, environment.Python, deno!, directory, raw, elapsed, log, token, kandinsky);
                 var name = Path.GetFileName(final.File);
                 var receipt = new WorkerFile(name, new FileInfo(final.File).Length, await H3MontageBinding.HashAsync(final.File, token));
                 await AcceptFile(receipt, job.Run, project, output, token);

@@ -1,5 +1,6 @@
 using System.Windows.Controls;
 using System.Windows.Threading;
+using AIHub.Services.VideoUpscale;
 
 namespace AIHub.Controls;
 
@@ -39,9 +40,19 @@ public sealed partial class SongClipControl
             _pendingFraction = 0;
         }
 
-        var lines = messages.Select(message => ToJournalLine(FormatEngineProgress(message))).ToArray();
-        if (!preserveStage) _stage = lines[^1];
-        AppendJournalLines(lines);
+        var lines = new List<string>(messages.Length);
+        foreach (var message in messages)
+        {
+            if (KandinskyFrameProgress.TryRead(message, out var frames))
+            {
+                if (!preserveStage) _stage = frames.Format(_l);
+                continue;
+            }
+            var line = ToJournalLine(FormatEngineProgress(message));
+            lines.Add(line);
+            if (!preserveStage) _stage = line;
+        }
+        if (lines.Count > 0) AppendJournalLines(lines.ToArray());
         if (!preserveStage) UpdateStatus();
     }
 

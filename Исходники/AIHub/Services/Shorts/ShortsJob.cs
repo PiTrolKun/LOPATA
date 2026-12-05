@@ -27,6 +27,8 @@ internal sealed record ShortsDraft(bool FromSong = false, int Seconds = 15, stri
     public bool AccelerateDeno { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool TurboDeno { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public DenoQuality DenoQuality { get; init; }
     internal ShortsReference[] Images => References ?? [];
     internal double SongSeconds => (ExcerptFrames ?? Seconds * ShortsJob.Fps) / (double)ShortsJob.Fps;
 }
@@ -46,6 +48,9 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public string? VisualEnhancerVersion { get; init; }
     internal int OutputFrames => (FromSong ? ExcerptFrames : null) ?? Seconds * Fps;
+    internal DenoQuality Quality => Song?.Settings.Deno?.Quality ?? Description?.Deno?.Quality ?? DenoQuality.None;
+    internal int OutputWidth => Quality == DenoQuality.None ? Width : Width * 2;
+    internal int OutputHeight => Quality == DenoQuality.None ? Height : Height * 2;
     internal double OutputSeconds => OutputFrames / (double)Fps;
     private const int FastPassSeconds = 5, FastSteps = 8;
     // VideoH3's native runner accepts at most four image references.
@@ -108,7 +113,7 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
                     Width = Width, Height = Height, Fps = Fps,
                     Prompt = "Create a vertical music video for this excerpt. Cut to the rhythm. Each supplied image represents the named song performer.",
                     Motion = new() { Mode = SongClipDeno.Mode },
-                    Deno = new(Width, Height) { Accelerate = true, Turbo = profile.Turbo }
+                    Deno = new(Width, Height) { Accelerate = true, Turbo = profile.Turbo, Quality = draft.DenoQuality }
                 }, modelsRoot, connections)
             { Model = H3MusicRunner.ModelId, PlanningVersion = SongClipVisualProtocol.Version,
                 TimingVersion = 1, ConfirmedTiming = confirmed, References = [.. owned], MaintenanceComfy = profile.MaintenanceComfy };
@@ -117,7 +122,7 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
         }
         else
         {
-            var deno = profile.Deno ? new VideoH3DenoProfile(draft.AccelerateDeno) { Turbo = profile.Turbo } : null;
+            var deno = profile.Deno ? new VideoH3DenoProfile(draft.AccelerateDeno) { Turbo = profile.Turbo, Quality = draft.DenoQuality } : null;
             var settings = new VideoH3Settings
             {
                 Aspect = "9:16", Width = deno?.Width ?? NativeWidth, Height = deno?.Height ?? NativeHeight,

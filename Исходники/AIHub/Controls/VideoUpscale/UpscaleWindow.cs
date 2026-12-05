@@ -94,6 +94,18 @@ internal sealed partial class UpscaleWindow : Window
     {
         try { await action(); }
         catch (OperationCanceledException) { if (!_closed) _status.Text = T("Cancelled"); }
-        catch (Exception error) { VideoErrors.Report(error); Ready.TrySetException(error); if (!_closed) { var key = error.Message.Split([':', ' ', '('])[0]; _status.Text = _l(key); _log.AppendText(error + Environment.NewLine); MessageBox.Show(this, _status.Text, T("Title"), MessageBoxButton.OK, MessageBoxImage.Warning); } }
+        catch (Exception error)
+        {
+            VideoErrors.Report(error);
+            Ready.TrySetException(error);
+            if (_closed) return;
+            var firstLine = error.Message.Split(['\r', '\n'], 2)[0];
+            var key = firstLine.Split([':', ' ', '('], 2)[0];
+            var localized = _l(key);
+            _status.Text = BackgroundWorkNotice.IsConflict(firstLine) ? _l(BackgroundWorkNotice.Key)
+                : localized != key ? localized : firstLine;
+            _log.AppendText(error + Environment.NewLine);
+            MessageBox.Show(this, _status.Text, T("Title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 }

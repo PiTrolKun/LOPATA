@@ -62,6 +62,33 @@ public sealed class BackgroundOperationTests
     { Kind = "test.queue", Title = "Queue", Input = JsonSerializer.SerializeToElement(new[] { "first", "second" }), ElapsedSeconds = elapsed };
 
     [TestMethod]
+    public async Task BusyNoticeNamesTheBlockingTaskAndDistinguishesRunningFromWaitingForAChoice()
+    {
+        var controller = new BackgroundOperationController(Store);
+        var choice = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var input = Input() with { Kind = "video.shorts", Title = "Shorts" };
+        var work = controller.RunAsync<int>(input, async _ =>
+        {
+            await choice.Task;
+            throw new BackgroundOperationWaitingException("continue");
+        }, () => Task.CompletedTask, CancellationToken.None);
+        var localization = new LocalizationService();
+        localization.Load("en");
+        try
+        {
+            var running = BackgroundWorkNotice.Format(controller.BlockingState, localization.T);
+            StringAssert.Contains(running, "Shorts");
+            StringAssert.Contains(running, "is running");
+            Assert.IsFalse(ComponentAuditFailures.IsEligible(new InvalidOperationException(BackgroundWorkNotice.Key)));
+        }
+        finally { choice.TrySetResult(); }
+        await Assert.ThrowsExactlyAsync<BackgroundOperationWaitingException>(() => work);
+        var waiting = BackgroundWorkNotice.Format(controller.BlockingState, localization.T);
+        StringAssert.Contains(waiting, "Shorts");
+        StringAssert.Contains(waiting, "choose Resume or Stop");
+    }
+
+    [TestMethod]
     public async Task GenerationHistoryRetainsStartAfterRestartAndExcludesAuxiliaryWork()
     {
         var controller = new BackgroundOperationController(Store);

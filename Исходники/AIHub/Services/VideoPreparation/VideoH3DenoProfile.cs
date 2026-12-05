@@ -12,6 +12,8 @@ internal sealed record VideoH3DenoProfile(bool Accelerate)
     public int Output { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Turbo { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public DenoQuality Quality { get; init; }
     internal bool UsesAcceleration => Accelerate || Turbo;
     internal int Width => 288;
     internal int Height => 512;
@@ -21,7 +23,8 @@ internal sealed record VideoH3DenoProfile(bool Accelerate)
     internal const string Resource = "AIHub.H3Deno";
 
     internal static VideoH3DenoProfile? FromSettings(VideoH3Settings settings) => settings.DenoOutput == 0 ? null
-        : new(settings.DenoAccelerate) { Output = settings.DenoOutput, Turbo = settings.DenoTurbo };
+        : new(settings.DenoAccelerate) { Output = settings.DenoQuality == DenoQuality.None ? settings.DenoOutput : 2160,
+            Turbo = settings.DenoTurbo, Quality = settings.DenoQuality };
 
     internal VideoH3DenoPass[] Passes(VideoH3Settings settings)
     {

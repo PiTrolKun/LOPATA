@@ -11,6 +11,7 @@ namespace AIHub;
 public partial class MainWindow
 {
     private bool _emergencyStopRunning, _emergencyStopAttention;
+    private string? _blockedWorkStatus;
 
     private void InitializeEmergencyStop()
     {
@@ -20,6 +21,7 @@ public partial class MainWindow
             if (!Dispatcher.HasShutdownStarted) Dispatcher.BeginInvoke(() =>
             {
                 if (!controller.BlocksNewWork || _emergencyStopRunning) return;
+                StatusText.Text = _blockedWorkStatus = L(BackgroundWorkNotice.Key);
                 _emergencyStopAttention = true;
                 RefreshEmergencyStopWarning();
             });
@@ -42,7 +44,12 @@ public partial class MainWindow
 
     private void RefreshEmergencyStopWarning()
     {
-        if (_backgroundOperations?.BlocksNewWork != true) _emergencyStopAttention = false;
+        if (_backgroundOperations?.BlocksNewWork != true)
+        {
+            _emergencyStopAttention = false;
+            if (_blockedWorkStatus is not null && StatusText.Text == _blockedWorkStatus) StatusText.Text = "";
+            _blockedWorkStatus = null;
+        }
         if (_emergencyStopAttention && !_emergencyStopRunning)
         {
             if (EmergencyStopButton.Effect is null)

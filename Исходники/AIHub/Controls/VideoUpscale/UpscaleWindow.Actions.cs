@@ -37,6 +37,9 @@ internal sealed partial class UpscaleWindow
             if (fresh.Mode == UpscaleMode.Deno && fresh.Steps is [var deno] && deno.Engine == UpscaleEngine.Deno
                 && (deno.Width, deno.Height) is (3840, 2160) or (2160, 3840))
                 (deno.Width, deno.Height) = media.Height > media.Width ? (2160, 3840) : (3840, 2160);
+            if (fresh.Mode == UpscaleMode.Kandinsky && fresh.Steps is [var kandinsky] && kandinsky.Engine == UpscaleEngine.Kandinsky
+                && (kandinsky.Width, kandinsky.Height) is (1920, 1080) or (1080, 1920) && !_project.ExternalAgentProject)
+                (kandinsky.Width, kandinsky.Height) = media.Height > media.Width ? (1080, 1920) : (1920, 1080);
             if (_project.ExternalAgentProject && _project.Source.Length == 0 && File.Exists(UpscaleStore.ProjectPath(_project.Id)))
             {
                 fresh.Id = _project.Id;
@@ -154,6 +157,11 @@ internal sealed partial class UpscaleWindow
     private async Task Process(bool preview)
     {
         if (_busy || !File.Exists(_project.Source)) return;
+        if (ApplicationBackgroundOperations.Current is { BlocksNewWork: true } controller)
+        {
+            controller.ReportBlocked();
+            throw new InvalidOperationException(BackgroundWorkNotice.Key);
+        }
         UpscaleCatalog.Validate(_project); Save();
         string output;
         if (preview) output = Path.Combine(_project.Workspace, "Previews", Guid.NewGuid().ToString("N") + (_project.Codec == "ffv1" ? ".mkv" : ".mp4"));
@@ -185,8 +193,10 @@ internal sealed partial class UpscaleWindow
         try {
             var progress = new Progress<UpscaleProgress>(p => {
                 if (_closed) return; _progress.Value = p.Fraction;
+                if (KandinskyFrameProgress.TryRead(p.Detail, out var frames)) { _status.Text = frames.Format(_l); return; }
                 var label = _l(p.Detail).Replace("VideoUpscale.Decoding", T("Decoding"), StringComparison.Ordinal);
-                if (p.Detail.Contains("/", StringComparison.Ordinal) || p.Detail.StartsWith("VideoUpscale.", StringComparison.Ordinal)) _status.Text = label;
+                if (p.Detail.Contains("/", StringComparison.Ordinal) || p.Detail.StartsWith("VideoUpscale.", StringComparison.Ordinal)
+                    || p.Detail.StartsWith("DenoQuality.", StringComparison.Ordinal)) _status.Text = label;
                 _log.AppendText(label + Environment.NewLine); if (_log.Text.Length > 40000) _log.Text = _log.Text[^20000..]; _log.ScrollToEnd();
             });
             var path = await new UpscalePipeline().Start(job, models, progress, token, restored, T("Title"));

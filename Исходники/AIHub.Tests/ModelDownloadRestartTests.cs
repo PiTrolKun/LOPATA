@@ -16,13 +16,18 @@ public sealed class ModelDownloadRestartTests
         internal int Calls;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
-            Calls++; var data = mode == "bad-hash" ? new byte[Payload.Length] : mode == "short" ? Payload[..100] : Payload;
-            var response = new HttpResponseMessage(mode is "valid-range" or "wrong-range" ? HttpStatusCode.PartialContent : HttpStatusCode.OK);
-            if (mode is "valid-range" or "wrong-range")
+            var call = Interlocked.Increment(ref Calls);
+            if (mode == "temporary-tls" && call == 1)
+                throw new HttpRequestException(HttpRequestError.SecureConnectionError, "TLS handshake interrupted.");
+            var data = mode == "bad-hash" ? new byte[Payload.Length] : mode == "short" ? Payload[..100] : Payload;
+            var range = mode is "valid-range" or "wrong-range" or "temporary-tls";
+            var response = new HttpResponseMessage(range ? HttpStatusCode.PartialContent : HttpStatusCode.OK);
+            if (range)
             {
                 var from = mode == "wrong-range" ? 0 : request.Headers.Range!.Ranges.Single().From!.Value;
-                response.Content = new ByteArrayContent(Payload[(int)from..]);
-                response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, Payload.Length - 1, Payload.Length);
+                var to = request.Headers.Range!.Ranges.Single().To ?? Payload.Length - 1;
+                response.Content = new ByteArrayContent(Payload[(int)from..((int)to + 1)]);
+                response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, to, Payload.Length);
             }
             else response.Content = new ByteArrayContent(data);
             if (mode == "short") response.Content.Headers.ContentLength = Payload.Length;
@@ -73,15 +78,15 @@ public sealed class ModelDownloadRestartTests
         CollectionAssert.AreEqual(prefix, await File.ReadAllBytesAsync(target + ".part")); Assert.IsFalse(File.Exists(target));
         Assert.IsFalse(Directory.EnumerateFiles(card.InstallDirectory, "*.restart-*").Any());
     }
-    [TestMethod]
-    public async Task SupportedSequentialRangeStillResumesWithoutRestart()
+    [TestMethod, DataRow("valid-range", 1, 1), DataRow("temporary-tls", 1, 2), DataRow("temporary-tls", 4, 6)]
+    public async Task SupportedRangeResumesWithoutRestart(string mode, int connections, int calls)
     {
         using var f = new VideoPreparationTests.TestFiles(); var card = Card(f.File("models")); Directory.CreateDirectory(card.InstallDirectory);
         var target = Path.Combine(card.InstallDirectory, "source.zip"); await File.WriteAllBytesAsync(target + ".part", Payload[..1024]);
-        var network = new Network("valid-range"); using var http = new HttpClient(network);
-        var loader = new SegmentedModelFileDownloader(http) { MaximumParallelConnections = 1 };
+        var network = new Network(mode); using var http = new HttpClient(network);
+        var loader = new SegmentedModelFileDownloader(http, 256) { MaximumParallelConnections = connections };
         var stages = new List<string>(); await loader.DownloadAsync(card, card.Files[0], target, 0, new Progress(p => stages.Add(p.Stage)), default);
-        CollectionAssert.AreEqual(Payload, await File.ReadAllBytesAsync(target + ".part")); Assert.DoesNotContain("restarting", stages); Assert.AreEqual(1, network.Calls);
+        CollectionAssert.AreEqual(Payload, await File.ReadAllBytesAsync(target + ".part")); Assert.DoesNotContain("restarting", stages); Assert.AreEqual(calls, network.Calls);
     }
     [TestMethod]
     public void RestartHasAnExplicitStateAndDoesNotCountOldPrefixAsNewlyReceivedBytes()

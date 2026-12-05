@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json.Nodes;
+using AIHub.Models;
 using AIHub.Services.Shorts;
 using AIHub.Services.SongClip;
 using AIHub.Services.VideoPreparation;
@@ -16,6 +17,8 @@ internal static partial class AgentProjects
     internal const string DenoOperation = "deno";
     internal const string AcceleratedDenoOperation = "deno-accelerated";
     internal const string TurboDenoOperation = "deno-turbo";
+    private static DenoQuality QualityOptions(bool primary, bool kandinsky) =>
+        (primary ? DenoQuality.Primary : DenoQuality.None) | (kandinsky ? DenoQuality.Kandinsky : DenoQuality.None);
     internal static readonly IReadOnlyDictionary<string, ShortsGenerationProfile> ShortsOperations =
         new Dictionary<string, ShortsGenerationProfile>(StringComparer.Ordinal)
         {
@@ -43,13 +46,16 @@ internal static partial class AgentProjects
         public string Orientation { get; init; } = "landscape";
         public bool Accelerate { get; init; }
         public bool Turbo { get; init; }
+        public bool Primary { get; init; }
+        public bool Kandinsky { get; init; }
 
         internal SongClipDenoSettings Resolve()
         {
             if (!Orientations.Contains(Orientation) || !DenoResolutions.Contains(Resolution))
                 throw new InvalidDataException("deno requires a supported resolution and orientation. Read project_instructions.");
-            return SongClipDeno.Sizes.Single(size => Math.Min(size.Width, size.Height) == Resolution
-                && (size.Width < size.Height) == (Orientation == "portrait")) with { Accelerate = Accelerate, Turbo = Turbo };
+            var quality = QualityOptions(Primary, Kandinsky);
+            return SongClipDeno.Sizes.Single(size => Math.Min(size.Width, size.Height) == (quality == DenoQuality.None ? Resolution : 2160)
+                && (size.Width < size.Height) == (Orientation == "portrait")) with { Accelerate = Accelerate, Turbo = Turbo, Quality = quality };
         }
     }
 
@@ -69,6 +75,7 @@ internal static partial class AgentProjects
                 properties["fromSong"]!["description"] = "The user selects source audio in LOPATA. Song shorts use Deno with acceleration.";
                 properties["accelerate"]!["description"] = "For Deno. The default is on for song shorts and off for a description.";
                 properties["turbo"]!["description"] = "For Deno. Enables SOL and 12 refinement steps. Fast motion may look worse.";
+                DescribeQuality(properties["denoPrimary"]!, properties["denoKandinsky"]!);
                 break;
             case ScenarioNavigationCatalog.VideoGeneration:
                 Choices(properties["model"]!, VideoGeneratorPlan.AvailableCandidates.Select(c => c.Id), allowNull: true);
@@ -77,7 +84,7 @@ internal static partial class AgentProjects
                     "Explicitly allow LOPATA to add variant numbers to identical reference descriptions. Defaults to false, which returns the conflicting references for manual editing.";
                 break;
             case ScenarioNavigationCatalog.VideoUpscale:
-                Choices(properties["preset"]!, ["manual", DenoOperation]);
+                Choices(properties["preset"]!, ["manual", DenoOperation, "kandinsky"]);
                 Choices(properties["algorithm"]!, UpscaleCatalog.Algorithms, allowNull: true);
                 properties["algorithm"]!["description"] = "Applies to the manual preset.";
                 break;
@@ -120,6 +127,12 @@ internal static partial class AgentProjects
             Choices(nested["orientation"]!, Orientations);
             nested["accelerate"]!["description"] = "Optional speed-up. Lip movement may shift by one or two frames.";
             nested["turbo"]!["description"] = "Enables SOL and 12 refinement steps. Fast motion may look worse. The accelerate field is the preference used when turbo is off.";
+            DescribeQuality(nested["primary"]!, nested["kandinsky"]!);
+        }
+        static void DescribeQuality(JsonNode primary, JsonNode kandinsky)
+        {
+            primary["description"] = "Deno only. Adds one first-pass H3 step and sets the output to 4K. May roughly double generation time.";
+            kandinsky["description"] = "Deno only. Runs Kandinsky before RTX finishing and sets the output to 4K. Can be combined with first-pass refinement.";
         }
     }
 }

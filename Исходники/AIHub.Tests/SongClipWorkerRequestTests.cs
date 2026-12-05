@@ -87,8 +87,15 @@ public sealed class SongClipWorkerRequestTests
         Assert.AreEqual(accelerated ? "torch" : null, config["torch"]?.GetValue<string>());
         Assert.AreEqual(accelerated, pins.ContainsKey("lopata-deno-sol-adapter"));
         Assert.AreEqual(turbo, pins.ContainsKey("lopata-deno-turbo-adapter"));
-        Assert.AreEqual("2A5CC90FFEED708CDDD1C0EB3FBAE37040ABADD72E1B758ADFA068FBA9380175",
+        Assert.AreEqual("FAFD0DD7C9B731323D3F864F87365FD7F0DA528E169F4D1CACC169ADD7715C29",
             pins["lopata-deno-adapter"]!.GetValue<string>());
+        Assert.IsNull(config["primary"]);
+
+        settings.Deno = settings.Deno with { Quality = DenoQuality.Primary | DenoQuality.Kandinsky };
+        request = H3MontageRunner.Request(attempt, store, files.Root, montage, deno);
+        Assert.IsTrue(request["deno"]!["primary"]!.GetValue<bool>());
+        Assert.AreEqual(request["width"]!.GetValue<int>(), request["outputWidth"]!.GetValue<int>());
+        Assert.AreEqual(request["height"]!.GetValue<int>(), request["outputHeight"]!.GetValue<int>());
     }
 
     [TestMethod]

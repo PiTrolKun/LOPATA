@@ -35,6 +35,7 @@ public sealed partial class SongClipControl
         AutomationProperties.SetName(_name, _l("SongClip.ProjectName")); projects.Children.Add(_name);
 
         var workspace = new Grid();
+        Grid.SetIsSharedSizeScope(workspace, true);
         foreach (var width in new[] { 15d, 14d, 26d, 13d, 32d })
             workspace.ColumnDefinitions.Add(new() { Width = new(width, GridUnitType.Star) });
         workspace.ColumnDefinitions[3].MinWidth = 220;
@@ -62,13 +63,12 @@ public sealed partial class SongClipControl
         Place(WorkspacePanel("Lyrics", WithHeading("Lyrics", _lyrics)), 0, 0);
         Place(BuildReferencePanel(), 1, 0);
         Place(BuildParametersPanel(), 2, 0, 3);
-        var songInputs = new StackPanel();
-        songInputs.Children.Add(SongInput("ImportSong", () => _ = ImportSong()));
-        songInputs.Children.Add(SongInput("ImportExternalSong", () => _ = ImportSong(external: true)));
-        Place(songInputs, 0, 1);
-        Place(BuildReferenceActions(), 1, 1);
-        Place(BuildModelSelection(), 2, 1);
-        Place(BuildGenerationActions(), 3, 1);
+        var references = BuildReferenceActions();
+        Place(CommandRows(SongInput("ImportSong", () => _ = ImportSong()),
+            SongInput("ImportExternalSong", () => _ = ImportSong(external: true))), 0, 1);
+        Place(CommandRows(references.Add, references.Pick), 1, 1);
+        Place(CommandRows(Label("Model"), BuildModelSelection()), 2, 1);
+        Place(CommandRows(null, BuildGenerationActions()), 3, 1);
         var timingHeader = new StackPanel(); timingHeader.Children.Add(Label("Timings"));
         timingHeader.Children.Add(Button("ImportLrc", ImportLrc, "ImportLrc"));
         var timings = new DockPanel(); DockPanel.SetDock(timingHeader, Dock.Top);
@@ -111,8 +111,7 @@ public sealed partial class SongClipControl
 
     private FrameworkElement BuildModelSelection()
     {
-        var panel = new DockPanel { Margin = new(4) };
-        var heading = Label("Model"); DockPanel.SetDock(heading, Dock.Top); panel.Children.Add(heading);
+        var panel = new DockPanel();
         var download = Button("Components", OpenComponents, "Components");
         download.ToolTip = download.Content; download.Content = "↓"; download.Width = 42;
         AutomationProperties.SetName(download, _l("SongClip.Components"));
@@ -122,12 +121,23 @@ public sealed partial class SongClipControl
         _model.ToolTip = _l("SongClip.BundleSizeHint");
         _model.Padding=new(10,7,10,7); _model.HorizontalContentAlignment=System.Windows.HorizontalAlignment.Left;
         _model.Click+=(_,_)=>OpenModelPicker();
-        _model.VerticalAlignment = VerticalAlignment.Center; panel.Children.Add(_model); return panel;
+        panel.Children.Add(_model); return panel;
+    }
+
+    private static Grid CommandRows(FrameworkElement? first, FrameworkElement second)
+    {
+        var grid = new Grid { Margin = new(5, 2, 5, 2) };
+        grid.RowDefinitions.Add(new() { Height = GridLength.Auto, SharedSizeGroup = "SongClipCommandsUpper" });
+        grid.RowDefinitions.Add(new() { Height = GridLength.Auto, SharedSizeGroup = "SongClipCommandsLower" });
+        if (first is not null) grid.Children.Add(first);
+        Grid.SetRow(second, 1);
+        grid.Children.Add(second);
+        return grid;
     }
 
     private FrameworkElement BuildGenerationActions()
     {
-        var panel = new Grid { Margin = new(2), VerticalAlignment = VerticalAlignment.Center };
+        var panel = new Grid();
         panel.ColumnDefinitions.Add(new()); panel.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         panel.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         _generate = Button("Start", () => _ = StartAsync(), "Generate");

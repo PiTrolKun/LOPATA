@@ -34,6 +34,16 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
     private bool Busy => _emergencyStopping || _auxiliary || _resumingId is not null || _jobs.Values.Any(job => job.IsRunning && !Parked(job));
     public bool IsRunning { get { lock (_gate) return Busy; } }
     public bool BlocksNewWork { get { lock (_gate) return _emergencyFailed || _loadFailed || Busy || _jobs.Values.Any(job => job.HasPending && !Parked(job)); } }
+    internal BackgroundOperationState? BlockingState
+    {
+        get
+        {
+            lock (_gate)
+                return _jobs.Values.FirstOrDefault(job => job.IsRunning && !Parked(job))?.State
+                    ?? (_selected is { HasPending: true } selected && !Parked(selected) ? selected.State : null)
+                    ?? _jobs.Values.FirstOrDefault(job => job.HasPending && !Parked(job))?.State;
+        }
+    }
     public bool HasPending { get { lock (_gate) return _selected?.HasPending == true; } }
     public bool CanRestore { get { lock (_gate) return _selected?.State is { } state && _restorers.ContainsKey(state.Kind); } }
     internal bool IsInOperationScope { get { lock (_gate) return _jobs.Values.Any(job => job.IsInOperationScope); } }

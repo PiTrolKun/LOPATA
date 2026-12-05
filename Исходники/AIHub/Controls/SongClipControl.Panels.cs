@@ -32,16 +32,14 @@ public sealed partial class SongClipControl
         panel.Children.Add(preview); return WorkspacePanel("Reference", panel);
     }
 
-    private FrameworkElement BuildReferenceActions()
+    private (FrameworkElement Add, FrameworkElement Pick) BuildReferenceActions()
     {
-        var actions = new StackPanel();
-        var panel = new DockPanel { Margin = new(2), VerticalAlignment = VerticalAlignment.Center };
+        var panel = new DockPanel();
         var remove = Button("RemoveReference", RemoveSelectedReference, "RemoveReference");
         remove.ToolTip = remove.Content; remove.Content = "×"; remove.Width = 36; remove.Padding = new(6);
         AutomationProperties.SetName(remove, _l("SongClip.RemoveReference"));
         DockPanel.SetDock(remove, Dock.Right); panel.Children.Add(remove);
         panel.Children.Add(Button("ImportReference", () => _ = ImportReference(), "ImportReference"));
-        actions.Children.Add(panel);
         _pickCharacter = MusicWishUi.Button(_l("Characters.AddFromLibrary"), "SongClip.Characters.Pick", () => _ = ImportCharacterAsync());
         var caption = (TextBlock)_pickCharacter.Content;
         caption.TextWrapping = TextWrapping.NoWrap;
@@ -51,8 +49,7 @@ public sealed partial class SongClipControl
         _pickCharacter.Content = fit;
         fit.Child = caption;
         AutomationProperties.SetName(_pickCharacter, caption.Text);
-        actions.Children.Add(_pickCharacter);
-        return actions;
+        return (panel, _pickCharacter);
     }
 
     private void RefreshReference()

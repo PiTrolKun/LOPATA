@@ -82,6 +82,10 @@ internal static class UpscaleRuntime
                         prefix ??= relative[..slash]; if (prefix != relative[..slash]) throw new InvalidDataException("Ambiguous source archive.");
                         relative = relative[(slash + 1)..];
                     } else if (artifact.Purpose == "python-wheel") relative = PythonWheelExtractor.RelativeDestination(relative);
+                    else if (artifact.Purpose == "python-nuget") {
+                        if (!relative.StartsWith("tools/", StringComparison.Ordinal)) continue;
+                        relative = "Python/" + PythonWheelExtractor.RelativeDestination(relative["tools/".Length..], wheelLayout: false);
+                    }
                     await using var payload = entry.Open(); await Entry(relative, entry.Length, payload);
                 }
             }

@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from song_clip_deno import LATENT_MODEL, SAGE_KERNEL
+from song_clip_deno import LATENT_MODEL, SAGE_KERNEL, pass_sigmas
 from song_clip_deno_sol import AcceleratedDeno, montage
 
 
@@ -57,8 +57,9 @@ class TurboDeno(AcceleratedDeno):
                     if video["samples"].shape[-2:] != (height // 16, width // 16):
                         raise RuntimeError("H3 latent upscaler returned unexpected dimensions.")
                     latent = LTXVConcatAVLatent.execute(video, sound)[0]
-                montage.emit("deno-pass", index=shot["index"], offset=start, steps=steps, width=width, height=height)
-                latent = self.sampler.sample(noise, guider, sampler, sigmas[start:start + steps + 1], latent)[1]
+                segment = pass_sigmas(sigmas, start, steps, self.request["deno"].get("primary", False))
+                montage.emit("deno-pass", index=shot["index"], offset=start, steps=len(segment) - 1, width=width, height=height)
+                latent = self.sampler.sample(noise, guider, sampler, segment, latent)[1]
                 start += steps
             if self.sage_patch is not None and self.sage_calls == sage_before:
                 raise RuntimeError("SageAttention did not run during H3 sampling.")

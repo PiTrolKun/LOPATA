@@ -28,7 +28,9 @@ public partial class MainWindow
         var cards = UpscaleComponents.Cards(root, project);
         var details = string.Join(Environment.NewLine, cards.Select(c => $"{c.DisplayName}: {c.TotalBytes / 1073741824d:0.00} GiB"));
         var names = cards.ToDictionary(c => c.ModelArtifactId, c => c.DisplayName);
-        return Task.FromResult(new VideoPreparationWindow(owner, L, L("VideoUpscale.Components"), Run, token, details, names)
+        var autoDownload = project.Steps.Any(step => step.Enabled && step.Engine == UpscaleEngine.Kandinsky);
+        return Task.FromResult(new VideoPreparationWindow(owner, L, L("VideoUpscale.Components"), Run, token, details, names,
+            autoDownload: autoDownload)
             .ShowDialog() == true ? root : null);
     }
     private void RegisterUpscaleOperations()

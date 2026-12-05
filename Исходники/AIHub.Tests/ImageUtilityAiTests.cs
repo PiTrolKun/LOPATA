@@ -40,7 +40,7 @@ public sealed class ImageUtilityAiTests
     [TestMethod]
     public void EverySelectableAiMethodHasPinnedArtifactsAndValidDefaults()
     {
-        foreach (var method in new[] { "real-esrgan", "real-cugan", "swinir" })
+        foreach (var method in ImageUtilityCatalog.Methods.Where(method => method.IsAi).Select(method => method.Id))
         {
             var artifacts = ImageUtilityAiCatalog.Artifacts.Where(a => a.MethodId == method).ToArray();
             Assert.IsNotEmpty(artifacts);
@@ -52,11 +52,27 @@ public sealed class ImageUtilityAiTests
                 Assert.StartsWith("https://", file.SourceUrl);
             }
             var defaults = ImageUtilityAiCatalog.Settings(method).ToDictionary(s => s.Key, s => s.DefaultValue);
-            if (method != "swinir") Assert.IsNotEmpty(Arguments(method, defaults));
+            if (method is "real-esrgan" or "real-cugan") Assert.IsNotEmpty(Arguments(method, defaults));
         }
         CollectionAssert.AreEquivalent(new[] { "scale-2", "scale-3", "scale-4", "scale-8" },
             ImageUtilityAiCatalog.Artifacts.Single(a => a.MethodId == "swinir").Files
                 .Where(f => f.Purpose.StartsWith("scale-", StringComparison.Ordinal)).Select(f => f.Purpose).ToArray());
+    }
+
+    [TestMethod]
+    public void KandinskyUsesPinnedImageWeightsAndTheSharedRuntimeWithoutVideoWeights()
+    {
+        const string method = ImageUtilityAiCatalog.Kandinsky;
+        var cards = ImageUtilityAiCatalog.CreateCards(method, System.IO.Path.GetTempPath());
+        CollectionAssert.AreEquivalent(new[] { method, "kandinsky-vsr-2-runtime", "song-clip-deno-sol-torch" },
+            cards.Select(card => card.ModelArtifactId).ToArray());
+        var model = cards.Single(card => card.ModelArtifactId == method);
+        Assert.AreEqual("image-sr-wheel", model.Files.Single(file => file.RelativePath.EndsWith(".whl")).Purpose);
+        var settings = ImageUtilityAiCatalog.Settings(method).Single();
+        Assert.AreEqual("4", settings.DefaultValue);
+        Assert.HasCount(9, settings.Choices!);
+        var facts = ImageUtilityProvenance.Create(new() { MethodId = method }, ImageUtilityCatalog.GetMethod(method));
+        Assert.AreEqual(model.Revision, facts.Models.Single().Revision);
     }
 
     private static IReadOnlyList<string> Arguments(string method, Dictionary<string, string> parameters)

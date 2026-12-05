@@ -28,7 +28,8 @@ public sealed partial class ImageUtilityControl
                 });
             SettingHint(panel, setting.DescriptionKey);
         }
-        RenderAiDevices(panel);
+        if (id == ImageUtilityAiCatalog.Kandinsky) SettingHint(panel, "Ai.KandinskyMemoryHelp");
+        else RenderAiDevices(panel);
     }
 
     private string AiChoiceName(string key, string value)
@@ -36,6 +37,7 @@ public sealed partial class ImageUtilityControl
         if (key == "noise") return L("Noise." + value);
         if (key == "syncgap") return L("Sync." + value);
         if (key == "scale") return "×" + value;
+        if (key == "creativity") return value;
         return L("Ai.Value." + value);
     }
 

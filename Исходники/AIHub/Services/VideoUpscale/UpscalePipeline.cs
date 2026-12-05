@@ -40,15 +40,19 @@ internal sealed class UpscalePipeline
         await UpscaleFfmpeg.PrepareAsync(token);
         var cards = UpscaleComponents.Cards(modelsRoot, project);
         if (cards.Count > 0) using (var preparation = new UpscaleComponents())
-            if (!await preparation.PrepareAsync(modelsRoot, project, false, null, token)) throw new IOException("VideoUpscale.ComponentsRequired");
+            if (!await preparation.PrepareAsync(modelsRoot, project, false, null, token, includeKandinsky: false))
+                throw new IOException("VideoUpscale.ComponentsRequired");
         var steps = project.Steps.Where(s => s.Enabled).ToArray(); var count = (int)((job.Frames + job.ChunkFrames - 1) / job.ChunkFrames);
         var deno = steps.Any(s => s.Engine == UpscaleEngine.Deno)
             ? await UpscaleDeno.PrepareAsync(steps, cards, progress, token) : null;
+        var kandinsky = steps.Any(s => s.Engine == UpscaleEngine.Kandinsky)
+            ? await KandinskyVsr.RequireAsync(modelsRoot, line => progress.Report(new(0, line)), token) : null;
         var estimatedPart = steps.Max(s => (long)s.Width * s.Height) * Math.Min(job.ChunkFrames + 32, job.Frames) * 5 * 3;
         using var capacity = ManagedWorkStorage.Current.Reserve(root, estimatedPart, temporary: true);
         var drive = new DriveInfo(Path.GetPathRoot(root)!);
         if (drive.AvailableFreeSpace < estimatedPart + 512L * 1024 * 1024) throw new IOException("VideoUpscale.DiskSpace");
-        job.Components = cards.Select(c => (object)new OutputModelUse(c.ModelArtifactId, c.DisplayName, c.Revision, "video processing")).ToList();
+        job.Components = cards.Select(c => (object)(c.ModelArtifactId == KandinskyVsr.Id ? KandinskyVsr.Model
+            : new OutputModelUse(c.ModelArtifactId, c.DisplayName, c.Revision, "video processing"))).ToList();
         ApplicationBackgroundOperations.Current?.SaveCheckpoint(new UpscaleCheckpoint(jobFile));
         List<string> results = [];
         for (var part = 0; part < count; part++) {
@@ -70,10 +74,16 @@ internal sealed class UpscalePipeline
                 if (!await Reuse(key, output)) {
                     progress.Report(new((part + index / (double)steps.Length) / count, $"{part + 1}/{count} · {index + 1}/{steps.Length} · {step.Engine}"));
                     void Report(string line) {
-                        if (line.Length < 1000) progress.Report(new((part + index / (double)steps.Length) / count, line));
+                        if (line.Length >= 1000) return;
+                        var finished = KandinskyFrameProgress.TryRead(line, out var frames) ? .95 * frames.Fraction : 0;
+                        if (line == "DenoQuality.Assembling") finished = .95;
+                        progress.Report(new((part + (index + finished) / steps.Length) / count, line));
                     }
                     if (step.Engine == UpscaleEngine.Deno)
                         await deno!.RunAsync(step, input, output, project.Media.Rate, total, Report, token);
+                    else if (step.Engine == UpscaleEngine.Kandinsky)
+                        await kandinsky!.RunAsync(input, output, step.Width, step.Height, project.Media.Rate, total, Report, token,
+                            Path.Combine(root, "kandinsky-hybrid"));
                     else await UpscaleNative.Run(step, input, output, cards, token, Report);
                     if (step.Mix < 1) {
                         var mixed = output + ".mix.mkv";

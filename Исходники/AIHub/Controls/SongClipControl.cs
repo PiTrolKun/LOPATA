@@ -94,7 +94,8 @@ public sealed partial class SongClipControl:UserControl
         if(_size.SelectedItem is FrameSize size)
         {
             if(IsDeno) _project.Settings.Deno = new(size.Width, size.Height)
-                { Accelerate = _denoManualAcceleration, Turbo = _denoTurbo.IsChecked == true };
+                { Accelerate = _denoManualAcceleration, Turbo = _denoTurbo.IsChecked == true,
+                  Quality = _project.Settings.Deno?.Quality ?? DenoQuality.None };
             else { _project.Settings.Width=size.Width; _project.Settings.Height=size.Height; }
         }
         if(_steps.SelectedItem is int steps)_project.Settings.Steps=steps;

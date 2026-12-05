@@ -530,7 +530,10 @@ public partial class MainWindow : Window
         PopulateLanguageComboBox();
     }
 
-    private string L(string key) => _localizationService.T(key);
+    private string L(string key) => BackgroundWorkNotice.IsConflict(key)
+        && (key == BackgroundWorkNotice.Key || _backgroundOperations?.BlocksNewWork == true)
+        ? BackgroundWorkNotice.Format(_backgroundOperations?.BlockingState, _localizationService.T)
+        : _localizationService.T(key);
 
     private string LF(string key, params object[] args) =>
         string.Format(System.Globalization.CultureInfo.InvariantCulture, L(key), args);

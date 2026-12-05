@@ -92,7 +92,8 @@ internal static partial class AgentProjects
             {
                 "manual" => UpscaleMode.Manual,
                 "deno" => UpscaleMode.Deno,
-                _ => throw new InvalidDataException("preset must be manual or deno.")
+                "kandinsky" => UpscaleMode.Kandinsky,
+                _ => throw new InvalidDataException("preset must be manual, deno or kandinsky.")
             };
             if (Algorithm is not null && mode != UpscaleMode.Manual)
                 throw new InvalidDataException("algorithm is available only for the manual preset.");

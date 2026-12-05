@@ -22,8 +22,9 @@ public sealed class ImageUtilityIntegrationTests
     {
         var node = ScenarioNavigationCatalog.Get(ScenarioNavigationCatalog.ImageUtility);
         Assert.AreEqual(ScenarioNavigationCatalog.Utilities, ScenarioNavigationCatalog.Get(node.ParentId!).ParentId);
-        Assert.HasCount(10, ImageUtilityCatalog.Methods);
-        Assert.AreEqual(3, ImageUtilityCatalog.Methods.Count(x => x.IsAi));
+        Assert.HasCount(11, ImageUtilityCatalog.Methods);
+        Assert.AreEqual(4, ImageUtilityCatalog.Methods.Count(x => x.IsAi));
+        CollectionAssert.Contains(node.Tags.ToArray(), "image_upscale_kandinsky");
         foreach (var language in new[] { "ru", "en" })
         {
             var l = new LocalizationService(); l.Load(language);

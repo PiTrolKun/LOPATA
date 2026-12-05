@@ -6565,5 +6565,59 @@
     ],
     "Ru": "Два закреплённых пакета для обновлённой среды ComfyUI. Исходные уведомления сохраняются вместе с файлами пакетов.",
     "En": "Two pinned packages for the updated ComfyUI environment. Original notices are retained with the wheel contents."
+  },
+  {
+    "Id": "kandinsky-imagesr-2",
+    "Name": "Kandinsky ImageSR 2.0 · BF16",
+    "Version": "124c46dec91d01085e2f13cb791bb8ca04ff5722 / 1.1.1",
+    "Author": "Kandinsky Lab; Black Forest Labs (FLUX VAE)",
+    "License": "MIT; Apache-2.0",
+    "Source": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/tree/124c46dec91d01085e2f13cb791bb8ca04ff5722",
+    "Checked": "2026-12-05",
+    "Ru": "Модель и официальный исполнитель для увеличения фотографий и других неподвижных изображений. Условия FLUX VAE приведены отдельно.",
+    "En": "Model and official worker for upscaling photos and other still images. FLUX VAE has separate terms.",
+    "Basic": false,
+    "Delivery": "optional-download",
+    "Terms": "kandinsky-imagesr-124c46d-wheel-1.1.1-mit-apache2",
+    "Texts": [
+      "texts/kandinsky-imagesr-MIT.txt",
+      "texts/Apache-2.0.txt"
+    ]
+  },
+  {
+    "Id": "kandinsky-vsr-2",
+    "Name": "Kandinsky VSR 2.0 · GGUF Q8_0",
+    "Version": "5932d05392420b67c1dac144d74212c442f0079e",
+    "Author": "Kandinsky Lab",
+    "License": "MIT",
+    "Source": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-GGUF/tree/5932d05392420b67c1dac144d74212c442f0079e",
+    "Checked": "2026-12-05",
+    "Ru": "Веса модели для улучшения видео. ЛОПАТА загружает закреплённую версию при первом использовании.",
+    "En": "Video enhancement model weights. LOPATA downloads the pinned version on first use.",
+    "Basic": false,
+    "Delivery": "optional-download",
+    "Terms": "4CCF970478592A1039744A0EA89EE172AD3A51AF530767A440EA75522FFC5D13",
+    "Texts": [
+      "texts/kandinsky-vsr-MIT.txt"
+    ]
+  },
+  {
+    "Id": "kandinsky-vsr-2-runtime",
+    "Name": "Kandinsky VSR 2.0 · Python runtime",
+    "Version": "45594943c2929538392ca3bf6272621b6dc7740c",
+    "Author": "Kandinsky Lab and dependency authors",
+    "License": "MIT; Apache-2.0; PSF and third-party notices",
+    "Source": "https://github.com/kandinskylab/kandinsky-video-sr/tree/45594943c2929538392ca3bf6272621b6dc7740c",
+    "Checked": "2026-12-05",
+    "Ru": "Изолированный исполнитель. Применяются условия исходного кода и вложенных библиотек.",
+    "En": "Isolated worker. The source and bundled dependency terms apply.",
+    "Basic": false,
+    "Delivery": "optional-download",
+    "Terms": "kandinsky-vsr-runtime-45594943c2929538392ca3bf6272621b6dc7740c",
+    "Texts": [
+      "texts/kandinsky-vsr-MIT.txt",
+      "texts/Apache-2.0.txt",
+      "texts/python-3.12.10-LICENSE.txt"
+    ]
   }
 ]

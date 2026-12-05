@@ -2,8 +2,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using AIHub.Models;
 using AIHub.Services.VideoEditor;
 using AIHub.Services.VideoPreparation;
+using AIHub.Services.VideoUpscale;
 
 namespace AIHub.Services.SongClip;
 
@@ -16,7 +18,7 @@ internal static class H3MontageRunner
         var s = attempt.Settings;
         var deno = SongClipModes.IsDeno(attempt);
         var m = deno ? SongClipDeno.Generation(s) : s.Montage ?? new();
-        var validSize = deno ? SongClipDeno.Sizes.Contains(SongClipDeno.Output(s) with { Accelerate = false, Turbo = false })
+        var validSize = deno ? SongClipDeno.Sizes.Contains(SongClipDeno.Output(s) with { Accelerate = false, Turbo = false, Quality = DenoQuality.None })
             : s.Width is >= 256 and <= 3840 && s.Height is >= 256 and <= 2160 && s.Width % 2 == 0 && s.Height % 2 == 0;
         if (!SongClipModes.IsMontage(attempt) || attempt.Model != H3MusicRunner.ModelId || attempt.PlanningVersion != 1
             || s.Fps != 24 || !validSize
@@ -64,6 +66,8 @@ internal static class H3MontageRunner
         var turbo = SongClipDeno.IsTurbo(attempt);
         var codecOpsd = SongClipDenoCodecOpsd.IsSelected(attempt);
         if (turbo) Log("SongClip.DenoTurboActive");
+        var quality = SongClipModes.IsDeno(attempt) ? SongClipDeno.Output(attempt.Settings).Quality : DenoQuality.None;
+        var kandinsky = await KandinskyVsr.ForDenoAsync(quality, attempt.ModelsRoot, Log, token);
         var deno = SongClipModes.IsDeno(attempt)
             ? await SongClipDenoComponents.PrepareAsync(attempt.ModelsRoot, attempt.Connections, token, Log, accelerated, attempt.MaintenanceComfy) : null;
         var environment = deno?.Montage
@@ -81,7 +85,9 @@ internal static class H3MontageRunner
         var request = Path.Combine(job, "request.json");
         if (File.Exists(request)) {
             var previous = JsonNode.Parse(await File.ReadAllTextAsync(request, token));
-            if (!JsonNode.DeepEquals(previous, payload)) throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+            if (!JsonNode.DeepEquals(previous, payload)
+                && !(deno is not null && quality == DenoQuality.None && MatchesPreviousDeno(previous, payload, turbo)))
+                throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
         }
         else { token.ThrowIfCancellationRequested(); SongClipStore.Atomic(request, payload); }
         var receiptPath = Path.Combine(job, "worker-result.json");
@@ -111,11 +117,28 @@ internal static class H3MontageRunner
             var torch = environment.Cards.Single(card => card.ModelArtifactId == SongClipDenoComponents.SolTorchId);
             models = models.Append(new(torch.ModelArtifactId, torch.DisplayName, torch.Revision, "accelerated H3 runtime"));
         }
+        if (kandinsky is not null) models = models.Append(KandinskyVsr.Model);
         var expectedModels = models.ToArray();
         if (File.Exists(final)) return await H3MusicRunner.CheckResult(final, attempt, store, expectedModels, token);
         var raw = receipt.RootElement.GetProperty("output").GetString() ?? throw new InvalidDataException("Missing montage output.");
         raw = RuntimeFileAudit.Contained(job, Path.GetRelativePath(job, Path.GetFullPath(raw)));
-        if (deno is not null)
+        if (deno is not null && kandinsky is not null)
+        {
+            var size = SongClipDeno.Intermediate(attempt.Settings);
+            var runtime = new SongClipDenoRuntime(deno.Vfx, deno.Attention, deno.AcceleratedTorch, environment.Cards);
+            raw = await VideoH3DenoFinish.RunAsync(environment.Motion.H3.Python, runtime, Path.Combine(job, "rtx-kandinsky"), raw,
+                "setsar=1,format=yuv420p", size.Width, size.Height, 2, receipt.RootElement.GetProperty("frames").GetInt32(),
+                attempt.Settings.Quality, true, ReportKandinskyFinish, token, kandinsky,
+                duration: receipt.RootElement.GetProperty("duration").GetDouble());
+
+            void ReportKandinskyFinish(string message)
+            {
+                var fraction = KandinskyFrameProgress.TryRead(message, out var frames) ? .91 + .06 * frames.Fraction
+                    : message == "SongClip.DenoFinishing" ? .98 : .91;
+                progress(fraction, message);
+            }
+        }
+        else if (deno is not null)
         {
             progress(.90, "SongClip.DenoFinishing");
             await H3MusicRunner.RunWorkerAsync(environment.Motion.H3.Python.Python, request, job,
@@ -129,6 +152,8 @@ internal static class H3MontageRunner
             ModelHistory = turbo ? "recorded-inference; deno; turbo; 12 steps" : accelerated ? "recorded-inference; deno; acceleration enabled"
                 : deno is null ? "recorded-inference; montage" : "recorded-inference; deno", Models = expectedModels
         };
+        if (quality.HasFlag(DenoQuality.Primary))
+            facts = facts with { ModelHistory = facts.ModelHistory + "; additional first-pass step" };
         var staging = Path.Combine(job, "clip.installing.mp4"); progress(.99, "SongClip.Finalizing");
         SongClipResources.CheckMuxSpace(raw, staging);
         await VideoRuntime.RunAsync(false, ["-nostdin", "-v", "error", "-y", "-i", raw,
@@ -138,6 +163,17 @@ internal static class H3MontageRunner
         _ = await H3MusicRunner.CheckResult(staging, attempt, store, facts.Models, token);
         token.ThrowIfCancellationRequested(); File.Move(staging, final, true);
         return await H3MusicRunner.CheckResult(final, attempt, store, facts.Models, token);
+    }
+
+    private static bool MatchesPreviousDeno(JsonNode? previous, JsonObject payload, bool turbo)
+    {
+        // The extra-step implementation does not change the default schedule. Keep the saved
+        // worker request and its receipts when the only differences are these two adapter revisions.
+        var compatible = payload.DeepClone();
+        compatible["pins"]!["lopata-deno-adapter"] = "2A5CC90FFEED708CDDD1C0EB3FBAE37040ABADD72E1B758ADFA068FBA9380175";
+        if (turbo)
+            compatible["pins"]!["lopata-deno-turbo-adapter"] = "3385E7C9E882959CF388D3AB0CA96B3B88441D9BB89D99A6A903D96E002504DA";
+        return JsonNode.DeepEquals(previous, compatible);
     }
 
     internal static async Task<SongClipMontagePlan> PreparePlanAsync(SongClipAttempt attempt, SongClipStore store,
@@ -197,7 +233,9 @@ internal static class H3MontageRunner
     {
         var h3 = environment.Motion.H3; var settings = attempt.Settings;
         var montage = deno is null ? settings.Montage ?? new() : SongClipDeno.Generation(settings);
-        var intermediate = deno is null ? new(settings.Width, settings.Height) : SongClipDeno.Intermediate(settings);
+        var quality = deno is null ? DenoQuality.None : SongClipDeno.Output(settings).Quality;
+        var intermediate = deno is null ? new(settings.Width, settings.Height) : quality.HasFlag(DenoQuality.Kandinsky)
+            ? new(montage.Width, montage.Height) : SongClipDeno.Intermediate(settings);
         var accelerated = SongClipDeno.Accelerated(attempt);
         var turbo = SongClipDeno.IsTurbo(attempt);
         var codecOpsd = SongClipDenoCodecOpsd.IsSelected(attempt);
@@ -241,6 +279,8 @@ internal static class H3MontageRunner
                 kjNodes = h3.KjNodes, libraries = deno.Attention.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries),
                 vfx = deno.Vfx
             });
+            if (quality.HasFlag(DenoQuality.Primary))
+                request["deno"]!["primary"] = true;
             if (accelerated)
                 request["deno"]!["torch"] = deno.AcceleratedTorch
                     ?? throw new InvalidDataException("Missing accelerated Deno runtime.");

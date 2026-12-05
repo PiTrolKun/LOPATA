@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using AIHub.Models;
 using AIHub.Services;
 using AIHub.Services.ExternalAgents;
 using AIHub.Services.Shorts;
@@ -56,6 +57,10 @@ public sealed class ExternalAgentVideoOptionsTests
         var turbo = Save(ScenarioNavigationCatalog.SongClip,
             """{"title":"Turbo","prompt":"Fade in","variant":"deno","deno":{"turbo":true}}""", folder.Path);
         Assert.AreEqual(new SongClipDenoSettings { Turbo = true }, store.Load(Text(turbo, "projectId")).Settings.Deno);
+        var enhanced = Save(ScenarioNavigationCatalog.SongClip,
+            """{"title":"4K","prompt":"Fade in","variant":"deno","deno":{"orientation":"portrait","primary":true,"kandinsky":true}}""", folder.Path);
+        Assert.AreEqual(new SongClipDenoSettings(2160, 3840) { Quality = DenoQuality.Primary | DenoQuality.Kandinsky },
+            store.Load(Text(enhanced, "projectId")).Settings.Deno);
     }
 
     [TestMethod]
@@ -102,6 +107,16 @@ public sealed class ExternalAgentVideoOptionsTests
         Assert.AreEqual(UpscaleMode.Deno, saved.Mode);
         Assert.AreEqual(UpscaleEngine.Deno, saved.Steps.Single().Engine);
         Assert.AreEqual((2160, 3840), (saved.Steps[0].Width, saved.Steps[0].Height));
+        var enhanced = Save(ScenarioNavigationCatalog.VideoUpscale,
+            """{"title":"Kandinsky","width":1920,"height":1080,"preset":"kandinsky"}""", folder.Path);
+        var candidate = UpscaleStore.Load<UpscaleProject>(Text(enhanced, "path"));
+        Assert.AreEqual(UpscaleEngine.Kandinsky, candidate.Steps.Single().Engine);
+        var cards = UpscaleComponents.Cards(folder.Path, candidate);
+        Assert.AreEqual(3, cards.Count);
+        Assert.IsTrue(cards.Any(card => card.ModelArtifactId == KandinskyVsr.Id && card.Revision == KandinskyVsr.Revision));
+        var sdk = cards.SelectMany(card => card.Files).Single(file => file.Purpose == "python-nuget");
+        Assert.AreEqual("python.3.12.10.nupkg", sdk.RelativePath);
+        Assert.IsTrue(sdk.IsRequired);
     }
 
     [TestMethod]

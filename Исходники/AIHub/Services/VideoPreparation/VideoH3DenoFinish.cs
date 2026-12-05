@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using AIHub.Models;
 using AIHub.Services.SongClip;
 using AIHub.Services.VideoEditor;
+using AIHub.Services.VideoUpscale;
 
 namespace AIHub.Services.VideoPreparation;
 
@@ -20,7 +22,8 @@ internal static class VideoH3DenoFinish
 
     internal static async Task<string> RunAsync(ManagedPythonSelection python, SongClipDenoRuntime runtime,
         string work, string source, string filter, int width, int height, int factor, int frames, int quality,
-        bool audio, Action<string> report, CancellationToken token)
+        bool audio, Action<string> report, CancellationToken token, KandinskyVsr? kandinsky = null, string? crop = null,
+        double? duration = null)
     {
         var adapter = H3MontageBinding.AdapterFiles(deno: true);
         await RuntimeFileAudit.VerifyAsync("SongClip.Deno.Adapter", Path.Combine(AppContext.BaseDirectory, "Tools"),
@@ -30,15 +33,27 @@ internal static class VideoH3DenoFinish
         var result = RuntimeFileAudit.Contained(work, "deno-finished.mp4");
         try
         {
-            List<string> args = ["-nostdin", "-v", "error", "-y", "-i", source, "-map", "0:v:0"];
-            args.AddRange(audio ? ["-map", "0:a:0", "-c:a", "copy"] : ["-an"]);
-            args.AddRange(["-map_metadata", "-1", "-vf", filter, "-frames:v", frames.ToString(CultureInfo.InvariantCulture),
+            var enhanced = kandinsky is null ? null : await kandinsky.BeforeRtxAsync(source, work, crop, width, height, frames, report, token);
+            if (enhanced is not null) report("SongClip.DenoFinishing");
+            List<string> args = ["-nostdin", "-v", "error", "-y", "-i", enhanced ?? source];
+            if (enhanced is not null && audio)
+            {
+                // Limit the audio input alone. The verified video can contain a frame at the rounded audio end.
+                if (duration is { } seconds) args.AddRange(["-t", seconds.ToString("0.#########", CultureInfo.InvariantCulture)]);
+                args.AddRange(["-i", source]);
+            }
+            args.AddRange(["-map", "0:v:0"]);
+            args.AddRange(audio ? ["-map", enhanced is null ? "0:a:0" : "1:a:0", "-c:a", "copy"] : ["-an"]);
+            if (enhanced is null && duration is { } sourceSeconds)
+                args.AddRange(["-t", sourceSeconds.ToString("0.#########", CultureInfo.InvariantCulture)]);
+            args.AddRange(["-map_metadata", "-1", "-vf", enhanced is null ? filter : "setsar=1,format=yuv420p", "-frames:v", frames.ToString(CultureInfo.InvariantCulture),
                 "-c:v", "h264_nvenc", "-gpu", python.Device.Split(':')[1], "-preset", "p4", "-tune", "lossless", input]);
-            await VideoRuntime.RunAsync(false, args, token);
+            if (enhanced is null) await VideoRuntime.RunAsync(false, args, token);
+            else await UpscaleFfmpeg.RunAsync(false, args, token);
             SongClipStore.Atomic(RuntimeFileAudit.Contained(work, "worker-result.json"), new
             {
                 output = input, outputSha256 = await H3MontageBinding.HashAsync(input, token),
-                frames, duration = Math.BitDecrement(frames / 24d)
+                frames, duration = Math.BitDecrement(duration ?? frames / 24d)
             });
             var request = RuntimeFileAudit.Contained(work, "finish-request.json");
             SongClipStore.Atomic(request, new
@@ -56,7 +71,7 @@ internal static class VideoH3DenoFinish
         finally { File.Delete(input); }
     }
 
-    private static OutputModelUse Model(SongClipDenoRuntime runtime)
+    internal static OutputModelUse Model(SongClipDenoRuntime runtime)
     {
         var card = runtime.Cards.Single(card => card.ModelArtifactId == SongClipDenoComponents.VfxId);
         return new(card.ModelArtifactId, card.DisplayName, card.Revision, "RTX denoising and output finishing");
@@ -64,7 +79,7 @@ internal static class VideoH3DenoFinish
 
     internal static async Task<(string File, OutputProvenance Facts)> WorkshopAsync(VideoH3Job job,
         ManagedPythonSelection python, SongClipDenoRuntime runtime, string directory, string source,
-        Func<double> elapsed, Action<string> log, CancellationToken token)
+        Func<double> elapsed, Action<string> log, CancellationToken token, KandinskyVsr? kandinsky = null)
     {
         var (width, height) = Intermediate(job.Settings.Aspect);
         var factor = job.Deno!.Output == 2160 ? 2 : 1;
@@ -78,13 +93,16 @@ internal static class VideoH3DenoFinish
         log("[H3] deno-finishing");
         var cleaned = await RunAsync(python, runtime, RuntimeFileAudit.Contained(directory, "rtx"), source,
             $"scale={width}:{height}:flags=lanczos:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,format=yuv420p",
-            width, height, factor, frames, VideoH3Quality.ToPercent(job.Settings.Crf), audio, log, token);
+            width, height, factor, frames, VideoH3Quality.ToPercent(job.Settings.Crf), audio, log, token, kandinsky);
         var path = RuntimeFileAudit.Contained(directory, $"output/deno_{Guid.NewGuid():N}.mp4");
         var facts = original with
         {
             Models = [.. original.Models, Model(runtime)],
             GenerationSeconds = original.GenerationSeconds is null ? null : elapsed()
         };
+        if (kandinsky is not null) facts = facts with { Models = [.. facts.Models, KandinskyVsr.Model] };
+        if (job.Deno.Quality.HasFlag(DenoQuality.Primary))
+            facts = facts with { ModelHistory = facts.ModelHistory + "; additional first-pass step" };
         try
         {
             List<string> args = ["-nostdin", "-v", "error", "-n", "-i", cleaned, "-map", "0", "-c", "copy",

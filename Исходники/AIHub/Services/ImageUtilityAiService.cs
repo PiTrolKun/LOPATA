@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using AIHub.Models;
+using AIHub.Services.SongClip;
+using AIHub.Services.VideoUpscale;
 
 namespace AIHub.Services;
 
@@ -19,8 +21,10 @@ public sealed partial class ImageUtilityAiService : IImageUtilityAiProcessor, ID
     public static bool UsesArtifact(string methodId, string artifactId) =>
         ImageUtilityAiCatalog.Artifacts.Any(a => a.MethodId == methodId && a.Id == artifactId)
         || methodId == "swinir" && artifactId == GigaEmbeddingInstallation.RuntimeLicenseId
-        || methodId == "real-cugan" && artifactId == NcnnMsvcLicenseId;
-    public static long DownloadBytes(string methodId) => ImageUtilityAiCatalog.Artifacts.Where(a => a.MethodId == methodId).Sum(a => a.Files.Sum(f => f.SizeBytes));
+        || methodId == "real-cugan" && artifactId == NcnnMsvcLicenseId
+        || methodId == ImageUtilityAiCatalog.Kandinsky && artifactId is KandinskyVsr.RuntimeId or SongClipDenoComponents.SolTorchId;
+    public static long DownloadBytes(string methodId) => ImageUtilityAiCatalog.IsAi(methodId)
+        ? ImageUtilityAiCatalog.CreateCards(methodId).Sum(card => card.TotalBytes) : 0;
     public static bool NeedsSharedPython(string methodId) => methodId == "swinir" && !ManagedPythonRuntime.HasCpu;
     private static string Worker => Path.Combine(AppContext.BaseDirectory, "Tools", "image-utility-swinir.py");
 
@@ -65,16 +69,24 @@ public sealed partial class ImageUtilityAiService : IImageUtilityAiProcessor, ID
                 var info = new FileInfo(Path.Combine(c.InstallDirectory, f.RelativePath));
                 return info.Exists && (!ComponentAudit.FullRequired
                     || info.Length == f.VerifiedSizeBytes && info.LastWriteTimeUtc == f.VerifiedLastWriteTimeUtc);
-            })) && ExtractionReady(cards.Single()!) && (methodId != "swinir" || ManagedPythonRuntime.HasCpu);
+            })) && (methodId == ImageUtilityAiCatalog.Kandinsky
+                ? File.Exists(Path.Combine(UpscaleRuntime.Expanded(cards.Single(card => card!.ModelArtifactId == KandinskyVsr.RuntimeId)!), "Python", "python.exe"))
+                : ExtractionReady(cards.Single()!) && (methodId != "swinir" || ManagedPythonRuntime.HasCpu));
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException) { return false; }
     }
     public async Task<bool> CheckAsync(string methodId, IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
     {
         using var auditOperation = ComponentAudit.CaptureOperation();
-        foreach (var card in Register(methodId))
+        var cards = Register(methodId);
+        foreach (var card in cards)
             if ((await _downloads.VerifyAsync(card.ModelArtifactId, progress, token)).Status != ManagedModelStatuses.Installed) return false;
         if (!IsReady(methodId)) return false;
+        if (methodId == ImageUtilityAiCatalog.Kandinsky)
+        {
+            await CheckKandinskyAsync(cards, token);
+            return true;
+        }
         if (methodId != "swinir")
         {
             var card = Register(methodId).Single();
@@ -111,8 +123,10 @@ public sealed partial class ImageUtilityAiService : IImageUtilityAiProcessor, ID
                 if (verified.Status != ManagedModelStatuses.Installed)
                     verified = await _downloads.DownloadAsync(card.ModelArtifactId, progress, token);
                 if (verified.Status != ManagedModelStatuses.Installed) throw new ImageUtilityException("ImageUtility.Ai.VerificationFailed");
-                await Task.Run(() => Extract(verified, token), token);
+                if (methodId != ImageUtilityAiCatalog.Kandinsky)
+                    await Task.Run(() => Extract(verified, token), token);
             }
+            if (methodId == ImageUtilityAiCatalog.Kandinsky) await CheckKandinskyAsync(cards, token, installing: true);
             if (methodId == "swinir")
             {
                 var runtime = await ManagedPythonRuntime.ResolveAsync("cpu", token);
@@ -215,6 +229,8 @@ public sealed partial class ImageUtilityAiService : IImageUtilityAiProcessor, ID
             {
                 lock (errors) { if (errors.Length < 12000) errors.AppendLine(line); }
                 if (errorStream && diagnostic.Length < 12000) diagnostic.AppendLine(line);
+                if (line == "LOPATA_STAGE ImageUtility.Ai.KandinskyHybrid")
+                    progress?.Report(new("ImageUtility.Ai.KandinskyHybrid"));
                 if (line.StartsWith("LOPATA_PROGRESS ", StringComparison.Ordinal)
                     && double.TryParse(line[16..], System.Globalization.NumberStyles.Float,
                         System.Globalization.CultureInfo.InvariantCulture, out var fraction))
