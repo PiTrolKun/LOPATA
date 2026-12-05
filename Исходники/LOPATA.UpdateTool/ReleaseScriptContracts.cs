@@ -7,7 +7,7 @@ using Lopata.Updates;
 
 namespace Lopata.UpdateTool;
 
-/// <summary>Root Tools/*.py items are shipped both as ordinary files and embedded resources.</summary>
+/// <summary>Verifies that published application dependencies match the application assembly.</summary>
 public static class ReleaseScriptContracts
 {
     public static async Task<Dictionary<string, (long Size, string Sha256)>> VerifyPublishedAsync(
@@ -51,6 +51,32 @@ public static class ReleaseScriptContracts
                 throw new InvalidDataException("Published script differs from AIHub.dll: " + binding.Path);
             files.Add("app/" + binding.Path, (size, sha));
         }
+
+        foreach (var reference in metadata.AssemblyReferences.Select(metadata.GetAssemblyReference))
+        {
+            token.ThrowIfCancellationRequested();
+            var name = metadata.GetString(reference.Name);
+            if (!name.StartsWith("LOPATA.", StringComparison.OrdinalIgnoreCase) && name != "LOPATA Controller PC")
+                continue;
+
+            var file = name + ".dll";
+            var dependency = SafeUpdatePath.Resolve(appRoot, file);
+            if (!File.Exists(dependency))
+                throw new InvalidDataException($"Missing application dependency: {file} (required {reference.Version}).");
+
+            using var dependencyStream = File.OpenRead(dependency);
+            using var dependencyPe = new PEReader(dependencyStream, PEStreamOptions.LeaveOpen);
+            var dependencyMetadata = dependencyPe.GetMetadataReader();
+            var definition = dependencyMetadata.GetAssemblyDefinition();
+            var actualName = dependencyMetadata.GetString(definition.Name);
+            if (!name.Equals(actualName, StringComparison.OrdinalIgnoreCase) || definition.Version != reference.Version)
+                throw new InvalidDataException($"Incompatible application dependency: {file} requires {name} {reference.Version}, found {actualName} {definition.Version}.");
+
+            dependencyStream.Position = 0;
+            files.Add("app/" + file, (dependencyStream.Length,
+                Convert.ToHexStringLower(await SHA256.HashDataAsync(dependencyStream, token))));
+        }
+
         stream.Position = 0;
         files.Add("app/AIHub.dll", (stream.Length, Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, token))));
         return files;

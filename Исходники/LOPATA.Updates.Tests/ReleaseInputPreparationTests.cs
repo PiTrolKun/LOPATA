@@ -75,7 +75,25 @@ public sealed class ReleaseInputPreparationTests
         StringAssert.Contains(wrong.Message, script);
         File.WriteAllBytes(publishedScript, currentBytes);
 
+        var missing = await Assert.ThrowsAsync<InvalidDataException>(() => ReleaseScriptContracts.VerifyPublishedAsync(current, project));
+        StringAssert.Contains(missing.Message, "Missing application dependency:");
+        var dependencies = testAssembly.GetReferencedAssemblies()
+            .Select(reference => reference.Name!)
+            .Where(name => name.StartsWith("LOPATA.", StringComparison.OrdinalIgnoreCase))
+            .Select(name => name + ".dll")
+            .ToArray();
+        foreach (var dependency in dependencies)
+            File.Copy(Path.Combine(AppContext.BaseDirectory, dependency), Path.Combine(current, dependency));
+
+        var replacement = Path.Combine(current, dependencies[0]);
+        File.Copy(testAssembly.Location, replacement, overwrite: true);
+        var incompatible = await Assert.ThrowsAsync<InvalidDataException>(() => ReleaseScriptContracts.VerifyPublishedAsync(current, project));
+        StringAssert.Contains(incompatible.Message, "Incompatible application dependency:");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, dependencies[0]), replacement, overwrite: true);
+
         var contracts = await ReleaseScriptContracts.VerifyPublishedAsync(current, project);
+        foreach (var dependency in dependencies)
+            Assert.IsTrue(contracts.ContainsKey("app/" + dependency));
         var roots = new Dictionary<string, string> { ["app"] = current };
         var changes = await ReleaseInputPreparation.RestorePreviousAsync(roots, previous, oldPackages,
             Path.Combine(fixture.Folder, "prep"), publishedFiles: contracts.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase));
@@ -88,8 +106,8 @@ public sealed class ReleaseInputPreparationTests
             [new(version, DateTimeOffset.UtcNow, "Script repair test")], previous);
         Assert.Throws<InvalidDataException>(() => ReleaseScriptContracts.VerifyManifest(previous, contracts));
         ReleaseScriptContracts.VerifyManifest(target, contracts);
-        var package = target.Packages.Single(p => p.Id == target.Files.Single(f => f.Path == script).Package);
-        await UpdatePackageExtractor.ExtractAsync(Path.Combine(nextPackages, package.Id), package, target, fixture.Stage);
+        foreach (var package in target.Packages)
+            await UpdatePackageExtractor.ExtractAsync(Path.Combine(nextPackages, package.Id), package, target, fixture.Stage);
 
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var keys = new Dictionary<string, string> { ["test"] = key.ExportSubjectPublicKeyInfoPem() };
