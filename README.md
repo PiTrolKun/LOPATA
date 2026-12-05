@@ -697,6 +697,10 @@ Experiments, bug reports, careful improvements and attempts to continue the proj
 
 ## История публикаций
 
+### 05.12.2026 — 0.10.30-beta
+
+Добавлены экспериментальный режим YuE2 FTW и кнопка удаления скачанного патча в «Обновлениях». [Выпуск](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.30-beta) · [Проверки](Документы_проекта/Релизы/0.10.30-beta_проверки.md)
+
 ### 05.12.2026 — 0.10.22-beta
 
 Восстановлен запуск с включённой «Коллекцией» после обновления. Переход проверен с 0.10.19-beta, 0.10.20-beta и 0.10.21-beta. [Выпуск](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.22-beta) · [Проверки](Документы_проекта/Релизы/0.10.22-beta_проверки.md)
