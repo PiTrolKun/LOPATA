@@ -64,7 +64,9 @@ public static partial class VideoProjectArchive
         }
         foreach (var asset in p.Assets) {
             var original = project.Asset(asset.Id); asset.Path = Add(original.Path);
-            asset.Proxy = original.Proxy is {} proxy && File.Exists(proxy) ? Add(proxy) : null;
+            asset.Proxy = original.Proxy is {} proxy && File.Exists(proxy)
+                ? Add(proxy, VideoPreviewAssets.HasSourceTiming(original) ? "Preview/" + asset.Id + VideoPreviewAssets.VideoProxySuffix : null)
+                : null;
         }
         for (var i = 0; i < p.ImportedFiles.Count; i++) {
             var original = project.ImportedFiles[i]; var info = new FileInfo(original.Path);
@@ -73,7 +75,7 @@ public static partial class VideoProjectArchive
         }
         // Only known media caches, never operation logs, model files or arbitrary directory contents.
         var preview = VideoPreviewAssets.DirectoryFor(project);
-        foreach (var asset in project.Assets) foreach (var suffix in new[] { ".png", ".wav", "-gop1.mp4", ".audio.m4a", ".wave-peaks-v2.bin" }) {
+        foreach (var asset in project.Assets) foreach (var suffix in new[] { ".png", ".wav", VideoPreviewAssets.VideoProxySuffix, ".audio.m4a", ".wave-peaks-v2.bin" }) {
             var source = Path.Combine(preview, asset.Id + suffix);
             if (File.Exists(source)) Add(source, "Preview/" + asset.Id + suffix);
         }

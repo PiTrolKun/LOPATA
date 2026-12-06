@@ -13,7 +13,8 @@ internal sealed partial class VideoEditorWindow
 {
     private VideoClipboard _copiedClips = new([], []);
     private void CopyClips() => _copiedClips = VideoSelectionEditing.Capture(Project, _timeline.Selection.Items);
-    private void PasteClips() { if (_copiedClips.Empty) return; Edit(p => _timeline.SelectItems(VideoSelectionEditing.Paste(p, _copiedClips, _position))); }
+    private void PasteClips() => PasteClipsAt(_position);
+    private void PasteClipsAt(double at) { if (_copiedClips.Empty) return; Edit(p => _timeline.SelectItems(VideoSelectionEditing.Paste(p, _copiedClips, at))); }
     private static VideoClip? Selected(VideoProject p, string? id) => p.Tracks.SelectMany(t => t.Clips).FirstOrDefault(c => c.Id == id);
     private VideoClip? Selected(VideoProject p) => Selected(p, _timeline.SelectedClip);
     private async Task ImportAsync()
@@ -75,6 +76,7 @@ internal sealed partial class VideoEditorWindow
     private void DeleteClip() => Edit(p => VideoSelectionEditing.Delete(p, _timeline.Selection.Items));
     private void DuplicateClip() { var bundle = VideoSelectionEditing.Capture(Project, _timeline.Selection.Items); if (!bundle.Empty) Edit(p => { _ = VideoSelectionEditing.Clips(p, _timeline.Selection.Items); _timeline.SelectItems(VideoSelectionEditing.Paste(p, bundle, bundle.End)); }); }
     private void InsertMaterial() { if (_materials.SelectedItem is VideoAsset asset) Edit(p => InsertSelectedMaterial(p, p.Asset(asset.Id), _position)); }
+    private void EditSelectedSvg() { if (_materials.SelectedItem is VideoAsset { Kind: "svg" } asset) EditSvgRequested?.Invoke(asset.Path); }
     private async Task RelinkAsync()
     {
         if (_busy || _materials.SelectedItem is not VideoAsset old) return;

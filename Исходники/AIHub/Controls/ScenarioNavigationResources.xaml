@@ -47,6 +47,49 @@
         <Setter Property="Padding" Value="16,14" />
         <Setter Property="Margin" Value="0,8,0,8" />
     </Style>
+    <Style x:Key="NavigationFavoriteStyle" TargetType="ToggleButton">
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Margin" Value="0,16,10,0" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="7">
+                        <Path x:Name="Star" Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5" StrokeLineJoin="Round"
+                              Data="M12,2 L15,8.5 L22,9.5 L17,14.4 L18.2,21.5 L12,18.1 L5.8,21.5 L7,14.4 L2,9.5 L9,8.5 Z" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Star" Property="Fill" Value="#F9CA4B" />
+                            <Setter TargetName="Star" Property="Stroke" Value="#A86F12" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="NavigationFavoriteToolTipStyle" TargetType="ToolTip">
+        <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+        <Setter Property="Padding" Value="9,5" />
+    </Style>
     <Style x:Key="NavigationTagStyle" TargetType="Button" BasedOn="{StaticResource NavigationTileStyle}">
         <Setter Property="MinHeight" Value="0" />
         <Setter Property="Padding" Value="6,3" />

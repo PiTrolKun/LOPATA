@@ -13,14 +13,14 @@ internal sealed partial class VideoEditorWindow
     private readonly CheckBox _linkedSelection = new() { IsChecked = true, Margin = new(7) };
     private readonly CheckBox _seriesSelection = new() { Margin = new(7) };
     private readonly CheckBox _stretchAudio = new() { Margin = new(7) };
-    private void BuildSelectionControls(WrapPanel toolbar, WrapPanel audio)
+    private void BuildSelectionControls()
     {
         ToggleStyle(_linkedSelection, "LinkedSelection");
         _linkedSelection.Click += (_, _) => {
             var enabled = _linkedSelection.IsChecked == true;
             Edit(p => { p.LinkedSelectionEnabled = enabled; if (enabled) p.SelectBySeries = false; });
         };
-        toolbar.Children.Add(_linkedSelection); AutomationProperties.SetAutomationId(_linkedSelection, "VideoEditor.LinkedSelection");
+        AutomationProperties.SetAutomationId(_linkedSelection, "VideoEditor.LinkedSelection");
         ToggleStyle(_seriesSelection, "SeriesSelection");
         _seriesSelection.Click += (_, _) => { var enabled = _seriesSelection.IsChecked == true; Edit(p => { p.SelectBySeries = enabled; if (enabled) p.LinkedSelectionEnabled = false; }); };
         var menu = new ContextMenu();
@@ -32,10 +32,10 @@ internal sealed partial class VideoEditorWindow
             menu.Items.Add(item);
         }
         menu.Items.Add(new Separator()); menu.Items.Add(new MenuItem { Header = T("SeriesSharedVoiceHint"), IsEnabled = false });
-        _seriesSelection.ContextMenu = menu; toolbar.Children.Add(_seriesSelection); AutomationProperties.SetAutomationId(_seriesSelection, "VideoEditor.SeriesSelection");
+        _seriesSelection.ContextMenu = menu; AutomationProperties.SetAutomationId(_seriesSelection, "VideoEditor.SeriesSelection");
         ToggleStyle(_stretchAudio, "StretchAudio");
         _stretchAudio.Click += (_, _) => { var enabled = _stretchAudio.IsChecked == true; Edit(p => p.StretchAudio = enabled); };
-        audio.Children.Add(_stretchAudio); AutomationProperties.SetAutomationId(_stretchAudio, "VideoEditor.StretchAudio");
+        AutomationProperties.SetAutomationId(_stretchAudio, "VideoEditor.StretchAudio");
         RefreshSelectionControls();
     }
     private void RefreshSelectionControls()

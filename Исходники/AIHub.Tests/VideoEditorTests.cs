@@ -92,7 +92,7 @@ public sealed class VideoEditorTests
             var before = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(source)));
             var p = new VideoProject { Width = 320, Height = 180, Fps = 12 }; var asset = await VideoImport.ReadAsync(source, root, CancellationToken.None); VideoImport.Insert(p, asset, 0);
             var svg = Path.Combine(root, "element.svg"); await File.WriteAllTextAsync(svg, "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 180'><rect x='200' y='20' width='60' height='60' fill='red'/></svg>");
-            var vector = await VideoImport.ReadAsync(svg, root, CancellationToken.None); p.Assets.Add(vector); p.Tracks.Add(new() { Kind = "video", Name = "Overlay", Clips = [new() { AssetId = vector.Id, Duration = 2 }] });
+            var vector = await VideoImport.ReadAsync(svg, root, CancellationToken.None); p.Assets.Add(vector); p.Tracks.Add(new() { Kind = "video", Name = "Overlay", Clips = [new() { AssetId = vector.Id, Duration = 2, FadeOut = 1 }] });
             p.Narration.Add(new() { Start = 0, End = 1.5, Text = "Проверка русского текста" });
             if (extension == ".mkv") { p.Narration[0].SubtitleTitle = "forced"; p.Narration.Add(new() { Start = .2, End = 1, Text = "Вторая русская дорожка", SubtitleTrackId = "second", SubtitleTitle = "short", SubtitleDefault = true, SubtitleForced = true }); }
             var output = Path.Combine(root, "результат" + extension);
@@ -110,6 +110,12 @@ public sealed class VideoEditorTests
             var pixels = await File.ReadAllBytesAsync(frame); var red = (40 * 320 + 220) * 4; var blue = (100 * 320 + 100) * 4;
             Assert.IsTrue(pixels[red] > 180 && pixels[red + 2] < 80, "SVG must remain a red overlay in final output");
             Assert.IsTrue(pixels[blue + 2] > 180 && pixels[blue] < 80, "Underlying video must stay blue");
+            var fadingFrame = Path.Combine(root, "fade.rgba");
+            await VideoRuntime.RunAsync(false, ["-v", "error", "-n", "-ss", "1.5", "-i", output, "-frames:v", "1", "-pix_fmt", "rgba", "-f", "rawvideo", fadingFrame], CancellationToken.None);
+            var fadingPixels = await File.ReadAllBytesAsync(fadingFrame);
+            Assert.IsTrue(fadingPixels[red] is > 65 and < 190 && fadingPixels[red + 2] is > 65 and < 190,
+                "At the middle of the fade the red upper layer and blue lower layer must both be visible.");
+            Assert.IsTrue(fadingPixels[blue + 2] > 180, "Fading the upper clip must not darken the underlying video.");
             if (extension == ".mp4")
             {
                 using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(250));

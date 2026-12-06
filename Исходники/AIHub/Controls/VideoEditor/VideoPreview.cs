@@ -14,10 +14,14 @@ internal sealed class VideoPreview : WebView2
     private readonly Dictionary<string, (string Path, string Kind)> _files = [];
     private readonly HashSet<Stream> _streams = [];
     private CoreWebView2Environment? _environment;
+    private int _frameRequestId;
+    private TaskCompletionSource<bool>? _frameResult;
     public bool Ready { get; private set; }
     private string[] _notificationContexts = [];
     public VideoPreview() => Unloaded += (_, _) => AIHub.Services.VoiceNotifications.VoicePlaybackHub.MediaState(this, false);
     public event Action<double>? PositionChanged;
+    public event Action<int>? FrameStepRequested;
+    public event Action? MenuRequested;
     public event Action<string, double, double, double, double>? FramingChanged;
     public event Action<string>? FramingSelected;
     public event Action<bool>? FramingGesture;
@@ -32,6 +36,7 @@ internal sealed class VideoPreview : WebView2
         await EnsureCoreWebView2Async(_environment);
         var core = CoreWebView2;
         core.Settings.AreHostObjectsAllowed = false; core.Settings.AreDevToolsEnabled = false; core.Settings.AreDefaultContextMenusEnabled = false; core.Settings.IsZoomControlEnabled = false;
+        core.Settings.AreBrowserAcceleratorKeysEnabled = false;
         core.Settings.IsPasswordAutosaveEnabled = false; core.Settings.IsGeneralAutofillEnabled = false;
         core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         core.NewWindowRequested += (_, e) => e.Handled = true; core.DownloadStarting += (_, e) => e.Cancel = true;
@@ -46,6 +51,13 @@ internal sealed class VideoPreview : WebView2
                 else if (value.ValueKind == JsonValueKind.Object && value.GetProperty("kind").GetString() == "playback")
                     AIHub.Services.VoiceNotifications.VoicePlaybackHub.MediaState(this, value.GetProperty("value").GetBoolean(), _notificationContexts);
                 else if (value.ValueKind == JsonValueKind.Object && value.GetProperty("kind").GetString() == "expanded" && value.GetProperty("value").ValueKind is JsonValueKind.True or JsonValueKind.False) ExpandedRequested?.Invoke(value.GetProperty("value").GetBoolean());
+                else if (value.ValueKind == JsonValueKind.Object && value.GetProperty("kind").GetString() == "previewMenu") MenuRequested?.Invoke();
+                else if (value.ValueKind == JsonValueKind.Object && value.GetProperty("kind").GetString() == "frameStep" &&
+                    value.GetProperty("direction").TryGetInt32(out var direction) && direction is -1 or 1)
+                    FrameStepRequested?.Invoke(direction);
+                else if (value.ValueKind == JsonValueKind.Object && value.GetProperty("kind").GetString() == "frameSeek" &&
+                    value.GetProperty("id").TryGetInt32(out var requestId) && requestId == _frameRequestId)
+                    _frameResult?.TrySetResult(value.GetProperty("ready").GetBoolean());
                 else if (value.ValueKind == JsonValueKind.Object && value.GetProperty("kind").GetString() == "framingSelect") {
                     var id = value.GetProperty("clipId").GetString(); if (Guid.TryParseExact(id, "N", out var selectedGuid)) FramingSelected?.Invoke(id!);
                 }
@@ -89,6 +101,33 @@ internal sealed class VideoPreview : WebView2
     public Task SetFramingAsync(string? id, bool enabled = true) => Ready ? CoreWebView2.ExecuteScriptAsync("window.lopata.framing(" + JsonSerializer.Serialize(id) + "," + (enabled ? "true" : "false") + ")") : Task.CompletedTask;
     public Task SetExpandedAsync(bool expanded, string title) => Ready ? CoreWebView2.ExecuteScriptAsync("window.lopata.expanded(" + JsonSerializer.Serialize(new { expanded, title }) + ")") : Task.CompletedTask;
     public Task SeekAsync(double at) => Ready ? CoreWebView2.ExecuteScriptAsync("window.lopata.seek(" + VideoExport.N(at) + ")") : Task.CompletedTask;
+    internal async Task<double> PauseAtCurrentPositionAsync(CancellationToken token)
+    {
+        var value = await CoreWebView2.ExecuteScriptAsync("window.lopata.pauseForFrame()");
+        token.ThrowIfCancellationRequested();
+        return JsonSerializer.Deserialize<double>(value);
+    }
+    internal async Task SeekFrameAsync(double at, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var id = ++_frameRequestId;
+        var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _frameResult = result;
+        try
+        {
+            await CoreWebView2.ExecuteScriptAsync("window.lopata.seekFrame(" + JsonSerializer.Serialize(at) + "," + id + ")");
+            if (!await result.Task.WaitAsync(TimeSpan.FromSeconds(10), token))
+                throw new IOException("VideoEditor.FrameSeekFailed");
+        }
+        catch (TimeoutException error)
+        {
+            throw new IOException("VideoEditor.FrameSeekFailed", error);
+        }
+        finally
+        {
+            if (_frameResult == result) _frameResult = null;
+        }
+    }
     public Task PlayAsync(bool play)
     {
         AIHub.Services.VoiceNotifications.VoicePlaybackHub.MediaState(this, Ready && play, _notificationContexts);
@@ -98,6 +137,9 @@ internal sealed class VideoPreview : WebView2
         tracks = project.Tracks.Where(t => t.Kind == "audio").ToDictionary(t => t.Id, t => t.Volume),
         clips = project.Tracks.Where(t => t.Kind == "audio").SelectMany(t => t.Clips).ToDictionary(c => c.Id, c => c.Volume)
     }) + ")") : Task.CompletedTask;
+    internal Task SetEnvelopesAsync(VideoClipEnvelope[] values) => Ready
+        ? CoreWebView2.ExecuteScriptAsync("window.lopata.envelopes(" + JsonSerializer.Serialize(values) + ")")
+        : Task.CompletedTask;
     private void Resource(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
     {
         try { Serve(e); }

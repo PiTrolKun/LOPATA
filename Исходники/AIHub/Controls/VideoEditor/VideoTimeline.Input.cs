@@ -17,8 +17,24 @@ internal sealed partial class VideoTimeline
     private VideoItemId? _rangeAnchor;
     internal void CancelSelection()
     {
+        FinishEnvelope(commit: false);
+        ClearDrag(); _volumePress = null; ReleaseMouseCapture(); SelectItems([]);
+    }
+    internal bool CancelTrackGesture()
+    {
+        if (FinishEnvelope(commit: false)) return true;
+        if (_pressPoint is null || _boxing) return false;
+        ClearDrag();
+        ReleaseMouseCapture();
+        InvalidateVisual();
+        return true;
+    }
+
+    private void ClearDrag()
+    {
         _selectionScroll?.Stop();
-        _pressPoint = null; _pressedBlock = null; _selectionBox = null; _dragging.Clear(); _delta = 0; _volumePress = null; ReleaseMouseCapture(); SelectItems([]);
+        _pressPoint = null; _pressedBlock = null; _boxing = false; _selectionBox = null;
+        _dragging.Clear(); _delta = 0; ResetTrackMove();
     }
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
@@ -30,6 +46,7 @@ internal sealed partial class VideoTimeline
     {
         if (at.Y < Ruler && at.X >= Header) { SeekRequested?.Invoke(Math.Clamp((at.X - Header) / Zoom, 0, Project.Duration)); return; }
         var blocks = Blocks(); var hit = blocks.LastOrDefault(b => b.Bounds.Contains(at));
+        if (!BoxSelectionMode && modifiers == ModifierKeys.None && hit is not null && BeginEnvelope(hit, at)) return;
         var additive = modifiers.HasFlag(ModifierKeys.Control) || modifiers.HasFlag(ModifierKeys.Shift);
         if (at.X < Header && at.Y >= Ruler && at.Y < Ruler + (Project.Tracks.Count + Math.Max(1, _subtitleRows.Length)) * Row) {
             var row = (int)((at.Y - Ruler) / Row); Selection.Replace([]); SelectedTrack = row >= 0 && row < Project.Tracks.Count ? Project.Tracks[row].Id : null; NotifySelection(); return;
@@ -59,14 +76,27 @@ internal sealed partial class VideoTimeline
     protected override void OnMouseMove(System.Windows.Input.MouseEventArgs e)
     {
         var at = e.GetPosition(this); SelectionMove(at);
-        UpdateHoverHelp(at);
-        if (_pressPoint is null) {
+        var envelope = UpdateHoverHelp(at);
+        if (_pressPoint is null && _envelopeGesture is null) {
             var row = (int)((at.Y - Ruler) / Row);
-            Cursor = at.Y >= Ruler && row >= 0 && row < Project.Tracks.Count && Project.Tracks[row].Kind == "audio" && at.X is >= 6 and < Header - 8 && (at.Y - Ruler) % Row is >= 27 and <= 55 ? Cursors.Hand : Cursors.Arrow;
+            Cursor = envelope switch
+            {
+                VideoEnvelopeHandle.Level => Cursors.SizeNS,
+                VideoEnvelopeHandle.FadeIn or VideoEnvelopeHandle.FadeOut => Cursors.SizeWE,
+                _ => at.Y >= Ruler && row >= 0 && row < Project.Tracks.Count && Project.Tracks[row].Kind == "audio" &&
+                    at.X is >= 6 and < Header - 8 && (at.Y - Ruler) % Row is >= 27 and <= 55 ? Cursors.Hand : Cursors.Arrow
+            };
         }
+    }
+    protected override void OnMouseLeave(System.Windows.Input.MouseEventArgs e)
+    {
+        _hoveredEnvelope = null;
+        InvalidateVisual();
+        base.OnMouseLeave(e);
     }
     internal void SelectionMove(Point at)
     {
+        if (UpdateEnvelope(at)) return;
         if (_pressPoint is not {} down) return;
         var movement = at - down;
         if (!_dragStarted && Math.Abs(movement.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(movement.Y) < SystemParameters.MinimumVerticalDragDistance) return;
@@ -75,14 +105,16 @@ internal sealed partial class VideoTimeline
             _selectionScroll?.Start();
             _selectionBox = new Rect(down, at); Selection.Replace(_selectionBeforeBox.Concat(Blocks().Where(b => b.Bounds.IntersectsWith(_selectionBox.Value)).Select(b => b.Item)).ToArray()); NotifySelection(); return;
         }
-        if (_pressedBlock is not {} hit || _dragging.Count == 0) return;
-        _delta = Math.Round(movement.X / Zoom * Project.Fps) / Project.Fps;
+        if (_pressedBlock is not {} hit) return;
         if (_mode == "move") {
-            var target = hit.Start + _delta;
-            if (Snap) { var near = Blocks().Where(b => !_dragging.Contains(b.Item)).SelectMany(b => new[] { b.Start, b.End }).Append(Position).OrderBy(p => Math.Abs(p - target)).First(); if (Math.Abs(near - target) * Zoom < 9) target = near; }
-            _delta = Math.Max(target - hit.Start, -Blocks().Where(b => _dragging.Contains(b.Item)).Min(b => b.Start));
+            _selectionScroll?.Start();
+            PreviewTrackMove(at, down, hit);
+            InvalidateVisual();
+            return;
         }
-        else if (hit.Item.Subtitle) _delta = _mode == "left" ? Math.Clamp(_delta, -hit.Start, hit.End - hit.Start - 1 / Project.Fps) : Math.Max(_delta, -hit.End + hit.Start + 1 / Project.Fps);
+        if (_dragging.Count == 0) return;
+        _delta = Math.Round(movement.X / Zoom * Project.Fps) / Project.Fps;
+        if (hit.Item.Subtitle) _delta = _mode == "left" ? Math.Clamp(_delta, -hit.Start, hit.End - hit.Start - 1 / Project.Fps) : Math.Max(_delta, -hit.End + hit.Start + 1 / Project.Fps);
         else {
             var clip = Project.Tracks.SelectMany(t => t.Clips).Single(c => c.Id == hit.Item.Id);
             if (_stretching) {
@@ -103,31 +135,29 @@ internal sealed partial class VideoTimeline
     }
     internal void SelectionUp(Point at)
     {
-        _selectionScroll?.Stop();
+        if (UpdateEnvelope(at) && FinishEnvelope(commit: true)) return;
         if (_pressPoint is null) return;
+        if (_dragStarted && _mode == "move" && !_boxing && _pressedBlock is { } anchor)
+            PreviewTrackMove(at, _pressPoint.Value, anchor);
         var hit = _pressedBlock; var delta = _delta; var mode = _mode; var moved = _dragStarted; var boxing = _boxing; var collapse = _collapseOnClick; var stretch = _stretching;
-        var selection = Selection.Items.ToArray();
-        _pressPoint = null; _pressedBlock = null; _boxing = false; _selectionBox = null; _dragging.Clear(); _delta = 0; ReleaseMouseCapture();
+        var selection = Selection.Items.ToArray(); var preview = _movePreview;
+        ClearDrag(); ReleaseMouseCapture();
         if (boxing) { if (!moved) SeekRequested?.Invoke(Math.Clamp((at.X - Header) / Zoom, 0, Project.Duration)); NotifySelection(); return; }
         if (hit is null) return;
-        var row = (int)((at.Y - Ruler) / Row); var target = row >= 0 && row < Project.Tracks.Count ? Project.Tracks[row].Id : null;
-        if (moved && (Math.Abs(delta) > .0001 || mode == "move" && selection.Length == 1 && !hit.Item.Subtitle && target is not null && target != hit.RowId)) {
+        if (moved && mode == "move") ApplyTrackMove(hit.Item, selection, delta, preview);
+        else if (moved && Math.Abs(delta) > .0001) {
             EditRequested?.Invoke(p => {
-                if (mode == "move") VideoSelectionEditing.Move(p, selection, delta, target);
-                else if (stretch) VideoAudioStretch.Resize(p, hit.Item.Id, hit.Start + (mode == "left" ? delta : 0), hit.End - hit.Start + (mode == "left" ? -delta : delta));
+                if (stretch) VideoAudioStretch.Resize(p, hit.Item.Id, hit.Start + (mode == "left" ? delta : 0), hit.End - hit.Start + (mode == "left" ? -delta : delta));
                 else if (hit.Item.Subtitle) VideoSubtitles.SetRange(p, hit.Item.Id, hit.Start + (mode == "left" ? delta : 0), hit.End + (mode == "right" ? delta : 0));
                 else { var c = p.Tracks.SelectMany(t => t.Clips).Single(c => c.Id == hit.Item.Id); VideoEditing.SetTiming(p, c.Id, c.Start + (mode == "left" ? delta : 0), c.SourceIn + (mode == "left" && !c.Freeze ? delta * c.Speed : 0), c.Duration + (mode == "left" ? -delta : delta), c.Speed); }
             });
         }
-        else if (collapse) { Selection.Replace([hit.Item]); NotifySelection(); }
+        else if (collapse && !moved) { Selection.Replace([hit.Item]); NotifySelection(); }
         InvalidateVisual();
     }
     protected override void OnLostMouseCapture(System.Windows.Input.MouseEventArgs e)
     {
-        _selectionScroll?.Stop();
-        if (Mouse.Captured != this) { _volumePress = null; _pressPoint = null; _selectionBox = null; _dragging.Clear(); InvalidateVisual(); }
+        if (Mouse.Captured != this) { _volumePress = null; FinishEnvelope(commit: false); ClearDrag(); InvalidateVisual(); }
         base.OnLostMouseCapture(e);
     }
-    protected override void OnMouseRightButtonDown(MouseButtonEventArgs e) { if (VolumePointer(e.GetPosition(this), true, true)) e.Handled = true; else base.OnMouseRightButtonDown(e); }
-    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e) { if (VolumePointer(e.GetPosition(this), true, false)) e.Handled = true; else base.OnMouseRightButtonUp(e); }
 }

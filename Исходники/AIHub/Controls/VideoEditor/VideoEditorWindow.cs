@@ -70,16 +70,17 @@ internal sealed partial class VideoEditorWindow : Window
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/AIHub;component/Controls/VideoEditor/VideoEditorResources.xaml", UriKind.Relative) });
         _segments.SetResourceReference(StyleProperty, typeof(System.Windows.Controls.ListBox));
         SetResourceReference(BackgroundProperty, "WindowBackgroundBrush"); SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
-        _timeline.SeriesText = T; BuildLayout(); UpdateTitle();
+        _timeline.SeriesText = T; _timeline.MoveText = T; BuildLayout(); SetupEditorMenus(); UpdateTitle();
         _timeline.SubtitleLabel = T("SubtitleTrack"); _timeline.EmptySubtitleLabel = T("EmptySubtitle");
         _timeline.SelectionChanged += (_, _) => TimelineSelectionChanged(); _timeline.SeekRequested += at => Safe(async () => await SeekAsync(at));
         _timeline.EditRequested += action => Edit(action);
+        _timeline.SubtitleTrackMoved += cue => _subtitleFilter = TrackKey(cue);
+        _timeline.EnvelopePreviewChanged += PreviewEnvelopes;
         _timeline.VolumeRequested += (track, clip, anchor) => Safe(async () => await OpenVolumeAsync(track, clip, anchor)); _timeline.HelpText = key => VideoEditorCommands.Tip(key, T);
         _preview.PositionChanged += at => { if (!_playing) return; _position = at; if (at >= Project.Duration) _playing = false; UpdatePosition(); };
+        _preview.FrameStepRequested += QueueFrameStep;
         _script.IsEnabled = false; _segments.SelectionChanged += (_, e) => SegmentSelectionChanged(e); _script.TextChanged += (_, _) => ScriptChanged();
         _segments.MouseDoubleClick += (_, _) => { if (_segments.SelectedItem is NarrationSegment n) Safe(async () => await SeekAsync(n.Start)); };
-        var fragmentMenu = new ContextMenu(); var timing = new MenuItem { Header = T("FragmentSettings"), ToolTip = VideoEditorCommands.Tip("FragmentSettings", T) }; timing.Click += (_, _) => FragmentSettings(); fragmentMenu.Items.Add(timing); _segments.ContextMenu = fragmentMenu;
-        var automatic = new MenuItem { Header = T("SubtitleAutomaticTiming"), ToolTip = VideoEditorCommands.Tip("SubtitleAutomaticTiming", T) }; automatic.Click += (_, _) => { var ids = SelectedFragments(); Edit(p => VideoSubtitles.ResetRanges(p, ids)); }; fragmentMenu.Items.Add(automatic);
         _subtitles.Click += (_, _) => Safe(RefreshPreviewAsync);
         _framing.Click += (_, _) => Safe(UpdateFramingAsync); _preview.FramingChanged += ApplyFraming;
         _preview.ResizeLabel = T("ResizeHandle"); _preview.RotateLabel = T("RotateHandle");
@@ -93,8 +94,14 @@ internal sealed partial class VideoEditorWindow : Window
         Closing += EditorClosing;
         PreviewKeyDown += (_, e) => {
             if (e.Key == Key.Escape && PreviewExpanded) { e.Handled = true; Safe(() => SetPreviewExpandedAsync(false)); return; }
-            if (Keyboard.FocusedElement is TextBox) return;
-            if (e.Key == Key.Space) { e.Handled = true; Safe(ToggleAsync); }
+            if (e.OriginalSource is System.Windows.Controls.Primitives.TextBoxBase || Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) return;
+            if (HandleTimelineFrameKey(e)) { e.Handled = true; return; }
+            if (_timeline.IsKeyboardFocusWithin && Keyboard.Modifiers == ModifierKeys.None && e.Key is Key.NumPad8 or Key.NumPad2)
+            {
+                e.Handled = true;
+                _timeline.MoveToAdjacentTrack(e.Key == Key.NumPad8 ? -1 : 1);
+            }
+            else if (e.Key == Key.Space && e.OriginalSource is not System.Windows.Controls.Primitives.ButtonBase) { e.Handled = true; Safe(ToggleAsync); }
             else if (e.Key == Key.Delete) { e.Handled = true; DeleteClip(); }
             else if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; Save(false); }
             else if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; Undo(false); }
@@ -102,7 +109,7 @@ internal sealed partial class VideoEditorWindow : Window
             else if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; CopyClips(); }
             else if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; PasteClips(); }
             else if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; if (_segments.IsKeyboardFocusWithin) _segments.SelectAll(); else _timeline.SelectAll(); }
-            else if (e.Key == Key.Escape) { e.Handled = true; _segments.EndBox(); _timeline.CancelSelection(); }
+            else if (e.Key == Key.Escape) { e.Handled = true; if (!_timeline.CancelTrackGesture()) { _segments.EndBox(); _timeline.CancelSelection(); } }
         };
     }
     private string T(string key) => _l("VideoEditor." + key);
@@ -136,7 +143,7 @@ internal sealed partial class VideoEditorWindow : Window
     private async Task RefreshAsync()
     {
         RefreshSelectionControls();
-        _timeline.Project = Project; _timeline.Refresh(); _materials.ItemsSource = Project.Assets.ToArray();
+        _timeline.Project = Project; _timeline.Refresh(); _materials.ItemsSource = Project.Assets.ToArray(); RefreshOverlayMaterials();
         _changingTrack = true;
         var tracks = Project.Narration.GroupBy(TrackKey).Select(g => new KeyValuePair<string,string>(g.Key, g.First().Language + " · " + g.First().SubtitleTitle)).ToArray();
         _subtitleTracks.ItemsSource = tracks;
@@ -152,7 +159,14 @@ internal sealed partial class VideoEditorWindow : Window
         if (_timeline.Selection.Count == 0 && _segments.SelectedItems.Count > 0) _timeline.SelectItems(_segments.SelectedItems.Cast<NarrationSegment>().Select(n => new VideoItemId(n.Id, true)).ToArray());
         ShowProperties(); await RefreshPreviewAsync(); UpdatePosition();
     }
-    private async Task RefreshPreviewAsync() { await _preview.LoadAsync(Project, _position = Math.Min(_position, Project.Duration), _subtitles.IsChecked == true, _subtitleFilter, FramingClipId(), _framing.IsChecked == true && !_busy); if (_playing) await _preview.PlayAsync(true); }
+    private async Task RefreshPreviewAsync()
+    {
+        var hadFrameRun = _frameRun is not null || _showFrameIndex;
+        CancelFrameSteps();
+        await _preview.LoadAsync(Project, _position = Math.Min(_position, Project.Duration), _subtitles.IsChecked == true, _subtitleFilter, FramingClipId(), _framing.IsChecked == true && !_busy);
+        if (_playing) await _preview.PlayAsync(true);
+        if (hadFrameRun) UpdatePosition();
+    }
     private async Task PrepareMediaAsync()
     {
         using var audit = ComponentAudit.CaptureOperation(); await VideoRuntime.PrepareAsync(MediaToken);
@@ -167,12 +181,22 @@ internal sealed partial class VideoEditorWindow : Window
         }
         _status.Text = T("Ready");
     }
-    private async Task SeekAsync(double at) { _position = Math.Clamp(at, 0, Project.Duration); await _preview.SeekAsync(_position); UpdatePosition(); }
-    private async Task ToggleAsync() { if (!_playing && _position >= Project.Duration) await SeekAsync(0); _playing = !_playing; await _preview.PlayAsync(_playing); UpdateVoiceSummary(); }
+    private async Task SeekAsync(double at) { CancelFrameSteps(); _position = Math.Clamp(at, 0, Project.Duration); await _preview.SeekAsync(_position); UpdatePosition(); }
+    private async Task ToggleAsync()
+    {
+        CancelFrameSteps();
+        if (!_playing && _position >= Project.Duration) await SeekAsync(0);
+        _playing = !_playing;
+        await _preview.PlayAsync(_playing);
+        UpdatePosition();
+    }
     private void UpdatePosition()
     {
         UpdatePlayIcon();
-        _timeline.Position = _position; _timeline.InvalidateVisual(); _clock.Text = TimeSpan.FromSeconds(_position).ToString(@"hh\:mm\:ss\.fff") + " / " + TimeSpan.FromSeconds(Project.Duration).ToString(@"hh\:mm\:ss");
+        _timeline.Position = _position;
+        _timeline.FrameCut = _showFrameIndex ? VideoFramePosition.CutNear(Project, _position) : null;
+        _timeline.InvalidateVisual();
+        _clock.Text = PositionLabel();
         HighlightNarration();
         UpdateVoiceSummary();
     }

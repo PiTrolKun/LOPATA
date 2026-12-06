@@ -9,6 +9,13 @@ public partial class MainWindow
 {
     private void InitializeScenarioNavigation()
     {
+        ScenarioNavigationPage.ConfigureFavorites(ScenarioFavoritesStore.ForCurrentUser());
+        ScenarioNavigationPage.FavoritesSaveCompleted += saved =>
+        {
+            var message = L("Navigation.FavoritesSaveError");
+            if (!saved) StatusText.Text = message;
+            else if (StatusText.Text == message) RefreshScenarioNavigationState();
+        };
         WorkStartPage.Children.Remove(PreviousWorkExpander);
         ScenarioNavigationPage.AttachSandboxHistory(PreviousWorkExpander);
         ScenarioNavigationPage.StateChanged += RefreshScenarioNavigationState;

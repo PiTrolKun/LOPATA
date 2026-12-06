@@ -49,17 +49,37 @@ public sealed class VideoWaveUiTests
                     timeline.SelectItems([new(timeline.Project.Tracks[0].Clips[0].Id)]); slider.Value = 170;
                     toggle.IsChecked = false; toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(100); Assert.AreEqual(before, Times(timeline.Project), "Selection and zoom must not commit the temporary layout");
                     slider.Value = 180; editor.UpdateLayout();
+                    var sample = new Point(timeline.TrackHeaderWidth + 5.792 * slider.Value, 30 + 3 * 65 + 42);
+                    var viewport = Descendants(editor).OfType<ScrollViewer>().Single(scroll => ReferenceEquals(scroll.Content, timeline));
+                    var originalViewportHeight = viewport.ViewportHeight;
+                    timeline.BringIntoView(new Rect(sample.X - 3, sample.Y - 17, 7, 35));
+                    editor.UpdateLayout();
+                    var sampleScrollOffset = viewport.VerticalOffset;
+                    var visible = timeline.TranslatePoint(sample, viewport);
+                    Assert.IsTrue(visible.X >= 2 && visible.X + 2 < viewport.ViewportWidth &&
+                        visible.Y >= 16 && visible.Y + 16 < viewport.ViewportHeight,
+                        $"Waveform sample {visible} is outside viewport {viewport.ViewportWidth} × {viewport.ViewportHeight}.");
                     var bitmap = new RenderTargetBitmap((int)editor.ActualWidth, (int)editor.ActualHeight, 96, 96, PixelFormats.Pbgra32); bitmap.Render(editor);
-                    var at = timeline.TranslatePoint(new(145 + 5.792 * 180, 30 + 3 * 65 + 42), editor); var pixels = new byte[(int)bitmap.Width * (int)bitmap.Height * 4]; bitmap.CopyPixels(pixels, (int)bitmap.Width * 4, 0);
+                    var at = timeline.TranslatePoint(sample, editor); var pixels = new byte[(int)bitmap.Width * (int)bitmap.Height * 4]; bitmap.CopyPixels(pixels, (int)bitmap.Width * 4, 0);
                     var bright = 0; for (var y = (int)at.Y - 16; y <= at.Y + 16; y++) for (var x = (int)at.X - 2; x <= at.X + 2; x++) if (x >= 0 && y >= 0 && x < bitmap.Width && y < bitmap.Height) { var b = (y * (int)bitmap.Width + x) * 4; if (pixels[b + 1] > 220 && pixels[b] > 150 && pixels[b + 2] > 60) bright++; }
                     Assert.IsTrue(bright > 0, "The short tail burst must render past the old 500-pixel boundary");
                     var evidence = Environment.GetEnvironmentVariable("LOPATA_VIDEO_WAVE_EVIDENCE") ?? directory; Directory.CreateDirectory(evidence);
                     var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap)); using (var file = File.Create(Path.Combine(evidence, "waveform-layout.png"))) encoder.Save(file);
                     toggle.IsChecked = true; toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(100);
-                    var spaced = Times(timeline.Project); Descendants(editor).OfType<Button>().Single(b => Id(b) == "VideoEditor.AddAudio").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(100);
+                    var spaced = Times(timeline.Project);
+                    viewport.ScrollToTop();
+                    editor.UpdateLayout();
+                    Descendants(editor).OfType<Button>().Single(b => Id(b) == "VideoEditor.AddTrack")
+                        .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    var menu = editor.ActiveEditorMenu;
+                    Assert.IsNotNull(menu);
+                    menu.Items.OfType<System.Windows.Controls.MenuItem>().Single(item => Id(item) == "VideoEditor.Menu.AddAudio")
+                        .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+                    menu.IsOpen = false;
+                    await Task.Delay(100);
                     toggle.IsChecked = false; toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(100); Assert.AreEqual(spaced, Times(timeline.Project));
                     var undo = Descendants(editor).OfType<Button>().Single(b => Id(b) == "VideoEditor.Undo"); for (var i = 0; i < 2; i++) { undo.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(100); }
-                    Assert.AreEqual(before, Times(timeline.Project)); await File.WriteAllTextAsync(Path.Combine(evidence, "spacing-ui.json"), JsonSerializer.Serialize(new { UntouchedRestores = true, EditedKeepsArrangement = true, UndoRestores = true, TailPixels = bright })); done.TrySetResult();
+                    Assert.AreEqual(before, Times(timeline.Project)); await File.WriteAllTextAsync(Path.Combine(evidence, "spacing-ui.json"), JsonSerializer.Serialize(new { UntouchedRestores = true, EditedKeepsArrangement = true, UndoRestores = true, TailPixels = bright, SampleTimelineY = sample.Y, ViewportHeight = originalViewportHeight, ScrollOffset = sampleScrollOffset })); done.TrySetResult();
                 }
                 catch (Exception error) { done.TrySetException(error); }
                 finally { editor?.Close(); owner.Close(); ComponentLicenseGate.ConfirmAsync = gate; dispatcher.BeginInvokeShutdown(DispatcherPriority.Background); }

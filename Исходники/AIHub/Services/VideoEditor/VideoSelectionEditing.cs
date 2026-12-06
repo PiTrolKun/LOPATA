@@ -50,6 +50,30 @@ internal static class VideoSelectionEditing
         foreach (var t in p.Tracks) { t.Clips.RemoveAll(clips.Contains); foreach (var c in t.Clips.Where(c => c.NarrationId is {} n && subtitles.Contains(n))) c.NarrationId = null; }
         p.Narration.RemoveAll(n => subtitles.Contains(n.Id));
     }
+    internal static void TrimAtCursor(VideoProject project, IReadOnlyCollection<VideoItemId> selection, double at, bool trimStart)
+    {
+        var minimum = 1 / project.Fps;
+        var clips = Clips(project, selection);
+        var selectedText = Subtitles(project, selection).Select(cue => cue.Id).ToHashSet();
+        foreach (var cue in VideoSubtitles.Cues(project).Where(cue => selectedText.Contains(cue.Id)))
+            if (at > cue.Start && at < cue.End && (trimStart ? cue.End - at : at - cue.Start) >= minimum)
+                VideoSubtitles.SetRange(project, cue.Id, trimStart ? at : cue.Start, trimStart ? cue.End : at);
+        foreach (var clip in clips)
+        {
+            var end = clip.Start + clip.Duration;
+            var duration = trimStart ? end - at : at - clip.Start;
+            if (at <= clip.Start || at >= end || duration < minimum) continue;
+            if (trimStart)
+            {
+                if (!clip.Freeze) clip.SourceIn += (at - clip.Start) * clip.Speed;
+                clip.Start = at;
+            }
+            clip.Duration = duration;
+            clip.FadeIn = Math.Min(clip.FadeIn, duration);
+            clip.FadeOut = Math.Min(clip.FadeOut, duration);
+        }
+    }
+
     internal static VideoClipboard Capture(VideoProject p, IReadOnlyCollection<VideoItemId> selection)
     {
         VideoSeries.Ensure(p); var clips = Clips(p, selection, false); var subtitles = Subtitles(p, selection); var cues = VideoSubtitles.Cues(p).ToDictionary(n => n.Id);

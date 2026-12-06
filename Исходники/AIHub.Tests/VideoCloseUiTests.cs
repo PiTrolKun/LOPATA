@@ -117,7 +117,19 @@ public sealed class VideoCloseUiTests
         };
         timer.Start(); return done.Task;
     }
-    private static void Click(DependencyObject root, string key) => Descendants(root).OfType<Button>().First(b => AutomationProperties.GetAutomationId(b) == "VideoEditor." + key).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    private static void Click(DependencyObject root, string key)
+    {
+        if (root is VideoEditorWindow editor && key is "AddVideo" or "AddAudio")
+        {
+            Click(editor, "AddTrack");
+            var menu = editor.ActiveEditorMenu;
+            Assert.IsNotNull(menu);
+            var item = menu.Items.OfType<System.Windows.Controls.MenuItem>().Single(i => AutomationProperties.GetAutomationId(i) == "VideoEditor.Menu." + key);
+            item.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+            menu.IsOpen = false;
+        }
+        else Descendants(root).OfType<Button>().First(b => AutomationProperties.GetAutomationId(b) == "VideoEditor." + key).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root) { yield return root; foreach (var c in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()) foreach (var item in Descendants(c)) yield return item; }
     private static async Task Until(Func<bool> ready) { var end = DateTime.UtcNow.AddSeconds(12); while (!ready()) { if (DateTime.UtcNow > end) throw new TimeoutException("Close operation did not settle"); await Task.Delay(25); } }
     private static Task OnUi(Func<Task> action) {

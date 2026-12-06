@@ -1,7 +1,9 @@
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -23,9 +25,7 @@ public sealed class VideoEditorUiTests
         await OnUi(async () => {
             using var policy = ComponentAudit.UseTestStore(Path.Combine(directory, "audit"), false);
             var gate = ComponentLicenseGate.ConfirmAsync; ComponentLicenseGate.ConfirmAsync = (_, _) => Task.CompletedTask;
-            var owner = new Window { Width = 100, Height = 100, ShowActivated = false, WindowStyle = WindowStyle.ToolWindow };
-            owner.Resources["WindowBackgroundBrush"] = new SolidColorBrush(Color.FromRgb(14, 22, 38)); owner.Resources["TextPrimaryBrush"] = Brushes.WhiteSmoke; owner.Resources["LineBrush"] = Brushes.SlateGray;
-            owner.Resources["PanelBrush"] = new SolidColorBrush(Color.FromRgb(23, 32, 49)); owner.Resources["SecondaryButtonBackgroundBrush"] = new SolidColorBrush(Color.FromRgb(16, 24, 40)); owner.Resources["AccentBrush"] = Brushes.RoyalBlue; owner.Resources["UiBodyFontSize"] = 14d;
+            var owner = CreateOwner();
             var localization = new LocalizationService(); localization.Load("ru"); VideoEditorWindow? editor = null;
             try
             {
@@ -73,6 +73,20 @@ public sealed class VideoEditorUiTests
                     using var state = JsonDocument.Parse(await preview.CoreWebView2.ExecuteScriptAsync("Array.from(document.querySelectorAll('video')).every(v=>v.readyState>=2)&&Array.from(document.querySelectorAll('img')).every(v=>v.complete)"));
                     if (state.RootElement.GetBoolean()) break; await Task.Delay(50);
                 }
+                var overlayClip = p.Tracks[2].Clips.Single();
+                await preview.SeekAsync(2.5);
+                await preview.SetEnvelopesAsync([VideoClipEnvelope.Read(overlayClip) with { FadeOut = 1 }]);
+                using (var opacity = JsonDocument.Parse(await preview.CoreWebView2.ExecuteScriptAsync("Number(document.querySelector('#stage>div:last-of-type').style.opacity)")))
+                    Assert.AreEqual(.5, opacity.RootElement.GetDouble(), .001, "A live fade must change the upper layer in the real player.");
+                Assert.AreEqual(0d, overlayClip.FadeOut, "Live preview must not modify the project.");
+                var fadeEvidence = Environment.GetEnvironmentVariable("LOPATA_VIDEO_UI_EVIDENCE");
+                if (!string.IsNullOrEmpty(fadeEvidence))
+                {
+                    Directory.CreateDirectory(fadeEvidence);
+                    await using var screenshot = File.Create(Path.Combine(fadeEvidence, "fade-overlay-preview.png"));
+                    await preview.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, screenshot);
+                }
+                await preview.SetEnvelopesAsync([]);
                 await preview.SeekAsync(1);
                 Assert.AreEqual("\"Проверяем субтитры и предпросмотр.\"", await preview.CoreWebView2.ExecuteScriptAsync("document.getElementById('sub').textContent"));
                 selectionTimeline.SelectItems([firstSubtitle.Item]);
@@ -150,6 +164,396 @@ public sealed class VideoEditorUiTests
             finally { editor?.Close(); owner.Close(); ComponentLicenseGate.ConfirmAsync = gate; }
         });
     }
+
+    [TestMethod]
+    public async Task FrameControlsShowTheDecodedFrameAtACutAndKeepTheSourceCadence()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "lopata-editor-frames-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        await OnUi(async () =>
+        {
+            using var audit = ComponentAudit.UseTestStore(Path.Combine(directory, "audit"), false);
+            var gate = ComponentLicenseGate.ConfirmAsync;
+            ComponentLicenseGate.ConfirmAsync = (_, _) => Task.CompletedTask;
+            var owner = CreateOwner();
+            VideoEditorWindow? editor = null;
+            try
+            {
+                var blue = Path.Combine(directory, "Blue 12 fps.mp4");
+                var striped = Path.Combine(directory, "Red Green 60 fps.mp4");
+                await VideoRuntime.PrepareAsync(default);
+                await VideoRuntime.RunAsync(false, ["-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=320x180:r=12:d=1",
+                    "-c:v", "libopenh264", "-an", blue], default);
+                var pixels = Path.Combine(directory, "alternating.rgb");
+                var red = new byte[320 * 180 * 3];
+                var green = new byte[red.Length];
+                for (var pixel = 0; pixel < red.Length; pixel += 3)
+                {
+                    red[pixel] = 255;
+                    green[pixel + 1] = 255;
+                }
+                await using (var frames = File.Create(pixels))
+                    for (var i = 0; i < 60; i++) await frames.WriteAsync(i % 2 == 0 ? red : green);
+                await VideoRuntime.RunAsync(false, ["-v", "error", "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", "320x180",
+                    "-framerate", "60", "-i", pixels, "-pix_fmt", "yuv420p", "-c:v", "libopenh264", "-an", striped], default);
+
+                var project = new VideoProject { Name = "Проверка покадрового просмотра", Width = 320, Height = 180, Fps = 60,
+                    PreviewDirectory = Path.Combine(directory, "preview") };
+                var left = await VideoImport.ReadAsync(blue, directory, default);
+                var right = await VideoImport.ReadAsync(striped, directory, default);
+                var legacyProxy = Path.Combine(directory, right.Id + "-gop1.mp4");
+                File.Copy(blue, legacyProxy);
+                right.Proxy = legacyProxy;
+                VideoImport.Insert(project, left, 0);
+                VideoImport.Insert(project, right, 1);
+                project.Narration.Add(new() { Start = 0, End = 1, Text = "Проверяем курсор текста." });
+
+                var localization = new LocalizationService();
+                localization.Load("ru");
+                owner.Show();
+                editor = new(owner, localization.T, "ru", new VideoWork(), project)
+                {
+                    ConfirmSaveOnClose = () => VideoCloseChoice.Discard, ShowActivated = false, Width = 1440, Height = 900
+                };
+                editor.Show();
+                await editor.Ready.Task.WaitAsync(TimeSpan.FromSeconds(60));
+                Assert.IsTrue(VideoPreviewAssets.HasSourceTiming(right), "The old preview must be replaced with a source-timed one.");
+                var preview = Descendants(editor).OfType<VideoPreview>().Single();
+                var timeline = Descendants(editor).OfType<VideoTimeline>().Single();
+                var clock = Control<TextBlock>("Clock");
+                Assert.IsTrue(preview.Ready);
+                var tracks = JsonSerializer.Serialize(project.Tracks);
+                var evidence = Environment.GetEnvironmentVariable("LOPATA_VIDEO_UI_EVIDENCE");
+
+                timeline.Zoom = 420;
+                timeline.Refresh();
+                timeline.SelectionDown(new(145 + timeline.Zoom * 58.2 / 60, 10), ModifierKeys.None);
+                Click("NextFrame");
+                await AtFrame(59);
+                await CheckPicture(2, "step-before-cut");
+                Click("NextFrame");
+                await AtFrame(60);
+                Assert.AreEqual(1d, timeline.FrameCut);
+                await CheckPicture(0, "step-at-cut");
+                Click("NextFrame");
+                await AtFrame(61);
+                await CheckPicture(1, "step-after-cut");
+                Assert.AreEqual(1d, timeline.FrameCut);
+
+                if (!string.IsNullOrEmpty(evidence))
+                {
+                    var bitmap = new RenderTargetBitmap((int)editor.ActualWidth, (int)editor.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                    bitmap.Render(editor);
+                    var png = new PngBitmapEncoder();
+                    png.Frames.Add(BitmapFrame.Create(bitmap));
+                    using var file = File.Create(Path.Combine(evidence, "step-controls.png"));
+                    png.Save(file);
+                }
+
+                Assert.IsTrue(KeyFrom(timeline, Key.Left));
+                await AtFrame(60);
+                var script = Control<System.Windows.Controls.TextBox>("Script");
+                script.CaretIndex = 5;
+                Assert.IsFalse(KeyFrom(script, Key.Left), "A text field must receive its arrow key.");
+                Assert.AreEqual(1d, timeline.Position);
+
+                await editor.SetPreviewExpandedAsync(true);
+                await BrowserKey(false, alt: true);
+                await AtFrame(59);
+                await CheckPicture(2);
+                await editor.SetPreviewExpandedAsync(false);
+
+                Click("Beginning");
+                await WaitUntil(() => timeline.Position == 0);
+                Click("PreviousFrame");
+                await AtFrame(0);
+                Assert.IsTrue(KeyFrom(timeline, Key.Right));
+                await AtFrame(1);
+                // Repeated key-down messages arrive before the first decode has finished.
+                for (var repeat = 0; repeat < 4; repeat++)
+                    await BrowserKey(true, autoRepeat: repeat > 0);
+                await AtFrame(5);
+
+                Click("Play");
+                await WaitUntil(() => timeline.Position > .2);
+                using var playingState = JsonDocument.Parse(await preview.CoreWebView2.ExecuteScriptAsync("window.lopata.diagnostics()"));
+                var visibleFrame = VideoFramePosition.At(project, playingState.RootElement.GetProperty("time").GetDouble());
+                await BrowserKey(true);
+                await WaitUntil(() => clock.Text.Contains("кадр ", StringComparison.Ordinal));
+                var pausedPosition = timeline.Position;
+                Assert.IsTrue(VideoFramePosition.At(project, pausedPosition) > visibleFrame, "A right arrow must step forward from the player, even between clock updates.");
+                Assert.AreEqual(Math.Round(pausedPosition * 60), pausedPosition * 60, .000001);
+                using (var state = JsonDocument.Parse(await preview.CoreWebView2.ExecuteScriptAsync("window.lopata.diagnostics()")))
+                    Assert.IsFalse(state.RootElement.GetProperty("playing").GetBoolean());
+                await Task.Delay(200);
+                Assert.AreEqual(pausedPosition, timeline.Position, .000001);
+
+                timeline.SelectionDown(new(145 + timeline.Zoom * project.Duration, 10), ModifierKeys.None);
+                Click("PreviousFrame");
+                await AtFrame(119);
+                Click("NextFrame");
+                await AtFrame(119);
+                Assert.AreEqual(tracks, JsonSerializer.Serialize(project.Tracks));
+                var portable = Path.Combine(directory, "Frames.lopataVideo");
+                VideoProjectArchive.Save(project, portable);
+                var reopened = VideoProjectStore.Load(portable);
+                Assert.IsTrue(VideoPreviewAssets.HasSourceTiming(reopened.Asset(right.Id)));
+                Assert.IsTrue(File.Exists(reopened.Asset(right.Id).Proxy));
+
+                T Control<T>(string id) where T : DependencyObject => Descendants(editor).OfType<T>()
+                    .Single(item => AutomationProperties.GetAutomationId(item) == "VideoEditor." + id);
+                void Click(string id) => Control<System.Windows.Controls.Button>(id)
+                    .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                bool KeyFrom(UIElement source, Key key)
+                {
+                    var args = new System.Windows.Input.KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(timeline), Environment.TickCount, key)
+                        { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+                    source.RaiseEvent(args);
+                    return args.Handled;
+                }
+                async Task BrowserKey(bool rightward, bool alt = false, bool autoRepeat = false)
+                {
+                    var key = rightward ? "ArrowRight" : "ArrowLeft";
+                    var vk = rightward ? 39 : 37;
+                    await preview.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", JsonSerializer.Serialize(new
+                    {
+                        type = "keyDown", key, code = key, windowsVirtualKeyCode = vk, modifiers = alt ? 1 : 0, autoRepeat
+                    }));
+                }
+                async Task AtFrame(int index)
+                {
+                    await WaitUntil(() => Math.Abs(timeline.Position - index / 60d) < .000001 &&
+                        clock.Text.Contains($"кадр {index} · 60 кадр/с", StringComparison.Ordinal));
+                }
+                async Task CheckPicture(int channel, string? shot = null)
+                {
+                    const string read = """
+                        (() => {
+                          const video = [...document.querySelectorAll('video')].find(v => v.closest('#stage>div').style.display !== 'none');
+                          const canvas = document.createElement('canvas');
+                          canvas.width = canvas.height = 1;
+                          const context = canvas.getContext('2d');
+                          context.drawImage(video, 0, 0, 1, 1);
+                          return [...context.getImageData(0, 0, 1, 1).data];
+                        })()
+                        """;
+                    using var pixel = JsonDocument.Parse(await preview.CoreWebView2.ExecuteScriptAsync(read));
+                    var rgb = pixel.RootElement.EnumerateArray().Take(3).Select(value => value.GetInt32()).ToArray();
+                    Assert.IsTrue(rgb[channel] > 170 && rgb.Where((_, i) => i != channel).All(value => value < 60),
+                        $"At {clock.Text} the actual video returned RGB {string.Join(", ", rgb)}.");
+                    if (shot is null || string.IsNullOrEmpty(evidence)) return;
+                    Directory.CreateDirectory(evidence);
+                    await using var screenshot = File.Create(Path.Combine(evidence, shot + ".png"));
+                    await preview.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, screenshot);
+                }
+                async Task WaitUntil(Func<bool> condition)
+                {
+                    for (var attempt = 0; attempt < 160 && !condition(); attempt++)
+                        await Task.Delay(50);
+                    Assert.IsTrue(condition(), "The displayed clock is " + clock.Text);
+                }
+            }
+            finally { editor?.Close(); owner.Close(); ComponentLicenseGate.ConfirmAsync = gate; }
+        });
+        Directory.Delete(directory, true);
+    }
+
+    [TestMethod]
+    public void FrameGridIncludesOnlyTheFramesBeforeTheExclusiveEnd()
+    {
+        var project = new VideoProject { Fps = 30000d / 1001 };
+        project.Tracks[0].Clips.Add(new() { Text = "frame scale", Duration = 61 / project.Fps });
+        Assert.AreEqual(60L, VideoFramePosition.Last(project));
+        Assert.AreEqual(20L, VideoFramePosition.At(project, 20 / project.Fps));
+        Assert.AreEqual(20L, VideoFramePosition.At(project, 20.5 / project.Fps));
+        Assert.AreEqual(60L, VideoFramePosition.At(project, project.Duration));
+        project.Tracks[0].Clips[0].Duration += .0001;
+        Assert.AreEqual(61L, VideoFramePosition.Last(project));
+    }
+
+    [TestMethod]
+    public async Task WorkspaceGroupsTrackCornerMenusAndOverlayWorkInTheNativeWindow()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "lopata-editor-tools-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        await OnUi(async () =>
+        {
+            using var audit = ComponentAudit.UseTestStore(Path.Combine(directory, "audit"), false);
+            var oldGate = ComponentLicenseGate.ConfirmAsync;
+            ComponentLicenseGate.ConfirmAsync = (_, _) => Task.CompletedTask;
+            var owner = CreateOwner();
+            VideoEditorWindow? editor = null;
+            try
+            {
+                var file = Path.Combine(directory, "overlay.svg");
+                await File.WriteAllTextAsync(file, "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 180'><rect x='20' y='20' width='50' height='50' fill='red'/></svg>");
+                await VideoRuntime.PrepareAsync(default);
+                var asset = await VideoImport.ReadAsync(file, directory, default);
+                var project = new VideoProject { Name = "Монтажные инструменты", Width = 320, Height = 180, Fps = 30,
+                    PreviewDirectory = Path.Combine(directory, "preview") };
+                project.Assets.Add(asset);
+                var video = new VideoClip { AssetId = asset.Id, Start = 2, Duration = 40, FadeOut = 2 };
+                project.Tracks[0].Clips.Add(video);
+                project.Narration.Add(new() { Start = 2, End = 6, Text = "Пример субтитров." });
+                var localization = new LocalizationService();
+                localization.Load("ru");
+                owner.Show();
+                editor = new(owner, localization.T, "ru", new VideoWork(), project)
+                {
+                    ConfirmSaveOnClose = () => VideoCloseChoice.Discard, Width = 1600, Height = 950, ShowActivated = false
+                };
+                editor.Show();
+                await editor.Ready.Task.WaitAsync(TimeSpan.FromSeconds(60));
+                editor.UpdateLayout();
+                var timeline = Descendants(editor).OfType<VideoTimeline>().Single();
+                var preview = Descendants(editor).OfType<VideoPreview>().Single();
+                var group = Find<Expander>("GroupEditing");
+                var heading = (System.Windows.Controls.Primitives.ToggleButton)group.Template.FindName("HeaderSite", group);
+                Assert.AreEqual(Colors.WhiteSmoke, ((SolidColorBrush)heading.Foreground).Color);
+                var groupPanel = (VideoEditorToolGroups)group.Parent;
+                var position = groupPanel.Children.IndexOf(group);
+                var groupMenu = group.ContextMenu!;
+                groupMenu.IsOpen = true;
+                await Until(() => groupMenu.Items.Count > 1);
+                RunMenu(groupMenu, "CollapseToolGroup");
+                groupMenu.IsOpen = false;
+                editor.UpdateLayout();
+                Assert.IsFalse(Find<System.Windows.Controls.Button>("Split").IsVisible);
+                group.IsExpanded = true;
+                var next = (Expander)groupPanel.Children[position + 1];
+                groupPanel.Reorder(group, next, true);
+                Assert.AreEqual(position + 1, groupPanel.Children.IndexOf(group));
+                Snapshot(editor, "groups-reordered");
+
+                var add = Find<System.Windows.Controls.Button>("AddTrack");
+                var addAt = add.TranslatePoint(new(), editor);
+                var scaleAt = timeline.TranslatePoint(new(), editor);
+                Assert.IsTrue(addAt.X >= scaleAt.X && addAt.X < scaleAt.X + timeline.TrackHeaderWidth);
+                Assert.IsTrue(addAt.Y >= scaleAt.Y && addAt.Y - scaleAt.Y + add.ActualHeight <= 30);
+                Click("AddTrack");
+                var trackMenu = editor.ActiveEditorMenu!;
+                Assert.IsNotNull(trackMenu);
+                Assert.IsTrue(MenuHas(trackMenu, "AddVideo") && MenuHas(trackMenu, "ImportSrt"));
+                Snapshot(trackMenu, "track-creation-menu");
+                RunMenu(trackMenu, "AddAudio");
+                trackMenu.IsOpen = false;
+                Assert.AreEqual(2, project.Tracks.Count(track => track.Kind == "audio"));
+                await Task.Delay(150);
+
+                var block = timeline.Blocks().Single(item => item.Item.Id == video.Id);
+                var clipPoint = new System.Windows.Point(block.Bounds.Left + 30, block.Bounds.Top + 35);
+                timeline.UpdateHoverHelp(clipPoint);
+                var tip = (System.Windows.Controls.ToolTip)timeline.ToolTip;
+                tip.IsOpen = true;
+                await Until(() => tip.IsVisible && tip.ActualWidth > 0);
+                Assert.AreEqual(((SolidColorBrush)owner.Resources["PanelBrush"]).Color, ((SolidColorBrush)tip.Background).Color);
+                Assert.AreEqual(((SolidColorBrush)owner.Resources["TextPrimaryBrush"]).Color, ((SolidColorBrush)((TextBlock)tip.Content).Foreground).Color);
+                Snapshot(tip, "tooltip-dark");
+                tip.IsOpen = false;
+                owner.Resources["PanelBrush"] = Brushes.FloralWhite;
+                owner.Resources["TextPrimaryBrush"] = Brushes.MidnightBlue;
+                tip.IsOpen = true;
+                await Until(() => tip.IsVisible && ((SolidColorBrush)tip.Background).Color == Colors.FloralWhite);
+                Assert.AreEqual(Colors.MidnightBlue, ((SolidColorBrush)((TextBlock)tip.Content).Foreground).Color);
+                tip.IsOpen = false;
+                owner.Resources["PanelBrush"] = new SolidColorBrush(Color.FromRgb(23, 32, 49));
+                owner.Resources["TextPrimaryBrush"] = Brushes.WhiteSmoke;
+
+                Assert.IsTrue(timeline.RequestMenuAt(clipPoint));
+                var clipMenu = editor.ActiveEditorMenu!;
+                Assert.IsTrue(MenuHas(clipMenu, "MoveSelectionNewTrack") && MenuHas(clipMenu, "Properties"));
+                Snapshot(clipMenu, "clip-menu");
+                RunMenu(clipMenu, "ResetFadeOut");
+                clipMenu.IsOpen = false;
+                Assert.AreEqual(0d, video.FadeOut);
+                Assert.IsTrue(timeline.RequestMenuAt(new(16, 50)));
+                var headerMenu = editor.ActiveEditorMenu!;
+                Assert.IsTrue(MenuHas(headerMenu, "TrackProperties") && MenuHas(headerMenu, "Lock"));
+                headerMenu.IsOpen = false;
+                Assert.IsTrue(timeline.RequestMenuAt(new(170, 12)));
+                var rulerMenu = editor.ActiveEditorMenu!;
+                Assert.IsTrue(MenuHas(rulerMenu, "SeekHere") && MenuHas(rulerMenu, "FitProjectTimeline"));
+                rulerMenu.IsOpen = false;
+                Click("FitProjectTimeline");
+                Assert.IsTrue(timeline.Zoom < 55);
+
+                foreach (var type in new[] { "mousePressed", "mouseReleased" })
+                    await preview.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new
+                    { type, x = 70, y = 70, button = "right", clickCount = 1 }));
+                await Until(() => editor.ActiveEditorMenu is { } menu && MenuHas(menu, "ExpandPreview"));
+                editor.ActiveEditorMenu!.IsOpen = false;
+
+                timeline.SelectionDown(new(timeline.TrackHeaderWidth + 3 * timeline.Zoom, 10), ModifierKeys.None);
+                Click("Effects");
+                editor.UpdateLayout();
+                Assert.IsTrue(Find<System.Windows.Controls.Button>("CreateSvgOverlay").IsVisible);
+                Click("AddOverlay");
+                var overlay = project.Tracks.Last();
+                Assert.AreEqual("Накладка", overlay.Name);
+                Assert.AreEqual(asset.Id, overlay.Clips.Single().AssetId);
+                Assert.AreEqual(3d, overlay.Clips.Single().Start, .000001);
+                Assert.AreEqual(2d, video.Start);
+                Assert.AreEqual(40d, video.Duration);
+                Snapshot(editor, "effects-panel-and-operation-icons");
+                foreach (var key in new[] { "Pause", "Resume", "Cancel" })
+                    Assert.IsInstanceOfType<Viewbox>(Find<System.Windows.Controls.Button>(key).Content);
+                editor.Width = 1050; editor.Height = 700; editor.UpdateLayout();
+                await Task.Delay(150);
+                Snapshot(editor, "compact-workspace");
+                Assert.IsTrue(preview.ActualHeight >= 130, $"The preview is only {preview.ActualHeight:0} pixels tall.");
+
+                T Find<T>(string key) where T : DependencyObject => Descendants(editor).OfType<T>()
+                    .Single(item => AutomationProperties.GetAutomationId(item) == "VideoEditor." + key);
+                void Click(string key) => Find<System.Windows.Controls.Button>(key)
+                    .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            }
+            finally { editor?.Close(); owner.Close(); ComponentLicenseGate.ConfirmAsync = oldGate; }
+        });
+        Directory.Delete(directory, true);
+    }
+
+    private static bool MenuHas(System.Windows.Controls.ContextMenu menu, string name) =>
+        menu.Items.OfType<System.Windows.Controls.MenuItem>().Any(item => AutomationProperties.GetAutomationId(item) == "VideoEditor.Menu." + name);
+
+    private static void RunMenu(System.Windows.Controls.ContextMenu menu, string name) =>
+        menu.Items.OfType<System.Windows.Controls.MenuItem>().Single(item => AutomationProperties.GetAutomationId(item) == "VideoEditor.Menu." + name)
+            .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+
+    private static async Task Until(Func<bool> condition)
+    {
+        for (var attempt = 0; attempt < 160 && !condition(); attempt++) await Task.Delay(25);
+        Assert.IsTrue(condition(), "The editor did not reach its expected UI state.");
+    }
+
+    private static void Snapshot(FrameworkElement element, string name)
+    {
+        var folder = Environment.GetEnvironmentVariable("LOPATA_VIDEO_TOOLS_EVIDENCE");
+        if (string.IsNullOrEmpty(folder)) return;
+        Directory.CreateDirectory(folder);
+        element.UpdateLayout();
+        var width = Math.Max(1, (int)Math.Ceiling(element.ActualWidth));
+        var height = Math.Max(1, (int)Math.Ceiling(element.ActualHeight));
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(element);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(bitmap));
+        using var output = File.Create(Path.Combine(folder, name + ".png"));
+        png.Save(output);
+    }
+
+    private static Window CreateOwner()
+    {
+        var owner = new Window { Width = 100, Height = 100, ShowActivated = false, WindowStyle = WindowStyle.ToolWindow };
+        owner.Resources["WindowBackgroundBrush"] = new SolidColorBrush(Color.FromRgb(14, 22, 38));
+        owner.Resources["TextPrimaryBrush"] = Brushes.WhiteSmoke;
+        owner.Resources["LineBrush"] = Brushes.SlateGray;
+        owner.Resources["PanelBrush"] = new SolidColorBrush(Color.FromRgb(23, 32, 49));
+        owner.Resources["SecondaryButtonBackgroundBrush"] = new SolidColorBrush(Color.FromRgb(16, 24, 40));
+        owner.Resources["AccentBrush"] = Brushes.RoyalBlue;
+        owner.Resources["UiBodyFontSize"] = 14d;
+        return owner;
+    }
+
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     { yield return root; foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()) foreach (var descendant in Descendants(child)) yield return descendant; }
     private static Task OnUi(Func<Task> action)

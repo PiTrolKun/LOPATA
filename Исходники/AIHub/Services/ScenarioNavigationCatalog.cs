@@ -131,7 +131,8 @@ public static class ScenarioNavigationCatalog
         Node(LyricVideo, ScenarioNavigationKind.Scenario, "utilities_video", "LyricVideo.Title", "LyricVideo.Description", "tools",
             tags: ["lyric_video", "matrix_rain", "video_rain_text", "video_external_song", "video_failure_report"], related: [Music]),
         Node(VideoEditor, ScenarioNavigationKind.Scenario, "utilities_video", "VideoEditor.Title", "VideoEditor.Description", "tools",
-            tags: ["video_editor", "video_narration", "video_subtitles", "video_svg", "video_external_song", "video_failure_report"], related: [VectorGeneration, Capture]),
+            tags: ["video_editor", "video_narration", "video_subtitles", "video_svg", "video_external_song", "video_failure_report",
+                "video_timeline_tools", "video_overlays"], related: [VectorGeneration, Capture]),
         Node(VideoUpscale, ScenarioNavigationKind.Scenario, "utilities_video", "VideoUpscale.Title", "VideoUpscale.Description", "tools",
             tags: ["video_upscale", "video_upscale_preview", "video_upscale_chain", "video_upscale_deno", "video_upscale_kandinsky", "video_failure_report"], related: [VideoEditor]),
         Node(VideoConverter, ScenarioNavigationKind.Scenario, "utilities_video", "VideoConverter.Title", "VideoConverter.Description", "tools",
@@ -336,6 +337,7 @@ public static class ScenarioNavigationCatalog
         Tag("video_linked_selection", VideoEditor), Tag("video_audio_stretch", VideoEditor), Tag("video_waveform", VideoEditor),
         Tag("video_project_archive", VideoEditor), Tag("video_expanded_preview", VideoEditor),
         Tag("video_background_music", VideoEditor), Tag("video_narrator_models", VideoEditor),
+        Tag("video_timeline_tools", VideoEditor), Tag("video_overlays", VideoEditor),
         Tag("video_generation", VideoGeneration), Tag("video_concept", VideoGeneration), Tag("video_concept_ai", VideoGeneration), Tag("video_development", VideoGeneration), Tag("video_world", VideoGeneration), Tag("video_assistant_warmup", VideoGeneration), Tag("video_reference_prompts", VideoGeneration),
         Tag("video_storyboard", VideoGeneration), Tag("video_preparation_export", VideoGeneration), Tag("video_generator_plan", VideoGeneration), Tag("video_h3_preparation", VideoGeneration),
         Tag("music_preparation", Music), Tag("music_ace_ideas", Music), Tag("music_ace_retake", Music), Tag("music_score_plans", Music), Tag("music_score_editor", Music), Tag("music_score_sections", Music), Tag("music_midi", Music), Tag("music_melody", Music),
@@ -387,7 +389,8 @@ public static class ScenarioNavigationCatalog
         new("image_upscale_kandinsky", "ImageUtility.Method.kandinsky-imagesr-2.Name", "ImageUtility.Method.kandinsky-imagesr-2.Description", ImageUtility),
         Tag("github_releases", Publisher), Tag("vk_publishing", Publisher), Tag("publishing_queue", Publisher),
         Tag("audio_convert", Utilities), Tag("audio_shell", Utilities), Tag("rag_books", RagBooks), Tag("rag_lexicon", RagBooks), Tag("stress_tables", RagBooks), Tag("file_metadata", Metadata), Tag("background_pause", Utilities), Tag("emergency_stop", Utilities), Tag("voice_notifications", Utilities),
-        Tag("character_knowledge", CharacterKnowledge), Tag("character_behavior_rules", CharacterKnowledge)
+        Tag("character_knowledge", CharacterKnowledge), Tag("character_behavior_rules", CharacterKnowledge),
+        new("scenario_favorites", "Navigation.Favorites", "Cloud.Description.scenario_favorites", Utilities)
     ]);
 
     public static ScenarioNavigationTag GetTag(string id) => CloudTags.First(tag => tag.Id == id);

@@ -574,12 +574,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
         }
         else
         {
-            foreach (var group in ScenarioNavigationCatalog.Children(SelectedDirectionId))
-            {
-                body.Children.Add(Text(_localize(group.TitleKey), "UiSectionFontSize", title: true));
-                foreach (var scenario in ScenarioNavigationCatalog.ScenarioCards(group.Id))
-                    body.Children.Add(Card(scenario, () => OpenScenario(scenario.Id), direction: false));
-            }
+            RenderDirectionCards(body, SelectedDirectionId!);
         }
         var scroll = new ScrollViewer
         {

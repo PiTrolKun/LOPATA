@@ -7,6 +7,8 @@ namespace AIHub.Services.VideoEditor;
 
 internal static partial class VideoSubtitles
 {
+    internal static string RowKey(NarrationSegment cue) => cue.Language + ":" + cue.SubtitleTrackId;
+
     public static NarrationSegment[] Cues(VideoProject project)
     {
         return project.Narration.Select(n => {
