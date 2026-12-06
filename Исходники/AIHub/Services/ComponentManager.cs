@@ -490,7 +490,8 @@ public sealed partial class ComponentManager
 
     private static void ExtractArchiveSafely(string archivePath, string destination)
     {
-        if (archivePath.EndsWith(".tar.gz",StringComparison.OrdinalIgnoreCase)) {
+        if (archivePath.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) || archivePath.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase))
+        {
             ComponentTarGzipExtractor.Extract(archivePath,destination,MaximumExtractedBytes,MaximumArchiveEntries);
             return;
         }

@@ -38,6 +38,10 @@ internal static class VideoImport
         if (a.ValueKind == JsonValueKind.Undefined) a = streams.FirstOrDefault(s => s.GetProperty("codec_type").GetString() == "audio");
         if (v.ValueKind == JsonValueKind.Undefined && a.ValueKind == JsonValueKind.Undefined) throw new InvalidDataException("VideoEditor.UnsupportedMedia");
         asset.Kind = ext is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".webp" ? "image" : v.ValueKind != JsonValueKind.Undefined ? "video" : "audio";
+        if (asset.Kind == "video" && v.TryGetProperty("pix_fmt", out var pixels) && pixels.GetString() is { } format)
+            asset.HasAlpha = format is "rgba" or "bgra" or "argb" or "abgr" or "ya8" or "ya16le"
+                || format.StartsWith("yuva", StringComparison.Ordinal) || format.StartsWith("gbrap", StringComparison.Ordinal)
+                || format.StartsWith("rgba64", StringComparison.Ordinal) || format.StartsWith("bgra64", StringComparison.Ordinal);
         if (v.ValueKind != JsonValueKind.Undefined) { asset.VideoStream = v.GetProperty("index").GetInt32(); asset.Width = v.GetProperty("width").GetInt32(); asset.Height = v.GetProperty("height").GetInt32(); }
         if (a.ValueKind != JsonValueKind.Undefined) asset.AudioStream = a.GetProperty("index").GetInt32();
         double seconds = 0;
@@ -50,7 +54,8 @@ internal static class VideoImport
     {
         if (!p.Assets.Any(a => a.Id == asset.Id)) p.Assets.Add(asset);
         var kind = asset.Kind == "audio" ? "audio" : "video";
-        var track = p.Tracks.FirstOrDefault(t => t.Kind == kind && !t.Locked && !t.Clips.Any(c => c.Start < position + Math.Max(1, asset.Duration) && c.Start + c.Duration > position));
+        var track = p.Tracks.FirstOrDefault(t => t.Kind == kind && !t.Locked && !t.OverlayLayer
+            && !t.Clips.Any(c => c.Start < position + Math.Max(1, asset.Duration) && c.Start + c.Duration > position));
         if (track is null) { track = new VideoTrack { Kind = kind, Name = kind + " " + (p.Tracks.Count(t => t.Kind == kind) + 1) }; p.Tracks.Add(track); }
         var duration = asset.Kind is "image" or "svg" ? 5 : asset.Duration;
         var link = Guid.NewGuid().ToString("N");

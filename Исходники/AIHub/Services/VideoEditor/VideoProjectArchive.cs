@@ -53,19 +53,22 @@ public static partial class VideoProjectArchive
         project.Validate(); VideoProjectStore.VerifySources(project); ProtectDestination(project, destination); token.ThrowIfCancellationRequested();
         var p = project.Clone(); VideoSeries.Ensure(p); p.Provenance = VideoProjectStore.Provenance(p);
         _ = p.Provenance.Json();
-        var sources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); var files = new List<PackedFile>();
+        var sources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = new List<PackedFile>();
         string Add(string source, string? entry = null) {
             source = Path.GetFullPath(source); Lopata.Updates.SafeUpdatePath.RejectLinks(source);
             if (sources.TryGetValue(source, out var existing)) return existing;
             var extension = Path.GetExtension(source).ToLowerInvariant();
             if (extension.Length > 16 || extension.Skip(1).Any(c => !char.IsAsciiLetterOrDigit(c))) extension = ".bin";
             entry ??= "media/" + sources.Count.ToString("D5", System.Globalization.CultureInfo.InvariantCulture) + extension;
+            if (!names.Add(entry)) throw new InvalidDataException("VideoEditor.InvalidArchive");
             sources.Add(source, entry); return entry;
         }
         foreach (var asset in p.Assets) {
             var original = project.Asset(asset.Id); asset.Path = Add(original.Path);
             asset.Proxy = original.Proxy is {} proxy && File.Exists(proxy)
-                ? Add(proxy, VideoPreviewAssets.HasSourceTiming(original) ? "Preview/" + asset.Id + VideoPreviewAssets.VideoProxySuffix : null)
+                ? Add(proxy, VideoPreviewAssets.HasSourceTiming(original) ? "Preview/" + Path.GetFileName(proxy) : null)
                 : null;
         }
         for (var i = 0; i < p.ImportedFiles.Count; i++) {
@@ -75,9 +78,10 @@ public static partial class VideoProjectArchive
         }
         // Only known media caches, never operation logs, model files or arbitrary directory contents.
         var preview = VideoPreviewAssets.DirectoryFor(project);
-        foreach (var asset in project.Assets) foreach (var suffix in new[] { ".png", ".wav", VideoPreviewAssets.VideoProxySuffix, ".audio.m4a", ".wave-peaks-v2.bin" }) {
+        foreach (var asset in project.Assets) foreach (var suffix in new[] { ".png", ".wav", VideoPreviewAssets.VideoSuffix(asset), ".audio.m4a", ".wave-peaks-v2.bin" }) {
             var source = Path.Combine(preview, asset.Id + suffix);
-            if (File.Exists(source)) Add(source, "Preview/" + asset.Id + suffix);
+            var entry = "Preview/" + asset.Id + suffix;
+            if (!names.Contains(entry) && File.Exists(source)) Add(source, entry);
         }
         // A proxy first added above may also be a known cache. Preserve that mapping in the manifest.
         var path = Path.GetFullPath(destination); Directory.CreateDirectory(Path.GetDirectoryName(path)!);

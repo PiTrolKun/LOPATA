@@ -18,7 +18,13 @@ internal sealed partial class VideoEditorWindow
         var actions = new WrapPanel();
         actions.Children.Add(B("CreateSvgOverlay", () => Safe(GenerateSvgAsync)));
         actions.Children.Add(B("ImportOverlay", () => Safe(ImportOverlayAsync)));
+        actions.Children.Add(B("CreateParticles", () => Safe(CreateParticlesAsync)));
+        actions.Children.Add(B("GlTransition", () => Safe(ChooseGlTransitionAsync)));
+        actions.Children.Add(B("WanAlpha", () => Safe(CreateWanAlphaAsync)));
         panel.Children.Add(actions);
+        panel.Children.Add(BuildParticleStatus());
+        panel.Children.Add(BuildGlDraft());
+        panel.Children.Add(BuildWanAlphaDraft());
         var insert = new WrapPanel { Margin = new(0, 4, 0, 0) };
         Help(_overlayMaterial, "OverlayMaterial");
         insert.Children.Add(_overlayMaterial);
@@ -41,15 +47,18 @@ internal sealed partial class VideoEditorWindow
     private void RefreshOverlayMaterials()
     {
         var selected = _overlayMaterial.SelectedValue;
-        var assets = Project.Assets.Where(asset => asset.Kind is "image" or "svg").ToArray();
+        var assets = Project.Assets.Where(VideoOverlays.IsMaterial).ToArray();
         _overlayMaterial.ItemsSource = assets;
         _overlayMaterial.SelectedValue = assets.Any(asset => Equals(asset.Id, selected)) ? selected : assets.LastOrDefault()?.Id;
+        UpdateParticleDraft();
+        UpdateGlDraft();
+        UpdateWanAlphaDraft();
     }
 
     private async Task ImportOverlayAsync()
     {
         if (_busy) return;
-        var picker = new OpenFileDialog { Title = T("ImportOverlay"), Filter = "PNG, WebP, SVG|*.png;*.webp;*.svg" };
+        var picker = new OpenFileDialog { Title = T("ImportOverlay"), Filter = "PNG, WebP, SVG, MOV|*.png;*.webp;*.svg;*.mov" };
         if (picker.ShowDialog(this) != true) return;
         var at = _position;
         var project = Project;
@@ -59,6 +68,8 @@ internal sealed partial class VideoEditorWindow
         {
             await VideoRuntime.PrepareAsync(_lifetime.Token);
             asset = await VideoImport.ReadAsync(picker.FileName, VideoPreviewAssets.DirectoryFor(project), _lifetime.Token);
+            if (!VideoOverlays.IsMaterial(asset)) throw new InvalidOperationException("VideoEditor.UnsupportedMedia");
+            if (asset.HasAlpha) await VideoPreviewAssets.PrepareAsync(project, asset, _lifetime.Token);
         }
         finally { _busy = false; }
         if (!_closed && ReferenceEquals(project, Project)) AddOverlayToProject(asset, at);
@@ -66,12 +77,7 @@ internal sealed partial class VideoEditorWindow
 
     private void AddOverlayToProject(VideoAsset asset, double at) => Edit(project =>
     {
-        if (asset.Kind is not ("image" or "svg")) throw new InvalidOperationException("VideoEditor.UnsupportedMedia");
-        if (project.Tracks.Count >= 256) throw new InvalidOperationException("VideoEditor.MoveTrackLimit");
-        if (project.Assets.All(existing => existing.Id != asset.Id)) project.Assets.Add(asset);
-        var clip = new VideoClip { AssetId = asset.Id, Start = at, Duration = Math.Min(2, Math.Max(1 / project.Fps, project.Duration - at)) };
-        var track = new VideoTrack { Kind = "video", Name = T("OverlayTrack"), Clips = [clip] };
-        project.Tracks.Add(track);
+        var clip = VideoOverlays.Insert(project, asset, T("OverlayTrack"), at);
         _timeline.SelectItems([new(clip.Id)]);
     });
 }

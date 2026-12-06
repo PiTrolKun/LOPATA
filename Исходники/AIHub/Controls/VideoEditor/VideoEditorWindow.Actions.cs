@@ -88,7 +88,7 @@ internal sealed partial class VideoEditorWindow
             if (File.Exists(proxy)) File.Move(proxy, proxy + ".old-" + Guid.NewGuid().ToString("N"));
         Edit(p => p.Assets[p.Assets.FindIndex(a => a.Id == old.Id)] = replacement); await PrepareMediaAsync(); await RefreshAsync();
     }
-    private async Task RunWorkAsync(string action, bool selected = false, bool whole = false, string? destination = null, VideoExportOptions? export = null, string? brief = null, VideoProject? project = null)
+    private async Task RunWorkAsync(string action, bool selected = false, bool whole = false, string? destination = null, VideoExportOptions? export = null, string? brief = null, VideoProject? project = null, VideoParticleRequest? particle = null, VideoGlTransitionRequest? glTransition = null, VideoWanAlphaRequest? wanAlpha = null)
     {
         if (_busy || ApplicationBackgroundOperations.Current?.HasPending == true) { _status.Text = T("Busy"); return; }
         var selectedFragments = SelectedFragments();
@@ -103,18 +103,40 @@ internal sealed partial class VideoEditorWindow
                 prepared = await PrepareModels(ModelNeed(Project, action, selected ? selectedFragments : null, whole), MediaToken);
                 if (prepared is null) return;
             }
-            if (action is "analyze" or "svg" && EnsureRuntime is not null) await EnsureRuntime();
+            if (action is "analyze" or "svg" or "particles" or "wan-alpha" && EnsureRuntime is not null) await EnsureRuntime();
             CommitSpacing(); _playing = false; await _preview.PlayAsync(false);
             UpdateVoiceSummary();
             var id = Guid.NewGuid().ToString("N"); _operationId = id;
             var directory = Path.Combine(VideoProjectStore.Work(Project.Id), "Operations", id); Directory.CreateDirectory(directory);
             var input = Path.Combine(directory, "input.lopataVideo"); VideoProjectStore.Save(project ?? Project.Clone(), input);
             var request = new VideoWorkRequest(id, input, action, destination, export, selected ? selectedFragments : null, brief ?? _brief.Text, Project.DefaultVoice, Project.DefaultLanguage, Project.DefaultRate, whole,
-                action == "music" ? new VideoMusicSpec(prepared?.ModelsRoot ?? throw new InvalidOperationException("VideoEditor.StorageRequired"), musicSeconds, T("BackgroundMusicTrack")) : null, Project.DefaultVoiceOptions);
+                action == "music" ? new VideoMusicSpec(prepared?.ModelsRoot ?? throw new InvalidOperationException("VideoEditor.StorageRequired"), musicSeconds, T("BackgroundMusicTrack")) : null,
+                Project.DefaultVoiceOptions, particle, glTransition, wanAlpha);
             try
             {
                 var result = await _work.RunAsync(request, _lifetime.Token);
-                if (action != "export") { var next = VideoProjectStore.Load(result); _editing.Edit(p => { p.Assets = next.Assets; p.Tracks = next.Tracks; p.Narration = next.Narration; }); _dirty = true; await PrepareMediaAsync(); await RefreshAsync(); VideoProjectStore.Save(Project, VideoProjectStore.Recovery(Project.Id)); }
+                if (action != "export")
+                {
+                    var next = VideoProjectStore.Load(result);
+                    _editing.Edit(p =>
+                    {
+                        p.Assets = next.Assets; p.Tracks = next.Tracks; p.Narration = next.Narration;
+                        p.ParticleDraft = next.ParticleDraft;
+                        p.GlTransitionDraft = next.GlTransitionDraft;
+                        p.WanAlphaDraft = next.WanAlphaDraft;
+                    });
+                    if ((particle is { ReplaceClip: null } || wanAlpha is not null) && next.Tracks.FirstOrDefault()?.Clips.SingleOrDefault() is { } overlay)
+                        _timeline.SelectItems([new(overlay.Id)]);
+                    if (glTransition is { } transition)
+                    {
+                        var created = next.Tracks.SelectMany(track => track.Clips).FirstOrDefault(clip =>
+                            clip.GlTransition is { } effect && (transition.LeftId is null || effect.LeftId == transition.LeftId)
+                            && (transition.RightId is null || effect.RightId == transition.RightId)
+                            && Math.Abs(clip.Start + effect.Before - transition.Draft.AtSeconds) <= Math.Max(1 / next.Fps, .05));
+                        if (created is not null) _timeline.SelectItems([new(created.Id)]);
+                    }
+                    _dirty = true; await PrepareMediaAsync(); await RefreshAsync(); VideoProjectStore.Save(Project, VideoProjectStore.Recovery(Project.Id));
+                }
                 _status.Text = T("Done") + " " + (action == "export" ? result : ""); if (action == "detect") ShowEventSummary(); UpdateTitle();
                 var longCount = Project.Tracks.SelectMany(t => t.Clips).Count(c => VideoEditing.TooLong(Project, c));
                 if (action == "speech" && longCount > 0) _status.Text = string.Format(T("SpeechLongSummary"), longCount);

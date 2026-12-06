@@ -59,6 +59,38 @@ public sealed class VideoPortableTests
         finally { if (loaded.PreviewDirectory is {} preview) Directory.Delete(System.IO.Path.GetDirectoryName(preview)!, true); }
     }
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ArchiveUsesTheCurrentProxyWhenAnotherCacheHasTheSameName(bool hasAlpha)
+    {
+        using var folder = new Folder();
+        var project = Fixture(folder.Path);
+        var asset = project.Assets[0];
+        asset.HasAlpha = hasAlpha;
+        var suffix = hasAlpha ? "-source-timing.webm" : "-source-timing.mp4";
+        var fileName = asset.Id + suffix;
+        var outsidePreview = System.IO.Path.Combine(folder.Path, "Current");
+        Directory.CreateDirectory(outsidePreview);
+        asset.Proxy = System.IO.Path.Combine(outsidePreview, fileName);
+        File.WriteAllText(asset.Proxy, "current preview");
+        File.WriteAllText(System.IO.Path.Combine(project.PreviewDirectory!, fileName), "older preview");
+
+        var archive = System.IO.Path.Combine(folder.Path, "two-caches.lopataVideo");
+        VideoProjectArchive.Save(project, archive);
+        using (var zip = ZipFile.OpenRead(archive))
+            Assert.AreEqual(1, zip.Entries.Count(entry => entry.FullName == "Preview/" + fileName));
+        var reopened = VideoProjectArchive.Load(archive);
+        try
+        {
+            var proxy = reopened.Asset(asset.Id).Proxy!;
+            Assert.AreEqual(fileName, System.IO.Path.GetFileName(proxy));
+            Assert.AreEqual("current preview", File.ReadAllText(proxy));
+            Assert.IsTrue(VideoPreviewAssets.HasSourceTiming(reopened.Asset(asset.Id)));
+        }
+        finally { if (reopened.PreviewDirectory is { } preview) Directory.Delete(System.IO.Path.GetDirectoryName(preview)!, true); }
+    }
+
+    [TestMethod]
     public void FailedOrCancelledSavePreservesPreviousArchiveAndProtectsSources()
     {
         using var folder = new Folder(); var p = Fixture(folder.Path); var destination = System.IO.Path.Combine(folder.Path, "project.lopataVideo");

@@ -8,7 +8,7 @@ internal static class VideoSelectionMap
         var all = p.Tracks.SelectMany(t => t.Clips).ToArray(); var cues = VideoSubtitles.Cues(p).Where(n => n.End > n.Start).ToDictionary(n => n.Id);
         var rootClips = VideoSelectionEditing.Clips(p, roots, false);
         bool Overlap(VideoClip c, NarrationSegment n) => c.Start < n.End - .001 && c.Start + c.Duration > n.Start + .001;
-        bool SourceVideo(VideoClip c) => c.AssetId is {} id && p.Asset(id).Kind == "video";
+        bool SourceVideo(VideoClip c) => c.AssetId is {} id && p.Asset(id) is { Kind: "video", HasAlpha: false, GlTransitionPreset: null };
         var subtitles = roots.Where(i => i.Subtitle).Select(i => i.Id).ToHashSet();
         foreach (var c in rootClips) {
             result.Add(new(c.Id));

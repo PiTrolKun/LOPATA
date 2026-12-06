@@ -75,6 +75,10 @@
     <EmbeddedResource Include="Tools\KandinskyVsr\*.py;Tools\KandinskyVsr\*.json" LogicalName="AIHub.KandinskyVsr.%(Filename)%(Extension)" />
     <Content Include="..\..\Runtime\VideoEditor\ffmpeg-8.1.4-editor-1\**\*" Link="VideoEditorRuntime\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Tools\video-editor-runtime-files.json" LogicalName="AIHub.VideoEditorRuntimeManifest" />
+    <EmbeddedResource Include="Tools\video-particle-runtime-files.json" LogicalName="AIHub.VideoParticleRuntimeManifest" />
+    <EmbeddedResource Include="Content\VideoParticleRenderer.js" LogicalName="AIHub.VideoParticleRendererScript" />
+    <EmbeddedResource Include="Content\VideoGlTransition.js" LogicalName="AIHub.VideoGlTransitionScript" />
+    <EmbeddedResource Include="Content\VideoParticles\*.efk;Content\VideoParticles\Texture\*.png" LogicalName="AIHub.VideoParticle.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Content\VideoEditorPreview.js" LogicalName="AIHub.VideoEditorPreviewScript" />
     <EmbeddedResource Include="Content\VideoEditorFraming.js" LogicalName="AIHub.VideoEditorFramingScript" />
     <Content Include="..\..\Runtime\Svg\resvg-0.50.0\**\*" Link="VectorRuntime\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -173,6 +177,7 @@
     <EmbeddedResource Include="Tools\h3_worker.py" LogicalName="AIHub.H3Worker" />
     <EmbeddedResource Include="Tools\vace_worker.py" LogicalName="AIHub.VaceWorker" />
     <EmbeddedResource Include="Tools\vace_native.py" LogicalName="AIHub.VaceNative" />
+    <EmbeddedResource Include="Tools\wan_alpha_worker.py" LogicalName="AIHub.WanAlphaWorker" />
     <EmbeddedResource Include="Tools\vace_media.py" LogicalName="AIHub.VaceMedia" />
     <EmbeddedResource Include="Tools\h3_native.py" LogicalName="AIHub.H3Native" />
     <EmbeddedResource Include="Tools\h3_deno.py" LogicalName="AIHub.H3Deno" />

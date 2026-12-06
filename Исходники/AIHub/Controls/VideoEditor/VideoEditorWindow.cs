@@ -136,7 +136,12 @@ internal sealed partial class VideoEditorWindow : Window
     private void Edit(Action<VideoProject> action)
     {
         if (_busy) { _status.Text = T("Busy"); return; }
-        try { _editing.Edit(action); _dirty = true; _saveTimer.Stop(); _saveTimer.Start(); UpdateTitle(); Safe(RefreshAsync); }
+        try
+        {
+            _editing.Edit(action);
+            if (_editing.InvalidatedTransitions > 0) _status.Text = T("GlInvalidated");
+            _dirty = true; _saveTimer.Stop(); _saveTimer.Start(); UpdateTitle(); Safe(RefreshAsync);
+        }
         catch (Exception e) { _status.Text = Error(e); Safe(RefreshAsync); }
     }
     private void UpdateTitle() => Title = T("Title") + " · " + Project.Name + (_dirty ? " *" : "");

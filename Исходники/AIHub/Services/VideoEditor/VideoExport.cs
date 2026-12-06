@@ -21,7 +21,7 @@ internal static class VideoExport
         if (File.Exists(temporary)) File.Delete(temporary);
         var args = new List<string> { "-hide_banner", "-v", "warning", "-nostdin", "-n", "-filter_complex_threads", "1", "-f", "lavfi", "-i", $"color=c=black:s={project.Width}x{project.Height}:r={N(options.Fps)}:d={N(project.Duration)}", "-f", "lavfi", "-i", $"anullsrc=r=48000:cl=stereo:d={N(project.Duration)}" };
         var graph = new List<string> { "[0:v]format=rgba[base0]" }; var audios = new List<string> { "[1:a]" }; var input = 2; var layer = 0;
-        foreach (var track in project.Tracks.Where(t => !t.Hidden && !t.Muted))
+        foreach (var track in project.CompositingTracks().Where(t => !t.Hidden && !t.Muted))
         foreach (var clip in track.Clips.OrderBy(c => c.Start))
         {
             var asset = clip.AssetId is not null ? project.Asset(clip.AssetId) : null;

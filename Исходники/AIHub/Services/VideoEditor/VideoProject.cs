@@ -27,14 +27,31 @@ public sealed class VideoProject
     public List<VideoAttachment> ImportedFiles { get; set; } = [];
     public List<VideoTrack> Tracks { get; set; } = [new() { Name = "Video 1", Kind = "video" }, new() { Name = "Audio 1", Kind = "audio" }];
     public List<NarrationSegment> Narration { get; set; } = [];
+    public VideoParticleDraft? ParticleDraft { get; set; }
+    public VideoGlTransitionDraft? GlTransitionDraft { get; set; }
+    public VideoWanAlphaDraft? WanAlphaDraft { get; set; }
     public OutputProvenance Provenance { get; set; } = new() { Scenario = "video-editor/project" };
     public double Duration => Math.Max(1, Math.Max(Tracks.SelectMany(t => t.Clips).Select(c => c.Start + c.Duration).DefaultIfEmpty(0).Max(), Narration.Select(n => Math.Max(n.End, n.SubtitleEnd ?? n.End)).DefaultIfEmpty(0).Max()));
     [System.Text.Json.Serialization.JsonIgnore]
     internal string? PreviewDirectory { get; set; }
     public VideoProject Clone() { var copy = JsonSerializer.Deserialize<VideoProject>(JsonSerializer.Serialize(this))!; copy.PreviewDirectory = PreviewDirectory; return copy; }
     public VideoAsset Asset(string id) => Assets.Single(a => a.Id == id);
+    internal IEnumerable<VideoTrack> CompositingTracks()
+    {
+        var overlays = Tracks.Where(track => track.OverlayLayer).Reverse();
+        if (!overlays.Any(track => track.Clips.Any(clip => clip.GlTransition is not null)))
+            return Tracks.Where(track => !track.OverlayLayer).Concat(overlays);
+        var visibleCuts = VideoGlTransitions.Cuts(this).Select(cut => (cut.Left.Id, cut.Right.Id)).ToHashSet();
+        return Tracks.Where(track => !track.OverlayLayer).Concat(
+            overlays.Where(track => track.Clips.Any(clip => clip.GlTransition is null ||
+                visibleCuts.Contains((clip.GlTransition.LeftId, clip.GlTransition.RightId))))
+            .OrderBy(track => track.Clips.All(clip => clip.GlTransition is not null) ? 0 : 1));
+    }
     public void Validate()
     {
+        ParticleDraft?.Validate();
+        GlTransitionDraft?.Validate();
+        WanAlphaDraft?.Validate();
         VideoVoiceProfiles.ValidateStored(DefaultVoiceOptions);
         foreach (var segment in Narration) VideoVoiceProfiles.ValidateStored(segment.VoiceOptions);
         if (Schema != 1 || !Guid.TryParseExact(Id, "N", out _) || Width is < 16 or > 16384 || Height is < 16 or > 16384
@@ -44,14 +61,32 @@ public sealed class VideoProject
         if (Assets.Select(a => a.Id).Distinct().Count() != Assets.Count || Tracks.Select(t => t.Id).Distinct().Count() != Tracks.Count
             || Tracks.SelectMany(t => t.Clips).Select(c => c.Id).Distinct().Count() != Tracks.Sum(t => t.Clips.Count)) throw new InvalidDataException("VideoEditor.InvalidProject");
         foreach (var a in Assets)
+        {
             if (!Guid.TryParseExact(a.Id, "N", out _) || !Path.IsPathFullyQualified(a.Path) || a.Kind is not ("video" or "audio" or "image" or "svg")
-                || !double.IsFinite(a.Duration) || a.Duration < 0) throw new InvalidDataException("VideoEditor.InvalidProject");
+                || !double.IsFinite(a.Duration) || a.Duration < 0 || a.HasAlpha && a.Kind != "video")
+                throw new InvalidDataException("VideoEditor.InvalidProject");
+            if (a.Particle is { } particle)
+            {
+                if (!a.HasAlpha || particle.Recipe is null || !double.IsFinite(particle.PeakSeconds)
+                    || particle.PeakSeconds < 0 || particle.PeakSeconds >= a.Duration)
+                    throw new InvalidDataException("VideoEditor.InvalidProject");
+                particle.Recipe.Validate();
+            }
+            if (a.GlTransitionPreset is { } preset && (a.Kind != "video" || a.HasAlpha || !VideoGlTransitions.Presets.Contains(preset)))
+                throw new InvalidDataException("VideoEditor.InvalidProject");
+            if (a.WanAlpha is { } wanAlpha)
+            {
+                if (!a.HasAlpha) throw new InvalidDataException("VideoEditor.InvalidProject");
+                wanAlpha.Validate();
+            }
+        }
         if (NextSeriesNumber < 1 || (SeriesLayers & ~VideoSeriesLayers.All) != 0) throw new InvalidDataException("VideoEditor.InvalidProject");
         foreach (var series in Tracks.SelectMany(t => t.Clips).Select(c => c.SeriesNumbers).Concat(Narration.Select(n => n.SeriesNumbers)))
             if (series is null || series.Count > 10000 || series.Any(n => n <= 0) || series.Distinct().Count() != series.Count) throw new InvalidDataException("VideoEditor.InvalidProject");
         foreach (var t in Tracks)
         {
-            if (!Guid.TryParseExact(t.Id, "N", out _) || t.Kind is not ("audio" or "video") || !double.IsFinite(t.Volume) || t.Volume is < 0 or > 4) throw new InvalidDataException("VideoEditor.InvalidProject");
+            if (!Guid.TryParseExact(t.Id, "N", out _) || t.Kind is not ("audio" or "video") || t.OverlayLayer && t.Kind != "video"
+                || !double.IsFinite(t.Volume) || t.Volume is < 0 or > 4) throw new InvalidDataException("VideoEditor.InvalidProject");
             foreach (var c in t.Clips)
             {
                 var values = new[] { c.Start, c.SourceIn, c.Duration, c.Speed, c.Volume, c.X, c.Y, c.Scale, c.Rotation, c.Opacity, c.FadeIn, c.FadeOut, c.Brightness, c.Contrast, c.Saturation, c.CropLeft, c.CropTop, c.CropRight, c.CropBottom };
@@ -62,6 +97,11 @@ public sealed class VideoProject
                     || (c.AssetId is not null && !Assets.Any(a => a.Id == c.AssetId)) || (c.AssetId is null && c.Text is null)) throw new InvalidDataException("VideoEditor.InvalidProject");
                 if (c.AssetId is not null && Asset(c.AssetId) is { Kind: "audio" or "video" } source && !c.Freeze
                     && c.SourceIn + c.Duration * c.Speed > source.Duration + .1) throw new InvalidDataException("VideoEditor.SourceRange");
+                if (c.GlTransition is { } transition && (!t.OverlayLayer || c.AssetId is null || Asset(c.AssetId).GlTransitionPreset != transition.Preset
+                    || !VideoGlTransitions.Presets.Contains(transition.Preset) || !double.IsFinite(transition.Before) || !double.IsFinite(transition.After)
+                    || transition.Before <= 0 || transition.After <= 0 || transition.Before + transition.After > 4
+                    || !Guid.TryParseExact(transition.LeftId, "N", out _) || !Guid.TryParseExact(transition.RightId, "N", out _)))
+                    throw new InvalidDataException("VideoEditor.InvalidProject");
             }
         }
         foreach (var n in Narration)
@@ -76,6 +116,10 @@ public sealed class VideoProject
 }
 public sealed class VideoAsset
 {
+    public bool HasAlpha { get; set; }
+    public VideoParticleAsset? Particle { get; set; }
+    public string? GlTransitionPreset { get; set; }
+    public VideoWanAlphaDraft? WanAlpha { get; set; }
     public VideoSpeechProfile? NarratorProfile { get; set; }
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Path { get; set; } = "";
@@ -97,6 +141,7 @@ public sealed record VideoAttachment(string Path, string Name, long Length, Date
 public sealed class VideoTrack
 {
     public bool BackgroundMusic { get; set; }
+    public bool OverlayLayer { get; set; }
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "";
     public string Kind { get; set; } = "video";
@@ -108,6 +153,7 @@ public sealed class VideoTrack
 }
 public sealed class VideoClip
 {
+    public VideoGlTransition? GlTransition { get; set; }
     public bool GeneratedMusic { get; set; }
     public List<int> SeriesNumbers { get; set; } = [];
     public string Id { get; set; } = Guid.NewGuid().ToString("N");

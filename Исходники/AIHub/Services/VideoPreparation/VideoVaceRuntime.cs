@@ -10,25 +10,34 @@ internal sealed record VideoVaceEnvironment(ManagedPythonSelection Python, strin
 internal static class VideoVaceRuntime
 {
     private static readonly SemaphoreSlim Gate = new(1);
-    internal static IReadOnlyList<ManagedModelArtifactCard> Cards(string modelsRoot) =>
-        [.. VideoVaceCatalog.Cards(modelsRoot), VideoH3Catalog.Cards(modelsRoot).Single(c => c.ModelArtifactId == "video-h3-source-comfy"),
+    internal static IReadOnlyList<ManagedModelArtifactCard> Cards(string modelsRoot) => WithComfyCore(modelsRoot, VideoVaceCatalog.Cards(modelsRoot));
+    internal static IReadOnlyList<ManagedModelArtifactCard> WithComfyCore(string modelsRoot, IReadOnlyList<ManagedModelArtifactCard> weights) =>
+        [.. weights, VideoH3Catalog.Cards(modelsRoot).Single(c => c.ModelArtifactId == "video-h3-source-comfy"),
             VideoH3RuntimeCatalog.Card(modelsRoot)];
 
-    internal static async Task<VideoVaceEnvironment> PrepareAsync(string modelsRoot, int connections, CancellationToken token,
-        Action<string> log, ManagedModelLibraryStore? library = null)
+    internal static Task<VideoVaceEnvironment> PrepareAsync(string modelsRoot, int connections, CancellationToken token,
+        Action<string> log, ManagedModelLibraryStore? library = null) =>
+        PrepareComfyAsync(Cards(modelsRoot), VideoVaceCatalog.ComponentId, "Video.VACE.Launch.", "VideoPrep.VaceRuntimeRequired",
+            connections, token, log, library);
+
+    internal static async Task<VideoVaceEnvironment> PrepareComfyAsync(IReadOnlyList<ManagedModelArtifactCard> cards, string weightsId,
+        string auditPrefix, string missingError, int connections, CancellationToken token, Action<string> log,
+        ManagedModelLibraryStore? library = null, IProgress<ManagedModelDownloadProgress>? download = null)
     {
         using var operation = ComponentAudit.CaptureOperation(); using var auditLog = ComponentAudit.CaptureLog(log);
-        var cards = Cards(modelsRoot); await ComponentLicenseGate.EnsureAsync(cards.Select(c => c.ModelArtifactId).ToArray(), token);
+        await ComponentLicenseGate.EnsureAsync(cards.Select(c => c.ModelArtifactId).ToArray(), token);
         var store = library ?? new ManagedModelLibraryStore();
         using var acquisition = new ManagedModelAcquisitionService(store) { MaximumParallelConnections = connections };
         foreach (var card in cards)
         {
             store.Upsert(card); log("[Prepare] " + card.DisplayName);
-            if ((await acquisition.VerifyAsync(card.ModelArtifactId, null, token)).Status != ManagedModelStatuses.Installed)
-                throw new IOException("VideoPrep.VaceRuntimeRequired");
+            var ready = await acquisition.VerifyAsync(card.ModelArtifactId, null, token);
+            if (ready.Status != ManagedModelStatuses.Installed && download is not null)
+                ready = await acquisition.DownloadAsync(card.ModelArtifactId, download, token);
+            if (ready.Status != ManagedModelStatuses.Installed) throw new IOException(missingError);
         }
-        var weights = cards.Single(c => c.ModelArtifactId == VideoVaceCatalog.ComponentId);
-        await RuntimeFileAudit.VerifyAsync("Video.VACE.Launch." + weights.ModelArtifactId, weights.InstallDirectory, weights.Revision,
+        var weights = cards.Single(c => c.ModelArtifactId == weightsId);
+        await RuntimeFileAudit.VerifyAsync(auditPrefix + weights.ModelArtifactId, weights.InstallDirectory, weights.Revision,
             weights.Files.Select(f => new PinnedTreeFile(f.RelativePath, f.SizeBytes, f.Sha256)).ToArray(), token, log);
         var python = await ManagedPythonRuntime.ResolveAsync("auto", token, log: log);
         var root = VideoH3Runtime.RuntimeRoot;

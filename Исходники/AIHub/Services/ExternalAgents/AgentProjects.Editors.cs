@@ -51,9 +51,13 @@ internal static partial class AgentProjects
         public int Height { get; init; } = 1080;
         public double Fps { get; init; } = 30;
         public required NarrationDraft[] Narration { get; init; }
+        public VideoParticleDraft? ParticleEffect { get; init; }
+        public VideoGlTransitionDraft? GlTransition { get; init; }
+        public VideoWanAlphaDraft? WanAlpha { get; init; }
         internal override object Create(Scenario scenario)
         {
-            var project = new VideoProject { Name = Title, Width = Width, Height = Height, Fps = Fps, ExternalAgentProject = true };
+            var project = new VideoProject { Name = Title, Width = Width, Height = Height, Fps = Fps, ExternalAgentProject = true,
+                ParticleDraft = ParticleEffect, GlTransitionDraft = GlTransition, WanAlphaDraft = WanAlpha };
             foreach (var line in Narration)
             {
                 if (line is null) throw new InvalidDataException("narration must contain segments.");

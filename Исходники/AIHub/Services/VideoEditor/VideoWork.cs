@@ -7,7 +7,8 @@ namespace AIHub.Services.VideoEditor;
 
 public sealed record VideoWorkRequest(string Id, string ProjectPath, string Action, string? Destination = null, VideoExportOptions? Export = null,
     string[]? Segments = null, string Brief = "", string Voice = "kokoro-sveta", string Language = "ru", int Rate = 100, bool Whole = false, VideoMusicSpec? Music = null,
-    VideoVoiceOptions? VoiceOptions = null);
+    VideoVoiceOptions? VoiceOptions = null, VideoParticleRequest? Particle = null, VideoGlTransitionRequest? GlTransition = null,
+    VideoWanAlphaRequest? WanAlpha = null);
 public sealed record VideoWorkProgress(string Id, string Status, double Fraction, string? Result = null, string? Error = null);
 internal sealed class VideoWork(ManagedModelLibraryStore? library = null, IMusicYueWorker? musicWorker = null)
 {
@@ -43,10 +44,19 @@ internal sealed class VideoWork(ManagedModelLibraryStore? library = null, IMusic
                 var result = await VideoExport.RunAsync(p, request.Destination!, request.Export!, request.Id, value => Status("VideoEditor.Exporting", value), token);
                 Status("VideoEditor.Done", 1, result); return result;
             }
-            if (File.Exists(resultPath)) p = VideoProjectStore.Load(resultPath);
+            if (File.Exists(resultPath))
+            {
+                if (request.Action is "particles" or "gl-transition" or "wan-alpha")
+                {
+                    Status("VideoEditor.Done", 1, resultPath);
+                    return resultPath;
+                }
+                p = VideoProjectStore.Load(resultPath);
+            }
             if (request.Action == "detect")
             {
-                var clips = p.Tracks.Where(t => t.Kind == "video" && !t.Hidden && !t.Locked).SelectMany(t => t.Clips).Where(c => !c.Freeze && c.AssetId is not null && p.Asset(c.AssetId).Kind == "video").ToArray();
+                var clips = p.Tracks.Where(t => t.Kind == "video" && !t.Hidden && !t.Locked).SelectMany(t => t.Clips)
+                    .Where(c => !c.Freeze && c.AssetId is not null && p.Asset(c.AssetId) is { Kind: "video", HasAlpha: false, GlTransitionPreset: null }).ToArray();
                 if (clips.Length == 0) throw new InvalidOperationException("VideoEditor.NoVideo");
                 Status("VideoEditor.Detecting"); var detections = new Dictionary<string, List<NarrationSegment>>();
                 foreach (var clip in clips) {
@@ -63,7 +73,7 @@ internal sealed class VideoWork(ManagedModelLibraryStore? library = null, IMusic
             {
                 var selected = p.Narration.Where(n => request.Segments is null || request.Segments.Contains(n.Id)).ToArray();
                 if (selected.Length == 0) throw new InvalidOperationException("VideoEditor.NoFragment");
-                var asset = p.Assets.FirstOrDefault(a => a.Kind == "video") ?? throw new InvalidOperationException("VideoEditor.NoVideo");
+                var asset = p.Assets.FirstOrDefault(a => a is { Kind: "video", HasAlpha: false, GlTransitionPreset: null }) ?? throw new InvalidOperationException("VideoEditor.NoVideo");
                 Status("VideoEditor.Analyzing"); await VideoAnalysis.WriteAsync(p, asset, selected, request.Brief, work, s => Status(s), token, library);
             }
             else if (request.Action == "speech")
@@ -122,6 +132,15 @@ internal sealed class VideoWork(ManagedModelLibraryStore? library = null, IMusic
                 using var generator = new VectorWork(); var output = await generator.RunAsync(vector, (s, _) => Status("Vector." + s), token, live);
                 var asset = await VideoImport.ReadAsync(output, work, token); p.Assets.Add(asset);
             }
+            else if (request.Action == "particles")
+                await VideoParticleWork.ApplyAsync(p, request.Particle ?? throw new InvalidDataException("VideoEditor.ParticleSettingsInvalid"),
+                    work, (stage, value) => Status(stage, value), token);
+            else if (request.Action == "gl-transition")
+                await VideoGlTransitionWork.ApplyAsync(p, request.GlTransition ?? throw new InvalidDataException("VideoEditor.GlSettingsInvalid"),
+                    work, (stage, value) => Status(stage, value), token);
+            else if (request.Action == "wan-alpha")
+                await VideoWanAlphaWork.ApplyAsync(p, request.WanAlpha ?? throw new InvalidDataException("VideoEditor.WanSettingsInvalid"),
+                    work, (stage, value) => Status(stage, value), token);
             else throw new InvalidDataException("VideoEditor.InvalidProject");
             p.ModifiedUtc = DateTimeOffset.UtcNow; VideoProjectStore.Save(p, resultPath); Status("VideoEditor.Done", 1, resultPath); return resultPath;
         }

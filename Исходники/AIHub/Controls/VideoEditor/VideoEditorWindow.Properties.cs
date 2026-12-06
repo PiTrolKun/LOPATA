@@ -32,6 +32,8 @@ internal sealed partial class VideoEditorWindow
         var track = Project.Tracks.FirstOrDefault(t => t.Id == _timeline.SelectedTrack); var clip = Selected(Project);
         if (track is null) { _properties.Children.Add(new TextBlock { Text = T("SelectClip"), TextWrapping = TextWrapping.Wrap }); return; }
         if (clip?.AssetId is not null && track.Kind == "video") _properties.Children.Add(B("Transform", TransformClip));
+        if (clip?.AssetId is { } id && Project.Asset(id).Particle is not null && !track.Locked)
+            _properties.Children.Add(B("EditParticles", () => Safe(EditParticlesAsync)));
         var fields = new Dictionary<string, TextBox>();
         TextBox Input(string key, string value) { _properties.Children.Add(new TextBlock { Text = T(key), Margin = new(0, 7, 0, 2) }); var input = new TextBox { Text = value, MinHeight = 28 }; Help(input, key); _properties.Children.Add(input); fields[key] = input; return input; }
         Input("TrackName", track.Name); if (track.Kind == "audio") Input("TrackVolume", VideoExport.N(track.Volume * 100));

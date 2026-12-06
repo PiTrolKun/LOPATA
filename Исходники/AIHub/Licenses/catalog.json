@@ -1,5 +1,57 @@
 [
   {
+    "Id": "runtime.video.effekseer",
+    "Name": "Effekseer for WebGL",
+    "Version": "170e",
+    "Author": "Effekseer Project",
+    "License": "MIT; effect samples CC0-1.0",
+    "Source": "https://github.com/effekseer/EffekseerForWebGL/releases/tag/170e",
+    "Checked": "2026-12-06",
+    "Ru": "Движок частиц Effekseer предоставлен по MIT. Образцы эффектов и их текстуры опубликованы Effekseer по CC0-1.0. ЛОПАТА скачивает оригинальный архив. Движок отрисовывает накладки локально.",
+    "En": "The Effekseer particle runtime is provided under MIT. Effekseer publishes its effect samples and textures under CC0-1.0. LOPATA downloads the original archive. Overlays are rendered locally.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "9686573243A6E4732EDEF9E39AC1356371DC7F4A17D995BEA32777E36463CB29",
+    "Texts": [
+      "texts/EffekseerForWebGL-LICENSE.txt"
+    ]
+  },
+  {
+    "Id": "video-wan-alpha-models",
+    "Name": "Wan-Alpha · Wan2.1 14B FP8 and UMT5",
+    "Version": "d6258323e18f14c60d37899da97ca555f3118259",
+    "Author": "Wan Team, WeChatCV, Comfy-Org and Google",
+    "License": "Apache-2.0",
+    "Source": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/tree/d6258323e18f14c60d37899da97ca555f3118259",
+    "Checked": "2026-12-06",
+    "Ru": "Файлы Wan2.1 FP8, UMT5, RGBA LoRA и двух декодеров Wan-Alpha скачиваются из опубликованной репаковки ComfyUI. ЛОПАТА выполняет обработку локально. Условия исходных моделей и движка ComfyUI действуют отдельно.",
+    "En": "Wan2.1 FP8, UMT5, the RGBA LoRA and two Wan-Alpha decoders are downloaded from the published ComfyUI package. LOPATA runs the pipeline locally. The source model and ComfyUI terms apply separately.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "wan-alpha-models-d6258323",
+    "Texts": [
+      "texts/video-vace13-wan21-LICENSE.txt",
+      "texts/video-vace13-umt5-LICENSE.txt"
+    ]
+  },
+  {
+    "Id": "runtime.video.gl-transitions",
+    "Name": "GL Transitions",
+    "Version": "3.7.0",
+    "Author": "gl-transitions contributors",
+    "License": "MIT for Fade, FlashFade and WaterDrop",
+    "Source": "https://github.com/gl-transitions/gl-transitions",
+    "Checked": "2026-12-06",
+    "Ru": "ЛОПАТА загружает оригинальный архив GL Transitions из npm и локально использует шейдеры Fade, FlashFade и WaterDrop. В заголовках этих шейдеров указана MIT. У других шейдеров архива могут быть свои условия.",
+    "En": "LOPATA downloads the official GL Transitions package from npm and renders Fade, FlashFade and WaterDrop locally. These shaders are licensed under MIT. Other shaders in the package may have separate terms.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "0DB684E0150546743AE96D8ECF083BE716786D834AF7DBF8170EE8B6C247978D",
+    "Texts": [
+      "texts/GL-Transitions-LICENSE.txt"
+    ]
+  },
+  {
     "Id": "builtin.dotnet",
     "Name": ".NET file primitives",
     "Version": "10",

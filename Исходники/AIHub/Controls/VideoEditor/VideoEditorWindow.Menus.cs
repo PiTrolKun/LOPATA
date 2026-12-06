@@ -137,6 +137,9 @@ internal sealed partial class VideoEditorWindow
             AddMenuItem(menu, "Properties", () => ShowEditorTab(_propertiesTab));
             if (track.Kind == "video")
                 AddMenuItem(menu, "Transform", TransformClip, editable && _timeline.Selection.Count == 1 && Selected(Project)?.AssetId is not null);
+                AddMenuItem(menu, "GlTransition", () => Safe(ChooseGlTransitionAsync), editable);
+                if (Selected(Project)?.AssetId is { } particleAssetId && Project.Asset(particleAssetId).Particle is not null)
+                    AddMenuItem(menu, "EditParticles", () => Safe(EditParticlesAsync), editable && _timeline.Selection.Count == 1);
             AddMenuItem(menu, "ResetFadeIn", () => ResetFade(block.Item.Id, VideoEnvelopeHandle.FadeIn), editable);
             AddMenuItem(menu, "ResetFadeOut", () => ResetFade(block.Item.Id, VideoEnvelopeHandle.FadeOut), editable);
             if (clips.Any(clip => clip.LinkId is not null))

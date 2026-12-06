@@ -8,7 +8,7 @@ internal static class VideoAnalysisFrames
     internal static VideoAnalysisFrame[] Plan(VideoProject p, NarrationSegment segment)
     {
         var clips = p.Tracks.Where(t => t.Kind == "video" && !t.Hidden).SelectMany(t => t.Clips.OrderBy(c => c.Start))
-            .Where(c => c.AssetId is {} id && p.Asset(id).Kind == "video" && c.Start < segment.End && c.Start + c.Duration > segment.Start).ToArray();
+            .Where(c => c.AssetId is {} id && p.Asset(id) is { Kind: "video", HasAlpha: false, GlTransitionPreset: null } && c.Start < segment.End && c.Start + c.Duration > segment.Start).ToArray();
         if (clips.Length == 0) throw new InvalidDataException("VideoEditor.NoVideoInFragment");
         var margin = Math.Min(.05, (segment.End - segment.Start) / 4);
         return new[] { segment.Start + margin, (segment.Start + segment.End) / 2, segment.End - margin }.Select(at => {

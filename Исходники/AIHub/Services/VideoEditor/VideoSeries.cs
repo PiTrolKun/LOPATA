@@ -40,7 +40,7 @@ internal static class VideoSeries
         foreach (var n in p.Narration.Where(n => n.SeriesNumbers.Count == 0).OrderBy(n => n.Start)) {
             var voice = all.FirstOrDefault(c => c.NarrationId == n.Id && c.SeriesNumbers.Count > 0);
             var source = p.Tracks.Where(t => t.Kind == "video").SelectMany(t => t.Clips)
-                .Where(c => c.AssetId is {} id && p.Asset(id).Kind == "video" && c.Start < n.End - .001 && c.Start + c.Duration > n.Start + .001)
+                .Where(c => c.AssetId is {} id && p.Asset(id) is { Kind: "video", HasAlpha: false, GlTransitionPreset: null } && c.Start < n.End - .001 && c.Start + c.Duration > n.Start + .001)
                 .OrderByDescending(c => Math.Min(c.Start + c.Duration, n.End) - Math.Max(c.Start, n.Start)).FirstOrDefault();
             n.SeriesNumbers = voice is not null ? [.. voice.SeriesNumbers] : source is not null ? [.. source.SeriesNumbers] : [Allocate(p)];
         }

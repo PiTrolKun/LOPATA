@@ -10,11 +10,18 @@ public sealed class VideoEditing
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
     internal long Revision { get; private set; }
+    internal int InvalidatedTransitions { get; private set; }
     public VideoEditing(VideoProject project) { project.Validate(); VideoSeries.Ensure(project); Project = project; }
     public void Edit(Action<VideoProject> action)
     {
         var before = JsonSerializer.Serialize(Project);
-        try { action(Project); VideoSeries.Ensure(Project); Project.Validate(); }
+        try
+        {
+            action(Project);
+            InvalidatedTransitions = VideoGlTransitions.Reconcile(Project);
+            VideoSeries.Ensure(Project);
+            Project.Validate();
+        }
         catch { Project = JsonSerializer.Deserialize<VideoProject>(before)!; throw; }
         _undo.Add(before); while (_undo.Count > 100 || _undo.Count > 1 && _undo.Sum(s => (long)s.Length) > 8 * 1024 * 1024) _undo.RemoveAt(0); _redo.Clear(); Project.ModifiedUtc = DateTimeOffset.UtcNow; Revision++;
     }

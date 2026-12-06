@@ -95,7 +95,9 @@ internal sealed class VideoPreview : WebView2
                 var audioUri = uri + "/audio"; _files[audioUri] = (VideoPreviewAssets.AudioPath(project, a), "audio"); audioUrls[a.Id] = audioUri;
             }
         }
-        var view = project.Clone(); view.Narration = VideoSubtitles.Cues(project).Where(n => subtitleTrack is null || n.SubtitleTrackId + "|" + n.Language == subtitleTrack).ToList();
+        var view = project.Clone();
+        view.Tracks = view.CompositingTracks().ToList();
+        view.Narration = VideoSubtitles.Cues(project).Where(n => subtitleTrack is null || n.SubtitleTrackId + "|" + n.Language == subtitleTrack).ToList();
         await CoreWebView2.ExecuteScriptAsync("window.lopata.load(" + JsonSerializer.Serialize(new { project = view, urls, audioUrls, at, subtitles, framingClip, framingEnabled, framingLabels = new { resize = ResizeLabel, rotate = RotateLabel } }) + ")");
     }
     public Task SetFramingAsync(string? id, bool enabled = true) => Ready ? CoreWebView2.ExecuteScriptAsync("window.lopata.framing(" + JsonSerializer.Serialize(id) + "," + (enabled ? "true" : "false") + ")") : Task.CompletedTask;
@@ -163,7 +165,7 @@ internal sealed class VideoPreview : WebView2
             if (!partial) { stream.Dispose(); e.Response = _environment!.CreateWebResourceResponse(Stream.Null, 416, "Range Not Satisfiable", ""); return; }
         }
         var total = stream.Length; stream.Position = start; var bounded = new SliceStream(stream, end - start + 1); _streams.Add(bounded); _streams.RemoveWhere(s => !s.CanRead);
-        var type = Path.GetExtension(file.Path).ToLowerInvariant() switch { ".mp4" => "video/mp4", ".m4a" => "audio/mp4", ".wav" => "audio/wav", ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".webp" => "image/webp", _ => "application/octet-stream" };
+        var type = Path.GetExtension(file.Path).ToLowerInvariant() switch { ".mp4" => "video/mp4", ".webm" => "video/webm", ".m4a" => "audio/mp4", ".wav" => "audio/wav", ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".webp" => "image/webp", _ => "application/octet-stream" };
         var headers = $"Content-Type: {type}\r\nAccept-Ranges: bytes\r\nContent-Length: {end - start + 1}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *" + (partial ? $"\r\nContent-Range: bytes {start}-{end}/{total}" : "");
         e.Response = _environment!.CreateWebResourceResponse(bounded, partial ? 206 : 200, partial ? "Partial Content" : "OK", headers);
     }
