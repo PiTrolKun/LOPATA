@@ -8,12 +8,14 @@ namespace AIHub.Services.ExternalAgents;
 
 internal static class AgentTools
 {
-    private sealed record Field(string Type, string Description);
+    private sealed record Field(string Type, string Description,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Field? Items = null);
     private sealed record Schema(string Type, Dictionary<string, Field> Properties, string[] Required, bool AdditionalProperties = false);
     private sealed record Tool(string Name, string Description, Schema InputSchema);
 
     private static Tool Define(string name, string description, string[] required, params (string Name, string Type, string Description)[] fields) =>
-        new(name, description, new("object", fields.ToDictionary(f => f.Name, f => new Field(f.Type, f.Description)), required));
+        new(name, description, new("object", fields.ToDictionary(f => f.Name,
+            f => new Field(f.Type, f.Description, f.Type == "array" ? new Field("object", "One material selection.") : null)), required));
 
     private static readonly Tool[] Tools =
     [
@@ -34,6 +36,16 @@ internal static class AgentTools
         EnvironmentTool("environment_prepare", "Acquire only the selected operation's prerequisites through LOPATA. Poll environment_status."),
         EnvironmentTool("environment_status", "Read the state of the selected preparation."),
         EnvironmentTool("environment_cancel", "Cancel the selected active component preparation."),
+        Define("media_link_inspect", "Inspect public media URLs locally without account sign-in. Returns job IDs. Poll media_link_status for materials, languages and quality choices.", ["links"],
+            ("links", "string", "One public media URL per line.")),
+        Define("media_link_status", "Read a link job, its source, available formats, progress, failure, or final local files.", ["jobId"],
+            ("jobId", "string", "Job ID returned by media_link_inspect.")),
+        Define("media_link_start", "Queue one or more materials from an inspected link. Omitted format selects the highest available quality.", ["jobId", "materials"],
+            ("jobId", "string", "Job ID returned by media_link_inspect."),
+            ("materials", "array", "Items: {kind: video|audio|subtitles|text|cover|metadata, format?: format ID, language?: language code, automatic?: boolean}."),
+            ("folder", "string", "Optional absolute local output folder; defaults to the queue folder.")),
+        Define("media_link_control", "Pause, resume or cancel an existing material link job.", ["jobId", "action"],
+            ("jobId", "string", "Job ID returned by media_link_inspect."), ("action", "string", "pause, resume, or cancel.")),
 #if DEBUG
         Define("dev_navigation", "Inspect the live application navigation catalogue and mechanic tags, including non-project scenarios.", []),
         Define("dev_open_scenario", "Exercise the normal desktop entry of a development scenario, including scenarios without projects.",
@@ -74,6 +86,7 @@ internal static class AgentTools
                 "integer" => field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetInt32(out _),
                 "boolean" => field.Value.ValueKind is JsonValueKind.True or JsonValueKind.False,
                 "object" => field.Value.ValueKind == JsonValueKind.Object,
+                "array" => field.Value.ValueKind == JsonValueKind.Array,
                 _ => false
             };
             if (!valid) throw new ArgumentException($"Expected {definition.Type} for {field.Name}.");
@@ -95,6 +108,11 @@ internal static class AgentTools
             case "project_create": return AgentProjects.Create(RequiredString(args, "scenario"), args.GetProperty("data"));
             case "logs_search": return AgentDiagnostics.Search(args);
             case "logs_read": return AgentDiagnostics.Read(args);
+            case "media_link_inspect":
+            case "media_link_status":
+            case "media_link_start":
+            case "media_link_control":
+                return await AgentEnvironmentConnection.RequestAsync(name, ScenarioNavigationCatalog.MaterialLinks, "", client, args);
 #if DEBUG
             case "dev_navigation": return new { scenarios = ScenarioNavigationCatalog.Nodes, tags = ScenarioNavigationCatalog.CloudTags };
             case "dev_open_scenario":

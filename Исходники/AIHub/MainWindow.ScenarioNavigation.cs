@@ -93,6 +93,9 @@ public partial class MainWindow
                 case ScenarioNavigationCatalog.VideoConverter:
                     OpenVideoConverter();
                     break;
+                case ScenarioNavigationCatalog.MaterialLinks:
+                    OpenMaterialLinks();
+                    break;
                 case ScenarioNavigationCatalog.Metadata:
                     OpenMetadataUtility();
                     break;

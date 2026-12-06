@@ -206,6 +206,7 @@ public partial class MainWindow : Window
                 return new { scenario = target.Id, state = "requested" };
             }
 #endif
+            if (request.Action.StartsWith("media_link_", StringComparison.Ordinal)) return HandleMaterialLinkAgent(request);
             Services.ExternalAgents.AgentModelPlan.Validate(request.Scenario, request.Operation);
             return agentPreparation.Handle(request);
         }, _updateLifetime.Token);

@@ -7,7 +7,7 @@ using Lopata.Island;
 
 namespace AIHub.Services.ExternalAgents;
 
-internal sealed record AgentEnvironmentRequest(string Action, string Scenario, string Operation, AgentIdentity? Client = null);
+internal sealed record AgentEnvironmentRequest(string Action, string Scenario, string Operation, AgentIdentity? Client = null, JsonElement? Arguments = null);
 
 // Component acquisition belongs to the running desktop host, which owns the license UI and job state.
 // Queries about saved logs or plain project drafts never need this connection.
@@ -17,14 +17,14 @@ internal static class AgentEnvironmentConnection
     private const PipeOptions Options = PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
     private static readonly Encoding Utf8 = new UTF8Encoding(false);
 
-    internal static async Task<object> RequestAsync(string action, string scenario, string operation, AgentIdentity? client = null)
+    internal static async Task<object> RequestAsync(string action, string scenario, string operation, AgentIdentity? client = null, JsonElement? arguments = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, Options);
         try { await pipe.ConnectAsync(400, timeout.Token); }
         catch (TimeoutException)
         {
-            if (action is not ("environment_prepare" or "environment_check")
+            if (action is not ("environment_prepare" or "environment_check" or "media_link_inspect")
 #if DEBUG
                 && action is not ("dev_open_scenario" or "dev_desktop")
 #endif
@@ -38,7 +38,7 @@ internal static class AgentEnvironmentConnection
         }
         using var writer = new StreamWriter(pipe, Utf8, leaveOpen: true) { AutoFlush = true };
         using var reader = new StreamReader(pipe, Utf8, leaveOpen: true);
-        await writer.WriteLineAsync(JsonSerializer.Serialize(new AgentEnvironmentRequest(action, scenario, operation, client)));
+        await writer.WriteLineAsync(JsonSerializer.Serialize(new AgentEnvironmentRequest(action, scenario, operation, client, arguments)));
         var response = await reader.ReadLineAsync(timeout.Token) ?? throw new IOException("LOPATA closed during preparation.");
         return JsonSerializer.Deserialize<JsonElement>(response);
     }

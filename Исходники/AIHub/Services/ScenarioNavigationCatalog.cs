@@ -85,6 +85,7 @@ public static class ScenarioNavigationCatalog
     public const string VideoEditor = "video_editor";
     public const string VideoUpscale = "video_upscale";
     public const string VideoConverter = "video_converter";
+    public const string MaterialLinks = "material_links";
     public const string BookConversion = "text_to_book";
     public const string OfficeReader = "office_reader";
     public const string OfficeEditor = "office_editor";
@@ -127,6 +128,9 @@ public static class ScenarioNavigationCatalog
             tags: ["screenshot", "screen_capture", "gif_capture", "video_capture"], related: []),
         Node(Island, ScenarioNavigationKind.Scenario, "utilities_capture", "Island.Title", "Island.Description", "tools"),
         Node("utilities_images", ScenarioNavigationKind.Group, Utilities, "Navigation.Images", "", "tools"),
+        Node("utilities_materials", ScenarioNavigationKind.Group, Utilities, "MaterialLinks.Group", "", "tools"),
+        Node(MaterialLinks, ScenarioNavigationKind.Scenario, "utilities_materials", "MaterialLinks.Title", "MaterialLinks.Description", "tools",
+            tags: ["material_links", "material_links_audio", "material_links_subtitles"], related: [VideoEditor, VideoConverter]),
         Node("utilities_video", ScenarioNavigationKind.Group, Utilities, "LyricVideo.Group", "", "tools"),
         Node(LyricVideo, ScenarioNavigationKind.Scenario, "utilities_video", "LyricVideo.Title", "LyricVideo.Description", "tools",
             tags: ["lyric_video", "matrix_rain", "video_rain_text", "video_external_song", "video_failure_report"], related: [Music]),
@@ -324,6 +328,7 @@ public static class ScenarioNavigationCatalog
         new("video_upscale_kandinsky", "VideoUpscale.Mode.Kandinsky", "VideoUpscale.Mode.Kandinsky.Help", VideoUpscale),
         new("deno_quality", "DenoQuality.Title", "DenoQuality.Hint", SongClip),
         Tag("video_converter", VideoConverter), Tag("video_compression", VideoConverter), Tag("video_resolution", VideoConverter),
+        Tag("material_links", MaterialLinks), Tag("material_links_audio", MaterialLinks), Tag("material_links_subtitles", MaterialLinks),
         Tag("let_it_out", LetItOut),
         Tag("let_it_out_memory", LetItOut),
         Tag("let_it_out_tree", LetItOut),

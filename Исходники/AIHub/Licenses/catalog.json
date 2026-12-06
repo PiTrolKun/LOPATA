@@ -6759,5 +6759,57 @@
       "texts/music-ftw-ruach-additional.txt",
       "texts/music-ftw-ruach-NOTICE.txt"
     ]
+  },
+  {
+    "Id": "media.links.yt-dlp",
+    "Name": "yt-dlp",
+    "Version": "2026.12.06",
+    "Author": "yt-dlp contributors",
+    "License": "GPL-3.0-or-later (standalone executables); Unlicense (yt-dlp source)",
+    "Source": "https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.06",
+    "Checked": "2026-12-06",
+    "Ru": "Локальный разбор и получение материалов по открытым ссылкам. Официальные Windows-сборки скачиваются с GitHub и проверяются по опубликованным SHA-256. В поставку ЛОПАТЫ не входят. Для распространения бинарных файлов соблюдайте условия GPL и уведомления зависимостей.",
+    "En": "Locally inspects public links and retrieves their media. Official Windows builds are downloaded from GitHub and checked using the published SHA-256 digests. They are separate from the LOPATA distribution. Follow the GPL and dependency notices if redistributing the binaries.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "3CB447CD635FC4EBDC78BB29E657D4B9079FCD760100D966C675DEE9422EA1EB",
+    "Texts": [
+      "texts/yt-dlp-2026.12.06-LICENSE.txt",
+      "texts/yt-dlp-2026.12.06-THIRD_PARTY_LICENSES.txt"
+    ]
+  },
+  {
+    "Id": "media.links.deno",
+    "Name": "Deno for yt-dlp",
+    "Version": "2.9.8",
+    "Author": "Deno authors",
+    "License": "MIT (Deno); bundled third-party components have their own terms",
+    "Source": "https://github.com/denoland/deno/releases/tag/v2.9.8",
+    "Checked": "2026-12-06",
+    "Ru": "Официальная Windows-сборка для локального выполнения JavaScript при разборе ссылок YouTube. Скачивается отдельно с GitHub, архив и исполняемый файл проверяются по SHA-256. В поставку ЛОПАТЫ не входит. Для зависимостей применяются уведомления официальной сборки.",
+    "En": "Official Windows build for running JavaScript locally when inspecting YouTube links. Downloaded separately from GitHub, with SHA-256 checks for the archive and executable. Not included in the LOPATA distribution. Upstream binary notices apply to its dependencies.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "3811D8FB4AB38A6A78322A9878A619BA1855AF2323FF8EBFB1A30D502722F8FC",
+    "Texts": [
+      "texts/deno-2.9.8-LICENSE.md"
+    ]
+  },
+  {
+    "Id": "media.links.cobalt-vk",
+    "Name": "Cobalt VK video resolver",
+    "Version": "15667247b29f",
+    "Author": "imputnet and Cobalt contributors",
+    "License": "AGPL-3.0",
+    "Source": "https://github.com/imputnet/cobalt/tree/15667247b29fee70a51e95ffbdb98a76787d29ad",
+    "Checked": "2026-12-06",
+    "Ru": "Резервный обработчик открытых ссылок VK Видео. Исходный модуль Cobalt скачивается без изменений из указанной ревизии и проверяется по SHA-256. Работает локально, обращения идут к VK. При распространении исходного модуля сохраняйте условия AGPL.",
+    "En": "Fallback resolver for public VK Video links. The original Cobalt module is downloaded without changes from the pinned revision and verified by SHA-256. It runs locally and contacts VK. Retain the AGPL terms if redistributing the upstream module.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "8A5C1AC3816CFFBF9F2C1321EC7AD24CAAA03DEBCC5170B6A294884D2BE271D2",
+    "Texts": [
+      "texts/Cobalt-VK-15667247-LICENSE.txt"
+    ]
   }
 ]
