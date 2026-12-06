@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import sys
 import traceback
+from uuid import uuid4
 
 
 def event(message, fraction=0, **details):
@@ -21,6 +22,38 @@ def digest(path):
 def stage(status, name, **details):
     status.update(stage=name, **details)
     event(name, kind="kandinsky-diagnostic", **status)
+
+
+def prepare_vae_prefix(model_path):
+    from kandinsky_sr.pipeline.diffusers_bundle import COMPONENT_WEIGHTS, VAE, kvae_architecture
+    from yaml import safe_dump
+
+    directory = Path(model_path) / VAE
+    prefix = (directory / COMPONENT_WEIGHTS).with_suffix("")
+    architecture = kvae_architecture(directory)
+    description = safe_dump({
+        "scaling_factor": architecture.scaling_factor,
+        "model": {
+            "encoder_params": architecture.encoder_params,
+            "decoder_params": architecture.decoder_params,
+        },
+    }, sort_keys=False).encode("utf-8")
+    # The native loader accepts a prefix naming the original weights and its YAML.
+    # Bundle discovery would try to create a privileged symlink on Windows.
+    sidecar = prefix.with_suffix(".yaml")
+    if not sidecar.is_file() or sidecar.read_bytes() != description:
+        temporary = sidecar.with_name(f".{sidecar.name}.{uuid4().hex}.tmp")
+        try:
+            temporary.write_bytes(description)
+            try:
+                temporary.replace(sidecar)
+            except PermissionError:
+                # Another worker may be reading the identical YAML it just published.
+                if not sidecar.is_file() or sidecar.read_bytes() != description:
+                    raise
+        finally:
+            temporary.unlink(missing_ok=True)
+    return str(prefix)
 
 
 def run(request, status):
@@ -104,6 +137,7 @@ def run(request, status):
                 if pipeline is None:
                     stage(status, "weights", frame=finished, chunk=count)
                     config = SRConfig(enabled=True, checkpoint_path=request["weights"], device=str(device),
+                                      vae_path=prepare_vae_prefix(request["weights"]),
                                       vae_backend="split_eager", nabla="flex", num_steps=2, lu_load_scales=("2x",))
                     pipeline = load_sr_pipeline(config, device, force=True, offload=handle)
                     strip_log_for_sparsity()
