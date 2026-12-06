@@ -145,7 +145,8 @@ public sealed partial class SongClipControl
         AutomationProperties.SetAutomationId(_size, "SongClip.Size"); size.Children.Add(_size);
         var actions = new Grid { Margin = new(0, 4, 0, 4) };
         actions.ColumnDefinitions.Add(new()); actions.ColumnDefinitions.Add(new());
-        actions.Children.Add(Button("Export", Export, "Export"));
+        _export = Button("Export", Export, "Export");
+        actions.Children.Add(_export);
         var editor = Button("Editor", SendSelectedResultToEditor, "Editor");
         Grid.SetColumn(editor, 1); actions.Children.Add(editor); Grid.SetRow(actions, 2); panel.Children.Add(actions);
         var journal = WithHeading("Log", _log); Grid.SetRow(journal, 3); panel.Children.Add(journal);

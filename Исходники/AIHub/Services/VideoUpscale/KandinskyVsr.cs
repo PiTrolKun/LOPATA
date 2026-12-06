@@ -139,7 +139,9 @@ internal sealed class KandinskyVsr(ManagedPythonSelection device, string runtime
         Lopata.Updates.SafeUpdatePath.RejectLinks(cache);
         Directory.CreateDirectory(cache);
         if (memoryMarker is not null) Lopata.Updates.SafeUpdatePath.RejectLinks(memoryMarker);
-        for (var hybrid = false; ; hybrid = true)
+        var hybrid = false;
+        var retriedWithShortWindow = false;
+        for (var attempt = 1; ; attempt++)
         {
             SongClipStore.Atomic(request, new { runtime, torch, weights, device = device.Device, source = input, work,
                 output = result, width, height, rate, frames, hybrid, cardMemory,
@@ -153,6 +155,8 @@ internal sealed class KandinskyVsr(ManagedPythonSelection device, string runtime
             ManagedPythonLaunch.ScriptArguments(info, [Path.Combine(ToolsPath, "worker.py"), request]);
             using var process = await ApplicationInspector.StartWorkerAsync(info, Name, token, "python", device.Device);
             using var stop = token.Register(() => { try { if (!process.HasExited) process.Kill(true); } catch (InvalidOperationException) { } });
+            var diagnostics = "stage=worker_start";
+            var frame = "0";
             var messages = ReadMessages();
             var stderr = process.StandardError.ReadToEndAsync();
             await process.WaitForExitAsync(CancellationToken.None);
@@ -160,17 +164,32 @@ internal sealed class KandinskyVsr(ManagedPythonSelection device, string runtime
             var error = await stderr;
             token.ThrowIfCancellationRequested();
             if (process.ExitCode == 0) { ApplicationInspector.WorkerFinished(process); break; }
+            var context = $"Kandinsky · attempt={attempt}; pid={process.Id}; exit=0x{process.ExitCode:X8}; device={device.Device}; confirmedFrames={frame}/{frames}; {diagnostics}";
+            log(context);
+            var workerLog = context + Environment.NewLine + error + Environment.NewLine;
+            VideoFailureReport.Record(workerLog);
+            try { await File.AppendAllTextAsync(RuntimeFileAudit.Contained(work, "worker.stderr.log"), workerLog, token); }
+            catch (Exception logError) when (logError is IOException or UnauthorizedAccessException)
+            { OwnedProcessRegistry.Log("worker_diagnostics_write_failed", Name, detail: logError.GetType().Name); }
             if (!hybrid && process.ExitCode == 73)
             {
+                hybrid = true;
                 ApplicationInspector.WorkerFinished(process);
                 log("DenoQuality.MemoryRetry");
                 continue;
             }
-            var failure = new IOException($"{Name} ({process.ExitCode}): {error}");
-            try { await File.WriteAllTextAsync(RuntimeFileAudit.Contained(work, "worker.stderr.log"), error, token); }
-            catch (Exception logError) when (logError is IOException or UnauthorizedAccessException)
-            { OwnedProcessRegistry.Log("worker_diagnostics_write_failed", Name, detail: logError.GetType().Name); }
-            await ApplicationInspector.WorkerFailedAsync(process, failure, token, error);
+            if (!retriedWithShortWindow && process.ExitCode == 74)
+            {
+                hybrid = true;
+                retriedWithShortWindow = true;
+                ApplicationInspector.WorkerFinished(process);
+                log("DenoQuality.ShortWindowRetry");
+                continue;
+            }
+            var summary = error.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
+            var failure = VideoGenerationWorkerCrashException.FromExit(process.ExitCode,
+                $"{Name} (0x{process.ExitCode:X8}) · {diagnostics}" + (summary is null ? "" : " · " + summary));
+            await ApplicationInspector.WorkerFailedAsync(process, failure, token, workerLog, reportDiagnostic: false);
             throw failure;
 
             async Task ReadMessages()
@@ -180,14 +199,23 @@ internal sealed class KandinskyVsr(ManagedPythonSelection device, string runtime
                     try
                     {
                         using var json = JsonDocument.Parse(line);
-                        if (json.RootElement.TryGetProperty("kind", out var kind) && kind.GetString() == "kandinsky-progress")
+                        var root = json.RootElement;
+                        var kind = root.TryGetProperty("kind", out var type) ? type.GetString() : null;
+                        if (kind == "kandinsky-progress")
+                        {
+                            frame = root.GetProperty("index").GetRawText();
                             log(line);
+                        }
+                        else if (kind == "kandinsky-diagnostic")
+                            diagnostics = string.Join("; ", root.EnumerateObject().Where(p => p.Name is not ("kind" or "fraction" or "message"))
+                                .Select(p => $"{p.Name}={p.Value}"));
                         else if (json.RootElement.TryGetProperty("message", out var message)) log(message.GetString() ?? line);
                     }
                     catch (JsonException) { }
                 }
             }
         }
+        VideoFailureReport.Record($"Kandinsky · stage=output_validation; expectedFrames={frames}; size={width}x{height}");
         await UpscaleMediaTools.Check(result, frames, width, height, token);
         File.Move(result, output, true);
     }

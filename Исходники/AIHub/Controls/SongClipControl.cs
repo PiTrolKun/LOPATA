@@ -73,7 +73,7 @@ public sealed partial class SongClipControl:UserControl
         _motionSize.SelectionChanged+=(_,_)=>UpdateFrameSizeHint(_motionSize);
         _geekSize.SelectionChanged+=(_,_)=>UpdateFrameSizeHint(_geekSize);
         _h3Mode.SelectionChanged+=(_,_)=>ChangeClipMode();
-        _results.SelectionChanged+=(_,_)=>ShowResult();
+        _results.SelectionChanged+=(_,_)=>{ShowResult();RefreshExportAction();};
         IsVisibleChanged+=(_,_)=>{if(!IsVisible)SuspendPreview();};
         Unloaded+=(_,_)=>{SuspendPreview();Checkpoint();LiterarySpellChecking.ReleaseTree(_promptInput);LiterarySpellChecking.ReleaseTree(_referenceMeaningPanel);};
     }
@@ -121,7 +121,7 @@ public sealed partial class SongClipControl:UserControl
         }finally{_loading=false;}
     }
     private bool OwnOperation=>OwnOperationState is not null;
-    private void RefreshActions()=>RefreshGenerationActions();
+    private void RefreshActions(){RefreshGenerationActions();RefreshExportAction();}
     private Button Button(string key,Action action,string id="")
     {
         var b=new Button{Content=_l("SongClip."+key),Margin=new(3),Padding=new(10,7,10,7),VerticalAlignment=VerticalAlignment.Center};
@@ -167,7 +167,6 @@ public sealed partial class SongClipControl:UserControl
         { OwnedProcessRegistry.Log("song_clip_subtitles_not_available", "SongClip", detail: error.GetType().Name); }
         EditorRequested?.Invoke(_store.Resolve(_project.Id, result.File), cues);
     }
-    private void Export(){if(SelectedResult() is not {} r)return;var d=new Microsoft.Win32.SaveFileDialog{Filter="MP4|*.mp4",FileName=(_project.Name.Length>0?_project.Name:"clip")+".mp4"};if(d.ShowDialog(Window.GetWindow(this))==true){try{File.Copy(_store.Resolve(_project.Id,r.File),d.FileName,true);_status.Text=_l("SongClip.Saved");}catch(Exception e){_status.Text=e.Message;}}}
     private void Manage()
     {
         if(_busy||!Checkpoint())return;

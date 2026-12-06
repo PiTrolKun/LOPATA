@@ -20,6 +20,56 @@ namespace AIHub.Tests;
 public sealed class SongClipMontageUiTests
 {
     [TestMethod]
+    public Task ExportOffersTheVerifiedKandinskyInputAfterReopening() => OnUi(async () =>
+    {
+        using var fixture = new Fixture("ru");
+        var project = fixture.Project();
+        var control = fixture.Control(project);
+        Assert.IsTrue(control.SelectVariant(SongClipDeno.Mode));
+        project = fixture.Store.Load(project.Id);
+        project.Settings.Deno = new(3840, 2160) { Quality = DenoQuality.Kandinsky };
+        fixture.Store.Save(project);
+        var attempt = fixture.Control(project).SelectStartAttempt();
+        project.PendingAttemptId = attempt.Id;
+        fixture.Store.Save(project);
+        fixture.Store.EnsureAttemptSnapshot(attempt);
+        var work = fixture.Store.Resolve(project.Id, "attempts/" + attempt.Id);
+        var raw = Path.Combine(work, "montage-raw.mp4");
+        Assert.IsFalse(Find<Button>(fixture.Control(project), "Export").IsEnabled);
+        var bytes = new byte[] { 10, 20, 30, 40 };
+        await File.WriteAllBytesAsync(raw, bytes);
+        var outputSha256 = await H3MontageBinding.HashAsync(raw, CancellationToken.None);
+        SongClipStore.Atomic(Path.Combine(work, "worker-result.json"),
+            new { generationMode = SongClipModes.Montage, output = raw, outputBytes = bytes.Length, outputSha256 });
+        var reopened = fixture.Control(project);
+        var export = Find<Button>(reopened, "Export");
+        var window = Host(reopened, dark: true, 1340, 820);
+        window.Show();
+        try
+        {
+            Flush(window);
+            Assert.IsTrue(export.IsEnabled);
+            export.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.AreEqual("Экспорт без улучшения Kandinsky…",
+                export.ContextMenu!.Items.OfType<MenuItem>().Single().Header);
+            export.ContextMenu.IsOpen = false;
+        }
+        finally { window.Close(); }
+
+        var source = SongClipKandinskyExport.Find(fixture.Store, project)!;
+        var destination = fixture.File("export.mp4");
+        await SongClipKandinskyExport.SaveAsync(source, destination, CancellationToken.None);
+        CollectionAssert.AreEqual(bytes, await File.ReadAllBytesAsync(destination));
+        CollectionAssert.AreEqual(bytes, await File.ReadAllBytesAsync(raw));
+        Assert.AreEqual(attempt.Id, fixture.Store.Load(project.Id).PendingAttemptId);
+        await File.WriteAllBytesAsync(raw, [40, 30, 20, 10]);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => SongClipKandinskyExport.SaveAsync(source, destination, CancellationToken.None));
+        CollectionAssert.AreEqual(bytes, await File.ReadAllBytesAsync(destination));
+        await File.WriteAllBytesAsync(Path.Combine(work, "clip.mp4"), bytes);
+        Assert.IsNull(SongClipKandinskyExport.Find(fixture.Store, project));
+    });
+
+    [TestMethod]
     public Task LegacyDefaultKeepsOptionalModeSettingsAbsentAndItsSnapshotUnchanged() => OnUi(() =>
     {
         using var fixture = new Fixture("ru");

@@ -15274,5 +15274,12 @@
   "Music.Tuning.AceLeft": "Restrained|concept",
   "Music.Tuning.AceRight": "Freer|concept",
   "Music.Tuning.AceTop": "Closer to preferences",
-  "Music.Tuning.AceBottom": "More freedom from preferences"
-}
+  "Music.Tuning.AceBottom": "More freedom from preferences",
+  "SongClip.ExportFinished": "Export selected clip…",
+  "SongClip.KandinskyExport": "Export without Kandinsky enhancement…",
+  "SongClip.KandinskyExportSuffix": "before Kandinsky",
+  "SongClip.KandinskyExportInvalid": "The clip assembled before Kandinsky is unavailable or has changed.",
+  "SongClip.KandinskyExportHint": "If Kandinsky enhancement stops, use Export MP4 to save the assembled clip with its song.",
+  "DenoQuality.ShortWindowRetry": "Kandinsky · GPU memory ran out in hybrid mode. Resuming with fewer frames per pass…",
+  "VideoGeneration.FailureReportTitle": "Video failure logs",
+  "VideoGeneration.FailureReportDescription": "When a video operation fails, LOPATA saves a report to the desktop."}

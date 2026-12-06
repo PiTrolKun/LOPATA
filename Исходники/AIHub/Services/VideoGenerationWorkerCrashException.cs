@@ -15,8 +15,11 @@ internal class VideoGenerationWorkerCrashException(string message, string status
     internal static bool IsWaitingStatus(string? status) => status is "VideoGeneration.WorkerCrashWaiting"
         or "VideoPrep.H3RetriesExhausted" or "VideoPrep.VaceRetriesExhausted";
 
-    internal static IOException FromExit(int exitCode, string message) => exitCode == AccessViolation
-        ? new VideoGenerationWorkerCrashException(message) : new IOException(message);
+    internal static IOException FromExit(int exitCode, string message)
+    {
+        VideoFailureReport.Record($"Process exit=0x{exitCode:X8}; {message}");
+        return exitCode == AccessViolation ? new VideoGenerationWorkerCrashException(message) : new IOException(message);
+    }
 
     // These operations reopen a saved request and validate already published stages on continuation.
     internal static bool SupportsRetry(string kind) => kind is VideoH3Job.Kind or VideoVaceJob.Kind or ShortsJob.Kind

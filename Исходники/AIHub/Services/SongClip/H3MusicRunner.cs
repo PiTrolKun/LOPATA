@@ -322,7 +322,7 @@ internal static class H3MusicRunner
         catch (Exception error)
         {
             await ApplicationInspector.WorkerFailedAsync(process, error, token,
-                workerError ?? (stderr.IsCompletedSuccessfully ? diagnostics.ToString() : null));
+                stderr.IsCompletedSuccessfully ? workerError + Environment.NewLine + diagnostics : workerError);
             throw;
         }
         finally

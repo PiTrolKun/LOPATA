@@ -18,7 +18,13 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def run(request):
+def stage(status, name, **details):
+    status.update(stage=name, **details)
+    event(name, kind="kandinsky-diagnostic", **status)
+
+
+def run(request, status):
+    stage(status, "runtime_import", device=request["device"])
     os.environ["TORCHINDUCTOR_VEC_ISA_OK"] = "0"
     runtime = Path(request["runtime"])
     packages = runtime / "Lib" / "site-packages"
@@ -26,6 +32,8 @@ def run(request):
     if not compiler.is_file():
         raise FileNotFoundError("The bundled Kandinsky TinyCC compiler is missing.")
     os.environ["CC"] = str(compiler)
+    # Embedded Python's default package directory is separate from the verified Triton bundle.
+    os.environ["CUDA_PATH"] = str(packages / "triton" / "backends" / "nvidia")
     sys.path[0:0] = [str(Path(__file__).parent), str(runtime / "src"), str(packages), request["torch"]]
     import av
     import numpy as np
@@ -37,6 +45,7 @@ def run(request):
     from module_offload import ModuleOffload
 
     device = torch.device(request["device"])
+    stage(status, "cuda_probe")
     torch.cuda.set_device(device)
     work = Path(request["work"])
     output = Path(request["output"])
@@ -46,6 +55,7 @@ def run(request):
     parts = []
     pipeline = None
 
+    stage(status, "source_open")
     with av.open(request["source"]) as source:
         video = source.streams.video[0]
         fit = min(1.0, 1920 / max(video.width, video.height),
@@ -72,6 +82,13 @@ def run(request):
             pending_window.replace(window_file)
         if hybrid:
             marker.touch()
+        short_window_file = work / "short-window-from"
+        short_from = int(short_window_file.read_text(encoding="ascii")) if short_window_file.exists() else None
+        if short_from is not None and not 0 <= short_from < total:
+            raise ValueError("Invalid Kandinsky short-window checkpoint.")
+        stage(status, "frame_decode", mode="hybrid" if hybrid else "gpu", gpu=card_name,
+              freeBytes=free, totalBytes=capacity, sourceSize=f"{width}x{height}",
+              targetSize=f"{target_width}x{target_height}", window=window, shortFrom=short_from, frame=0, total=total)
         event("DenoQuality.MemoryHybrid" if hybrid else "DenoQuality.MemoryGpu")
         handle = ModuleOffload(device) if hybrid else None
         last = None
@@ -85,11 +102,13 @@ def run(request):
             receipt = path.with_suffix(".json")
             if not (path.is_file() and receipt.is_file() and receipt.read_text(encoding="ascii") == digest(path)):
                 if pipeline is None:
+                    stage(status, "weights", frame=finished, chunk=count)
                     config = SRConfig(enabled=True, checkpoint_path=request["weights"], device=str(device),
                                       vae_backend="split_eager", nabla="flex", num_steps=2, lu_load_scales=("2x",))
                     pipeline = load_sr_pipeline(config, device, force=True, offload=handle)
                     strip_log_for_sparsity()
                     set_sparse_recompile_limit()
+                stage(status, "inference", frame=finished, chunk=count)
                 samples = torch.from_numpy(np.stack(clip)).permute(0, 3, 1, 2).contiguous()
                 pad = max(9 - count, (1 - count) % 8)
                 if pad:
@@ -97,6 +116,7 @@ def run(request):
                 rendered = pipeline(video=samples, resolution_scale=2, overlap=.20, seed=42, show_progress=False).frames[0]
                 if rendered.shape[1] != len(samples):
                     raise ValueError("Kandinsky returned an unexpected number of frames.")
+                stage(status, "chunk_write")
                 temporary = path.with_suffix(".writing.mkv")
                 mux_video_audio(rendered[:, :count], None, temporary, fps=rate, lossless=True)
                 temporary.replace(path)
@@ -106,11 +126,13 @@ def run(request):
             parts.append(path)
             finished += count
             event("DenoQuality.Processing", finished / total, kind="kandinsky-progress", index=finished, total=total)
+            status.update(stage="frame_decode", frame=finished)
 
         try:
             for frame in source.decode(video):
                 signature = frame.reformat(width=48, height=28, format="rgb24").to_ndarray().astype(np.int16)
-                if clip and (len(clip) == window or (last is not None and np.abs(signature - last).mean() > 37)):
+                limit = 9 if short_from is not None and finished >= short_from else window
+                if clip and (len(clip) == limit or (last is not None and np.abs(signature - last).mean() > 37)):
                     part()
                     clip.clear()
                 clip.append(frame.reformat(width=width, height=height, format="rgb24").to_ndarray())
@@ -119,15 +141,28 @@ def run(request):
                 part()
         except RuntimeError as error:
             message = str(error).lower()
-            if not hybrid and (isinstance(error, torch.cuda.OutOfMemoryError)
-                               or ("cuda" in message and ("out of memory" in message or "memory allocation" in message))
-                               or "cublas_status_alloc_failed" in message):
+            cuda_oom = (isinstance(error, torch.cuda.OutOfMemoryError)
+                        or ("cuda" in message and ("out of memory" in message or "memory allocation" in message))
+                        or "cublas_status_alloc_failed" in message)
+            if cuda_oom and not hybrid:
                 marker.touch()
+                stage(status, status["stage"], failure="cuda_memory")
+                traceback.print_exc()
                 return 73
+            if cuda_oom and short_from is None and status["stage"] == "inference" and len(clip) > 9:
+                pending = short_window_file.with_suffix(".writing")
+                pending.write_text(str(finished), encoding="ascii")
+                pending.replace(short_window_file)
+                stage(status, "inference", failure="cuda_memory", shortFrom=finished)
+                traceback.print_exc()
+                return 74
+            if cuda_oom:
+                status["failure"] = "cuda_memory"
             raise
 
     if finished != total:
         raise ValueError(f"Expected {total} source frames, decoded {finished}.")
+    stage(status, "assembly", frame=finished)
     event("DenoQuality.Assembling", 1)
     # Keep a common format for concat, including when a one-frame window crosses a cut.
     pending = output.with_suffix(".writing.mkv")
@@ -163,8 +198,10 @@ def run(request):
 
 
 if __name__ == "__main__":
+    status = {"stage": "request"}
     try:
-        sys.exit(run(json.loads(Path(sys.argv[-1]).read_text(encoding="utf-8-sig"))))
-    except Exception:
+        sys.exit(run(json.loads(Path(sys.argv[-1]).read_text(encoding="utf-8-sig")), status))
+    except Exception as error:
+        stage(status, status["stage"], exception=type(error).__name__)
         traceback.print_exc()
         sys.exit(1)

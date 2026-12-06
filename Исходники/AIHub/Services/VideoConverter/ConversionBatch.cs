@@ -156,6 +156,7 @@ internal static partial class ConversionBatch
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException
                 or System.Text.Json.JsonException or System.ComponentModel.Win32Exception)
             {
+                VideoFailureReport.RecordHandled($"Conversion item {index + 1}", error);
                 OwnedProcessRegistry.Log("video_conversion_item_failed", "VideoConverter", detail: error.ToString());
                 var message = error is UnauthorizedAccessException ? "Доступ к файлу или папке запрещён. Проверьте доступ к исходнику, рабочей папке и папке результата."
                     : ConversionEncoder.ShortError(error);
@@ -172,6 +173,7 @@ internal static partial class ConversionBatch
             }
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
             {
+                VideoFailureReport.RecordHandled("Conversion archive", error);
                 job = (ConversionStore.ReadJob(job.Id) ?? job) with { ArchiveError = ConversionEncoder.ShortError(error) };
                 ConversionStore.SaveJob(job);
             }

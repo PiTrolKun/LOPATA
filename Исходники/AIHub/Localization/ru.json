@@ -15274,5 +15274,12 @@
   "Music.Tuning.AceLeft": "Сдержанный|замысел",
   "Music.Tuning.AceRight": "Свободный|замысел",
   "Music.Tuning.AceTop": "Точнее по пожеланиям",
-  "Music.Tuning.AceBottom": "Свободнее от пожеланий"
-}
+  "Music.Tuning.AceBottom": "Свободнее от пожеланий",
+  "SongClip.ExportFinished": "Экспорт выбранного клипа…",
+  "SongClip.KandinskyExport": "Экспорт без улучшения Kandinsky…",
+  "SongClip.KandinskyExportSuffix": "до Kandinsky",
+  "SongClip.KandinskyExportInvalid": "Сборка клипа до Kandinsky недоступна или её файл изменился.",
+  "SongClip.KandinskyExportHint": "Если улучшение Kandinsky остановилось, собранный клип с песней можно сохранить через «Экспорт MP4…».",
+  "DenoQuality.ShortWindowRetry": "Kandinsky · видеопамяти не хватило в гибридном режиме. Продолжаем с меньшим числом кадров за проход…",
+  "VideoGeneration.FailureReportTitle": "Журналы сбоев видео",
+  "VideoGeneration.FailureReportDescription": "Если видеооперация завершилась с ошибкой, ЛОПАТА сохраняет отчёт на рабочем столе."}

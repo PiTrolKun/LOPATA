@@ -127,7 +127,7 @@ internal static class VideoVaceRunner
         catch (Exception error)
         {
             await ApplicationInspector.WorkerFailedAsync(process, error, token,
-                workerError ?? (stderr.IsCompletedSuccessfully ? errors.ToString() : null));
+                stderr.IsCompletedSuccessfully ? workerError + Environment.NewLine + errors : workerError);
             throw;
         }
         finally { if (!process.HasExited) process.Kill(true); await process.WaitForExitAsync(CancellationToken.None); await stderr; }

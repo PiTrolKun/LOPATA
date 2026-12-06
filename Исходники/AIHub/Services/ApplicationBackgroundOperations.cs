@@ -42,27 +42,38 @@ public static class ApplicationBackgroundOperations
     {
         using var auditOperation = ComponentAudit.CaptureOperation();
         using var storage = ManagedWorkStorage.Current.PinSettings();
-        async Task<T> RunWithLease(CancellationToken attempt)
-        {
-            using var lease = await ModelStorageWorkGate.Current.EnterWorkAsync(attempt);
-            return await execute(attempt);
-        }
-        if (Current is not { } controller)
-        {
-            try { return await RunWithLease(token); }
-            catch (Exception error) { ComponentAuditFailures.Report(error); throw; }
-        }
-        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token, ExitToken);
-        var operation = restored ?? new BackgroundOperationState
+        var controller = Current;
+        var operation = controller is null ? null : restored ?? new BackgroundOperationState
         {
             Kind = kind, Title = title, Project = project, Input = JsonSerializer.SerializeToElement(input),
             GenerationHistory = historyProjectName is not null || plannedMediaOutput is not null
                 ? new(null, historyProjectName, GenerationHistory.MediaPaths([plannedMediaOutput])) : null
         };
-        using var voiceOperation = VoiceNotifications.VoiceNotificationEvents.Operation(operation.Id, project);
-        try { return await controller.RunAsync(operation, RunWithLease, releaseModels ?? RetireModelsAsync, lifetime.Token, allowIdleQueue); }
-        catch (OperationCanceledException) when (token.IsCancellationRequested && !ExitToken.IsCancellationRequested)
-        { controller.DiscardPending(operation.Id); throw; }
-        catch (Exception error) { ComponentAuditFailures.Report(error); throw; }
+        using var report = operation?.Private == true ? null
+            : VideoFailureReport.Enter(operation?.Kind ?? kind, operation?.Id ?? Guid.NewGuid().ToString("N"));
+        async Task<T> RunWithLease(CancellationToken attempt)
+        {
+            using var lease = await ModelStorageWorkGate.Current.EnterWorkAsync(attempt);
+            report?.MarkStarted();
+            return await execute(attempt);
+        }
+        using var lifetime = controller is null ? null : CancellationTokenSource.CreateLinkedTokenSource(token, ExitToken);
+        var executionToken = lifetime?.Token ?? token;
+        using var voiceOperation = operation is null ? null : VoiceNotifications.VoiceNotificationEvents.Operation(operation.Id, project);
+        try
+        {
+            var result = controller is null ? await RunWithLease(executionToken)
+                : await controller.RunAsync(operation!, RunWithLease, releaseModels ?? RetireModelsAsync, executionToken, allowIdleQueue);
+            if (report is not null) await report.SaveAsync();
+            return result;
+        }
+        catch (OperationCanceledException) when (controller is not null && token.IsCancellationRequested && !ExitToken.IsCancellationRequested)
+        { controller.DiscardPending(operation!.Id); throw; }
+        catch (Exception error)
+        {
+            if (report is not null && !executionToken.IsCancellationRequested) await report.SaveAsync(error);
+            ComponentAuditFailures.Report(error);
+            throw;
+        }
     }
 }

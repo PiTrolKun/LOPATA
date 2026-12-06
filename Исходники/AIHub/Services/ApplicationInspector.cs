@@ -104,6 +104,7 @@ internal static class ApplicationInspector
         {
             var process = attempt.Attach(OwnedProcessRegistry.Shared.Start(info, component));
             Workers.Add(process, attempt);
+            VideoFailureReport.Record($"Worker={component}; pid={process.Id}; backend={backend}; device={device}; model={model}");
             return process;
         }
         catch (Exception error)
@@ -119,8 +120,13 @@ internal static class ApplicationInspector
     }
 
     internal static async Task WorkerFailedAsync(Process process, Exception error, CancellationToken token,
-        string? diagnostic = null, InspectorOutcome? confirmed = null)
+        string? diagnostic = null, InspectorOutcome? confirmed = null, bool reportDiagnostic = true)
     {
+        if (reportDiagnostic && VideoFailureReport.IsCapturing && !token.IsCancellationRequested)
+        {
+            var exitCode = process.HasExited ? $"0x{process.ExitCode:X8}" : "running";
+            VideoFailureReport.Record($"Worker failure; pid={process.Id}; exit={exitCode}; {diagnostic ?? error.Message}");
+        }
         if (!Workers.TryGetValue(process, out var attempt) || !Workers.Remove(process)) return;
         if (token.IsCancellationRequested || error is OperationCanceledException)
             confirmed = GenerationFailureClassifier.FromException(error, token);
