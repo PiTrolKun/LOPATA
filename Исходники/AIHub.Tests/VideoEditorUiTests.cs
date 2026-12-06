@@ -488,7 +488,8 @@ public sealed class VideoEditorUiTests
                 editor.UpdateLayout();
                 Assert.IsTrue(Find<System.Windows.Controls.Button>("CreateSvgOverlay").IsVisible);
                 Click("AddOverlay");
-                var overlay = project.Tracks.Last();
+                var overlay = project.Tracks[0];
+                Assert.IsTrue(overlay.OverlayLayer);
                 Assert.AreEqual("Накладка", overlay.Name);
                 Assert.AreEqual(asset.Id, overlay.Clips.Single().AssetId);
                 Assert.AreEqual(3d, overlay.Clips.Single().Start, .000001);

@@ -1,3 +1,13 @@
+## 06.12.2026 — Накладки и переходы видеоредактора
+
+Effekseer for WebGL 170e загружается оригинальным ZIP с SHA-256 `9bcb93b69e489570d46911cd96f27a1c8c45b296e8ef9c738f971a589d8d306f`. Движок под MIT. Пресеты искр, дыма и вспышки в исходниках ЛОПАТЫ отрисовывает WebView2. Параметры подбирает установленный Qwen3-8B Q4_K_M. [Effekseer for WebGL](https://github.com/effekseer/EffekseerForWebGL/releases/tag/170e)
+
+GL Transitions 3.7.0 загружается оригинальным пакетом npm с SHA-256 `3af807c3ddd48f61d24d8f8dec72435422f3307331932d5ed7485dc998dc6dc4`. Используются шейдеры Fade, FlashFade и WaterDrop под MIT. Пакет проверяется штатным загрузчиком, шейдеры и движок проходят проверку через ComponentAudit и ComponentLicenseGate. [GL Transitions](https://github.com/gl-transitions/gl-transitions)
+
+Wan-Alpha использует пять файлов с ревизии `d6258323e18f14c60d37899da97ca555f3118259` в `Comfy-Org/Wan_2.1_ComfyUI_repackaged` под Apache-2.0. В комплекте Wan2.1 14B FP8, UMT5 XXL FP8, адаптер RGBA и отдельные декодеры цвета и прозрачности. Веса скачиваются отдельно, размеры и контрольные суммы записаны в каталоге ЛОПАТЫ. Исполнитель использует уже управляемые исходники и библиотеки ComfyUI. [Веса Comfy-Org](https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/tree/d6258323e18f14c60d37899da97ca555f3118259) · [Процесс Wan-Alpha](https://docs.comfy.org/tutorials/video/wan/wan-alpha)
+
+Сглаживание склеек рассчитывает движение на процессоре и использует штатный видеодвижок редактора.
+
 ## 05.12.2026 — YuE2 FTW, 0.10.30-beta
 
 Экспериментальный профиль загружает GGUF-веса YuE2-RS-FTW-4.6B BF16, Q8_0 или Q6_K и декодер YuE2 VAE-RS x3 v1 с Hugging Face. Исполнение использует официальный пакет Ruach Studio 2.1.0 для Windows x64. Карточка каждого компонента содержит закреплённую ревизию, размер, SHA-256 и сведения о лицензии. В файловое обновление входят интеграция и примеры песен. [Архив ТЗ](../ТЗ/Архив/2026-12-05_YuE2_Full_Tsunami_Wave_4.6B.md)
