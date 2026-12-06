@@ -9,7 +9,7 @@
 > [!WARNING]
 > **LOPATA находится в активной разработке.**
 >
-> Актуальный публичный выпуск — [**0.10.32-beta**](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.32-beta), рабочая версия — **0.10.33-dev**. В файловое обновление входит настольный остров NabyScape — LOPATA Edition. Это тестовая бета. Модели могут ошибаться, а качество и скорость зависят от задания и оборудования.
+> Актуальный публичный выпуск — [**0.10.33-beta**](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.33-beta), рабочая версия — **0.10.33-dev**. В файловое обновление входит настольный остров NabyScape — LOPATA Edition. Это тестовая бета. Модели могут ошибаться, а качество и скорость зависят от задания и оборудования.
 
 В «Эксперименты → Тесты → Нейроконструктор» можно собрать небольшие модели в один файл. Доступны режимы «Авто» и «Про». [Модели ЛОПАТЫ](https://huggingface.co/LOPATA-AI-Hub) · [Результаты исследования](https://huggingface.co/spaces/LOPATA-AI-Hub/neuroconstructor-study)
 
@@ -698,6 +698,10 @@ Experiments, bug reports, careful improvements and attempts to continue the proj
 ---
 
 ## История публикаций
+
+### 06.12.2026 — 0.10.33-beta
+
+Kandinsky VSR 2.0 открывает файл весов KVAE по исходному пути. Исправлена остановка `WinError 1314` перед улучшением видео на Windows. [Выпуск](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.33-beta) · [Проверки](Документы_проекта/Релизы/0.10.33-beta_проверки.md)
 
 ### 06.12.2026 — 0.10.32-beta
 
