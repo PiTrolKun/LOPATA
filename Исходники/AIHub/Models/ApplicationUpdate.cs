@@ -9,7 +9,32 @@ public sealed class ApplicationUpdateSettings
     public DateTimeOffset? LastCheckUtc { get; set; }
     public string? LastNotifiedVersion { get; set; }
     public double StorageLimitGb { get; set; } = 10;
-    public string? LastStorageOffer { get; set; }
+    public string? StorageMaintenanceVersion { get; set; }
+    public int StorageMaintenanceStartsRemaining { get; set; }
+
+    internal bool ObserveStorageMaintenanceVersion(ApplicationReleaseVersion current, bool confirmedFileUpdate)
+    {
+        var previous = ApplicationReleaseVersion.Parse(StorageMaintenanceVersion);
+        if (!confirmedFileUpdate && previous == current) return false;
+
+        StorageMaintenanceVersion = current.ToString();
+        StorageMaintenanceStartsRemaining = confirmedFileUpdate || (previous is not null && current.CompareTo(previous) > 0) ? 2 : 0;
+        return true;
+    }
+
+    internal bool TryStartStorageMaintenanceCheck()
+    {
+        if (StorageMaintenanceStartsRemaining is < 1 or > 2) return false;
+        StorageMaintenanceStartsRemaining--;
+        return true;
+    }
+
+    internal bool CompleteStorageMaintenanceChecks()
+    {
+        if (StorageMaintenanceStartsRemaining == 0) return false;
+        StorageMaintenanceStartsRemaining = 0;
+        return true;
+    }
 }
 
 public sealed record ApplicationReleaseVersion(int Major, int Minor, int Patch, string Channel)

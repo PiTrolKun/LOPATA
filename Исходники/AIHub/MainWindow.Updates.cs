@@ -3,6 +3,7 @@ using System.IO;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Threading;
+using AIHub.Controls;
 using AIHub.Models;
 using AIHub.Services;
 using Lopata.Updates;
@@ -46,20 +47,31 @@ public partial class MainWindow
     private async Task CompleteUpdateStartupAsync()
     {
         var finishingUpdate = ApplicationUpdateStartup.HealthTransactionId is not null;
-            try { await ApplicationUpdateStartup.ConfirmHealthyAsync(_updateLifetime.Token); }
-            catch (Exception)
+        if (finishingUpdate)
+        {
+            StartupReport("UpdateHealth", StartupStepState.Running, 0, "UpdateHealthChecking");
+            var clock = Stopwatch.StartNew();
+            try
             {
-                if (!_updateLifetime.IsCancellationRequested)
-                {
-                    StatusText.Text = L("Updates.HealthFailed");
-                    if (IsVisible) System.Windows.MessageBox.Show(this, L("Updates.HealthFailed"), L("Updates.Title"), MessageBoxButton.OK, MessageBoxImage.Warning);
-                    else _applicationTray?.Notify(L("Updates.Title"), StatusText.Text, warning: true);
-                }
+                await ApplicationUpdateStartup.ConfirmHealthyAsync(_updateLifetime.Token);
+                StartupReport("UpdateHealth", StartupStepState.Completed, 100, "UpdateHealthFinished", clock.ElapsedMilliseconds);
+            }
+            catch (OperationCanceledException) when (_updateLifetime.IsCancellationRequested)
+            {
+                StartupReport("UpdateHealth", StartupStepState.Cancelled, 0, "Cancelled");
                 return;
             }
+            catch (Exception error)
+            {
+                StartupReport("UpdateHealth", StartupStepState.Failed, 0, "OperationFailed", error.GetType().Name);
+                StatusText.Text = L("Updates.HealthFailed");
+                if (IsVisible) System.Windows.MessageBox.Show(this, L("Updates.HealthFailed"), L("Updates.Title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                else _applicationTray?.Notify(L("Updates.Title"), StatusText.Text, warning: true);
+                return;
+            }
+        }
         if (finishingUpdate && System.Windows.Application.Current is App application) application.StartRecoveryMonitoring();
-        _storageMaintenanceReady = true;
-        _ = CheckStorageMaintenanceAsync();
+        EnableStorageMaintenanceAfterStartup(finishingUpdate);
         await CheckAutomaticUpdateAsync();
     }
 

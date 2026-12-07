@@ -91,12 +91,24 @@ internal sealed class UpdateHost(Action<string> status,
             StartupInstallation.Configure(args[1] == "1"); return;
         }
         var transaction = new UpdateTransaction(state.Roots(), Keys, state.StateDirectory);
+        await WaitForCallerAsync(args);
         var journal = transaction.ReadJournal();
         var voiceRecovery = new CoreVoiceRollbackStore(state.StateDirectory, new(InstalledUpdateState.UserDataDirectory));
         var noticePending = journal is { Phase: UpdatePhase.RolledBack } && !voiceRecovery.WasReported(journal.Id);
+        var recoveryArgument = args.Contains("--recover-safe", StringComparer.Ordinal) ? "--recover-safe"
+            : args.Contains("--recover-session", StringComparer.Ordinal) ? "--recover-session" : null;
+        var pendingStore = new PreparedUpdateStore(state.StateDirectory, Keys);
+        if (mode == "--launch" && !noticePending &&
+            (journal is null or { Phase: UpdatePhase.Healthy or UpdatePhase.RolledBack }) &&
+            (recoveryArgument is not null || pendingStore.Read()?.ApplyOnNextLaunch != true))
+        {
+            token.ThrowIfCancellationRequested();
+            StartApplication(state, null, args.Contains("--background", StringComparer.Ordinal), recoveryArgument);
+            return;
+        }
+
         if (!worker && mode is not ("--confirm" or "--rollback-to") && !noticePending
             && await WorkerDispatch.TryStartAsync(state, transaction, args, waitForExit: mode is "--unregister" or "--recover")) return;
-        await WaitForCallerAsync(args);
         if (mode == "--confirm")
         {
             if (args.Length != 2) throw new ArgumentException("Health confirmation requires a transaction id.");
@@ -119,14 +131,13 @@ internal sealed class UpdateHost(Action<string> status,
             return;
         }
         if (mode is not ("--launch" or "--apply" or "--unregister" or "--recover")) throw new ArgumentException("Unknown updater command.");
-        var pendingStore = new PreparedUpdateStore(state.StateDirectory, Keys);
         journal = transaction.ReadJournal();
         var rollback = journal is { Phase: not (UpdatePhase.Healthy or UpdatePhase.RolledBack) };
+        if (rollback) status(HostText.Get("UpdateHost.Recovering"));
         if (rollback || mode is "--recover" or "--unregister")
             await WaitForInstallationMutationAsync(state, token);
         if (rollback)
         {
-            status(HostText.Get("UpdateHost.Recovering"));
             await transaction.RecoverAsync();
             // Do not automatically repeat a failed update on every launch.
             if (pendingStore.Read() is { } interrupted) pendingStore.Save(interrupted with { ApplyOnNextLaunch = false });
@@ -174,15 +185,15 @@ internal sealed class UpdateHost(Action<string> status,
             if (reportLease is null) return; // The other launcher will start the restored application.
             if (!voiceRecovery.WasReported(journal.Id))
             {
+                status(HostText.Get("UpdateHost.Recovering"));
                 reportSettingsRollback(voiceRecovery, journal.Id);
                 voiceRecovery.MarkReported(journal.Id);
             }
         }
-        var recoveryArgument = args.Contains("--recover-safe", StringComparer.Ordinal) ? "--recover-safe"
-            : args.Contains("--recover-session", StringComparer.Ordinal) ? "--recover-session" : null;
         var pending = pendingStore.Read();
         if (pending is not null && (mode == "--apply" || recoveryArgument is null && pending.ApplyOnNextLaunch))
         {
+            status(HostText.Get("UpdateHost.Verifying"));
             await WaitForInstallationMutationAsync(state, token, suspendInspector: pending.Delivery != UpdateDelivery.FullInstaller);
             if (pending.Delivery == UpdateDelivery.FullInstaller)
             {
@@ -196,7 +207,6 @@ internal sealed class UpdateHost(Action<string> status,
                 _ = Process.Start(setup) ?? throw new IOException("Could not start the full installer.");
                 return;
             }
-            status(HostText.Get("UpdateHost.Verifying"));
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
             await new FileUpdatePreparation(http, Keys) { MaximumParallelConnections = DownloadConnections() }
                 .StageAsync(state, pending.Files!, token: token);

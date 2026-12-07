@@ -130,7 +130,7 @@
   "StorageWork.Title": "Storage and updates",
   "Cloud.Tag.local_storage": "Storage and updates",
   "Cloud.Description.local_storage": "Folders for models and different result types, migration of earlier work and cleanup of old update files.",
-  "StorageWork.Offer": "LOPATA found older work data or accumulated updates. Review what can be moved or freed?",
+  "StorageWork.Offer": "LOPATA found older work data or accumulated updates. Review what can be moved or freed? Choose Cancel to decide later.",
   "StorageWork.Limit": "Update storage threshold, GB",
   "StorageWork.Recalculate": "Save and recalculate",
   "StorageWork.InvalidLimit": "Enter a positive storage threshold in GB.",
@@ -15725,5 +15725,10 @@
   "Startup.Terminal.VoiceWaiting": "Waiting to check Island and the required voice components.",
   "Startup.Terminal.WindowReady": "The main window is ready for its first frame.",
   "Startup.Terminal.WindowRendered": "The terminal is open. Independent checks run in parallel. The main workspace opens after startup preparation finishes.",
-  "Startup.Terminal.WithErrors": "Startup finished with issues"
+  "Startup.Terminal.WithErrors": "Startup finished with issues",
+  "Startup.Terminal.Step.Launcher": "Installed launch check",
+  "Startup.Terminal.Step.UpdateHealth": "Post-update verification",
+  "Startup.Terminal.LauncherFinished": "The updater checked the installed LOPATA state and handed startup over to the main window.",
+  "Startup.Terminal.UpdateHealthChecking": "Verifying the installed update files against the signed manifest and confirming installation.",
+  "Startup.Terminal.UpdateHealthFinished": "Update files verified and installation confirmed in {0} ms."
 }

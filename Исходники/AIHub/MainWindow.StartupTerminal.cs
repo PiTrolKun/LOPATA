@@ -35,6 +35,8 @@ public partial class MainWindow
         _startupTerminalRunning = true;
         PrimaryActionButton.IsEnabled = false;
         ReconfigureButton.IsEnabled = false;
+        if (ApplicationUpdateStartup.LaunchedByUpdater)
+            StartupReport("Launcher", StartupStepState.Completed, 100, "LauncherFinished");
         StartupReport("Window", StartupStepState.Running, 50, "WindowReady");
         StartupReport("Storage", _storageConfigurationError is null ? StartupStepState.Completed : StartupStepState.Failed, 0,
             "StorageRead", _storageSettings.Models.Locations.Count, _storageSettings.Results.Locations.Count,

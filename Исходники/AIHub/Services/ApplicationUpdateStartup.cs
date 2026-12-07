@@ -9,6 +9,7 @@ namespace AIHub.Services;
 internal static class ApplicationUpdateStartup
 {
     public static string? HealthTransactionId { get; private set; }
+    public static bool LaunchedByUpdater { get; private set; }
     private static CoreVoiceRollbackStore? _voiceRecovery;
 
     public static void PrepareVoiceSettingsRecovery()
@@ -74,6 +75,7 @@ internal static class ApplicationUpdateStartup
     {
         if (args.Contains("--launched-by-updater", StringComparer.Ordinal))
         {
+            LaunchedByUpdater = true;
             var index = Array.IndexOf(args, "--update-health");
             if (index >= 0 && index + 1 < args.Length && Guid.TryParseExact(args[index + 1], "N", out _))
                 HealthTransactionId = args[index + 1];

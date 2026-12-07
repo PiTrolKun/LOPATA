@@ -8,6 +8,22 @@ namespace LOPATA.Updates.Tests;
 public sealed class StorageMaintenanceTests
 {
     [TestMethod]
+    public async Task StoragePreviewCanRunDuringAnUpdateButCleanupStillRequiresTheLock()
+    {
+        using var fixture = new UpdateFixture();
+        var state = Path.Combine(fixture.Folder, "state");
+        Directory.CreateDirectory(state);
+        var engine = new UpdateTransaction(fixture.Roots, new Dictionary<string, string>(), state);
+        using var updateLock = new FileStream(Path.Combine(state, "update.lock"),
+            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+        var plan = engine.PlanStorageCleanup(fixture.Stage);
+
+        Assert.IsEmpty(plan.Groups);
+        await Assert.ThrowsAsync<IOException>(() => engine.CleanStorageAsync(fixture.Stage, plan));
+    }
+
+    [TestMethod]
     [DataRow(4)]
     [DataRow(5)]
     [DataRow(6)]

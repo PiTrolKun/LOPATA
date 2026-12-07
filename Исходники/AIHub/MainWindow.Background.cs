@@ -213,6 +213,7 @@ public partial class MainWindow
         catch (OperationCanceledException) { return; }
         catch (Exception error) { EngineSetFailure(error); }
         await PumpImageShellAsync();
+        _ = CheckStorageMaintenanceAsync();
     }
 
     private async Task PrepareImageRecoveryOnStartupAsync()

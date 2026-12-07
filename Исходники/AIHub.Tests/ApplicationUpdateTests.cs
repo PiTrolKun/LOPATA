@@ -13,6 +13,47 @@ namespace AIHub.Tests;
 public sealed class ApplicationUpdateTests
 {
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void StorageMaintenanceRunsAtMostTwiceAcrossLaunchesAfterUpdate(bool confirmedFileUpdate)
+    {
+        var oldVersion = ApplicationReleaseVersion.Parse("0.10.42-beta")!;
+        var newVersion = ApplicationReleaseVersion.Parse("0.10.53-beta")!;
+        var settings = new ApplicationUpdateSettings();
+        if (!confirmedFileUpdate)
+        {
+            Assert.IsTrue(settings.ObserveStorageMaintenanceVersion(oldVersion, confirmedFileUpdate: false));
+            Assert.IsFalse(settings.TryStartStorageMaintenanceCheck());
+        }
+
+        Assert.IsTrue(settings.ObserveStorageMaintenanceVersion(newVersion, confirmedFileUpdate));
+        Assert.IsTrue(settings.TryStartStorageMaintenanceCheck());
+        settings = JsonSerializer.Deserialize<ApplicationUpdateSettings>(JsonSerializer.Serialize(settings))!;
+        Assert.IsFalse(settings.ObserveStorageMaintenanceVersion(newVersion, confirmedFileUpdate: false));
+        Assert.IsTrue(settings.TryStartStorageMaintenanceCheck());
+        Assert.IsFalse(settings.ObserveStorageMaintenanceVersion(newVersion, confirmedFileUpdate: false));
+        Assert.IsFalse(settings.TryStartStorageMaintenanceCheck());
+    }
+
+    [TestMethod]
+    public void StorageMaintenanceDoesNotRepeatAfterADecisionOrRollback()
+    {
+        var settings = new ApplicationUpdateSettings();
+        var updated = ApplicationReleaseVersion.Parse("0.10.53-beta")!;
+        settings.ObserveStorageMaintenanceVersion(updated, confirmedFileUpdate: true);
+        Assert.IsTrue(settings.TryStartStorageMaintenanceCheck());
+        Assert.IsTrue(settings.CompleteStorageMaintenanceChecks());
+        Assert.IsFalse(settings.ObserveStorageMaintenanceVersion(updated, confirmedFileUpdate: false));
+        Assert.IsFalse(settings.TryStartStorageMaintenanceCheck());
+
+        var newer = ApplicationReleaseVersion.Parse("0.10.54-beta")!;
+        settings.ObserveStorageMaintenanceVersion(newer, confirmedFileUpdate: true);
+        Assert.IsTrue(settings.TryStartStorageMaintenanceCheck());
+        Assert.IsTrue(settings.ObserveStorageMaintenanceVersion(updated, confirmedFileUpdate: false));
+        Assert.IsFalse(settings.TryStartStorageMaintenanceCheck());
+    }
+
+    [TestMethod]
     public void VersionOrderingAndInvalidVersions()
     {
         var ordered = new[] { "0.1.9-dev", "0.1.9-beta", "0.1.9", "0.1.10-beta", "0.2.0-beta", "1.0.0" };

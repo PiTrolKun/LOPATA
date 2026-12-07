@@ -21,7 +21,7 @@ internal static class Program
         {
             Icon = icon
         };
-        var startHidden = args.Contains("--background", StringComparer.Ordinal) && args.Contains("--launch", StringComparer.Ordinal);
+        var startHidden = args.FirstOrDefault(argument => argument != "--worker") is null or "--launch";
         using var hiddenContext = startHidden ? new ApplicationContext() : null;
         var finished = false;
         window.CancelRequested += (_, _) => cancellation.Cancel();
@@ -39,8 +39,8 @@ internal static class Program
                 {
                     if (finished || window.IsDisposed) return;
                     window.SetStatus(status);
-                    // Ordinary autostart has no progress window. Recovery or an explicitly
-                    // prepared update can still expose its existing installation progress.
+                    // A normal launch goes straight to the application. File servicing still
+                    // needs progress here because the application cannot run during it.
                     if (startHidden && !window.Visible) { hiddenContext!.MainForm = window; window.Show(); }
                 });
                 var host = new UpdateHost(display.Report, (store, id) =>

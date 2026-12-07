@@ -14,16 +14,14 @@ public sealed partial class UpdateTransaction
 {
     public const long DefaultStorageThreshold = 10_000_000_000;
 
-    public UpdateStoragePlan PlanStorageCleanup(string workspace, long threshold = DefaultStorageThreshold)
-    {
-        using var lease = Acquire();
-        return PlanStorageCleanupLocked(workspace, threshold);
-    }
+    // The preview can run alongside downloads. Cleanup rebuilds the plan under the update lock.
+    public UpdateStoragePlan PlanStorageCleanup(string workspace, long threshold = DefaultStorageThreshold) =>
+        BuildStorageCleanupPlan(workspace, threshold);
 
     public async Task<long> CleanStorageAsync(string workspace, UpdateStoragePlan consent, CancellationToken token = default)
     {
         using var lease = Acquire();
-        var allowed = PlanStorageCleanupLocked(workspace, consent.Threshold);
+        var allowed = BuildStorageCleanupPlan(workspace, consent.Threshold);
         var selected = consent.Groups.SelectMany(group => group.Files).ToArray();
         if (!selected.SequenceEqual(allowed.Groups.SelectMany(group => group.Files)) ||
             selected.Select(file => file.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != selected.Length)
@@ -100,7 +98,7 @@ public sealed partial class UpdateTransaction
         return manifests;
     }
 
-    private UpdateStoragePlan PlanStorageCleanupLocked(string workspace, long threshold)
+    private UpdateStoragePlan BuildStorageCleanupPlan(string workspace, long threshold)
     {
         if (threshold <= 0) throw new ArgumentOutOfRangeException(nameof(threshold));
         var stateParent = Path.GetDirectoryName(_stateDirectory);
