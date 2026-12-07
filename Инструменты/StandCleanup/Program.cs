@@ -36,6 +36,8 @@ internal static class Program
                         })));
                     else DisplayList(items);
                     return 0;
+                case ["close", var manifest, .. var flags] when flags.Length == 0 || flags is ["--apply"]:
+                    return RunClosure(queue, manifest, flags.Length != 0);
                 case ["clean", var id, var folder, .. var flags] when Guid.TryParse(id, out var number)
                     && (flags.Length == 0 || flags is ["--apply"]):
                     var item = queue.Get(number, folder);
@@ -66,6 +68,44 @@ internal static class Program
                 Console.ReadLine();
             }
         }
+    }
+
+    private static int RunClosure(CleanupQueue queue, string manifest, bool apply)
+    {
+        using var stream = File.OpenRead(StandTree.Absolute(manifest));
+        var stands = JsonSerializer.Deserialize<ClosureStand[]>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        if (stands is not { Length: > 0 } || stands.Any(stand => stand is null
+            || string.IsNullOrWhiteSpace(stand.Folder) || string.IsNullOrWhiteSpace(stand.Task)
+            || stand.Evidence is not { Length: > 0 } || stand.Evidence.Any(string.IsNullOrWhiteSpace)))
+            throw new InvalidDataException("Список должен содержать папки завершённых задач и файлы сохранённых протоколов.");
+
+        var completed = 0;
+        foreach (var stand in stands)
+        {
+            Console.WriteLine($"\n{stand.Folder}");
+            try
+            {
+                var item = queue.Add(stand.Folder, stand.Task, stand.Evidence, resumeClosure: true);
+                Display(item);
+                if (apply)
+                {
+                    if (Apply(queue, item)) completed++;
+                }
+                else
+                {
+                    var plan = queue.Preview(item.Id, item.Folder);
+                    ShowPlan(plan);
+                    if (plan.Ready || item.Completed is not null) completed++;
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                Console.WriteLine(error.Message);
+            }
+        }
+
+        Console.WriteLine($"\n{(apply ? "Закрыто" : "Проверено")} записей — {completed} из {stands.Length}.");
+        return completed == stands.Length ? 0 : 2;
     }
 
     private static int RunInteractive(CleanupQueue queue)
@@ -175,5 +215,10 @@ internal static class Program
             Показать очередь. --all добавляет закрытые записи.
         StandCleanup clean <номер записи> "<полный путь>" [--apply]
             Проверить папку и показать план. --apply выполняет удаление.
+        StandCleanup close "<файл списка>" [--apply]
+            Проверить список папок завершённых задач и добавить их в очередь.
+            --apply также очищает прошедшие проверку папки.
         """);
+
+    private sealed record ClosureStand(string Folder, string Task, string[] Evidence);
 }

@@ -14,7 +14,7 @@ internal sealed record EntryIdentity(uint Volume, ulong FileId, long Created, bo
             && (Changed == current.Changed || LinkCount > current.LinkCount));
 }
 
-internal sealed class WindowsEntry(SafeFileHandle handle, EntryIdentity identity) : IDisposable
+internal sealed class WindowsEntry(SafeFileHandle handle, EntryIdentity identity, bool readOnly) : IDisposable
 {
     private const uint ReadAttributes = 0x80;
     private const uint DeleteAccess = 0x10000;
@@ -22,8 +22,13 @@ internal sealed class WindowsEntry(SafeFileHandle handle, EntryIdentity identity
     private const uint OpenDirectoryWithoutFollowingLink = 0x02200000;
     private const int BasicInformation = 0;
     private const int DispositionInformation = 4;
+    private const int DispositionInformationEx = 21;
+    private const uint DispositionDelete = 0x01;
+    private const uint DispositionIgnoreReadOnly = 0x10;
 
     public EntryIdentity Identity { get; } = identity;
+
+    public static bool IsBusy(IOException error) => (error.HResult & 0xffff) is 32 or 33;
 
     public static WindowsEntry? Open(string path, FileShare sharing, bool deleting = false)
     {
@@ -49,7 +54,8 @@ internal sealed class WindowsEntry(SafeFileHandle handle, EntryIdentity identity
             var isDirectory = (file.Attributes & (uint)FileAttributes.Directory) != 0;
             return new WindowsEntry(handle, new(file.Volume, Combine(file.IndexHigh, file.IndexLow), basic.Created,
                 isDirectory, isDirectory ? 0 : checked((long)Combine(file.SizeHigh, file.SizeLow)),
-                isDirectory ? 0 : basic.Written, isDirectory ? 0 : basic.Changed, file.Links));
+                isDirectory ? 0 : basic.Written, isDirectory ? 0 : basic.Changed, file.Links),
+                (file.Attributes & (uint)FileAttributes.ReadOnly) != 0);
         }
         catch
         {
@@ -67,6 +73,15 @@ internal sealed class WindowsEntry(SafeFileHandle handle, EntryIdentity identity
         if (length >= finalPath.Capacity || !expectedPath.Equals(finalPath.ToString(), StringComparison.OrdinalIgnoreCase))
             throw new IOException($"Фактический путь изменился — {path}");
 
+        if (readOnly)
+        {
+            // The read-only attribute belongs to the file and is shared by all hard links.
+            var flags = DispositionDelete | DispositionIgnoreReadOnly;
+            if (!SetDispositionFlagsByHandle(handle, DispositionInformationEx, ref flags, sizeof(uint)))
+                throw Failure(path, Marshal.GetLastWin32Error());
+            return;
+        }
+
         byte delete = 1;
         if (!SetFileInformationByHandle(handle, DispositionInformation, ref delete, sizeof(byte)))
             throw Failure(path, Marshal.GetLastWin32Error());
@@ -77,7 +92,7 @@ internal sealed class WindowsEntry(SafeFileHandle handle, EntryIdentity identity
     private static ulong Combine(uint high, uint low) => ((ulong)high << 32) | low;
 
     private static IOException Failure(string path, int error) =>
-        new($"{new Win32Exception(error).Message} (Windows {error}) — {path}");
+        new($"{new Win32Exception(error).Message} (Windows {error}) — {path}", unchecked((int)0x80070000) | error);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct FileInfo
@@ -109,6 +124,10 @@ internal sealed class WindowsEntry(SafeFileHandle handle, EntryIdentity identity
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int kind, ref byte info, uint size);
+
+    [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "SetFileInformationByHandle")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetDispositionFlagsByHandle(SafeFileHandle handle, int kind, ref uint info, uint size);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "GetFinalPathNameByHandleW")]
     private static extern uint GetFinalPathNameByHandle(SafeFileHandle handle, StringBuilder path, uint length, uint flags);

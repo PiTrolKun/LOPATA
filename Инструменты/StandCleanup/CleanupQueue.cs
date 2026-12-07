@@ -26,7 +26,7 @@ internal sealed class CleanupQueue(string workspace)
         throw new IOException("Расположите утилиту внутри папки проекта ЛОПАТА.");
     }
 
-    public CleanupItem Add(string folder, string task, string[] proof)
+    public CleanupItem Add(string folder, string task, string[] proof, bool resumeClosure = false)
     {
         folder = ValidateFolder(folder);
         if (string.IsNullOrWhiteSpace(task)) throw new ArgumentException("Укажите название завершённой задачи.");
@@ -40,6 +40,9 @@ internal sealed class CleanupQueue(string workspace)
                 Complete(items, existing, "Папка удалена вручную.");
                 Save(items);
             }
+            if (resumeClosure && items.LastOrDefault(item => item.Completed is not null && Paths.Equals(item.Folder, folder)) is { } closed
+                && FolderMissing(folder))
+                return closed;
             if (items.Any(item => item.Completed is null && (StandTree.IsWithin(item.Folder, folder)
                     || StandTree.IsWithin(folder, item.Folder))))
                 throw new IOException("Этот путь пересекается с другой папкой в очереди.");

@@ -86,7 +86,9 @@ if (Test-Path -LiteralPath $manifestPath) {
     }
 }
 
-$temporary = Join-Path $root ('_tmp/collection-build/' + [guid]::NewGuid().ToString('N'))
+$buildScratchRoot = Join-Path $root '_tmp/collection-build'
+$temporary = Join-Path $buildScratchRoot ([guid]::NewGuid().ToString('N'))
+Assert-PlainPath $temporary
 $native = Join-Path $temporary 'native'
 $architecture = if ($RuntimeIdentifier -eq 'win-arm64') { 'ARM64' } else { 'x64' }
 & (Join-Path $PSScriptRoot 'build-native.ps1') -OutputDirectory $native -Configuration $Configuration -Architecture $architecture
@@ -129,3 +131,19 @@ $next = $manifestPath + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
 [IO.File]::Move($next, $manifestPath, $true)
 [IO.File]::WriteAllText((Join-Path (Split-Path $output -Parent) 'collection-generation.txt'), $generation)
 Write-Host "Collection payload ready: $generation"
+
+try {
+    Assert-PlainPath $temporary
+    $resolvedScratch = (Resolve-Path -LiteralPath $temporary).ProviderPath
+    $resolvedRoot = (Resolve-Path -LiteralPath $buildScratchRoot).ProviderPath
+    if ([IO.Path]::GetDirectoryName($resolvedScratch) -ne $resolvedRoot -or $resolvedScratch -ne $temporary) {
+        throw 'Collection scratch path changed.'
+    }
+    if (Get-ChildItem -LiteralPath $resolvedScratch -Force -Recurse -Attributes ReparsePoint | Select-Object -First 1) {
+        throw 'Collection scratch directory contains filesystem links.'
+    }
+    Remove-Item -LiteralPath $resolvedScratch -Recurse -Force
+}
+catch {
+    Write-Warning "Collection payload is ready. Could not clear build scratch at ${temporary}: $($_.Exception.Message)"
+}

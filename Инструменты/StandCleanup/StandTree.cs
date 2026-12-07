@@ -63,30 +63,56 @@ internal static class StandTree
     {
         using var ancestors = DirectoryPin.Open(Path.GetDirectoryName(folder)!);
         if (ancestors is null) return;
-        RemoveEntry(folder, "");
+        var blocked = new List<string>();
+        foreach (var delay in new[] { 0, 100, 300 })
+        {
+            if (delay > 0) Thread.Sleep(delay);
+            blocked.Clear();
+            RemoveEntry(folder, "");
+            if (blocked.Count == 0) return;
+        }
 
-        void RemoveEntry(string path, string relative)
+        var firstPaths = string.Join(Environment.NewLine, blocked.Take(5));
+        throw new IOException($"Windows удерживает элементы ({blocked.Count}). Остаток можно очистить повторно.\n{firstPaths}");
+
+        bool RemoveEntry(string path, string relative)
         {
             if (!approved.TryGetValue(relative, out var saved))
                 throw new IOException($"В папке появился новый элемент — {path}");
 
-            if (saved.Identity.Directory)
+            try
             {
-                using var hold = WindowsEntry.Open(path, FileShare.ReadWrite);
-                if (hold is null) return;
-                CheckApproved(approved, path, relative, hold.Identity);
+                if (saved.Identity.Directory)
+                {
+                    using var hold = WindowsEntry.Open(path, FileShare.ReadWrite);
+                    if (hold is null) return true;
+                    CheckApproved(approved, path, relative, hold.Identity);
 
-                // Keep the worktree marker until its other entries have been removed.
-                var children = Directory.GetFileSystemEntries(path)
-                    .OrderBy(child => Path.GetFileName(child).Equals(".git", WindowsPath));
-                foreach (var child in children) RemoveEntry(child, ChildRelative(relative, child));
+                    // Keep the worktree marker until its other entries have been removed.
+                    string? worktreeMarker = null;
+                    var emptied = true;
+                    foreach (var child in Directory.GetFileSystemEntries(path))
+                    {
+                        if (Path.GetFileName(child).Equals(".git", WindowsPath)) worktreeMarker = child;
+                        else emptied &= RemoveEntry(child, ChildRelative(relative, child));
+                    }
+                    if (!emptied) return false;
+                    if (worktreeMarker is not null && !RemoveEntry(worktreeMarker, ChildRelative(relative, worktreeMarker)))
+                        return false;
+                }
+
+                // Validate and remove the same open object while its parent is pinned.
+                using var entry = WindowsEntry.Open(path, FileShare.None, deleting: true);
+                if (entry is null) return true;
+                CheckApproved(approved, path, relative, entry.Identity);
+                entry.RemoveOnClose(path);
+                return true;
             }
-
-            // Validate and remove the same open object while its parent is pinned.
-            using var entry = WindowsEntry.Open(path, FileShare.None, deleting: true);
-            if (entry is null) return;
-            CheckApproved(approved, path, relative, entry.Identity);
-            entry.RemoveOnClose(path);
+            catch (IOException error) when (WindowsEntry.IsBusy(error))
+            {
+                blocked.Add(error.Message);
+                return false;
+            }
         }
     }
 

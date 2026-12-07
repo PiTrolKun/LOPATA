@@ -48,6 +48,10 @@ try {
     $ordinary = Join-Path $normal 'данные.txt'
     [IO.File]::WriteAllText($ordinary, 'temp')
     [void](New-Item -ItemType HardLink -Path (Join-Path $normal 'вторая ссылка.txt') -Target $ordinary)
+    $readOnlyOriginal = Join-Path $fixture 'Оригинал только для чтения.txt'
+    [IO.File]::WriteAllText($readOnlyOriginal, 'preserved')
+    [void](New-Item -ItemType HardLink -Path (Join-Path $normal 'копия только для чтения.txt') -Target $readOnlyOriginal)
+    [IO.File]::SetAttributes($readOnlyOriginal, [IO.FileAttributes]::ReadOnly)
     $long = $normal
     foreach ($number in 1..4) { $long = Join-Path $long ('длинный путь ' + 'я' * 61) }
     [void][IO.Directory]::CreateDirectory($long)
@@ -75,6 +79,8 @@ try {
     [void](Invoke-Cleanup @('interactive') -Reply @('все', 'да'))
     Assert-Test (![IO.Directory]::Exists($normal) -and ![IO.Directory]::Exists($empty)) 'Selected directories survived'
     Assert-Test ([IO.File]::Exists($proof)) 'Evidence was lost'
+    Assert-Test (([IO.File]::ReadAllText($readOnlyOriginal) -eq 'preserved') -and
+        (([IO.File]::GetAttributes($readOnlyOriginal) -band [IO.FileAttributes]::ReadOnly) -ne 0)) 'Read-only hard link changed its original'
     Write-Output 'PASS Confirmed group cleanup, Cyrillic, hard links and long paths'
 
     $changed = New-Stand 'изменённый'
@@ -117,18 +123,51 @@ try {
     [IO.File]::WriteAllText($goneFile, 'temp')
     $busyId = Add-Stand $busy
     [IO.File]::Delete($goneFile)
+    $mixed = New-Stand 'частично занят'
+    $mixedFree = Join-Path $mixed 'free.txt'
+    $mixedBusy = Join-Path $mixed 'busy.txt'
+    [IO.File]::WriteAllText($mixedFree, 'free')
+    [IO.File]::WriteAllText($mixedBusy, 'busy')
+    $mixedId = Add-Stand $mixed
     $hold = [IO.File]::Open($busyFile, 'Open', 'Read', 'Read')
     try { [void](Invoke-Cleanup @('clean', $busyId, $busy, '--apply') 2) }
     finally { $hold.Dispose() }
     Assert-Test ([IO.File]::Exists($busyFile)) 'Busy file was removed'
     [void](Invoke-Cleanup @('clean', $busyId, $busy, '--apply'))
     Assert-Test (![IO.Directory]::Exists($busy)) 'Retry of incomplete cleanup failed'
+    $hold = [IO.File]::Open($mixedBusy, 'Open', 'Read', 'Read')
+    try { [void](Invoke-Cleanup @('clean', $mixedId, $mixed, '--apply') 2) }
+    finally { $hold.Dispose() }
+    Assert-Test (([IO.File]::Exists($mixedBusy)) -and !([IO.File]::Exists($mixedFree))) 'Busy file stopped cleanup of free files'
+    [void](Invoke-Cleanup @('clean', $mixedId, $mixed, '--apply'))
     $manual = New-Stand 'удален вручную'
     $manualId = Add-Stand $manual
     [IO.Directory]::Delete($manual)
     $history = @(Invoke-Cleanup @('list','--all','--json') | ConvertFrom-Json)
     Assert-Test (@($history | Where-Object { $_.id.Replace('-', '') -eq $manualId -and $_.completed }).Count -eq 1) 'Manual deletion was not recorded'
     Write-Output 'PASS Busy file retry and manual cleanup receipt'
+
+    $closure = New-Stand ('пакет-' + [guid]::NewGuid().ToString('N'))
+    $other = New-Stand 'второй пакет'
+    $laterChanged = New-Stand 'изменился после списка'
+    $closurePlan = Join-Path $fixture 'closure.json'
+    @(
+        @{ folder = $closure; task = 'Закрытое ТЗ'; evidence = @($proof) }
+        @{ folder = $laterChanged; task = 'Закрытое ТЗ'; evidence = @($proof) }
+        @{ folder = $other; task = 'Закрытое ТЗ'; evidence = @($proof) }
+    ) | ConvertTo-Json -AsArray | Set-Content -LiteralPath $closurePlan -Encoding utf8
+    [void](Invoke-Cleanup @('close', $closurePlan))
+    Assert-Test (([IO.Directory]::Exists($closure)) -and ([IO.Directory]::Exists($other))) 'Closure preview removed directories'
+    $unexpected = Join-Path $laterChanged 'появился после проверки.txt'
+    [IO.File]::WriteAllText($unexpected, 'preserve')
+    [void](Invoke-Cleanup @('close', $closurePlan, '--apply') 2)
+    Assert-Test ([IO.File]::Exists($unexpected)) 'Batch closure removed a new file'
+    Assert-Test (!([IO.Directory]::Exists($closure)) -and !([IO.Directory]::Exists($other))) 'Batch stopped after a failed stand'
+    [IO.File]::Delete($unexpected)
+    [void](Invoke-Cleanup @('close', $closurePlan, '--apply'))
+    [void](Invoke-Cleanup @('close', $closurePlan, '--apply'))
+    Assert-Test (!([IO.Directory]::Exists($laterChanged))) 'Batch retry left a verified folder'
+    Write-Output 'PASS Closure preview, batch cleanup and idempotent retry'
 
     $repo = [IO.Directory]::CreateDirectory((Join-Path $fixture 'repo')).FullName
     [void](Invoke-Git $repo @('init','-q','-b','main'))
