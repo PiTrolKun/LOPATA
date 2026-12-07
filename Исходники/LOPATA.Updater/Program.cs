@@ -65,7 +65,9 @@ internal static class Program
                     await File.WriteAllTextAsync(report, DateTimeOffset.UtcNow + Environment.NewLine + ex);
                 }
                 catch (Exception) { report = ""; }
-                MessageBox.Show(window, HostText.Get("UpdateHost.Failed") + Environment.NewLine + report,
+                var message = ex is IslandServicingException
+                    ? HostText.Get("UpdateHost.IslandCloseFailed") : HostText.Get("UpdateHost.Failed");
+                MessageBox.Show(window, message + Environment.NewLine + report,
                     "ЛОПАТА / LOPATA", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally

@@ -19,6 +19,17 @@ internal static class IslandRuntime
 
     private sealed record PackageIdentity(string Commit, long Length, string Sha256);
 
+    internal static async Task ResumeAfterUpdateAsync(CancellationToken token)
+    {
+        if (!IsAvailable) return;
+        if (Mutex.TryOpenExisting(@"Local\LOPATA.NabyScape.Desktop", out var running))
+        {
+            running.Dispose();
+            return;
+        }
+        await StartAsync(token);
+    }
+
     internal static void SyncLanguage(LocalizationService service)
     {
         var captions = service.IslandCaptions();

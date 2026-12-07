@@ -11,6 +11,7 @@ internal static class ApplicationUpdateStartup
     public static string? HealthTransactionId { get; private set; }
     public static bool LaunchedByUpdater { get; private set; }
     private static CoreVoiceRollbackStore? _voiceRecovery;
+    private static bool _resumeIslandAfterUpdate;
 
     public static void PrepareVoiceSettingsRecovery()
     {
@@ -78,7 +79,10 @@ internal static class ApplicationUpdateStartup
             LaunchedByUpdater = true;
             var index = Array.IndexOf(args, "--update-health");
             if (index >= 0 && index + 1 < args.Length && Guid.TryParseExact(args[index + 1], "N", out _))
+            {
                 HealthTransactionId = args[index + 1];
+                _resumeIslandAfterUpdate = args.Contains("--resume-island-after-update", StringComparer.Ordinal);
+            }
             return false;
         }
         if (AppDataPaths.ProjectRoot is not null) return false;
@@ -131,5 +135,13 @@ internal static class ApplicationUpdateStartup
         await process.WaitForExitAsync(token);
         if (process.ExitCode != 0) throw new IOException("Update health verification failed.");
         HealthTransactionId = null;
+        if (!_resumeIslandAfterUpdate) return;
+        _resumeIslandAfterUpdate = false;
+        try { await IslandRuntime.ResumeAfterUpdateAsync(token); }
+        catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException
+            or InvalidDataException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
+        {
+            OwnedProcessRegistry.Log("island_update_resume_failed", "update", detail: error.GetType().Name);
+        }
     }
 }

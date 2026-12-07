@@ -213,22 +213,29 @@ internal sealed class UpdateHost(Action<string> status,
             await new FileUpdatePreparation(http, Keys) { MaximumParallelConnections = DownloadConnections() }
                 .StageAsync(state, pending.Files!, progress, token);
             await WaitForInstallationMutationAsync(state, token);
-            var previous = SignedManifest.Read(await File.ReadAllBytesAsync(transaction.InstalledManifestPath));
-            var id = await transaction.PrepareAsync(previous, pending.Files!, state.StageDirectory(pending.Version), token);
-            try
+            string id;
+            bool restartIsland;
+            using (var island = await IslandUpdateHandoff.CloseAsync(state.AppDirectory,
+                () => status(HostText.Get("UpdateHost.ClosingIsland")), token))
             {
-                status(HostText.Get("UpdateHost.Applying"));
-                await transaction.ApplyAsync(id, p => status(HostText.Get("UpdateHost.Applying") + " " + p.CompletedFiles), token);
-            }
-            catch
-            {
-                status(HostText.Get("UpdateHost.Recovering"));
-                await transaction.RecoverAsync();
+                restartIsland = island?.RestartAfterUpdate == true;
+                var previous = SignedManifest.Read(await File.ReadAllBytesAsync(transaction.InstalledManifestPath));
+                id = await transaction.PrepareAsync(previous, pending.Files!, state.StageDirectory(pending.Version), token);
+                try
+                {
+                    status(HostText.Get("UpdateHost.Applying"));
+                    await transaction.ApplyAsync(id, p => status(HostText.Get("UpdateHost.Applying") + " " + p.CompletedFiles), token);
+                }
+                catch
+                {
+                    status(HostText.Get("UpdateHost.Recovering"));
+                    await transaction.RecoverAsync();
+                    pendingStore.Save(pending with { ApplyOnNextLaunch = false });
+                    throw;
+                }
                 pendingStore.Save(pending with { ApplyOnNextLaunch = false });
-                throw;
             }
-            pendingStore.Save(pending with { ApplyOnNextLaunch = false });
-            StartApplication(state, id, args.Contains("--background", StringComparer.Ordinal));
+            StartApplication(state, id, args.Contains("--background", StringComparer.Ordinal), restartIsland: restartIsland);
             return;
         }
         if (mode == "--apply") throw new IOException("No prepared update is available.");
@@ -320,7 +327,8 @@ internal sealed class UpdateHost(Action<string> status,
         }
     }
 
-    private static void StartApplication(InstalledUpdateState state, string? transactionId, bool background, string? recoveryArgument = null)
+    private static void StartApplication(InstalledUpdateState state, string? transactionId, bool background,
+        string? recoveryArgument = null, bool restartIsland = false)
     {
         var path = SafeUpdatePath.Resolve(state.AppDirectory, "AIHub.exe");
         var start = new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = state.AppDirectory };
@@ -328,6 +336,7 @@ internal sealed class UpdateHost(Action<string> status,
         if (background) start.ArgumentList.Add("--background");
         if (recoveryArgument is not null) start.ArgumentList.Add(recoveryArgument);
         if (transactionId is not null) { start.ArgumentList.Add("--update-health"); start.ArgumentList.Add(transactionId); }
+        if (restartIsland) start.ArgumentList.Add("--resume-island-after-update");
         _ = Process.Start(start) ?? throw new IOException("Could not launch LOPATA.");
     }
 
