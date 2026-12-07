@@ -32,7 +32,7 @@ internal sealed class VideoPreview : WebView2
     {
         using var audit = ComponentAudit.CaptureOperation();
         await ComponentLicenseGate.EnsureAsync(["viewer.webview2", "nuget.Microsoft.Web.WebView2"], token); await WebView2ComponentAudit.VerifyAsync(token);
-        _environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(VideoProjectStore.Root, "Browser"), new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required" });
+        _environment = await AIHub.Services.NetworkWebViewTracking.CreateAsync(null, Path.Combine(VideoProjectStore.Root, "Browser"), new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required" });
         await EnsureCoreWebView2Async(_environment);
         var core = CoreWebView2;
         core.Settings.AreHostObjectsAllowed = false; core.Settings.AreDevToolsEnabled = false; core.Settings.AreDefaultContextMenusEnabled = false; core.Settings.IsZoomControlEnabled = false;

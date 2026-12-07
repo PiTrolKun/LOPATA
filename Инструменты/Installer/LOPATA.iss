@@ -78,6 +78,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 #include "UpdateMessages.iss"
 #include "CpuSensorTask.iss"
+#include "NetworkMonitorTask.iss"
 
 [Tasks]
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Дополнительные ярлыки:"; Flags: unchecked
@@ -126,6 +127,7 @@ function CloseHandle(Handle: THandle): Boolean;
 
 #include "UpdateFlow.iss"
 #include "CpuSensorFlow.iss"
+#include "NetworkMonitorFlow.iss"
 
 function InitializeSetup(): Boolean;
 var
@@ -134,6 +136,9 @@ var
 begin
 #ifdef CpuSensorHash
   CpuSensorSetupHash := '{#CpuSensorHash}';
+#endif
+#ifdef NetworkMonitorHash
+  NetworkMonitorSetupHash := '{#NetworkMonitorHash}';
 #endif
   Result := (not WizardSilent) or ((ExpandConstant('{param:ACCEPTLICENSES|0}') = '1') and HasExplicitStandDirection());
   if not Result then Exit;
@@ -175,6 +180,7 @@ begin
       RaiseException('Не удалось сохранить подтверждение лицензий.');
     CompleteUpdateRegistration();
     InstallSelectedCpuSensor();
+    InstallSelectedNetworkMonitor();
   end;
 end;
 

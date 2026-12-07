@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,7 +12,7 @@ namespace AIHub.Services.MailHub;
 
 internal static class MailHubOAuth
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(25) };
+    private static readonly HttpClient Http = new(NetworkHttp.CreateHandler()) { Timeout = TimeSpan.FromSeconds(25) };
     private sealed record Endpoints(string Authorize, string Token, string Scope);
 
     private static Endpoints For(MailHubProvider provider) => provider switch

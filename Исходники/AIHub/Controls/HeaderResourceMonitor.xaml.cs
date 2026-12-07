@@ -128,19 +128,24 @@ public partial class HeaderResourceMonitor : System.Windows.Controls.UserControl
             Disks.ItemsSource = disks;
             FitDisks();
         }
-        var receive = current?.ReceiveRate;
-        var send = current?.SendRate;
-        var networkApproximation = receive is not null && current?.NetworkComplete == false ? "≈ " : "";
+        var network = HeaderNetworkUsage.Read();
+        var description = T("Network") + ". " + T(network.TransportMeasured ? "NetworkMeasured" : "NetworkPartial");
+        if (network.LastActivityAt > 0)
+        {
+            var lastActivity = DateTimeOffset.Now - Stopwatch.GetElapsedTime(network.LastActivityAt);
+            description += $" {T("NetworkLastActivity")} {lastActivity:T}.";
+        }
         _meters[0].Update(T("Cpu"), Percent(_ownOnly ? current?.OwnCpu : current?.SystemCpu));
         _meters[1].Update(T("Cpu"), Temperature(current?.CpuTemperature), description: T("CpuTemperature"));
         _meters[2].Update(T("Ram"), Percent(_ownOnly ? current?.OwnRam : current?.SystemRam));
         _meters[3].Update(T("Gpu"), Percent(_ownOnly ? current?.OwnGpu : current?.SystemGpu));
         _meters[4].Update(T("Gpu"), Temperature(current?.GpuTemperature), description: T("GpuTemperature"));
-        _meters[5].Update(T("Network"), $"{networkApproximation}{Rate(receive)}", Rate(send));
+        _meters[5].Update(T("Network"), Rate(network.ReceiveRate, network.TransportMeasured), Rate(network.SendRate, network.TransportMeasured), description,
+            NetworkMeterReading.IsRecent(network.ReceiveAt), NetworkMeterReading.IsRecent(network.SendAt));
     }
 
-    private string Rate(double? rate) => rate is { } bytes
-        ? FormatSize(bytes) + _localize("Resources.PerSecond") : "—";
+    private string Rate(double? rate, bool measured) => rate is { } bytes
+        ? (measured ? "" : "≈ ") + FormatSize(bytes) + _localize("Resources.PerSecond") : "—";
 
     private string FormatSize(double bytes)
     {
@@ -184,17 +189,23 @@ public partial class HeaderResourceMonitor : System.Windows.Controls.UserControl
         public string Value { get; private set; } = "";
         public string Secondary { get; private set; } = "";
         public string Accessibility { get; private set; } = "";
+        public bool ReceiveActive { get; private set; }
+        public bool SendActive { get; private set; }
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        internal void Update(string label, string value, string secondary = "", string? description = null)
+        internal void Update(string label, string value, string secondary = "", string? description = null,
+            bool receiveActive = false, bool sendActive = false)
         {
             var accessibility = IsNetwork
                 ? $"{description ?? label} ↓ {value} ↑ {secondary}" : $"{description ?? label} {value}";
-            if (Label == label && Value == value && Secondary == secondary && Accessibility == accessibility) return;
+            if (Label == label && Value == value && Secondary == secondary && Accessibility == accessibility
+                && ReceiveActive == receiveActive && SendActive == sendActive) return;
             Label = label;
             Value = value;
             Secondary = secondary;
             Accessibility = accessibility;
+            ReceiveActive = receiveActive;
+            SendActive = sendActive;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
         }
     }

@@ -1,6 +1,7 @@
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
+using Lopata.Network;
 using System.Security.Cryptography;
 
 namespace AIHub.Services;
@@ -50,7 +51,7 @@ public static class QdrantInstaller
             try
             {
                 var archive = Path.Combine(stage, "download.zip");
-                using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+                using var http = new HttpClient(NetworkHttp.CreateHandler()) { Timeout = TimeSpan.FromMinutes(10) };
                 using var response = await http.GetAsync(package.DownloadUri, HttpCompletionOption.ResponseHeadersRead, token);
                 response.EnsureSuccessStatusCode();
                 await using (var source = await response.Content.ReadAsStreamAsync(token))

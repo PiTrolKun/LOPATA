@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -13,7 +14,7 @@ namespace AIHub.Services;
 public sealed class FinancialModelRuntime : IDisposable
 {
     private readonly LlamaServerRuntimeService _llama;
-    private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private readonly HttpClient _http = new(NetworkHttp.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan };
     private Process? _process;
     private string? _path;
     private int _port;

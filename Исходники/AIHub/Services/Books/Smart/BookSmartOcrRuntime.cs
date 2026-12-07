@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using System.Text;
 using AIHub.Models;
 
@@ -54,7 +55,7 @@ internal sealed class BookSmartOcrRuntime(Func<string, string> localize)
                     ? ["runtime.book-smart-python", "runtime.book-smart-paddle"] : ["runtime.book-smart-python", "runtime.book-smart-pillow"], token);
                 using (ComponentAudit.Installation())
                 {
-                    using var client = new HttpClient();
+                    using var client = new HttpClient(NetworkHttp.CreateHandler());
                     var sources = await PinnedPythonDownloader.AcquireAsync(artifacts, cache, client,
                         (done, total) => progress.Report(string.Format(L("Transfer"), L("Runtime"), done / 1048576d, total / 1048576d)), token);
                     await InstallAsync(selection, artifacts, sources, msvc, progress, token);

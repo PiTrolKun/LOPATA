@@ -31,7 +31,7 @@ internal sealed class OfficeTextBrowser : WebView2
         var inventory = json.RootElement.GetProperty("Files").EnumerateArray().Select(f =>
             new PinnedTreeFile(f.GetProperty("Name").GetString()!, f.GetProperty("Bytes").GetInt64(), f.GetProperty("Sha256").GetString()!)).ToArray();
         await RuntimeFileAudit.VerifyAsync("office.text-surface", directory, json.RootElement.GetProperty("Version").GetString()!, inventory, token);
-        var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(AppDataPaths.BaseDirectory, "OfficeEditor", "BrowserProfile"));
+        var environment = await AIHub.Services.NetworkWebViewTracking.CreateAsync(null, Path.Combine(AppDataPaths.BaseDirectory, "OfficeEditor", "BrowserProfile"));
         token.ThrowIfCancellationRequested();
         await EnsureCoreWebView2Async(environment);
         token.ThrowIfCancellationRequested();

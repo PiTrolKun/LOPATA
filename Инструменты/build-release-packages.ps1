@@ -67,7 +67,8 @@ try {
     $constants=if($StandBuild){'UPDATE_STAND'}else{''}
     $appSnapshot=Join-Path $out 'app-files.checkpoint.json';$hostSnapshot=Join-Path $out 'host-files.checkpoint.json'
     if(!$state.appReady -or !(Test-ReleaseBuildInventory $publish $appSnapshot 'Updater/LOPATA.Updater.exe') -or
-        (!$StandBuild -and !(Test-Path -LiteralPath (Join-Path $publish 'Setup/LOPATA.CpuSensor.Setup.exe')))){
+        (!$StandBuild -and (!(Test-Path -LiteralPath (Join-Path $publish 'Setup/LOPATA.CpuSensor.Setup.exe')) -or
+            !(Test-Path -LiteralPath (Join-Path $publish 'Setup/LOPATA.NetworkMonitor.Setup.exe'))))){
         $publish=Join-Path $out ('payload-'+[guid]::NewGuid().ToString('N'));$state.publishDirectory=$publish;$state.appReady=$false
         $state.phase='publishing-app';Write-ReleaseBuildCheckpoint $statePath $state
         & dotnet publish (Join-Path $root 'Исходники/AIHub/AIHub.csproj') -c Release -r win-x64 --self-contained true -o $publish `
@@ -85,6 +86,8 @@ try {
         if (!$StandBuild) {
             . (Join-Path $PSScriptRoot 'CpuSensorPayload.ps1')
             Add-CpuSensorPayload $publish $Version
+            . (Join-Path $PSScriptRoot 'NetworkMonitorPayload.ps1')
+            Add-NetworkMonitorPayload $publish $Version
         }
         if($StandBuild){'Isolated stand. Never publish.' | Set-Content -LiteralPath (Join-Path $publish 'lopata-stand-build.marker') -Encoding utf8}
         Write-ReleaseBuildCheckpoint $appSnapshot @(Get-ReleaseBuildInventory $publish 'Updater/LOPATA.Updater.exe')

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -25,7 +26,7 @@ public sealed class CoreModelManager
         WriteIndented = true
     };
 
-    private readonly HttpClient _httpClient = new();
+    private readonly HttpClient _httpClient = new(NetworkHttp.CreateHandler());
 
     public CoreModelCheckResult Check(StorageSettings storageSettings)
     {
@@ -231,7 +232,6 @@ public sealed class CoreModelManager
             }
 
             await local.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-            HeaderNetworkUsage.RecordDownload(response.RequestMessage?.RequestUri, read);
             downloadedBytes += read;
 
             if (lastReport.ElapsedMilliseconds >= 500)

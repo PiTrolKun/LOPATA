@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -12,7 +13,7 @@ namespace AIHub.Services;
 
 public sealed partial class ImageUtilityProcessor : IImageUtilityProcessor
 {
-    private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private static readonly HttpClient Http = new(NetworkHttp.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan };
     private readonly string _magickPath;
     private readonly IImageUtilityAiProcessor? _ai;
     public string ExecutablePath => _magickPath;

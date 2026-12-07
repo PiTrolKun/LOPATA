@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Lopata.Inspector;
+using Lopata.Network;
 using Lopata.Recovery;
 using Lopata.Updates;
 
@@ -44,25 +45,21 @@ internal sealed class UpdateHost(Action<string> status,
                      !SameRoot(registered.ChatLlmDirectory, installation.ChatLlmDirectory)))
                     throw new IOException("Choose the registered installation directory before updating LOPATA.");
                 await WaitForInstallationMutationAsync(installation, token);
-                using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+                using var http = new HttpClient(NetworkHttp.CreateHandler()) { Timeout = TimeSpan.FromMinutes(30) };
                 var total = signed.Verify(Keys).Packages.Sum(p => p.Size);
                 var transferWatch = Stopwatch.StartNew();
                 var completed = new Dictionary<string, long>(StringComparer.Ordinal);
-                var received = new Dictionary<string, long>(StringComparer.Ordinal);
-                long networkBytes = 0;
+                var before = ProcessNetworkActivity.Read();
                 var progress = new Progress<UpdateTransferProgress>(p =>
                 {
                     lock (completed)
                     {
                         completed[p.Package] = Math.Max(completed.GetValueOrDefault(p.Package), p.StoredBytes);
-                        if (p.Stage == "downloading")
-                        {
-                            if (received.TryGetValue(p.Package, out var before)) networkBytes += Math.Max(0, p.StoredBytes - before);
-                            received[p.Package] = p.StoredBytes;
-                        }
+                        var traffic = ProcessNetworkActivity.Read();
                         status(HostText.Get("UpdateHost.Downloading") + " " + (completed.Values.Sum() / 1048576d).ToString("F1")
                             + " / " + (total / 1048576d).ToString("F1") + " MB; "
-                            + (networkBytes / 1048576d / Math.Max(transferWatch.Elapsed.TotalSeconds, .1)).ToString("F1") + " MB/s; " + p.Stage);
+                            + ((traffic.ReceivedBytes - before.ReceivedBytes) / 1048576d / Math.Max(transferWatch.Elapsed.TotalSeconds, .1)).ToString("F1")
+                            + " MB/s; ↑ " + (traffic.SentBytes - before.SentBytes) + " B; " + p.Stage);
                     }
                 });
                 if (mode == "--setup")
@@ -207,9 +204,14 @@ internal sealed class UpdateHost(Action<string> status,
                 _ = Process.Start(setup) ?? throw new IOException("Could not start the full installer.");
                 return;
             }
-            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+            using var http = new HttpClient(NetworkHttp.CreateHandler()) { Timeout = TimeSpan.FromMinutes(30) };
+            var progress = new Progress<UpdateTransferProgress>(_ =>
+            {
+                var traffic = ProcessNetworkActivity.Read();
+                status(HostText.Get("UpdateHost.Downloading") + $" ↓ {traffic.ReceivedBytes:N0} B ↑ {traffic.SentBytes:N0} B");
+            });
             await new FileUpdatePreparation(http, Keys) { MaximumParallelConnections = DownloadConnections() }
-                .StageAsync(state, pending.Files!, token: token);
+                .StageAsync(state, pending.Files!, progress, token);
             await WaitForInstallationMutationAsync(state, token);
             var previous = SignedManifest.Read(await File.ReadAllBytesAsync(transaction.InstalledManifestPath));
             var id = await transaction.PrepareAsync(previous, pending.Files!, state.StageDirectory(pending.Version), token);

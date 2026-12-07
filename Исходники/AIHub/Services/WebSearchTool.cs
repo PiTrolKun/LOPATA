@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -16,7 +17,7 @@ public sealed partial class WebSearchTool
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    private readonly HttpClient _httpClient = new()
+    private readonly HttpClient _httpClient = new(NetworkHttp.CreateHandler())
     {
         Timeout = TimeSpan.FromSeconds(20)
     };

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text;
@@ -194,7 +195,7 @@ internal sealed class ImageGenerationResident
     private sealed class Session
     {
         private const string Api = "sdcpp/v1/";
-        private static readonly HttpClient Http = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })
+        private static readonly HttpClient Http = new(NetworkHttp.CreateHandler(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false }))
             { Timeout = TimeSpan.FromSeconds(15) };
         private readonly string _executable;
         private readonly string[] _arguments;

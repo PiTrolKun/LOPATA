@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -127,7 +128,7 @@ internal sealed class VideoLtxTransport : HttpMessageHandler
         if (inner?.DefaultRequestHeaders.Authorization is not null)
             throw new InvalidOperationException("VideoPrep.LtxAccessRequired");
         _accessToken = accessToken; _ownsClient = inner is null;
-        _inner = inner ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        _inner = inner ?? new HttpClient(NetworkHttp.CreateHandler(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }));
     }
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {

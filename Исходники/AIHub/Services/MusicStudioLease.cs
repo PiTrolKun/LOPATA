@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -14,7 +15,7 @@ internal sealed class MusicStudioLease : IAsyncDisposable
     private readonly Process _process;
     private readonly Task _stdout, _stderr;
     private readonly Action<string> _log;
-    private readonly HttpClient _http = new(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
+    private readonly HttpClient _http = new(NetworkHttp.CreateHandler(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })) { Timeout = TimeSpan.FromSeconds(20) };
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
     private readonly string _data;
     public Uri Address { get; }
@@ -68,7 +69,7 @@ internal sealed class MusicStudioLease : IAsyncDisposable
         try
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromMinutes(3));
-            using var engineHttp = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(2) };
+            using var engineHttp = new HttpClient(NetworkHttp.CreateHandler(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })) { Timeout = TimeSpan.FromSeconds(2) };
             while (true)
             {
                 deadline.Token.ThrowIfCancellationRequested(); lease.EnsureRunning();

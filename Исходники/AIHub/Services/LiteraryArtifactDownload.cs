@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Http.Headers;
 using AIHub.Models;
 
@@ -9,7 +10,7 @@ namespace AIHub.Services;
 /// <summary>Pinned artifacts, resumable partial files and atomic promotion after verification.</summary>
 public static class LiteraryArtifactDownload
 {
-    private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private static readonly HttpClient Http = new(NetworkHttp.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan };
     public static Task<bool> ValidAsync(string path, long size, string hash, string algorithm, CancellationToken ct, bool forceVerification = false) =>
         LiteraryFileVerification.Shared.ValidAsync(path, size, hash, algorithm, ct, forceVerification);
 

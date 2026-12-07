@@ -1,6 +1,7 @@
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
+using Lopata.Network;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Lopata.Updates;
@@ -12,7 +13,7 @@ internal static class MaterialLinkRuntime
     internal const string YtDlpVersion = "2026.12.06";
     internal const string DenoVersion = "2.9.8";
     private static readonly SemaphoreSlim Installation = new(1);
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(6) };
+    private static readonly HttpClient Http = new(NetworkHttp.CreateHandler()) { Timeout = TimeSpan.FromMinutes(6) };
 
     internal static async Task<(string Downloader, string? Javascript)> PrepareAsync(bool youtube, CancellationToken token)
     {

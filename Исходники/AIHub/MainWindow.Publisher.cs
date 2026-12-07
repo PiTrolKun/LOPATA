@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using AIHub.Services;
 
 namespace AIHub;
@@ -20,7 +21,7 @@ public partial class MainWindow
         try
         {
             store = new PublisherStore(Path.Combine(AppDataPaths.BaseDirectory, "Publisher"));
-            _publisherHttp = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(35) };
+            _publisherHttp = new(NetworkHttp.CreateHandler(new SocketsHttpHandler { AllowAutoRedirect = false })) { Timeout = TimeSpan.FromSeconds(35) };
             _publisherGitHub = new(_publisherHttp); _publisherVk = new(_publisherHttp);
             _publisher = new(store, _publisherGitHub, _publisherVk);
             _publisherShortened = L("Publisher.Shortened");

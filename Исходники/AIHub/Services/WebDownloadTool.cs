@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using System.Security.Cryptography;
 using System.Diagnostics;
 using AIHub.Models;
@@ -8,7 +9,7 @@ namespace AIHub.Services;
 
 public sealed class WebDownloadTool
 {
-    private readonly HttpClient _httpClient = new()
+    private readonly HttpClient _httpClient = new(NetworkHttp.CreateHandler())
     {
         Timeout = TimeSpan.FromMinutes(10)
     };

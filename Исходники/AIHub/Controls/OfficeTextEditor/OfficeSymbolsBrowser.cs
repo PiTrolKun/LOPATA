@@ -27,7 +27,7 @@ internal sealed class OfficeSymbolsBrowser : WebView2
         using var audit = ComponentAudit.CaptureOperation();
         await ComponentLicenseGate.EnsureAsync(["viewer.webview2", "nuget.Microsoft.Web.WebView2"], token);
         await WebView2ComponentAudit.VerifyAsync(token);
-        var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(AppDataPaths.BaseDirectory, "OfficeEditor", "BrowserProfile"));
+        var environment = await AIHub.Services.NetworkWebViewTracking.CreateAsync(null, Path.Combine(AppDataPaths.BaseDirectory, "OfficeEditor", "BrowserProfile"));
         token.ThrowIfCancellationRequested(); await EnsureCoreWebView2Async(environment); token.ThrowIfCancellationRequested();
         var core = CoreWebView2;
         core.Settings.AreHostObjectsAllowed = false; core.Settings.AreDevToolsEnabled = false;

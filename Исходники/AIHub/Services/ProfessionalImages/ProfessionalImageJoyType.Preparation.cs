@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using System.Security.Cryptography;
 using System.Text.Json;
 using AIHub.Models;
@@ -107,7 +108,7 @@ internal static partial class ProfessionalImageJoyType
         await using var manifest = File.OpenRead(Path.Combine(Tools, "wheels.json"));
         var wheels = await JsonSerializer.DeserializeAsync<PinnedPythonArtifact[]>(manifest, cancellationToken: token)
             ?? throw new InvalidDataException("ProfessionalImage.TextComponents");
-        using var http = new HttpClient();
+        using var http = new HttpClient(NetworkHttp.CreateHandler());
         var sources = await PinnedPythonDownloader.AcquireAsync(wheels, cache, http,
             (done, total) => progress?.Report(new(OverlayComponent, "JoyType · Python", done, total, 0, "downloading")), token);
 

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -65,7 +66,7 @@ public sealed partial class QdrantRuntime(QdrantOptions options, OwnedProcessReg
             info.Environment["QDRANT__SERVICE__API_KEY"] = apiKey;
             info.ArgumentList.Add("--config-path"); info.ArgumentList.Add(configPath);
             _process = _registry.StartConsole(info, "Qdrant", selected.LogPath);
-            _http = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri($"http://{IPAddress.Loopback}:{_port}/"), Timeout = TimeSpan.FromSeconds(15) };
+            _http = new HttpClient(NetworkHttp.CreateHandler(new SocketsHttpHandler { UseProxy = false })) { BaseAddress = new Uri($"http://{IPAddress.Loopback}:{_port}/"), Timeout = TimeSpan.FromSeconds(15) };
             _http.DefaultRequestHeaders.Add("api-key", apiKey);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(options.StartupTimeout);

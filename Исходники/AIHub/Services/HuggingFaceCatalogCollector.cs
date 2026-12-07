@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -27,7 +28,7 @@ public sealed class HuggingFaceCatalogCollector : IDisposable
     public HuggingFaceCatalogCollector(HttpClient? httpClient = null)
     {
         _ownsHttpClient = httpClient is null;
-        _httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
+        _httpClient = httpClient ?? new HttpClient(NetworkHttp.CreateHandler()) { Timeout = TimeSpan.FromSeconds(45) };
         if (!_httpClient.DefaultRequestHeaders.UserAgent.Any())
         {
             _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("LOPATA-catalog-parser/0.1 (+https://github.com/PiTrolKun/LOPATA)");

@@ -28,7 +28,7 @@ internal sealed class VectorBrowserView : WebView2
         using var operation = ComponentAudit.CaptureOperation();
         await ComponentLicenseGate.EnsureAsync(["viewer.webview2", "nuget.Microsoft.Web.WebView2"], token);
         await WebView2ComponentAudit.VerifyAsync(token);
-        _environment ??= CoreWebView2Environment.CreateAsync(null, Path.Combine(AppDataPaths.BaseDirectory, "VectorGraphics", "ViewerProfile"));
+        _environment ??= AIHub.Services.NetworkWebViewTracking.CreateAsync(null, Path.Combine(AppDataPaths.BaseDirectory, "VectorGraphics", "ViewerProfile"));
         CoreWebView2Environment environment;
         try { environment = await _environment; }
         catch { _environment = null; throw; }

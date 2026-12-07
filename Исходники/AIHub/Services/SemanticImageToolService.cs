@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -255,7 +256,7 @@ public sealed class SemanticImageToolService
         try
         {
             await WaitForHealthAsync(process, port, cancellationToken);
-            using var httpClient = _testHandler is null ? new HttpClient() : new HttpClient(_testHandler, disposeHandler: false);
+            using var httpClient = _testHandler is null ? new HttpClient(NetworkHttp.CreateHandler()) : new HttpClient(_testHandler, disposeHandler: false);
             httpClient.Timeout = Timeout.InfiniteTimeSpan;
             using var content = new StringContent(requestJson, Encoding.UTF8, "application/json");
             using var response = await httpClient.PostAsync(
@@ -351,7 +352,7 @@ public sealed class SemanticImageToolService
         int port,
         CancellationToken cancellationToken)
     {
-        using var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+        using var httpClient = new HttpClient(NetworkHttp.CreateHandler()) { Timeout = TimeSpan.FromSeconds(3) };
         var deadline = DateTimeOffset.UtcNow.AddMinutes(5);
         while (DateTimeOffset.UtcNow < deadline)
         {

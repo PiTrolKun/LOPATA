@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using AIHub.Models;
@@ -15,7 +16,7 @@ public sealed class ExecutorModelInstaller : IDisposable
     private readonly bool _ownsClient;
     public ExecutorModelInstaller(HttpClient? httpClient = null)
     {
-        _httpClient = httpClient ?? new HttpClient();
+        _httpClient = httpClient ?? new HttpClient(NetworkHttp.CreateHandler());
         _ownsClient = httpClient is null;
     }
 

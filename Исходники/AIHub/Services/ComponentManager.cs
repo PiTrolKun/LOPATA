@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using AIHub.Models;
@@ -13,7 +14,7 @@ public sealed partial class ComponentManager
 {
     private const long MaximumExtractedBytes = 8L * 1024 * 1024 * 1024;
     private const int MaximumArchiveEntries = 100_000;
-    private static readonly HttpClient HttpClient = new()
+    private static readonly HttpClient HttpClient = new(NetworkHttp.CreateHandler())
     {
         Timeout = TimeSpan.FromHours(8)
     };
@@ -511,7 +512,6 @@ public sealed partial class ComponentManager
             }
 
             await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-            HeaderNetworkUsage.RecordDownload(response.RequestMessage?.RequestUri, read);
             downloaded += read;
             var rate = downloaded / Math.Max(0.1, started.Elapsed.TotalSeconds);
             progress?.Report(new ComponentDownloadProgress(

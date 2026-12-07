@@ -54,7 +54,7 @@ internal sealed partial class LetItOutComposerBrowser : WebView2, IDisposable
             using var audit = ComponentAudit.CaptureOperation();
             await ComponentLicenseGate.EnsureAsync(["viewer.webview2", "nuget.Microsoft.Web.WebView2"], token);
             await WebView2ComponentAudit.VerifyAsync(token);
-            var environment = await CoreWebView2Environment.CreateAsync(null,
+            var environment = await AIHub.Services.NetworkWebViewTracking.CreateAsync(null,
                 Path.Combine(AppDataPaths.BaseDirectory, "Chat", "ComposerProfile"));
             token.ThrowIfCancellationRequested();
             var options = environment.CreateCoreWebView2ControllerOptions();

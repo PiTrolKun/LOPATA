@@ -52,6 +52,7 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 #include "UpdateMessages.iss"
 #include "CpuSensorTask.iss"
+#include "NetworkMonitorTask.iss"
 
 [CustomMessages]
 russian.MiniTitle=Универсальная установка ЛОПАТЫ
@@ -96,6 +97,7 @@ Type: files; Name: "{#UpdateHost}"
 [Code]
 #include "WizardLayout.iss"
 #include "CpuSensorFlow.iss"
+#include "NetworkMonitorFlow.iss"
 type
   TLicenseSystemTime = record
     Year, Month, DayOfWeek, Day, Hour, Minute, Second, Milliseconds: Word;
@@ -157,6 +159,7 @@ begin
     Engine := GetIniString('setup', 'engine', '', Ini);
     EngineHash := GetIniString('setup', 'engineHash', '', Ini);
     CpuSensorSetupHash := GetIniString('setup', 'cpuSensorHash', '', Ini);
+    NetworkMonitorSetupHash := GetIniString('setup', 'networkMonitorHash', '', Ini);
     Manifest := GetIniString('setup', 'manifest', '', Ini);
     Receipt := GetIniString('setup', 'receipt', '', Ini);
     LicensePath := GetIniString('setup', 'license', '', Ini);
@@ -298,6 +301,7 @@ begin
     if (not Exec(ExpandConstant('{#UpdateHost}'), '--configure-autostart ' + Choice, '', SW_HIDE, ewWaitUntilTerminated, Code)) or (Code <> 0) then RaiseException(CustomMessage('AutostartFailed'));
   end;
   InstallSelectedCpuSensor();
+  InstallSelectedNetworkMonitor();
 #endif
 end;
 

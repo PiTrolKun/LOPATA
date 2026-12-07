@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using System.Text.Json;
 using System.Windows;
 using AIHub.Controls;
@@ -17,7 +18,7 @@ public partial class MainWindow
     private void InitializeImageInput()
     {
         _imageAssets = new ImageAssetStore(Path.Combine(AppDataPaths.RuntimeDirectory, "ImageImports"));
-        _imageInputHttp = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        _imageInputHttp = new HttpClient(NetworkHttp.CreateHandler(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }));
         Activated += (_, _) => ImageAnalysisWorkspacePage.RefreshImageAvailability();
         PreviewKeyDown += ImageInputWindow_KeyDown;
         InitializeImageBatch();

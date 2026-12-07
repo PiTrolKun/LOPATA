@@ -1,7 +1,9 @@
 using System.IO;
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Lopata.MailHub;
+using Lopata.Network;
 using MailKit;
 using MailKit.Net.Imap;
 using MailKit.Search;
@@ -145,7 +147,7 @@ internal sealed class MailHubImap(MailHubConfiguration configuration, Func<ImapC
 
     private async Task<ImapClient> ConnectAsync(MailHubAccount account, MailHubSecret secret, CancellationToken token)
     {
-        var client = createClient?.Invoke() ?? new ImapClient();
+        var client = createClient?.Invoke() ?? new ImapClient(new TrafficLogger());
         client.Timeout = 30000;
         try
         {
@@ -167,6 +169,28 @@ internal sealed class MailHubImap(MailHubConfiguration configuration, Func<ImapC
             return client;
         }
         catch { client.Dispose(); throw; }
+    }
+
+    private sealed class TrafficLogger : IProtocolLogger
+    {
+        private bool _external;
+
+        public IAuthenticationSecretDetector? AuthenticationSecretDetector { get; set; }
+
+        public void LogConnect(Uri uri) => _external = !uri.IsLoopback &&
+            (!IPAddress.TryParse(uri.IdnHost, out var address) || NetworkHttp.IsExternalAddress(address));
+
+        public void LogClient(byte[] buffer, int offset, int count)
+        {
+            if (_external) ProcessNetworkActivity.Sent(count);
+        }
+
+        public void LogServer(byte[] buffer, int offset, int count)
+        {
+            if (_external) ProcessNetworkActivity.Received(count);
+        }
+
+        public void Dispose() { }
     }
 
     private static async Task<string> ReadTextAsync(IMailFolder folder, IMessageSummary summary, CancellationToken token)

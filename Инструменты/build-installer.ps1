@@ -205,9 +205,14 @@ Write-Step "Building installer with Inno Setup"
 Write-Host "ISCC: $iscc"
 
 $sensorSetup = Join-Path $publishDir 'Setup/LOPATA.CpuSensor.Setup.exe'
+$networkSetup = Join-Path $publishDir 'Setup/LOPATA.NetworkMonitor.Setup.exe'
 if (!$StandDataRoot -and (!$SkipPublish -or !(Test-Path -LiteralPath $sensorSetup))) {
     . (Join-Path $PSScriptRoot 'CpuSensorPayload.ps1')
     Add-CpuSensorPayload $publishDir $version
+}
+if (!$StandDataRoot -and (!$SkipPublish -or !(Test-Path -LiteralPath $networkSetup))) {
+    . (Join-Path $PSScriptRoot 'NetworkMonitorPayload.ps1')
+    Add-NetworkMonitorPayload $publishDir $version
 }
 
 $packageDirectory = Join-Path $repoRoot ("Runtime/UpdatePackages/$version-" + [guid]::NewGuid().ToString('N'))
@@ -230,7 +235,10 @@ $arguments = @(
     $innoScriptPath
 )
 if ($StandDataRoot) { $arguments = @("/DStandDataRoot=$StandDataRoot") + $arguments }
-else { $arguments = @("/DCpuSensorHash=$((Get-FileHash -LiteralPath $sensorSetup).Hash)") + $arguments }
+else {
+    $arguments = @("/DCpuSensorHash=$((Get-FileHash -LiteralPath $sensorSetup).Hash)",
+        "/DNetworkMonitorHash=$((Get-FileHash -LiteralPath $networkSetup).Hash)") + $arguments
+}
 
 & $iscc @arguments
 if ($LASTEXITCODE -ne 0) {

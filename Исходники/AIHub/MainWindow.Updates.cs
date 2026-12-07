@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using System.Windows;
 using System.Windows.Threading;
 using AIHub.Controls;
@@ -12,7 +13,7 @@ namespace AIHub;
 
 public partial class MainWindow
 {
-    private readonly HttpClient _updateHttp = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private readonly HttpClient _updateHttp = new(NetworkHttp.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan };
     private readonly CancellationTokenSource _updateLifetime = new();
     private ApplicationUpdateCoordinator? _updateService;
     private ApplicationUpdateWindow? _updateWindow;

@@ -1,6 +1,7 @@
 using System.Configuration;
 using System.Data;
 using System.Windows;
+using Lopata.Network;
 
 namespace AIHub;
 
@@ -13,6 +14,8 @@ public partial class App : System.Windows.Application
     private Services.IslandHostServer? _islandServer;
     private CancellationTokenSource? _mailHubLifetime;
     private Mutex? _mailHubProcess;
+    private SharedNetworkActivity? _networkPublisher;
+    private NetworkMonitorPresence? _networkPresence;
     public static bool BackgroundLaunch { get; private set; }
     public static bool ImageShellLaunch { get; private set; }
     public static bool AudioShellLaunch { get; private set; }
@@ -21,6 +24,8 @@ public partial class App : System.Windows.Application
     public static bool ReaderFileLaunch { get; private set; }
     protected override void OnStartup(StartupEventArgs e)
     {
+        _networkPublisher = SharedNetworkActivity.StartPublishing();
+        _networkPresence = new NetworkMonitorPresence();
         if (e.Args is ["--mail-hub-island", var mailPid, var mailStart]
             && int.TryParse(mailPid, out var ownerId) && long.TryParse(mailStart, out var ownerStart))
         {
@@ -153,6 +158,9 @@ public partial class App : System.Windows.Application
                 catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
                 { Services.OwnedProcessRegistry.Log("model_transfer_recovery_pending", "ModelStorage", detail: error.GetType().Name); }
             Services.OwnedProcessRegistry.Log("startup_window_construct_begin", "Application", Environment.ProcessId);
+            Services.HeaderNetworkUsage.Start();
+            _networkPresence?.Dispose();
+            _networkPresence = null;
             var window = new MainWindow(); MainWindow = window;
             window.InitializeCrashWorkspaceRecovery(recovering && !SafeCrashRecoveryLaunch);
             window.InitializeSystemInspector();
@@ -249,6 +257,9 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        Services.HeaderNetworkUsage.Stop();
+        _networkPresence?.Dispose();
+        _networkPublisher?.Dispose();
         _mailHubLifetime?.Cancel();
         _mailHubProcess?.Dispose();
         _islandServer?.Dispose();

@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -17,7 +18,7 @@ internal sealed class MusicLoraHubClient : IDisposable
     private readonly SemaphoreSlim _requests = new(8, 8);
     internal MusicLoraHubClient(HttpMessageHandler? handler = null)
     {
-        _http = new(handler ?? new HttpClientHandler()) { Timeout = TimeSpan.FromSeconds(35) };
+        _http = new(handler ?? NetworkHttp.CreateHandler()) { Timeout = TimeSpan.FromSeconds(35) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("LOPATA-MusicLoRA/1.0");
     }
     internal static bool Repository(string value) => Regex.IsMatch(value, @"\A[A-Za-z0-9][A-Za-z0-9_.-]{0,95}/[A-Za-z0-9][A-Za-z0-9_.-]{0,95}\z")

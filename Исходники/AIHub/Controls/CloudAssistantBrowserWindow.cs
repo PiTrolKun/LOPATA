@@ -44,7 +44,7 @@ internal sealed class CloudAssistantBrowserWindow : Window, IDisposable
         catch (WebView2RuntimeNotFoundException) { throw new IOException("Music.Poetry.Search.RuntimeMissing"); }
         using var source = typeof(CloudAssistantBrowserWindow).Assembly.GetManifestResourceStream(_provider.ScriptResource)!;
         using var reader = new StreamReader(source); _script = await reader.ReadToEndAsync(token);
-        var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(AppDataPaths.BaseDirectory, "Music", _provider.ProfileDirectory));
+        var environment = await AIHub.Services.NetworkWebViewTracking.CreateAsync(null, Path.Combine(AppDataPaths.BaseDirectory, "Music", _provider.ProfileDirectory));
         token.ThrowIfCancellationRequested();
         Left = -10000; Top = -10000; Opacity = 0; Show();
         try { await _web.EnsureCoreWebView2Async(environment); }

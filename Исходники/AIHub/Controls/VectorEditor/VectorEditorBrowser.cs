@@ -18,7 +18,7 @@ internal sealed class VectorEditorBrowser : WebView2
         using var audit = ComponentAudit.CaptureOperation();
         await ComponentLicenseGate.EnsureAsync(["viewer.webview2", "nuget.Microsoft.Web.WebView2"], CancellationToken.None);
         await WebView2ComponentAudit.VerifyAsync(CancellationToken.None);
-        _environment ??= CoreWebView2Environment.CreateAsync(null, Path.Combine(AppDataPaths.BaseDirectory, "VectorGraphics", "EditorProfile"));
+        _environment ??= AIHub.Services.NetworkWebViewTracking.CreateAsync(null, Path.Combine(AppDataPaths.BaseDirectory, "VectorGraphics", "EditorProfile"));
         CoreWebView2Environment environment;
         try { environment = await _environment; } catch { _environment = null; throw; }
         if (_closed) return;

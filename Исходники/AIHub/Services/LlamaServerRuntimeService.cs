@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -44,7 +45,7 @@ public sealed partial class LlamaServerRuntimeService : IDisposable
         LlamaPlacementPreferences? placementPreferences = null)
     {
         _placementPreferences = placementPreferences ?? LlamaPlacementPreferences.Default;
-        _httpClient = handler is null ? new HttpClient() : new HttpClient(handler);
+        _httpClient = handler is null ? new HttpClient(NetworkHttp.CreateHandler()) : new HttpClient(handler);
         _httpClient.Timeout = Timeout.InfiniteTimeSpan;
         _forceCpu = forceCpu;
         _coreIdentityService = new CoreIdentityService(userContextService);

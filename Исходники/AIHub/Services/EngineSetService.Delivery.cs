@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using System.Text.Json;
 using AIHub.Models;
 using Lopata.Updates;
@@ -161,7 +162,7 @@ public sealed partial class EngineSetService
         };
         return new(catalog, UpdateReleaseKeys.Trusted, Path.Combine(AppDataPaths.BaseDirectory, "engine-sets.json"),
             Path.Combine(AppDataPaths.RuntimeDirectory, "EngineSets"), Path.Combine(AppContext.BaseDirectory, "EngineSets"),
-            new HttpClient { Timeout = Timeout.InfiniteTimeSpan },
+            new HttpClient(NetworkHttp.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan },
             requiredCapabilities: () => ["chat.gguf", "image.z-image", "image.flux", "music.studio"], legacyDirectories: legacy)
         { MaximumParallelConnections = new AppSettingsStore().LoadOrCreate().ModelDownloads?.MaximumParallelConnections ?? 0 };
     }

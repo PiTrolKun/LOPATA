@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using Lopata.Network;
 using Lopata.Updates;
 
 Console.OutputEncoding = Encoding.UTF8;
@@ -15,7 +16,7 @@ try
     using var cancellation = new CancellationTokenSource();
     using var timer = new Timer(_ => { if (File.Exists(args[3])) cancellation.Cancel(); }, null, 0, 200);
     var token = cancellation.Token;
-    using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+    using var http = new HttpClient(NetworkHttp.CreateHandler()) { Timeout = TimeSpan.FromMinutes(30) };
     Console.WriteLine("[catalog] GitHub Releases");
     SignedManifest signed;
 #if UPDATE_STAND
@@ -33,25 +34,27 @@ try
     var ids = required.Select(f => f.Package).ToHashSet();
     var total = target.Packages.Where(p => ids.Contains(p.Id)).Sum(p => p.Size);
     var stored = new Dictionary<string, long>();
-    var received = new Dictionary<string, long>();
-    long networkBytes = 0;
     var watch = Stopwatch.StartNew();
     var gate = new object();
     long last = 0;
+    var network = ProcessNetworkActivity.Read();
+    Console.WriteLine($"[network] RX {network.ReceivedBytes} B; TX {network.SentBytes} B");
+    var previous = network;
     var progress = new InlineProgress(p =>
     {
         lock (gate)
         {
             stored[p.Package] = p.StoredBytes;
-            if (p.Stage == "downloading")
-            {
-                if (received.TryGetValue(p.Package, out var previous)) networkBytes += Math.Max(0, p.StoredBytes - previous);
-                received[p.Package] = p.StoredBytes;
-            }
-            if (watch.ElapsedMilliseconds - last < 250 && p.Stage != "verified") return;
-            last = watch.ElapsedMilliseconds;
+            long now = watch.ElapsedMilliseconds;
+            if (now - last < 250 && p.Stage != "verified") return;
+            var sample = ProcessNetworkActivity.Read();
+            var elapsed = Math.Max((now - last) / 1000d, 0.001);
+            var receiveRate = (sample.ReceivedBytes - previous.ReceivedBytes) / elapsed;
+            previous = sample;
+            last = now;
             var bytes = stored.Values.Sum();
-            Console.WriteLine($"[download] {bytes / 1048576d:F1}/{total / 1048576d:F1} MB; {networkBytes / 1048576d / Math.Max(watch.Elapsed.TotalSeconds, .1):F1} MB/s; {p.Stage}");
+            Console.WriteLine($"[download] {bytes / 1048576d:F1}/{total / 1048576d:F1} MB; {receiveRate / 1048576d:F1} MB/s; {p.Stage}");
+            Console.WriteLine($"[network] RX {sample.ReceivedBytes} B; TX {sample.SentBytes} B");
         }
     });
     var stage = SafeUpdatePath.Resolve(cache, "engine/" + target.SourceCommit);
@@ -87,12 +90,14 @@ try
         throw new InvalidDataException("Invalid setup metadata path.");
     var cpuSensorSetupHash = target.Files.SingleOrDefault(f => f.Root == "app" &&
         f.Path == "Setup/LOPATA.CpuSensor.Setup.exe")?.Sha256 ?? "";
+    var networkMonitorSetupHash = target.Files.SingleOrDefault(f => f.Root == "app" &&
+        f.Path == "Setup/LOPATA.NetworkMonitor.Setup.exe")?.Sha256 ?? "";
     var text = "[setup]\r\nversion=" + target.Version + "\r\nregisteredApp=" + registeredApp + "\r\nengine=" + engine
         + "\r\nregisteredLlama=" + registeredLlama + "\r\nregisteredChatLlm=" + registeredChatLlm
         + "\r\nengineHash=" + required.Single(f => f.Path == "Updater/LOPATA.Updater.exe").Sha256 + "\r\nmanifest=" + manifestPath
         + "\r\nlicense=" + SafeUpdatePath.Resolve(stage, "app/Licenses/installer.txt")
         + "\r\nreceipt=" + SafeUpdatePath.Resolve(stage, "app/Licenses/installer-receipt.json")
-        + "\r\ncpuSensorHash=" + cpuSensorSetupHash + "\r\n";
+        + "\r\ncpuSensorHash=" + cpuSensorSetupHash + "\r\nnetworkMonitorHash=" + networkMonitorSetupHash + "\r\n";
     // Paths are local validated absolute paths. INI is consumed only by the embedded wizard.
     if (text.Contains('\0')) throw new InvalidDataException("Invalid setup metadata.");
     await File.WriteAllTextAsync(Path.Combine(session, "setup.ini"), text, Encoding.Unicode, token);

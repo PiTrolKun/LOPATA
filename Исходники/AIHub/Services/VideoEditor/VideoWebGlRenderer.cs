@@ -50,7 +50,7 @@ internal static class VideoWebGlRenderer
         {
             Width = 1, Height = 1, WindowStyle = unchecked((int)0x80000000)
         });
-        var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(VideoProjectStore.Root, "RenderBrowser"));
+        var environment = await AIHub.Services.NetworkWebViewTracking.CreateAsync(null, Path.Combine(VideoProjectStore.Root, "RenderBrowser"));
         token.ThrowIfCancellationRequested();
         var controller = await environment.CreateCoreWebView2ControllerAsync(owner.Handle);
         var responses = new List<FileStream>();

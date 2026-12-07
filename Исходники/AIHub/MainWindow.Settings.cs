@@ -106,12 +106,18 @@ public partial class MainWindow
         Section("downloads", "\uE896", SettingsDownloadsCard, storageCard);
         Section("utilities", "\uE90F", utilities);
         Section("island", "\uE7F4", _settingsCards.Card(_islandSettingsHost));
-        Section("diagnostics", "\uE9D9", CreateInspectorSettings(_settingsCards), SettingsDiagnosticsCard);
+        var networkSetup = _settingsCards.Action("Settings.NetworkMonitor", "Resources.NetworkSetup", InstallNetworkMonitor);
+        var networkCard = _settingsCards.Card(_settingsCards.Label("Resources.Network", true),
+            _settingsCards.Label("Resources.NetworkSetupHelp"), networkSetup);
+        networkCard.Visibility = NetworkMonitorSetup.IsPackaged ? Visibility.Visible : Visibility.Collapsed;
+        Section("diagnostics", "\uE9D9", CreateInspectorSettings(_settingsCards), SettingsDiagnosticsCard, networkCard);
         Section("about", "\uE946", about);
 
         void Target(string id, string section, string title, string help, FrameworkElement? element = null) =>
             SettingsNavigator.AddTarget(new(id, section, title, help, "Settings.Keywords." + section), element);
         Target("updates", "updates", "Updates.Title", "Settings.Navigation.UpdatesHelp");
+        if (NetworkMonitorSetup.IsPackaged)
+            Target("network-monitor", "diagnostics", "Resources.NetworkSetup", "Resources.NetworkSetupHelp", networkSetup);
         Target("island", "island", "Island.Title", "Island.Description", _islandSettingsHost);
         Target("close", "general", "Settings.Behavior.Close", "Settings.Behavior.CloseHelp", _closeBehavior);
         Target("autostart", "general", "Settings.Behavior.Autostart", "Settings.Behavior.AutostartHelp", _autostartSwitch);

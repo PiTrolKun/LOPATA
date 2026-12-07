@@ -9,17 +9,14 @@ namespace AIHub.Services;
 
 internal sealed record HeaderDiskUsage(string Drive, long? UsedBytes, long? TotalBytes);
 internal sealed record HeaderResourceSample(double? SystemCpu, double? OwnCpu, double? SystemGpu, double? OwnGpu,
-    double? SystemRam, double? OwnRam, double? CpuTemperature, double? GpuTemperature,
-    double? ReceiveRate, double? SendRate, bool NetworkComplete, HeaderDiskUsage[] Disks);
+    double? SystemRam, double? OwnRam, double? CpuTemperature, double? GpuTemperature, HeaderDiskUsage[] Disks);
 
 internal sealed class HeaderResourceSampler : IDisposable
 {
     private readonly WindowsInspectorTelemetry _hardware = new();
-    private readonly HeaderNetworkUsage _network = new();
     private Dictionary<int, ProcessSample> _previous = [];
     private DateTimeOffset _sensorsAt;
     private long _lastSampleAt;
-    private (long Received, long Sent, long ModelBytes, bool Complete) _lastNetwork;
     private double? _cpuTemperature;
     private double? _gpuTemperature;
     private HeaderDiskUsage[] _disks = [];
@@ -42,7 +39,6 @@ internal sealed class HeaderResourceSampler : IDisposable
         var interval = _lastSampleAt == 0 ? 0 : Stopwatch.GetElapsedTime(_lastSampleAt, ticks).TotalSeconds;
         _lastSampleAt = ticks;
         var processes = ReadProcesses();
-        _network.UpdateProcesses(processes.ToDictionary(pair => pair.Key, pair => pair.Value.Started));
         var frame = _hardware.Read(now, processes.Keys.ToHashSet());
         var cpuTicks = processes.Sum(pair => _previous.TryGetValue(pair.Key, out var old) && old.Started == pair.Value.Started
             ? Math.Max(0, (pair.Value.Cpu - old.Cpu).TotalSeconds) : 0);
@@ -64,25 +60,13 @@ internal sealed class HeaderResourceSampler : IDisposable
                 ?? await StreamDockCpuTemperatureSource.ReadAsync().ConfigureAwait(false);
         }
 
-        var network = _network.Counters();
-        double? receive = null;
-        double? send = null;
-        if (interval > 0 && network.Complete && _lastNetwork.Complete)
-        {
-            receive = (network.Received - _lastNetwork.Received) / interval;
-            send = (network.Sent - _lastNetwork.Sent) / interval;
-        }
-        if (interval > 0 && !network.Complete && network.ModelBytes > _lastNetwork.ModelBytes)
-            receive = (network.ModelBytes - _lastNetwork.ModelBytes) / interval;
-        _lastNetwork = network;
-
         var sample = frame.Sample;
         var systemRam = sample.TotalRamBytes is > 0 && sample.AvailableRamBytes is { } available
             ? Percent(sample.TotalRamBytes.Value - available, sample.TotalRamBytes.Value) : null;
         var ownRam = sample.TotalRamBytes is > 0 ? Percent(processes.Values.Sum(item => (double)item.WorkingSet), sample.TotalRamBytes.Value) : null;
         return new(sample.CpuPercent, Percent(cpuTicks, interval * Environment.ProcessorCount),
             sample.Gpus.Select(gpu => gpu.UtilizationPercent).DefaultIfEmpty().Max(), frame.OwnedGpuLoad, systemRam, ownRam,
-            _cpuTemperature, _gpuTemperature, receive, send, network.Complete, _disks);
+            _cpuTemperature, _gpuTemperature, _disks);
     }
 
     private static double? Percent(double value, double total) => total > 0 ? Math.Clamp(100 * value / total, 0, 100) : null;
@@ -161,7 +145,6 @@ internal sealed class HeaderResourceSampler : IDisposable
 
     public void Dispose()
     {
-        _network.Dispose();
         _hardware.Dispose();
     }
 }

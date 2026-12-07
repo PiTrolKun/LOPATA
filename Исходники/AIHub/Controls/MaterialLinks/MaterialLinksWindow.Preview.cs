@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -13,7 +14,7 @@ namespace AIHub.Controls.MaterialLinks;
 
 internal sealed partial class MaterialLinksWindow
 {
-    private static readonly HttpClient PreviewHttp = new(new HttpClientHandler { UseCookies = false }) { Timeout = TimeSpan.FromSeconds(20) };
+    private static readonly HttpClient PreviewHttp = new(NetworkHttp.CreateHandler(new SocketsHttpHandler { UseCookies = false })) { Timeout = TimeSpan.FromSeconds(20) };
     private readonly MediaElement _media = new() { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close, Stretch = Stretch.Uniform };
     private readonly Image _cover = new() { Stretch = Stretch.Uniform, MaxHeight = 220 };
     private readonly TextBox _previewText = new() { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };

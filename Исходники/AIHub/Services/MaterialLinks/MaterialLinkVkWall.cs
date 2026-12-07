@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -14,7 +15,7 @@ internal static partial class MaterialLinkVkWall
     internal const string SiteName = "ВКонтакте";
     private const int PageLimit = 5 * 1024 * 1024;
     private static readonly Uri Site = new("https://vk.ru/");
-    private static readonly HttpClient Http = new(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false });
+    private static readonly HttpClient Http = new(NetworkHttp.CreateHandler(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false }));
 
     internal sealed record Post(string Title, string? Text, Uri[] Videos)
     {

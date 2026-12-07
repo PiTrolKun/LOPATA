@@ -34,8 +34,8 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Text="↓" FontSize="11" Foreground="{DynamicResource AccentBrush}"/>
-                        <TextBlock Grid.Row="1" Text="↑" FontSize="11" Foreground="{DynamicResource AccentBrush}"/>
+                        <TextBlock x:Name="ReceiveArrow" Text="↓" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <TextBlock x:Name="SendArrow" Grid.Row="1" Text="↑" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="11" FontWeight="SemiBold"
                                    TextTrimming="CharacterEllipsis"/>
                         <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Secondary}" FontSize="11" FontWeight="SemiBold"
@@ -50,6 +50,14 @@
                 <DataTrigger Binding="{Binding IsNetwork}" Value="True">
                     <Setter TargetName="SingleValue" Property="Visibility" Value="Collapsed"/>
                     <Setter TargetName="NetworkValues" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ReceiveActive}" Value="True">
+                    <Setter TargetName="ReceiveArrow" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                    <Setter TargetName="ReceiveArrow" Property="FontWeight" Value="Bold"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding SendActive}" Value="True">
+                    <Setter TargetName="SendArrow" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                    <Setter TargetName="SendArrow" Property="FontWeight" Value="Bold"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -19,11 +20,11 @@ public sealed partial class WebPageReaderTool
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    private readonly HttpClient _httpClient = new()
+    private readonly HttpClient _httpClient = new(NetworkHttp.CreateHandler())
     {
         Timeout = TimeSpan.FromSeconds(30)
     };
-    private static readonly HttpClient PreviewHttp = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+    private static readonly HttpClient PreviewHttp = new(NetworkHttp.CreateHandler(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }));
 
     public async Task<WebPageReadResponse> ReadAsync(
         string url,

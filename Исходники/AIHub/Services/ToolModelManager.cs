@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -26,7 +27,7 @@ public sealed class ToolModelManager
         WriteIndented = true
     };
 
-    private readonly HttpClient _httpClient = new();
+    private readonly HttpClient _httpClient = new(NetworkHttp.CreateHandler());
 
     public bool IsRerankerInstalled(StorageSettings storageSettings)
     {

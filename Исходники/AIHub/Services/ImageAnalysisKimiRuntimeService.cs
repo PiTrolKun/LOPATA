@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -13,7 +14,7 @@ public sealed class ImageAnalysisKimiRuntimeService : IDisposable
 {
     private readonly ManagedModelLibraryStore _libraryStore;
     private readonly VisionImagePayloadService _imagePayloadService = new();
-    private readonly HttpClient _httpClient = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private readonly HttpClient _httpClient = new(NetworkHttp.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan };
     private readonly SemaphoreSlim _runtimeGate = new(1, 1);
     private readonly object _processLock = new();
 

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using System.Text.Json;
 using AIHub.Services.LiteraryImport;
 
@@ -81,7 +82,7 @@ public static class LiteraryModelHistory
     public static OutputModelUse MainModel => new(LiteraryModelLocation.FileName, LiteraryModelLocation.DisplayName, LiteraryModelLocation.Sha256, "literary text generation request");
     public static OutputModelUse Embeddings => new("ai-sage/Giga-Embeddings-instruct-480M-0826", "Giga-Embeddings-instruct-480M-0826", GigaEmbeddingInstallation.Revision, "semantic indexing/search");
 
-    internal sealed class Requests(Func<string?> root) : DelegatingHandler(new HttpClientHandler())
+    internal sealed class Requests(Func<string?> root) : DelegatingHandler(NetworkHttp.CreateHandler())
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {

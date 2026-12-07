@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using AIHub.Models;
 using AIHub.Services.Books.Smart;
 using Lopata.Updates;
@@ -88,7 +89,7 @@ internal static class LayerRasterRuntime
                     File.Copy(cached, local, overwrite: true);
                 else if (!download) return false;
             }
-            using var http = new HttpClient();
+            using var http = new HttpClient(NetworkHttp.CreateHandler());
             var sources = download ? await PinnedPythonDownloader.AcquireAsync(artifacts, Cache, http,
                 (done, total) => progress?.Report(new(license, portrait ? "MediaPipe / PyMatting / ONNX" : "OpenCV", done, total, 0, "downloading")), token)
                 : artifacts.ToDictionary(item => item.FileName, item => Path.Combine(Cache, item.FileName));

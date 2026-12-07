@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
@@ -17,7 +18,7 @@ internal static partial class MaterialLinkCobalt
     internal const string Name = "Cobalt";
     private const string Component = "media.links.cobalt-vk";
     private static readonly SemaphoreSlim Scripts = new(1);
-    private static readonly HttpClient Http = new(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false })
+    private static readonly HttpClient Http = new(NetworkHttp.CreateHandler(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false }))
         { Timeout = TimeSpan.FromSeconds(30) };
 
     // Keep the upstream module intact. This is the small adapter for Cobalt's service interface.

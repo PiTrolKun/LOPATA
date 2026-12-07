@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Http;
+using Lopata.Network;
 using System.Text.Json;
 using AIHub.Models;
 
@@ -9,7 +10,7 @@ public sealed class IpLocationService
 {
     private static readonly Uri Endpoint = new("https://ipwho.is/?lang=ru");
 
-    private readonly HttpClient _httpClient = new()
+    private readonly HttpClient _httpClient = new(NetworkHttp.CreateHandler())
     {
         Timeout = TimeSpan.FromSeconds(8)
     };

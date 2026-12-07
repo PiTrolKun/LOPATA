@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -15,7 +16,7 @@ namespace AIHub.Controls.VisualConstructor;
 
 internal sealed partial class ConstructorResearcherPanel
 {
-    private static readonly HttpClient RepositoryHttp = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+    private static readonly HttpClient RepositoryHttp = new(NetworkHttp.CreateHandler(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }));
     private readonly TextBox _query = Box("ResearchQuery");
     private readonly TextBox _details = Box("ResearchDetails", readOnly: true);
     private readonly ListBox _materials = new() { DisplayMemberPath = nameof(ResearchMaterial.Title) };

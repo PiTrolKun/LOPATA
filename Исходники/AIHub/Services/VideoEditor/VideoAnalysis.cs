@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -30,7 +31,7 @@ internal static class VideoAnalysis
                     content.Add(new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = "data:image/png;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(frame, token)) } });
                 }
                 var body = new JsonObject { ["messages"] = new JsonArray { new JsonObject { ["role"] = "user", ["content"] = content } }, ["max_tokens"] = -1, ["temperature"] = .7, ["top_p"] = .8, ["top_k"] = 20, ["stream"] = true, ["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false } };
-                using var http = new HttpClient { BaseAddress = runtime.Endpoint, Timeout = Timeout.InfiniteTimeSpan };
+                using var http = new HttpClient(NetworkHttp.CreateHandler()) { BaseAddress = runtime.Endpoint, Timeout = Timeout.InfiniteTimeSpan };
                 using var request = new HttpRequestMessage(HttpMethod.Post, "v1/chat/completions") { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
                 using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token); response.EnsureSuccessStatusCode();
                 await using var stream = await response.Content.ReadAsStreamAsync(token); var result = await OmniLlamaProtocol.ReadAsync(stream, null, null, token, OmniLlamaProfile.Gamma);

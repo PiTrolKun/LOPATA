@@ -1,6 +1,7 @@
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
+using Lopata.Network;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -92,7 +93,7 @@ public static class MusicRhymeCorpus
         var file = new ManagedModelArtifactFile { RelativePath = Path.GetFileName(target),
             SourceUrl = delivery.GetProperty("url").GetString()!, SizeBytes = delivery.GetProperty("bytes").GetInt64(),
             Sha256 = delivery.GetProperty("sha256").GetString()! };
-        using var http = new HttpClient();
+        using var http = new HttpClient(NetworkHttp.CreateHandler());
         var loader = new SegmentedModelFileDownloader(http) { MaximumParallelConnections = new AppSettingsStore().LoadOrCreate().ModelDownloads?.MaximumParallelConnections ?? 0 };
         if (!File.Exists(target) || await HashAsync(target, token) != file.Sha256)
         {

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using Lopata.Network;
 using System.Security.Cryptography;
 using AIHub.Models;
 
@@ -19,7 +20,7 @@ public sealed class ManagedModelAcquisitionService : IDisposable
         long segmentedMinimumBytes = 64L * 1024 * 1024)
     {
         _store = store;
-        _httpClient = httpClient ?? new HttpClient();
+        _httpClient = httpClient ?? new HttpClient(NetworkHttp.CreateHandler());
         _downloader = new SegmentedModelFileDownloader(_httpClient, segmentedMinimumBytes);
         _ownsClient = httpClient is null;
     }

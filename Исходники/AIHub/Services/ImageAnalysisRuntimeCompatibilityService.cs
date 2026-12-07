@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Sockets;
 using System.Text;
 using AIHub.Models;
@@ -128,7 +129,7 @@ public sealed class ImageAnalysisRuntimeCompatibilityService
         var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
         try
         {
-            using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+            using var client = new HttpClient(NetworkHttp.CreateHandler()) { Timeout = TimeSpan.FromMinutes(3) };
             await WaitForServerAsync(client, process, port, cancellationToken);
             var payload = ImageAnalysisKimiRequestBuilder.BuildRequestBody(
                 $"data:image/png;base64,{OnePixelPng}",

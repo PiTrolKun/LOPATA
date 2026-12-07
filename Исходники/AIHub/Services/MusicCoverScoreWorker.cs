@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using Lopata.Network;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -38,7 +39,7 @@ public sealed class MusicCoverScoreWorker : IMusicCoverScoreWorker
         async Task Drain(StreamReader reader) { while (await reader.ReadLineAsync() is { } line) log("[Cover score] " + line[..Math.Min(line.Length, 4096)]); }
         var stdout = Drain(process.StandardOutput); var stderr = Drain(process.StandardError);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(TimeSpan.FromMinutes(45));
-        using var http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false }) {
+        using var http = new HttpClient(NetworkHttp.CreateHandler(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })) {
             BaseAddress = new UriBuilder("http", IPAddress.Loopback.ToString(), port).Uri, Timeout = TimeSpan.FromSeconds(20) };
         try {
             var startup = Stopwatch.StartNew();
