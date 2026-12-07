@@ -6811,5 +6811,57 @@
     "Texts": [
       "texts/Cobalt-VK-15667247-LICENSE.txt"
     ]
+  },
+  {
+    "Id": "header-resource-traceevent",
+    "Name": "Microsoft TraceEvent and Diagnostics Client",
+    "Version": "3.2.6 / 0.2.510501",
+    "Author": ".NET Foundation and contributors",
+    "License": "MIT",
+    "Source": "https://github.com/microsoft/perfview",
+    "Checked": "2026-12-07",
+    "Ru": "Библиотеки Microsoft для локального измерения сетевой активности ЛОПАТЫ и её рабочих процессов.",
+    "En": "Microsoft libraries for measuring local network activity from LOPATA and its worker processes.",
+    "Basic": false,
+    "Delivery": "bundled",
+    "Terms": "CFC21F5E8BD655AE997EEC916138B707B1D290B83272C02A95C9F821B8C87310",
+    "Texts": [
+      "texts/TraceEvent-MIT.txt"
+    ]
+  },
+  {
+    "Author": "LibreHardwareMonitor and contributors",
+    "Delivery": "bundled",
+    "Texts": [
+      "texts/LibreHardwareMonitor-MPL-2.0.txt",
+      "texts/LibreHardwareMonitor-THIRD-PARTY-NOTICES.txt"
+    ],
+    "Id": "cpu-temperature.librehardwaremonitor",
+    "Version": "0.9.6",
+    "Source": "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6",
+    "En": "Library for the CPU sensor service. Used to read CPU package temperature.",
+    "Basic": false,
+    "Ru": "Библиотека фоновой службы датчика ЦП. Используется для чтения температуры пакета процессора.",
+    "Checked": "2026-12-07",
+    "Name": "LibreHardwareMonitorLib",
+    "License": "MPL-2.0 and third-party notices",
+    "Terms": "11BEE4D960307505106164AD0E7B28A43CA612331C6F9869455BBA2367E1F607"
+  },
+  {
+    "Author": "namazso",
+    "Delivery": "bundled",
+    "Texts": [
+      "texts/PawnIO-Installer-Terms.txt"
+    ],
+    "Id": "cpu-temperature.pawnio",
+    "Version": "2.2.0",
+    "Source": "https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0",
+    "En": "Signed CPU sensor driver. Installed through the optional LOPATA setup step after license acceptance.",
+    "Basic": false,
+    "Ru": "Подписанный драйвер датчика ЦП. Устанавливается по выбору пользователя в мастере установки ЛОПАТЫ после принятия условий.",
+    "Checked": "2026-12-07",
+    "Name": "PawnIO Official Setup",
+    "License": "Official binary edition; redistribution of the unmodified installer is permitted",
+    "Terms": "C537A6880EDFC3DAA9E80AEA24281997865E9F078D81D86CD71EF40A94F3E78B"
   }
 ]

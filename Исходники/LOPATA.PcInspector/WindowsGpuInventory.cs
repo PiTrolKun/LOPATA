@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Lopata.PcInspector;
 
-internal sealed record GpuIdentity(string Name, string Adapter, long CapacityBytes);
+internal sealed record GpuIdentity(string Name, string Adapter, long CapacityBytes, uint LuidLow = 0, int LuidHigh = 0);
 
 internal static class WindowsGpuInventory
 {
@@ -23,7 +23,7 @@ internal static class WindowsGpuInventory
                     var bytes = desc.DedicatedVideoMemory.ToUInt64();
                     if (bytes <= long.MaxValue)
                         result.Add(new GpuIdentity(desc.Description.Trim(),
-                            $"luid_0x{unchecked((uint)desc.LuidHigh):x8}_0x{desc.LuidLow:x8}", (long)bytes));
+                            $"luid_0x{unchecked((uint)desc.LuidHigh):x8}_0x{desc.LuidLow:x8}", (long)bytes, desc.LuidLow, desc.LuidHigh));
                 }
                 finally { Marshal.Release(adapter); }
             }
@@ -31,6 +31,42 @@ internal static class WindowsGpuInventory
         finally { Marshal.Release(factory); }
         return result.ToArray();
     }
+
+    internal static double? ReadTemperature(GpuIdentity identity)
+    {
+        const uint AdapterPerfData = 62;
+        var adapter = new OpenAdapter { Low = identity.LuidLow, High = identity.LuidHigh };
+        if (D3DKMTOpenAdapterFromLuid(ref adapter) != 0) return null;
+        var size = Marshal.SizeOf<PerformanceData>();
+        var buffer = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(new PerformanceData(), buffer, false);
+            var query = new QueryAdapter { Handle = adapter.Handle, Type = AdapterPerfData, Data = buffer, Size = (uint)size };
+            if (D3DKMTQueryAdapterInfo(ref query) != 0) return null;
+            var temperature = Marshal.PtrToStructure<PerformanceData>(buffer).Temperature;
+            return temperature is > 0 and <= 1500 ? temperature / 10d : null;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+            _ = D3DKMTCloseAdapter(ref adapter.Handle);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct OpenAdapter { public uint Low; public int High; public uint Handle; }
+    [StructLayout(LayoutKind.Sequential)] private struct QueryAdapter { public uint Handle, Type; public nint Data; public uint Size; }
+    [StructLayout(LayoutKind.Sequential)] private struct PerformanceData
+    {
+        public uint PhysicalAdapter;
+        public ulong MemoryFrequency, MaxMemoryFrequency, MaxMemoryFrequencyOverclock, MemoryBandwidth, PcieBandwidth;
+        public uint FanRpm, Power, Temperature;
+        public byte PowerStateOverride;
+    }
+
+    [DllImport("gdi32.dll")] private static extern int D3DKMTOpenAdapterFromLuid(ref OpenAdapter adapter);
+    [DllImport("gdi32.dll")] private static extern int D3DKMTQueryAdapterInfo(ref QueryAdapter query);
+    [DllImport("gdi32.dll")] private static extern int D3DKMTCloseAdapter(ref uint handle);
 
     private static T Method<T>(nint obj, int slot) where T : Delegate =>
         Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(obj), slot * IntPtr.Size));

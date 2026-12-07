@@ -1,3 +1,16 @@
+## 2026-12-07 — Optional CPU temperature sensor
+
+LibreHardwareMonitorLib 0.9.6 is used by the Windows CPU sensor service.
+[MPL 2.0](Исходники/AIHub/Licenses/texts/LibreHardwareMonitor-MPL-2.0.txt) · [Upstream source](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6) · [Third-party notices](Исходники/AIHub/Licenses/texts/LibreHardwareMonitor-THIRD-PARTY-NOTICES.txt)
+
+The original signed PawnIO Setup 2.2.0 is redistributed unchanged for optional installation. [Terms](Исходники/AIHub/Licenses/texts/PawnIO-Installer-Terms.txt) · [Official release](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0)
+
+## 2026-12-07 — LOPATA resource monitor
+
+Microsoft TraceEvent 3.2.6 and Microsoft Diagnostics Client 0.2.510501 are
+distributed under the MIT license. [MIT license](Исходники/AIHub/Licenses/texts/TraceEvent-MIT.txt)
+· [TraceEvent](https://github.com/microsoft/perfview) · [Diagnostics Client](https://github.com/dotnet/diagnostics)
+
 ## 2026-12-02 — Standalone Lopatomet game export
 
 EXE export uses the single-file app host and bundler from Microsoft's .NET SDK.

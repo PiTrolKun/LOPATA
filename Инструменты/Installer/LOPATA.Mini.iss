@@ -51,6 +51,7 @@ CloseApplications=no
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 #include "UpdateMessages.iss"
+#include "CpuSensorTask.iss"
 
 [CustomMessages]
 russian.MiniTitle=Универсальная установка ЛОПАТЫ
@@ -86,6 +87,7 @@ Name: "{autodesktop}\ЛОПАТА"; Filename: "{#UpdateHost}"; Parameters: "--la
 [Run]
 Filename: "{#UpdateHost}"; Parameters: "--launch"; Description: "{cm:LaunchLopata}"; Flags: nowait postinstall skipifsilent
 [UninstallRun]
+Filename: "{app}\AIHub.exe"; Parameters: "--remove-reader-shell"; Flags: runhidden skipifdoesntexist; RunOnceId: "RemoveOwnedReaderAssociations"
 Filename: "{app}\AIHub.exe"; Parameters: "--remove-vector-shell"; Flags: runhidden skipifdoesntexist; RunOnceId: "RemoveOwnedSvgAssociations"
 Filename: "{app}\AIHub.exe"; Parameters: "--remove-video-shell"; Flags: runhidden skipifdoesntexist; RunOnceId: "RemoveOwnedVideoAssociations"
 [UninstallDelete]
@@ -93,6 +95,7 @@ Type: files; Name: "{#UpdateHost}"
 
 [Code]
 #include "WizardLayout.iss"
+#include "CpuSensorFlow.iss"
 type
   TLicenseSystemTime = record
     Year, Month, DayOfWeek, Day, Hour, Minute, Second, Milliseconds: Word;
@@ -153,6 +156,7 @@ begin
     TargetVersion := GetIniString('setup', 'version', '', Ini);
     Engine := GetIniString('setup', 'engine', '', Ini);
     EngineHash := GetIniString('setup', 'engineHash', '', Ini);
+    CpuSensorSetupHash := GetIniString('setup', 'cpuSensorHash', '', Ini);
     Manifest := GetIniString('setup', 'manifest', '', Ini);
     Receipt := GetIniString('setup', 'receipt', '', Ini);
     LicensePath := GetIniString('setup', 'license', '', Ini);
@@ -293,6 +297,7 @@ begin
     if StartupPage.Values[0] then Choice := '1' else Choice := '0';
     if (not Exec(ExpandConstant('{#UpdateHost}'), '--configure-autostart ' + Choice, '', SW_HIDE, ewWaitUntilTerminated, Code)) or (Code <> 0) then RaiseException(CustomMessage('AutostartFailed'));
   end;
+  InstallSelectedCpuSensor();
 #endif
 end;
 

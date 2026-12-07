@@ -6,7 +6,6 @@ namespace AIHub.Services;
 
 internal static class WorkspaceCapacity
 {
-    private const double GiB = 1073741824d;
     private sealed record Reservation(string Folder, long Bytes);
     private sealed class Lease(FileStream stream) : IDisposable
     {
@@ -54,7 +53,7 @@ internal static class WorkspaceCapacity
                     catch (FileNotFoundException) { }
                 }
             }
-            Check(settings, folder, bytes, temporary, active);
+            Check(folder, bytes, active);
             var file = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".reservation");
             using (var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 System.Text.Json.JsonSerializer.Serialize(output, new Reservation(folder, bytes));
@@ -63,7 +62,7 @@ internal static class WorkspaceCapacity
         finally { mutex.ReleaseMutex(); }
     }
 
-    private static void Check(StorageCategorySettings settings, string folder, long bytes, bool temporary, List<Reservation> active)
+    private static void Check(string folder, long bytes, List<Reservation> active)
     {
         var drive = Path.GetPathRoot(folder)!;
         const long slack = 16L * 1024 * 1024;
@@ -75,44 +74,5 @@ internal static class WorkspaceCapacity
         if (available < needed)
             throw new WorkspaceCapacityException(WorkspaceCapacityLimit.Disk, drive, needed, available);
 
-        var locations = settings.Locations.Where(location => Path.IsPathFullyQualified(location.Path))
-            .Select(x => (Path: Path.TrimEndingDirectorySeparator(Path.GetFullPath(x.Path)), x.LimitGb)).ToArray();
-        var location = locations.Where(item => Contains(folder, item.Path)).OrderByDescending(item => item.Path.Length).FirstOrDefault();
-        if (location.Path is null) return;
-        var overflow = temporary && settings.AllowTemporaryOverflow ? Math.Max(0, settings.TemporaryOverflowGb) : 0;
-        if (location.LimitGb > 0)
-        {
-            var remaining = Math.Max(0, (location.LimitGb + overflow) * GiB - Sum(location.Path)
-                - active.Where(x => Contains(x.Folder, location.Path)).Sum(x => x.Bytes));
-            if (bytes > remaining)
-                throw new WorkspaceCapacityException(WorkspaceCapacityLimit.Address, location.Path, bytes, remaining);
-        }
-        if (settings.TotalLimitGb <= 0) return;
-        var roots = locations.Select(x => x.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var managed = roots.Where(root => !roots.Any(other => !root.Equals(other, StringComparison.OrdinalIgnoreCase)
-            && Contains(root, other))).ToArray();
-        var totalRemaining = Math.Max(0, (settings.TotalLimitGb + overflow) * GiB - managed.Sum(Sum)
-            - active.Where(x => managed.Any(root => Contains(x.Folder, root))).Sum(x => x.Bytes));
-        if (bytes > totalRemaining)
-            throw new WorkspaceCapacityException(WorkspaceCapacityLimit.Total, folder, bytes, totalRemaining);
-    }
-
-    private static bool Contains(string path, string root)
-    {
-        var boundary = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
-        return path.Equals(root, StringComparison.OrdinalIgnoreCase) || path.StartsWith(boundary, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static long Sum(string path)
-    {
-        if (!Directory.Exists(path)) return 0;
-        SafeUpdatePath.RejectLinks(path);
-        if (Path.GetPathRoot(path)?.Equals(path, StringComparison.OrdinalIgnoreCase) == true)
-        {
-            var volume = new DriveInfo(path);
-            return volume.TotalSize - volume.TotalFreeSpace;
-        }
-        return new DirectoryInfo(path).EnumerateFiles("*", new EnumerationOptions
-        { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint }).Sum(f => f.Length);
     }
 }

@@ -85,11 +85,14 @@ try
     }
     if (new[] { registeredApp, registeredLlama, registeredChatLlm, engine, manifestPath, stage }.Any(p => p.Contains('\r') || p.Contains('\n')))
         throw new InvalidDataException("Invalid setup metadata path.");
+    var cpuSensorSetupHash = target.Files.SingleOrDefault(f => f.Root == "app" &&
+        f.Path == "Setup/LOPATA.CpuSensor.Setup.exe")?.Sha256 ?? "";
     var text = "[setup]\r\nversion=" + target.Version + "\r\nregisteredApp=" + registeredApp + "\r\nengine=" + engine
         + "\r\nregisteredLlama=" + registeredLlama + "\r\nregisteredChatLlm=" + registeredChatLlm
         + "\r\nengineHash=" + required.Single(f => f.Path == "Updater/LOPATA.Updater.exe").Sha256 + "\r\nmanifest=" + manifestPath
         + "\r\nlicense=" + SafeUpdatePath.Resolve(stage, "app/Licenses/installer.txt")
-        + "\r\nreceipt=" + SafeUpdatePath.Resolve(stage, "app/Licenses/installer-receipt.json") + "\r\n";
+        + "\r\nreceipt=" + SafeUpdatePath.Resolve(stage, "app/Licenses/installer-receipt.json")
+        + "\r\ncpuSensorHash=" + cpuSensorSetupHash + "\r\n";
     // Paths are local validated absolute paths. INI is consumed only by the embedded wizard.
     if (text.Contains('\0')) throw new InvalidDataException("Invalid setup metadata.");
     await File.WriteAllTextAsync(Path.Combine(session, "setup.ini"), text, Encoding.Unicode, token);

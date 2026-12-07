@@ -221,7 +221,8 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
         if (_track is not { IsExample: false } track || !File.Exists(track.Path)) return;
         if (track.IsLayered) { await SaveStemFolderAsync(track); return; }
         var dialog = new Microsoft.Win32.SaveFileDialog { Title = _l("Music.Audio.Save"), FileName = Path.GetFileName(track.Path),
-            Filter = $"{_l("Music.Audio.File")} (*{Path.GetExtension(track.Path)})|*{Path.GetExtension(track.Path)}", InitialDirectory = Directory.Exists(_outputFolder) ? _outputFolder : "" };
+            Filter = $"{_l("Music.Audio.File")} (*{Path.GetExtension(track.Path)})|*{Path.GetExtension(track.Path)}",
+            InitialDirectory = Directory.Exists(_outputFolder) ? _outputFolder : ResultPaths.Preferred(ResultKind.Music) };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
         try
         {

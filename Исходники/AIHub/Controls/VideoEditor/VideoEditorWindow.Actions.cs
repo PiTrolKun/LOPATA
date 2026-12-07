@@ -162,7 +162,7 @@ internal sealed partial class VideoEditorWindow
         var tracks = Project.Narration.GroupBy(TrackKey).ToDictionary(g => "@" + g.First().Language + " · " + g.First().SubtitleTitle + " [" + g.Key + "]", g => g.Key);
         var values = Ask("Export", [("Width", Project.Width.ToString()), ("Height", Project.Height.ToString()), ("Fps", VideoExport.N(Project.Fps)), ("From", "0"), ("To", VideoExport.N(Project.Duration)), ("Bitrate", "12")], new[] { "EmbeddedSubtitles", "SeparateSrt" }.Concat(tracks.Keys).ToArray());
         if (values is null) return;
-        var picker = new SaveFileDialog { Filter = "MPEG-4|*.mp4|Matroska|*.mkv", FileName = Project.Name + "-export", DefaultExt = ".mp4", Title = T("Export"), OverwritePrompt = false };
+        var picker = new SaveFileDialog { InitialDirectory = AIHub.Services.ResultPaths.Preferred(AIHub.Models.ResultKind.Video), Filter = "MPEG-4|*.mp4|Matroska|*.mkv", FileName = Project.Name + "-export", DefaultExt = ".mp4", Title = T("Export"), OverwritePrompt = false };
         if (picker.ShowDialog(this) != true) return;
         var options = new VideoExportOptions((int)Number(values["Width"]), (int)Number(values["Height"]), Number(values["Fps"]), Number(values["From"]), Number(values["To"]), values["EmbeddedSubtitles"] == "true", values["SeparateSrt"] == "true", (int)Number(values["Bitrate"]));
         var snapshot = Project.Clone(); snapshot.Narration.RemoveAll(n => !tracks.Any(t => t.Value == TrackKey(n) && values[t.Key] == "true"));

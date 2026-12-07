@@ -67,18 +67,17 @@ internal sealed class ImageGenerationTiming(string directory)
         }
     }
 
-    internal async Task RunRecoveryAsync(CancellationToken token)
+    internal async Task MonitorRecoveryAsync(CancellationToken token)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
         try
         {
-            do
+            while (await timer.WaitForNextTickAsync(token))
             {
                 try { RecoverPending(token); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 { OwnedProcessRegistry.Log("image_generation_timing_scan_failed", ImageGenerationCatalog.BackgroundKind, detail: error.GetType().Name); }
             }
-            while (await timer.WaitForNextTickAsync(token));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }

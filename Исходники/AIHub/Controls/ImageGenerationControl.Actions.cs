@@ -43,7 +43,7 @@ public sealed partial class ImageGenerationControl
         if (!File.Exists(path)) throw new FileNotFoundException("Generation.MissingImage");
         if (key == "Save")
         {
-            var dialog = new Microsoft.Win32.SaveFileDialog { FileName = result.ExportPath is null ? ImageGenerationExport.FileName(turn.Request, turn.Request.FirstGenerationNumber + result.Index) : Path.GetFileName(result.ExportPath), Filter = "PNG|*.png", DefaultExt = ".png" };
+            var dialog = new Microsoft.Win32.SaveFileDialog { InitialDirectory = AIHub.Services.ResultPaths.Preferred(AIHub.Models.ResultKind.Images), FileName = result.ExportPath is null ? ImageGenerationExport.FileName(turn.Request, turn.Request.FirstGenerationNumber + result.Index) : Path.GetFileName(result.ExportPath), Filter = "PNG|*.png", DefaultExt = ".png" };
             if (dialog.ShowDialog(Window.GetWindow(this)) != true) return Task.CompletedTask;
             if (!string.Equals(Path.GetFullPath(path), Path.GetFullPath(dialog.FileName), StringComparison.OrdinalIgnoreCase)) File.Copy(path, dialog.FileName, true);
         }

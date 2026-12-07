@@ -167,32 +167,76 @@ public partial class MainWindow
     {
         try
         {
+            // Let the first render and input run before starting the disk work.
+            await Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
             _stateBeforeTray = WindowState == System.Windows.WindowState.Minimized ? _lastNonMinimizedWindowState : WindowState;
-            try { await InitializeEngineSetsAsync(); }
-            catch (OperationCanceledException) { return; }
-            catch (Exception error) { EngineSetFailure(error); return; }
-            await InitializeStartupChecksAsync();
+            var archive = _startupArchive ??= LoadStartupArchiveAsync();
+            var catalog = _startupCatalog ??= TrackStartupCatalogAsync();
+            var profile = _startupProfile ??= TrackStartupStepAsync("Profile", "ProfileChecking", InitializeUserContextAsync, "ProfileFinished");
+            _startupReadiness = PrepareStartupReadinessAsync();
+            var ready = await _startupReadiness;
+            if (!ready && !_engineSetsInitialized)
+            {
+                SkipUnavailableStartupOperations();
+                await Task.WhenAll(archive, catalog, profile);
+                return;
+            }
             if (_backgroundLifetime.IsCancellationRequested || _processShutdownPending || _processShutdownComplete) return;
             if (_backgroundOperations is { } controller)
-                await MusicGenerationTiming.RecoverWaitingAsync(controller, MusicGenerationJobs.Default,
-                    MusicProjects.Default, _backgroundLifetime.Token);
+                await TrackStartupStepAsync("Recovery", "RecoveryChecking",
+                    () => MusicGenerationTiming.RecoverWaitingAsync(controller, MusicGenerationJobs.Default,
+                        MusicProjects.Default, _backgroundLifetime.Token), "RecoveryFinished");
+            if (_backgroundLifetime.IsCancellationRequested || _processShutdownPending || _processShutdownComplete) return;
+            var imageRecovery = PrepareImageRecoveryOnStartupAsync();
+            var dictation = TrackStartupDictationAsync();
+            var integration = PrepareWindowsIntegrationOnStartupAsync();
+            var updates = TrackStartupStepAsync("Updates", "UpdatesChecking", CompleteUpdateStartupAsync, "UpdatesFinished");
+            await Task.WhenAll(archive, catalog, profile, imageRecovery, dictation, integration, updates);
             if (_backgroundLifetime.IsCancellationRequested || _processShutdownPending || _processShutdownComplete) return;
             _applicationReady = true;
-            _ = Task.Run(() => ImageGenerationTiming.Default.RunRecoveryAsync(_backgroundLifetime.Token));
-            PrewarmDictationAfterStartup();
-            ApplyImageShellIntegration();
             RefreshBackgroundResumeSchedule(); RefreshBackgroundTray();
-            await CompleteUpdateStartupAsync();
-            try { await OfferEngineSetAsync(); }
-            catch (OperationCanceledException) { return; }
-            catch (Exception error) { EngineSetFailure(error); }
-            await PumpImageShellAsync();
         }
         finally
         {
+            FinishStartupTerminal();
             if (!Dispatcher.HasShutdownStarted && !_processShutdownPending && !_processShutdownComplete)
                 _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, new Action(AnnounceComponentAuditStartup));
         }
+        _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle,
+            new Action(() => _ = CompleteStartupOffersAsync()));
+    }
+
+    private async Task CompleteStartupOffersAsync()
+    {
+        if (_backgroundLifetime.IsCancellationRequested || _processShutdownPending || _processShutdownComplete) return;
+        try { await OfferEngineSetAsync(); }
+        catch (OperationCanceledException) { return; }
+        catch (Exception error) { EngineSetFailure(error); }
+        await PumpImageShellAsync();
+    }
+
+    private async Task PrepareImageRecoveryOnStartupAsync()
+    {
+        var timing = ImageGenerationTiming.Default;
+        var token = _backgroundLifetime.Token;
+        await TrackStartupStepAsync("ImageRecovery", "ImageRecoveryChecking",
+            () => Task.Run(() => timing.RecoverPending(token), token), "ImageRecoveryFinished");
+        if (!token.IsCancellationRequested)
+            _ = Task.Run(() => timing.MonitorRecoveryAsync(token), token);
+    }
+
+    private Task PrepareWindowsIntegrationOnStartupAsync()
+    {
+#if UPDATE_STAND
+        StartupReport("Integration", Controls.StartupStepState.Skipped, 0, "IntegrationStand");
+        return Task.CompletedTask;
+#else
+        return TrackStartupStepAsync("Integration", "IntegrationChecking", async () =>
+        {
+            await Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            ApplyImageShellIntegration();
+        }, "IntegrationFinished");
+#endif
     }
 
     private void RefreshBackgroundResumeSchedule()

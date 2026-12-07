@@ -4,6 +4,8 @@ using AIHub.Models;
 
 namespace AIHub.Services;
 
+public sealed record SessionArchiveProgress(int Processed, int Total, int Loaded);
+
 public sealed class ScenarioSessionArchiveService
 {
     public const string ScenarioId = "uncertainty";
@@ -39,7 +41,8 @@ public sealed class ScenarioSessionArchiveService
         return session;
     }
 
-    public IReadOnlyList<ResumableScenarioSession> LoadAll(StorageSettings storageSettings)
+    public IReadOnlyList<ResumableScenarioSession> LoadAll(StorageSettings storageSettings,
+        IProgress<SessionArchiveProgress>? progress = null, CancellationToken token = default)
     {
         var root = GetProjectsRoot(storageSettings);
         if (!Directory.Exists(root))
@@ -48,13 +51,24 @@ public sealed class ScenarioSessionArchiveService
         }
 
         var sessions = new List<ResumableScenarioSession>();
-        foreach (var directory in Directory.EnumerateDirectories(root))
+        var directories = Directory.EnumerateDirectories(root);
+        var measured = progress is not null ? directories.ToArray() : null;
+        var processed = 0;
+        var lastBucket = -1;
+        foreach (var directory in measured ?? directories)
         {
+            token.ThrowIfCancellationRequested();
             var session = TryLoadFromDirectory(directory);
             if (session is not null)
             {
                 sessions.Add(session);
             }
+            if (measured is null) continue;
+            processed++;
+            var bucket = 10 * processed / measured.Length;
+            if (bucket == lastBucket) continue;
+            lastBucket = bucket;
+            progress!.Report(new(processed, measured.Length, sessions.Count));
         }
 
         return sessions
@@ -304,7 +318,7 @@ public sealed class ScenarioSessionArchiveService
         }
     }
 
-    private static string GetProjectsRoot(StorageSettings storageSettings)
+    internal static string GetProjectsRoot(StorageSettings storageSettings)
     {
         var configuredRoot = storageSettings.Results.Locations
             .Select(location => location.Path?.Trim())

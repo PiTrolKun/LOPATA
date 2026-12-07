@@ -27,13 +27,14 @@ public sealed class SongClipCleanupTests
         project.PendingAttemptId = result.Id;
         store.Save(project);
 
-        var spaceError = await Assert.ThrowsAsync<WorkspaceCapacityException>(() => store.PublishAsync(project.Id, result, default));
-        Assert.AreEqual("Storage.Capacity.AddressStatus", spaceError.StatusKey);
-        Assert.IsFalse(ComponentAuditFailures.IsEligible(spaceError));
+        var collision = Path.Combine(store.Folder(project.Id), "results", result.Id + ".mp4");
+        Directory.CreateDirectory(Path.GetDirectoryName(collision)!);
+        File.WriteAllText(collision, "Unexpected contents");
+        await Assert.ThrowsAsync<IOException>(() => store.PublishAsync(project.Id, result, default));
         Assert.IsTrue(File.Exists(source));
         Assert.IsTrue(Directory.Exists(Path.Combine(work, "chunks")));
 
-        location.LimitGb = 0;
+        File.Delete(collision);
         var published = await store.PublishAsync(project.Id, result, default);
         Assert.IsFalse(store.ReleasePublished(project.Id, published));
         Assert.IsTrue(File.Exists(source));

@@ -53,6 +53,7 @@ public sealed partial class SongClipControl
 
     private SaveFileDialog ExportDialog(string suffix = "") => new()
     {
+        InitialDirectory = AIHub.Services.ResultPaths.Preferred(AIHub.Models.ResultKind.Video),
         Filter = "MP4|*.mp4",
         FileName = (_project.Name.Length > 0 ? _project.Name : "clip") + suffix + ".mp4"
     };

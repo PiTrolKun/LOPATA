@@ -145,18 +145,7 @@ internal sealed partial class VisualComponents(StorageSettings settings, int par
         IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
     {
         if (!download && !File.Exists(Path.Combine(VisionDirectory, Projector))) return null;
-        var vision = new ManagedModelArtifactCard
-        {
-            ModelArtifactId = VisionEncoder, DisplayName = "Qwen3-VL-8B image projector",
-            RepositoryId = Repository, Revision = Revision, License = "Apache-2.0",
-            Provider = "Hugging Face", SourcePage = "https://huggingface.co/" + Repository,
-            Role = ManagedModelRoles.Tool, Format = "GGUF", IsManaged = true,
-            CanRemoveFiles = true, ModelsRoot = Root,
-            InstallDirectory = VisionDirectory,
-            Origin = ManagedModelOrigins.PredefinedScenario, RuntimeBackend = "stable-diffusion.cpp",
-            Files = [new() { RelativePath = Projector, SourceUrl = $"https://huggingface.co/{Repository}/resolve/{Revision}/{Projector}",
-                SizeBytes = 1159029824, Sha256 = "ca524100ebf825c9a870db1c580d03879e0da0ab2541697e2458e64891cf9d38", Purpose = "llm_vision" }]
-        };
+        var vision = ArtistProjectorCard(Root);
         await ComponentLicenseGate.EnsureAsync(VisionEncoder, token);
         _library.Upsert(vision);
         using var acquisition = new ManagedModelAcquisitionService(_library) { MaximumParallelConnections = parallel };
@@ -166,7 +155,20 @@ internal sealed partial class VisualComponents(StorageSettings settings, int par
         return vision.Status == ManagedModelStatuses.Installed ? vision : null;
     }
 
-    private string VisionDirectory => Path.Combine(Root, "ImageGeneration", VisionEncoder, Revision[..12]);
+    internal static ManagedModelArtifactCard ArtistProjectorCard(string root) => new()
+        {
+            ModelArtifactId = VisionEncoder, DisplayName = "Qwen3-VL-8B image projector",
+            RepositoryId = Repository, Revision = Revision, License = "Apache-2.0",
+            Provider = "Hugging Face", SourcePage = "https://huggingface.co/" + Repository,
+            Role = ManagedModelRoles.Tool, Format = "GGUF", IsManaged = true,
+            CanRemoveFiles = true, ModelsRoot = root,
+            InstallDirectory = ProjectorDirectory(root),
+            Origin = ManagedModelOrigins.PredefinedScenario, RuntimeBackend = "stable-diffusion.cpp",
+            Files = [new() { RelativePath = Projector, SourceUrl = $"https://huggingface.co/{Repository}/resolve/{Revision}/{Projector}",
+                SizeBytes = 1159029824, Sha256 = "ca524100ebf825c9a870db1c580d03879e0da0ab2541697e2458e64891cf9d38", Purpose = "llm_vision" }]
+        };
+    private string VisionDirectory => ProjectorDirectory(Root);
+    private static string ProjectorDirectory(string root) => Path.Combine(root, "ImageGeneration", VisionEncoder, Revision[..12]);
 
     internal static async Task DownloadEngineSetAsync(IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
     {

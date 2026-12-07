@@ -92,7 +92,9 @@ public partial class MainWindow
             try
             {
                 change?.Invoke(store);
+#if !UPDATE_STAND
                 InspectorStartup.Reconcile(AppDataPaths.BaseDirectory, executable);
+#endif
             }
             catch (Exception error) { ApplicationInspector.LogUnavailable(error); }
         });

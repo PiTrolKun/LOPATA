@@ -355,6 +355,7 @@ public sealed class SegmentedModelFileDownloader
                 break;
             }
             await local.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+            HeaderNetworkUsage.RecordDownload(response.RequestMessage?.RequestUri, read);
             written += read;
             reporter.Add(read);
         }

@@ -7,6 +7,8 @@ using Microsoft.Win32;
 
 namespace AIHub.Services;
 
+public sealed record PassportStartupProgress(int Percent, string DetailKey, params object[] Arguments);
+
 public sealed class ComputerPassportService(string? passportPath = null)
 {
     private readonly string _passportPath = passportPath ?? AppDataPaths.ComputerPassportPath;
@@ -18,38 +20,47 @@ public sealed class ComputerPassportService(string? passportPath = null)
         WriteIndented = true
     };
 
-    public ComputerPassport EnsurePassport()
+    public ComputerPassport EnsurePassport(IProgress<PassportStartupProgress>? progress = null)
     {
         AppDataPaths.EnsureBaseDirectory();
 
         if (!File.Exists(_passportPath))
         {
-            return RegeneratePassport();
+            return RegeneratePassport(progress);
         }
 
         try
         {
             var json = File.ReadAllText(_passportPath);
-            var passport = JsonSerializer.Deserialize<ComputerPassport>(json, JsonOptions)
-                ?? RegeneratePassport();
+            var passport = JsonSerializer.Deserialize<ComputerPassport>(json, JsonOptions);
+            if (passport is null) return RegeneratePassport(progress);
             if (passport.LogicalProcessorCount <= 0)
             {
                 passport.LogicalProcessorCount = GetLogicalProcessorCount();
                 SavePassport(passport);
             }
 
+            progress?.Report(new(90, "PassportCached"));
             return passport;
         }
         catch
         {
-            return RegeneratePassport();
+            return RegeneratePassport(progress);
         }
     }
 
-    public ComputerPassport RegeneratePassport()
+    public ComputerPassport RegeneratePassport(IProgress<PassportStartupProgress>? progress = null)
     {
         AppDataPaths.EnsureBaseDirectory();
 
+        var cpu = GetCpuName();
+        var processors = GetLogicalProcessorCount();
+        var ram = GetTotalMemoryGb();
+        progress?.Report(new(25, "PassportProcessor", cpu, processors, ram));
+        var gpus = GetGpus();
+        progress?.Report(new(50, "PassportGraphics", string.Join(", ", gpus.Select(gpu => gpu.Name)), gpus.Sum(gpu => gpu.VramGb)));
+        var drives = GetDrives();
+        progress?.Report(new(75, "PassportDrives", drives.Count));
         var passport = new ComputerPassport
         {
             CreatedAt = DateTimeOffset.Now,
@@ -57,11 +68,11 @@ public sealed class ComputerPassportService(string? passportPath = null)
             WindowsVersion = Environment.OSVersion.VersionString,
             OperatingSystemArchitecture = RuntimeInformation.OSArchitecture.ToString(),
             UserName = Environment.UserName,
-            CpuName = GetCpuName(),
-            LogicalProcessorCount = GetLogicalProcessorCount(),
-            RamTotalGb = GetTotalMemoryGb(),
-            Gpus = GetGpus(),
-            Drives = GetDrives()
+            CpuName = cpu,
+            LogicalProcessorCount = processors,
+            RamTotalGb = ram,
+            Gpus = gpus,
+            Drives = drives
         };
 
         SavePassport(passport);
@@ -71,7 +82,8 @@ public sealed class ComputerPassportService(string? passportPath = null)
 
     private static int GetLogicalProcessorCount() => Math.Max(1, Environment.ProcessorCount);
 
-    public ComputerPassport ForStartup(bool fullAudit) => fullAudit ? RegeneratePassport() : EnsurePassport();
+    public ComputerPassport ForStartup(bool fullAudit, IProgress<PassportStartupProgress>? progress = null) =>
+        fullAudit ? RegeneratePassport(progress) : EnsurePassport(progress);
 
     private void SavePassport(ComputerPassport passport)
     {

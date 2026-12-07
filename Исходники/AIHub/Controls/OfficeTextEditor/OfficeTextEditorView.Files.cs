@@ -48,13 +48,13 @@ internal sealed partial class OfficeTextEditorView
         var name = (HasProject && ProtectedTarget ? DefaultOutputName()
             : Path.GetFileNameWithoutExtension(TargetPath ?? SourcePath) ?? T("NewDocument")) + ".LOPATAdoxAI";
         var directory = Path.GetDirectoryName(TargetPath ?? SourcePath);
-        var picker = new SaveFileDialog { Title = T("SaveProject"), FileName = Directory.Exists(directory) ? Path.Combine(directory,name) : name,
+        var picker = new SaveFileDialog { InitialDirectory = AIHub.Services.ResultPaths.Preferred(AIHub.Models.ResultKind.Documents), Title = T("SaveProject"), FileName = Directory.Exists(directory) ? Path.Combine(directory,name) : name,
             Filter = T("Project") + "|*.LOPATAdoxAI", DefaultExt = ".LOPATAdoxAI", AddExtension = true, OverwritePrompt = true };
         return picker.ShowDialog(_owner) == true ? picker.FileName : null;
     }
     private string? PickDocumentDestination(bool selectProject)
     {
-        var picker = new SaveFileDialog { FileName = DefaultOutputName(),
+        var picker = new SaveFileDialog { InitialDirectory = AIHub.Services.ResultPaths.Preferred(AIHub.Models.ResultKind.Documents), FileName = DefaultOutputName(),
             Filter = (selectProject ? T("Project") + "|*.LOPATAdoxAI|" : "")
                 + "Word|*.docx|OpenDocument|*.odt|RTF|*.rtf|Markdown|*.md|" + T("Text") + "|*.txt|PDF|*.pdf",
             AddExtension = true, OverwritePrompt = true, DefaultExt = selectProject ? ".LOPATAdoxAI" : ".docx" };
@@ -85,7 +85,7 @@ internal sealed partial class OfficeTextEditorView
         else if (saveAs && !HasProject && _nativeDocument != null && CurrentSheetId == Work.Sheets[0].Id)
         {
             var extension = Work.NativeSectionExtension(CurrentSheetId)!;
-            var picker = new SaveFileDialog { Title = T("Save"), FileName = DefaultOutputName(), DefaultExt = extension,
+            var picker = new SaveFileDialog { InitialDirectory = AIHub.Services.ResultPaths.Preferred(AIHub.Models.ResultKind.Documents), Title = T("Save"), FileName = DefaultOutputName(), DefaultExt = extension,
                 Filter = NativeFileFilter(extension) + "|" + T("Project") + "|*.LOPATAdoxAI", AddExtension = true, OverwritePrompt = true };
             path = picker.ShowDialog(_owner) == true ? picker.FileName : null;
         }

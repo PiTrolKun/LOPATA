@@ -204,6 +204,12 @@ if (-not $iscc) {
 Write-Step "Building installer with Inno Setup"
 Write-Host "ISCC: $iscc"
 
+$sensorSetup = Join-Path $publishDir 'Setup/LOPATA.CpuSensor.Setup.exe'
+if (!$StandDataRoot -and (!$SkipPublish -or !(Test-Path -LiteralPath $sensorSetup))) {
+    . (Join-Path $PSScriptRoot 'CpuSensorPayload.ps1')
+    Add-CpuSensorPayload $publishDir $version
+}
+
 $packageDirectory = Join-Path $repoRoot ("Runtime/UpdatePackages/$version-" + [guid]::NewGuid().ToString('N'))
 & (Join-Path $PSScriptRoot 'build-file-update.ps1') -Version $version -PublishDir $publishDir `
     -ChatLlmBackendDir $chatLlmBackendDir -NotesPath $NotesPath `
@@ -224,6 +230,7 @@ $arguments = @(
     $innoScriptPath
 )
 if ($StandDataRoot) { $arguments = @("/DStandDataRoot=$StandDataRoot") + $arguments }
+else { $arguments = @("/DCpuSensorHash=$((Get-FileHash -LiteralPath $sensorSetup).Hash)") + $arguments }
 
 & $iscc @arguments
 if ($LASTEXITCODE -ne 0) {

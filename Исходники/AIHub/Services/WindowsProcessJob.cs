@@ -22,6 +22,34 @@ internal sealed class WindowsProcessJob : IDisposable
         if (!AssignProcessToJobObject(_handle, process)) throw new Win32Exception(Marshal.GetLastWin32Error());
     }
     public void Dispose() => _handle.Dispose();
+
+    internal void CollectProcessIds(HashSet<int> destination)
+    {
+        const int BasicProcessIdList = 3;
+        const int MoreData = 234;
+        var capacity = 32;
+        while (capacity <= 4096)
+        {
+            var size = 8 + capacity * IntPtr.Size;
+            var buffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                if (QueryProcessIdList(_handle, BasicProcessIdList, buffer, (uint)size, IntPtr.Zero))
+                {
+                    var count = Math.Min(capacity, Marshal.ReadInt32(buffer, 4));
+                    for (var index = 0; index < count; index++)
+                    {
+                        var pid = Marshal.ReadIntPtr(buffer, 8 + index * IntPtr.Size).ToInt64();
+                        if (pid is > 0 and <= int.MaxValue) destination.Add((int)pid);
+                    }
+                    return;
+                }
+                if (Marshal.GetLastWin32Error() != MoreData) return;
+                capacity *= 2;
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
+        }
+    }
     public async Task TerminateAndWaitAsync()
     {
         // Keep the Job handle alive while the registry observes the root's exit.
@@ -73,4 +101,7 @@ internal sealed class WindowsProcessJob : IDisposable
     private static extern bool TerminateJobObject(IntPtr job, uint exitCode);
     [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool QueryInformationJobObject(IntPtr job, int infoClass, out Accounting info, uint length, IntPtr returnedLength);
+    [DllImport("kernel32.dll", EntryPoint = "QueryInformationJobObject", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryProcessIdList(SafeJobHandle job, int infoClass, IntPtr info, uint length, IntPtr returnedLength);
 }

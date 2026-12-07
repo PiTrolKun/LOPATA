@@ -1,0 +1,72 @@
+<UserControl x:Class="AIHub.Controls.StartupTerminalControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             AutomationProperties.AutomationId="Startup.Terminal">
+    <UserControl.Resources>
+        <Style x:Key="StepStatus" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{Binding Waiting, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding State}" Value="Running">
+                    <Setter Property="Foreground" Value="{Binding Active, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="Completed">
+                    <Setter Property="Foreground" Value="{Binding Success, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="Skipped">
+                    <Setter Property="Foreground" Value="{Binding Warning, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="Failed">
+                    <Setter Property="Foreground" Value="{Binding Error, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <DataTemplate x:Key="StepRow">
+            <Grid Margin="0,4" TextBlock.FontFamily="Cascadia Mono, Consolas" TextBlock.FontSize="13">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="72" />
+                    <ColumnDefinition Width="162" />
+                    <ColumnDefinition Width="50" />
+                    <ColumnDefinition Width="105" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Time}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                <TextBlock Grid.Column="2" Text="{Binding PercentText}" Style="{StaticResource StepStatus}" />
+                <TextBlock Grid.Column="3" Text="{Binding StateText}" Style="{StaticResource StepStatus}" />
+                <TextBlock Grid.Column="4" Text="{Binding Detail}" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+    <Border x:Name="Surface"
+            TextElement.Foreground="{DynamicResource TextPrimaryBrush}">
+        <DockPanel>
+            <Border DockPanel.Dock="Top" Background="{DynamicResource PanelBrush}" Padding="26,16"
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="&gt;_" Foreground="{DynamicResource AccentBrush}" FontFamily="Cascadia Mono, Consolas"
+                                   FontSize="20" FontWeight="SemiBold" Margin="0,0,12,0" VerticalAlignment="Center" />
+                        <StackPanel>
+                            <TextBlock x:Name="TitleText" FontSize="20" FontWeight="SemiBold" />
+                            <TextBlock x:Name="SummaryText" Margin="0,3,12,0" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel x:Name="RecoveryActions" Grid.Column="1" Orientation="Horizontal" Visibility="Collapsed">
+                        <Button x:Name="RetryButton" Padding="10,3" Margin="0,0,8,0"
+                                Style="{DynamicResource PrimaryButtonStyle}" Click="RetryButton_Click" />
+                        <Button x:Name="ContinueButton" Padding="10,3"
+                                Style="{DynamicResource SecondaryButtonStyle}" Click="ContinueButton_Click" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <ScrollViewer x:Name="HistoryScroll" VerticalScrollBarVisibility="Auto" Padding="26,14">
+                <ItemsControl x:Name="HistoryList" ItemTemplate="{StaticResource StepRow}" />
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</UserControl>

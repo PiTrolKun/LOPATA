@@ -178,13 +178,12 @@ public sealed class CoreModelManager
         var paths = BuildPaths(modelsRoot);
         Directory.CreateDirectory(paths.ModelDirectory);
 
-        var freeBytes = GetFreeBytes(paths.ModelsRoot);
-        if (freeBytes >= 0 && freeBytes < RecommendedFreeBytes)
-        {
-            throw new IOException("Not enough free space for core model download.");
-        }
-
         var existingBytes = File.Exists(paths.PartialPath) ? new FileInfo(paths.PartialPath).Length : 0;
+        var reclaimable = !File.Exists(paths.PartialPath) && File.Exists(paths.ModelPath) ? new FileInfo(paths.ModelPath).Length : existingBytes;
+        var freeBytes = GetFreeBytes(paths.ModelsRoot);
+        var needed = Math.Max(0, CoreModelTotalBytes - reclaimable);
+        if (freeBytes >= 0 && freeBytes < needed)
+            throw new WorkspaceCapacityException(WorkspaceCapacityLimit.Disk, paths.ModelsRoot, needed, freeBytes);
         if (File.Exists(paths.ModelPath) && !File.Exists(paths.PartialPath))
         {
             File.Move(paths.ModelPath, paths.PartialPath, overwrite: true);
@@ -232,6 +231,7 @@ public sealed class CoreModelManager
             }
 
             await local.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+            HeaderNetworkUsage.RecordDownload(response.RequestMessage?.RequestUri, read);
             downloadedBytes += read;
 
             if (lastReport.ElapsedMilliseconds >= 500)

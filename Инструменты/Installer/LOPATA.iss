@@ -77,6 +77,7 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 #include "UpdateMessages.iss"
+#include "CpuSensorTask.iss"
 
 [Tasks]
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Дополнительные ярлыки:"; Flags: unchecked
@@ -102,6 +103,7 @@ Name: "{autodesktop}\ЛОПАТА"; Filename: "{#UpdateHost}"; Parameters: "--la
 Filename: "{#UpdateHost}"; Parameters: "--launch"; Description: "{cm:LaunchLopata}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
+Filename: "{app}\{#AppExeName}"; Parameters: "--remove-reader-shell"; Flags: runhidden skipifdoesntexist; RunOnceId: "RemoveOwnedReaderAssociations"
 Filename: "{app}\{#AppExeName}"; Parameters: "--remove-book-shell"; Flags: runhidden skipifdoesntexist; RunOnceId: "RemoveOwnedBookShellVerbs"
 Filename: "{app}\{#AppExeName}"; Parameters: "--remove-vector-shell"; Flags: runhidden skipifdoesntexist; RunOnceId: "RemoveOwnedSvgAssociations"
 Filename: "{app}\{#AppExeName}"; Parameters: "--remove-video-shell"; Flags: runhidden skipifdoesntexist; RunOnceId: "RemoveOwnedVideoAssociations"
@@ -123,12 +125,16 @@ function CloseHandle(Handle: THandle): Boolean;
   external 'CloseHandle@kernel32.dll stdcall';
 
 #include "UpdateFlow.iss"
+#include "CpuSensorFlow.iss"
 
 function InitializeSetup(): Boolean;
 var
   ProcessId: Integer;
   ProcessHandle: THandle;
 begin
+#ifdef CpuSensorHash
+  CpuSensorSetupHash := '{#CpuSensorHash}';
+#endif
   Result := (not WizardSilent) or ((ExpandConstant('{param:ACCEPTLICENSES|0}') = '1') and HasExplicitStandDirection());
   if not Result then Exit;
   ProcessId := StrToIntDef(ExpandConstant('{param:WAITFORPID|0}'), 0);
@@ -168,6 +174,7 @@ begin
     if not MoveFileEx(Target + '.tmp', Target, 9) then
       RaiseException('Не удалось сохранить подтверждение лицензий.');
     CompleteUpdateRegistration();
+    InstallSelectedCpuSensor();
   end;
 end;
 

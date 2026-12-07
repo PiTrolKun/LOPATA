@@ -10,7 +10,7 @@ internal sealed partial class OneCControl
     {
         if (Project is null || _displayedProposal is null || !await SaveDraftAsync()) return;
         var proposal = Project.Proposals.Single(v => v.Id == _displayedProposal.Id);
-        var dialog = new Microsoft.Win32.SaveFileDialog { FileName = proposal.SuggestedName, Filter = T("ExportFilter"),
+        var dialog = new Microsoft.Win32.SaveFileDialog { InitialDirectory = AIHub.Services.ResultPaths.Preferred(AIHub.Models.ResultKind.Code), FileName = proposal.SuggestedName, Filter = T("ExportFilter"),
             AddExtension = true, DefaultExt = ".bsl", OverwritePrompt = false };
         if (dialog.ShowDialog(_owner) != true) return;
         await Task.Run(() => OneCExport.SaveNew(dialog.FileName, OneCProjectStore.CompleteCode(proposal), proposal.Models));

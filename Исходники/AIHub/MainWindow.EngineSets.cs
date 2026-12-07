@@ -33,13 +33,13 @@ public partial class MainWindow
         Closed += (_, _) => _engineSetOperation?.Cancel();
     }
 
-    private async Task InitializeEngineSetsAsync()
+    private async Task InitializeEngineSetsAsync(IProgress<EngineSetStartupProgress>? progress = null)
     {
         var timer = System.Diagnostics.Stopwatch.StartNew();
         OwnedProcessRegistry.Log("startup_check_started", "EngineSets");
         try
         {
-            await EngineSetService.Shared.InitializeAsync(_backgroundLifetime.Token);
+            await EngineSetService.Shared.InitializeAsync(_backgroundLifetime.Token, progress);
             _engineSetsInitialized = true;
             RefreshEngineSetIndicator();
             // The settings list is verified when opened. Startup only needs the

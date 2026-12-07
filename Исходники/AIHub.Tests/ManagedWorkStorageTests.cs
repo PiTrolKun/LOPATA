@@ -31,7 +31,7 @@ public sealed class ManagedWorkStorageTests
     }
 
     [TestMethod]
-    public void ActiveReservationsPreventConcurrentOverbooking()
+    public void LegacyQuotasDoNotLimitReservationsOnAvailableDisk()
     {
         using var fixture = new VideoPreparationTests.TestFiles();
         var path = fixture.File("results");
@@ -45,8 +45,9 @@ public sealed class ManagedWorkStorageTests
         };
         using (WorkspaceCapacity.Reserve(profile, settings, path, 65 * 1024 * 1024, false))
         {
-            Assert.ThrowsExactly<IOException>(() => WorkspaceCapacity.Reserve(profile, settings, path, 65 * 1024 * 1024, false));
+            using var concurrent = WorkspaceCapacity.Reserve(profile, settings, path, 65 * 1024 * 1024, false);
             using var temporary = WorkspaceCapacity.Reserve(profile, settings, path, 65 * 1024 * 1024, true);
+            Assert.ThrowsExactly<WorkspaceCapacityException>(() => WorkspaceCapacity.Reserve(profile, settings, path, long.MaxValue / 2, false));
         }
         using var replacement = WorkspaceCapacity.Reserve(profile, settings, path, 65 * 1024 * 1024, false);
     }

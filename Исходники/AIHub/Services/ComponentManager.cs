@@ -143,6 +143,15 @@ public sealed partial class ComponentManager
         return result ?? throw new InvalidOperationException("Component plan is empty.");
     }
 
+    internal async Task<ComponentStatusSnapshot> DownloadCatalogItemAsync(
+        ComponentCatalogEntry entry, IProgress<ComponentDownloadProgress>? progress, CancellationToken token)
+    {
+        using var work = await ModelStorageWorkGate.Current.EnterWorkAsync(token);
+        using var audit = ComponentAudit.Installation();
+        await ComponentLicenseGate.EnsureAsync(entry.LicenseIds.Count > 0 ? entry.LicenseIds : [entry.Id], token);
+        return await DownloadSingleAsync(entry, progress, token);
+    }
+
     public ComponentStatusSnapshot Verify(string componentId)
     {
         var entry = ComponentCatalog.Find(componentId)
@@ -247,9 +256,31 @@ public sealed partial class ComponentManager
             : entry.Id.StartsWith("language.", StringComparison.Ordinal)
                 ? AppDataPaths.ComponentLanguagesDirectory
                 : entry.Id.StartsWith("model.", StringComparison.Ordinal)
-                    ? AppDataPaths.ComponentModelsDirectory
+                    ? GetComponentModelsRoot(entry)
                     : AppDataPaths.ComponentRuntimesDirectory;
         return Path.Combine(root, SanitizePathSegment(entry.Id), SanitizePathSegment(entry.Version));
+    }
+
+    private static string GetComponentModelsRoot(ComponentCatalogEntry entry)
+    {
+        var id = SanitizePathSegment(entry.Id);
+        var revision = SanitizePathSegment(entry.Version);
+        if (Directory.Exists(Path.Combine(AppDataPaths.ComponentModelsDirectory, id, revision)))
+            return AppDataPaths.ComponentModelsDirectory;
+        var configured = ComponentModelStorageRoots().ToArray();
+        return configured.FirstOrDefault(root => Directory.Exists(Path.Combine(root, id, revision)))
+            ?? configured.FirstOrDefault() ?? AppDataPaths.ComponentModelsDirectory;
+    }
+
+    private static IEnumerable<string> ComponentModelStorageRoots() =>
+        new StorageSettingsStore().Read().Models.Locations.Select(location => location.Path)
+            .Where(Path.IsPathFullyQualified).Select(path => Path.Combine(path, "LOPATA.Components", "Models"));
+
+    internal (string Download, string Install, long PartialBytes) GetAcquisitionPaths(ComponentCatalogEntry entry)
+    {
+        var download = DownloadDirectory;
+        var partial = new FileInfo(Path.Combine(download, entry.FileName + ".part"));
+        return (download, GetInstallDirectory(entry), partial.Exists ? partial.Length : 0);
     }
 
     private async Task<ComponentStatusSnapshot> DownloadSingleAsync(
@@ -309,6 +340,7 @@ public sealed partial class ComponentManager
                 File.Move(partialPath, downloadPath, true);
             }
             var actualSize = new FileInfo(downloadPath).Length;
+            progress?.Report(new(entry.Id, actualSize, actualSize, 0, "verifying"));
             if (entry.DownloadSizeBytes > 0
                 && Math.Abs(actualSize - entry.DownloadSizeBytes) > Math.Max(1024 * 1024, entry.DownloadSizeBytes / 50))
             {
@@ -348,6 +380,8 @@ public sealed partial class ComponentManager
             }
 
             var installDirectory = GetInstallDirectory(entry);
+            progress?.Report(new(entry.Id, actualSize, actualSize, 0,
+                entry.DeliveryKind == ComponentDeliveryKinds.File ? "installing" : "extracting"));
             var temporaryDirectory = installDirectory + ".installing";
             DeleteContainedDirectory(temporaryDirectory);
             Directory.CreateDirectory(temporaryDirectory);
@@ -477,6 +511,7 @@ public sealed partial class ComponentManager
             }
 
             await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+            HeaderNetworkUsage.RecordDownload(response.RequestMessage?.RequestUri, read);
             downloaded += read;
             var rate = downloaded / Math.Max(0.1, started.Elapsed.TotalSeconds);
             progress?.Report(new ComponentDownloadProgress(
@@ -700,7 +735,7 @@ public sealed partial class ComponentManager
     private static string FirstExistingFile(params string[] candidates) =>
         candidates.FirstOrDefault(File.Exists) ?? string.Empty;
 
-    private static void EnsureLocalCompatibility(ComponentCatalogEntry entry)
+    private void EnsureLocalCompatibility(ComponentCatalogEntry entry)
     {
         if (string.Equals(entry.Architecture, "x64", StringComparison.OrdinalIgnoreCase)
             && !Environment.Is64BitOperatingSystem)
@@ -709,22 +744,9 @@ public sealed partial class ComponentManager
                 $"Component '{entry.Name}' requires 64-bit Windows.");
         }
 
-        var root = Path.GetPathRoot(Path.GetFullPath(AppDataPaths.ComponentsDirectory));
-        if (string.IsNullOrWhiteSpace(root))
-        {
-            return;
-        }
-
-        var drive = new DriveInfo(root);
-        var requiredBytes = Math.Max(
-            entry.DownloadSizeBytes + entry.InstalledSizeBytes,
-            entry.DownloadSizeBytes * 2);
-        requiredBytes += 256L * 1024 * 1024;
-        if (drive.AvailableFreeSpace < requiredBytes)
-        {
-            throw new IOException(
-                $"Not enough free space for '{entry.Name}'. Required: {requiredBytes} bytes; available: {drive.AvailableFreeSpace} bytes.");
-        }
+        var storage = GetAcquisitionPaths(entry);
+        FirstLaunchPlan.RequireSpace([new(entry.Id, entry.Name, entry.Source, entry.DownloadSizeBytes,
+            entry.InstalledSizeBytes, storage.Download, storage.Install, false, storage.PartialBytes)]);
     }
 
     private static ComponentInstallationRecord FindRecord(
@@ -781,11 +803,19 @@ public sealed partial class ComponentManager
 
         var fullPath = Path.GetFullPath(path);
         var root = Path.GetFullPath(AppDataPaths.ComponentsDirectory) + Path.DirectorySeparatorChar;
-        if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        var isManagedModel = ComponentModelStorageRoots().Any(modelRoot =>
+        {
+            var relative = Path.GetRelativePath(modelRoot, fullPath);
+            var parts = relative.Split(Path.DirectorySeparatorChar);
+            return !Path.IsPathRooted(relative) && parts.Length == 2 &&
+                parts[0].StartsWith("model.", StringComparison.Ordinal) && parts[1] is not ("." or "..");
+        });
+        if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase) && !isManagedModel)
         {
             throw new InvalidOperationException("Refusing to delete a directory outside the component store.");
         }
 
+        Lopata.Updates.SafeUpdatePath.RejectLinks(fullPath);
         Directory.Delete(fullPath, true);
     }
 

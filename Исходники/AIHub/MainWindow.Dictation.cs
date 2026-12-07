@@ -91,13 +91,6 @@ public partial class MainWindow
         ApplicationBackgroundOperations.RegisterModel(this,async owner=>{if(!owner._dictationDisposed&&owner._dictation is {} session)await session.UnloadAsync();});
         RefreshDictation();
     }
-    private void PrewarmDictationAfterStartup()
-    {
-        Dispatcher.BeginInvoke(async()=>{
-            if(_appSettings.Dictation.Prewarm&&DictationComponents.IsInstalled(_componentManager)&&DictationComponents.HasAcknowledgement)
-                await GuardDictationAsync(()=>PrepareDictationAsync(false));
-        },DispatcherPriority.Background);
-    }
     private void SaveDictationSettings()
     {
         _appSettingsStore.Save(_appSettings);ConfigureDictationHotkey();RefreshDictationSettings();RefreshDictation();

@@ -101,7 +101,8 @@ public partial class MainWindow
             _managedModelLibrary = new ManagedModelLibraryStore().LoadAll();
             ApplyManagedModelFilter();
         };
-        var storageCard = _settingsCards.Card(_modelStorageRelocation);
+        var storageCard = _settingsCards.Card(_modelStorageRelocation,
+            _settingsCards.Action("Settings.ResultFolders", "FirstLaunch.Folders.Title", (_, _) => OpenFirstLaunchWizard(fromSettings: true)));
         Section("downloads", "\uE896", SettingsDownloadsCard, storageCard);
         Section("utilities", "\uE90F", utilities);
         Section("island", "\uE7F4", _settingsCards.Card(_islandSettingsHost));

@@ -6,6 +6,11 @@ using Lopata.Updates;
 
 namespace AIHub.Services;
 
+public sealed record EngineSetStartupProgress(string Id, int CheckedFiles, int TotalFiles, bool CheckingIntegrity)
+{
+    public int Percent => TotalFiles == 0 ? 0 : 80 * CheckedFiles / TotalFiles;
+}
+
 /// <summary>Verified optional components and durable user choice, separate from the application update manifest.</summary>
 public sealed partial class EngineSetService
 {
@@ -36,7 +41,7 @@ public sealed partial class EngineSetService
 
     public IReadOnlyList<EngineSetDefinition> GetCatalog() => _catalog.Sets.ToArray();
     public EngineSetState GetState() => _state ?? throw new InvalidOperationException("Initialize engine sets first.");
-    public async Task InitializeAsync(CancellationToken ct = default)
+    public async Task InitializeAsync(CancellationToken ct = default, IProgress<EngineSetStartupProgress>? progress = null)
     {
         using var audit = ComponentAudit.CaptureOperation();
         await _gate.WaitAsync(ct);
@@ -59,7 +64,7 @@ public sealed partial class EngineSetService
                 var first = legacy is not null && (migrated || await VerifyAsync(legacy, ct)) ? legacy.Id : _catalog.RecommendedId;
                 Save(new(first));
             }
-            _ = await VerifyAsync(Find(_state!.ActiveId), ct);
+            _ = await VerifyAsync(Find(_state!.ActiveId), ct, progress);
             EngineSetSelection.Publish(_state!.ActiveId, _catalog.RecommendedId);
         }
         finally { _gate.Release(); }
@@ -112,14 +117,16 @@ public sealed partial class EngineSetService
     }
     private EngineSetDefinition Find(string id) => _catalog.Sets.SingleOrDefault(s => s.Id == id)
         ?? throw new InvalidDataException("Unknown engine set: " + id);
-    private async Task<bool> VerifyAsync(EngineSetDefinition set, CancellationToken ct)
+    private async Task<bool> VerifyAsync(EngineSetDefinition set, CancellationToken ct,
+        IProgress<EngineSetStartupProgress>? progress = null)
     {
         foreach (var parent in new[] { _installedRoot, _bundledRoot }.Distinct(StringComparer.OrdinalIgnoreCase))
-            if (await VerifyAtAsync(set, SafeUpdatePath.Resolve(parent, set.Id), ct))
+            if (await VerifyAtAsync(set, SafeUpdatePath.Resolve(parent, set.Id), ct, progress))
             { EngineSetSelection.RegisterDirectory(set.Id, SafeUpdatePath.Resolve(parent, set.Id)); return true; }
         return false;
     }
-    private static Task<bool> VerifyAtAsync(EngineSetDefinition set, string root, CancellationToken ct) => Task.Run(async () =>
+    private static Task<bool> VerifyAtAsync(EngineSetDefinition set, string root, CancellationToken ct,
+        IProgress<EngineSetStartupProgress>? progress = null) => Task.Run(async () =>
     {
         // Hashing thousands of files must not resume on the WPF dispatcher after
         // every asynchronous read. Keep the complete signed-manifest check on a worker.
@@ -128,12 +135,23 @@ public sealed partial class EngineSetService
             if (!Directory.Exists(root)) return false;
             // An absent/partial optional copy may legitimately fall back to the bundled set.
             // Do not publish an audit failure for that inventory case.
-            foreach (var file in set.VerifiedManifest.Files)
+            var manifestFiles = set.VerifiedManifest.Files;
+            var fileCount = manifestFiles.Length;
+            progress?.Report(new(set.Id, 0, fileCount, false));
+            var checkedCount = 0;
+            var bucket = 0;
+            foreach (var file in manifestFiles)
             {
                 ct.ThrowIfCancellationRequested();
                 if (!File.Exists(SafeUpdatePath.Resolve(root, file.Path))) return false;
+                checkedCount++;
+                var next = 8 * checkedCount / fileCount;
+                if (progress is null || next == bucket || checkedCount == fileCount) continue;
+                bucket = next;
+                progress.Report(new(set.Id, checkedCount, fileCount, false));
             }
-            var files = set.VerifiedManifest.Files.Select(file => new PinnedTreeFile(file.Path, file.Size, file.Sha256)).ToArray();
+            progress?.Report(new(set.Id, checkedCount, fileCount, true));
+            var files = manifestFiles.Select(file => new PinnedTreeFile(file.Path, file.Size, file.Sha256)).ToArray();
             await RuntimeFileAudit.VerifyAsync("engine-set-" + set.Id, root, set.Date, files, ct).ConfigureAwait(false);
             return true;
         }

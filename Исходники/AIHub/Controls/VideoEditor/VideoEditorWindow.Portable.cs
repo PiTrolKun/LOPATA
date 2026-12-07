@@ -25,7 +25,7 @@ internal sealed partial class VideoEditorWindow
         if (destination is null || asNew) {
             if (SelectArchiveDestination is not null) destination = SelectArchiveDestination();
             else {
-                var picker = new SaveFileDialog { Filter = "LOPATA Video|*.lopataVideo", DefaultExt = ".lopataVideo", FileName = Project.Name, Title = T("SaveAs"), OverwritePrompt = true };
+                var picker = new SaveFileDialog { InitialDirectory = AIHub.Services.ResultPaths.Preferred(AIHub.Models.ResultKind.Video), Filter = "LOPATA Video|*.lopataVideo", DefaultExt = ".lopataVideo", FileName = Project.Name, Title = T("SaveAs"), OverwritePrompt = true };
                 if (picker.ShowDialog(this) != true) return false; destination = picker.FileName;
             }
             if (string.IsNullOrWhiteSpace(destination)) return false;

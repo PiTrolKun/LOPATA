@@ -8,7 +8,7 @@ namespace Lopata.PcInspector;
 
 internal sealed record GpuConsumer(int Pid, string Adapter, long? DedicatedBytes, long? SharedBytes, double? UtilizationPercent);
 
-internal sealed record TelemetryFrame(InspectorSample Sample, GpuConsumer[] Consumers)
+internal sealed record TelemetryFrame(InspectorSample Sample, GpuConsumer[] Consumers, double? OwnedGpuLoad = null)
 {
     internal InspectorGpuSample? MatchAdapter(string? requested)
     {
@@ -72,7 +72,10 @@ internal sealed partial class WindowsInspectorTelemetry : IDisposable
         _ = PdhCollectQueryData(_query);
     }
 
-    internal TelemetryFrame Read(DateTimeOffset now)
+    internal double? ReadGpuTemperature() =>
+        _adapters.Select(WindowsGpuInventory.ReadTemperature).DefaultIfEmpty().Max();
+
+    internal TelemetryFrame Read(DateTimeOffset now, IReadOnlySet<int>? ownedPids = null)
     {
         if (now - _inventoryAt >= TimeSpan.FromMinutes(1))
         {
@@ -98,7 +101,14 @@ internal sealed partial class WindowsInspectorTelemetry : IDisposable
         var processDedicated = Aggregate("dedicated", true);
         var processShared = Aggregate("shared", true);
         var hardwareEngines = new Dictionary<(string Adapter, string Engine), double>();
-        var engines = Aggregate("engine", true, hardwareEngines);
+        var ownedEngines = new Dictionary<(string Adapter, string Engine), double>();
+        var engines = Aggregate("engine", true, (adapter, engine, pid, load) =>
+        {
+            var address = (adapter, engine);
+            hardwareEngines[address] = hardwareEngines.GetValueOrDefault(address) + load;
+            if (ownedPids?.Contains(pid) == true)
+                ownedEngines[address] = ownedEngines.GetValueOrDefault(address) + load;
+        });
         var adapters = _adapters.ToDictionary(item => item.Adapter, StringComparer.OrdinalIgnoreCase);
         var allIds = adapters.Keys.Concat(dedicated.Keys.Select(key => key.Adapter))
             .Concat(shared.Keys.Select(key => key.Adapter)).Distinct(StringComparer.OrdinalIgnoreCase);
@@ -113,15 +123,17 @@ internal sealed partial class WindowsInspectorTelemetry : IDisposable
         var consumers = processDedicated.Keys.Concat(processShared.Keys).Concat(engines.Keys).Distinct()
             .Select(key => new GpuConsumer(key.Pid, key.Adapter, Bytes(processDedicated, key), Bytes(processShared, key),
                 engines.TryGetValue(key, out var load) ? Math.Min(100, load) : null)).ToArray();
+        double? ownedLoad = ownedPids is null || hardwareEngines.Count == 0 ? null
+            : Math.Min(100, ownedEngines.Values.DefaultIfEmpty().Max());
         return new(new InspectorSample(now, memoryValid ? (long)status.AvailablePhysical : null,
-            memoryValid ? (long)status.TotalPhysical : null, cpu, gpus), consumers);
+            memoryValid ? (long)status.TotalPhysical : null, cpu, gpus), consumers, ownedLoad);
     }
 
     private static long? Bytes(Dictionary<(int Pid, string Adapter), double> values, (int, string) key) =>
         values.TryGetValue(key, out var bytes) && bytes <= long.MaxValue ? (long)bytes : null;
 
     private Dictionary<(int Pid, string Adapter), double> Aggregate(string metric, bool perProcess,
-        Dictionary<(string Adapter, string Engine), double>? hardwareEngines = null)
+        Action<string, string, int, double>? recordEngine = null)
     {
         var result = new Dictionary<(int, string), double>();
         if (!_counters.TryGetValue(metric, out var counter)) return result;
@@ -146,16 +158,12 @@ internal sealed partial class WindowsInspectorTelemetry : IDisposable
                 if (perProcess && !int.TryParse(PidPattern().Match(instance).Groups[1].Value, out pid)) continue;
                 var key = (pid, adapter.Value.ToLowerInvariant());
                 var old = result.GetValueOrDefault(key);
-                result[key] = hardwareEngines is null ? old + item.Value : Math.Max(old, item.Value);
-                if (hardwareEngines is not null)
+                result[key] = recordEngine is null ? old + item.Value : Math.Max(old, item.Value);
+                if (recordEngine is not null)
                 {
                     var engine = EnginePattern().Match(instance, adapter.Index + adapter.Length);
                     if (engine.Success)
-                    {
-                        var address = (key.Item2, engine.Value.ToLowerInvariant());
-                        // Sum callers of the same hardware engine. Report the busiest engine on each GPU.
-                        hardwareEngines[address] = hardwareEngines.GetValueOrDefault(address) + item.Value;
-                    }
+                        recordEngine(key.Item2, engine.Value.ToLowerInvariant(), pid, item.Value);
                 }
             }
             return result;

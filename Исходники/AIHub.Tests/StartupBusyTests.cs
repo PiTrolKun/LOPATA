@@ -10,6 +10,34 @@ namespace AIHub.Tests;
 public sealed class StartupBusyTests
 {
     [TestMethod]
+    public Task TerminalShowsInterleavedStepsInOneJournal() => ScenarioNavigationTests.Sta(() =>
+    {
+        var terminal = new StartupTerminalControl();
+        terminal.Configure(key => key);
+        terminal.ApplyTheme(true);
+        terminal.Report("Engines", StartupStepState.Running, 64, "640 of 1000");
+        terminal.Report("Archive", StartupStepState.Running, 25, "1 of 4");
+        terminal.Report("Engines", StartupStepState.Completed, 88, "Audit completed");
+        terminal.Report("Archive", StartupStepState.Failed, 25, "Archive unavailable");
+
+        var events = (System.Windows.Controls.ItemsControl)terminal.FindName("HistoryList");
+        Assert.IsNull(terminal.FindName("StepsList"));
+        Assert.AreEqual(4, events.Items.Count);
+        var first = events.Items[0];
+        var completed = events.Items[2];
+        var failed = events.Items[3];
+        Assert.AreEqual("64%", first.GetType().GetProperty("PercentText")!.GetValue(first));
+        Assert.AreEqual("100%", completed.GetType().GetProperty("PercentText")!.GetValue(completed));
+        Assert.AreEqual("25%", failed.GetType().GetProperty("PercentText")!.GetValue(failed));
+        Assert.AreEqual("Archive unavailable", failed.GetType().GetProperty("Detail")!.GetValue(failed));
+        terminal.ShowSummary("Startup.Terminal.WithErrors", offerRecovery: true);
+        Assert.AreEqual(Visibility.Visible, ((FrameworkElement)terminal.FindName("RecoveryActions")).Visibility);
+        terminal.ShowSummary("Startup.Terminal.Preparing");
+        Assert.AreEqual(Visibility.Collapsed, ((FrameworkElement)terminal.FindName("RecoveryActions")).Visibility);
+        Assert.AreEqual(4, events.Items.Count);
+    });
+
+    [TestMethod]
     public Task BusyRingAnimatesWhileWorkerRunsAndStopsWhenHidden() => ScenarioNavigationTests.Sta(() =>
     {
         var localization = new LocalizationService(); localization.Load("ru");

@@ -1,0 +1,109 @@
+<UserControl x:Class="AIHub.Controls.HeaderResourceMonitor"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="{DynamicResource TextPrimaryBrush}"
+             Background="Transparent">
+    <UserControl.Resources>
+        <Style x:Key="ResourceCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="Padding" Value="5,1"/>
+            <Setter Property="Height" Value="36"/>
+        </Style>
+        <DataTemplate x:Key="ResourceMetric">
+            <Border x:Name="Card" Style="{StaticResource ResourceCard}" Width="{Binding Width}" ClipToBounds="True"
+                    AutomationProperties.Name="{Binding Accessibility}" ToolTip="{Binding Accessibility}">
+                <Grid VerticalAlignment="Center">
+                    <StackPanel x:Name="SingleValue">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{Binding Icon}" Width="11" Height="11" Stretch="Uniform" StrokeThickness="1.2"
+                                  Stroke="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,3,0"/>
+                            <TextBlock Text="{Binding Label}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Value}" FontSize="12" FontWeight="SemiBold"/>
+                    </StackPanel>
+                    <Grid x:Name="NetworkValues" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="↓" FontSize="11" Foreground="{DynamicResource AccentBrush}"/>
+                        <TextBlock Grid.Row="1" Text="↑" FontSize="11" Foreground="{DynamicResource AccentBrush}"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="11" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Secondary}" FontSize="11" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </Grid>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding EndsGroup}" Value="True">
+                    <Setter TargetName="Card" Property="Margin" Value="0,0,10,0"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsNetwork}" Value="True">
+                    <Setter TargetName="SingleValue" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="NetworkValues" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+    <Grid VerticalAlignment="Center" ClipToBounds="True">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="DiskColumn" Width="118"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Border Style="{StaticResource ResourceCard}">
+            <ScrollViewer x:Name="DiskScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
+                          Height="32" PreviewMouseWheel="DiskScroll_MouseWheel" Focusable="False"
+                          AutomationProperties.AutomationId="Resources.Disks">
+                <ItemsControl x:Name="Disks">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}" Height="16" FontSize="11" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" AutomationProperties.Name="{Binding}"/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Border>
+        <Button Grid.Column="1" Width="59" Height="36" Margin="0,0,4,0" Cursor="Hand"
+                Click="ScopeButton_Click" AutomationProperties.AutomationId="Resources.ToggleScope"
+                AutomationProperties.Name="{Binding Text, ElementName=ScopeLabel}">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="ScopeCard" Style="{StaticResource ResourceCard}" Margin="0">
+                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="ScopeCard" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="ScopeCard" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+            <TextBlock x:Name="ScopeLabel" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
+                       TextAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold"
+                       AutomationProperties.AutomationId="Resources.Scope"/>
+        </Button>
+        <ScrollViewer x:Name="MetricScroll" Grid.Column="2" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Hidden"
+                      Height="36" PreviewMouseWheel="MetricScroll_MouseWheel" Focusable="False"
+                      AutomationProperties.AutomationId="Resources.Metrics">
+            <ItemsControl x:Name="Metrics" ItemTemplate="{StaticResource ResourceMetric}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

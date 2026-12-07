@@ -11,3 +11,8 @@ namespace Lopata.Updates;
 internal partial class UpdateJsonContext : JsonSerializerContext
 {
 }
+
+[JsonSerializable(typeof(JsonElement))]
+internal partial class ReleasePageJsonContext : JsonSerializerContext
+{
+}

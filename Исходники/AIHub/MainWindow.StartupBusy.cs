@@ -12,6 +12,7 @@ public partial class MainWindow
     private void BeginPreparationBusy()
     {
         _preparationBusyCount++;
+        if (_startupTerminalRunning) return;
         StartupBusyOverlay.Message = L("Startup.Checking");
         StartupBusyOverlay.Visibility = Visibility.Visible;
     }
@@ -20,40 +21,6 @@ public partial class MainWindow
     {
         if (--_preparationBusyCount == 0)
             StartupBusyOverlay.Visibility = Visibility.Collapsed;
-    }
-
-    private async Task InitializeStartupChecksAsync()
-    {
-        BeginPreparationBusy();
-        var elapsed = System.Diagnostics.Stopwatch.StartNew();
-        OwnedProcessRegistry.Log("startup_check_started", "StartupPreparation");
-        try
-        {
-            // Render a first frame before checks; hidden tray launches stay hidden.
-            await Dispatcher.Yield(DispatcherPriority.Background);
-            OwnedProcessRegistry.Log("startup_check_started", "ComputerPassport");
-            var fullAudit = ComponentAudit.Enabled;
-            var passport = await Task.Run(() => _computerPassportService.ForStartup(fullAudit), _backgroundLifetime.Token);
-            OwnedProcessRegistry.Log("startup_check_finished", "ComputerPassport", detail: $"elapsedMs={elapsed.ElapsedMilliseconds}");
-            if (_backgroundLifetime.IsCancellationRequested || _processShutdownPending || _processShutdownComplete) return;
-            _lastPassport = passport;
-            SavePassportState(passport);
-            UpdateComputerPassportStep(passport);
-            UpdateWelcomeStatus();
-            if (!IsVisible || await EnsureIslandMusicVoiceAsync())
-                await EvaluateCoreModelOnStartupAsync();
-        }
-        catch (OperationCanceledException) when (_backgroundLifetime.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            OwnedProcessRegistry.Log("startup_check_failed", "StartupPreparation", detail: error.GetType().Name);
-            StatusText.Text = L("Status.PassportMissing");
-        }
-        finally
-        {
-            OwnedProcessRegistry.Log("startup_check_finished", "StartupPreparation", detail: $"elapsedMs={elapsed.ElapsedMilliseconds}");
-            EndPreparationBusy();
-        }
     }
 
     private Task<bool>? _islandVoicePreparation;
@@ -84,15 +51,26 @@ public partial class MainWindow
                 && Services.Dictation.DictationComponents.HasAcknowledgement) return true;
 
             _islandVoicePreparing = true;
-            StartupBusyOverlay.Message = L("Island.VoicePreparing");
+            if (!_startupTerminalRunning) StartupBusyOverlay.Message = L("Island.VoicePreparing");
             await Dispatcher.Yield(DispatcherPriority.Background);
             await ComponentLicenseGate.EnsureAsync(Services.Dictation.DictationComponents.TermsId, token);
+            var voicePhase = 0;
+            var phaseLabel = L("Startup.Terminal.VoiceRecognition");
+            var lastProgress = -10;
             void ReportProgress(long downloaded, long total)
             {
                 if (!_islandVoicePreparing) return;
-                StartupBusyOverlay.Message = total > 0
-                    ? LF("Island.VoicePrepareProgress", Math.Clamp(100d * downloaded / total, 0, 100))
-                    : L("Island.VoicePreparing");
+                var percent = total > 0 ? (int)Math.Clamp(100d * downloaded / total, 0, 100) : 0;
+                if (!_startupTerminalRunning)
+                {
+                    StartupBusyOverlay.Message = total > 0 ? LF("Island.VoicePrepareProgress", percent) : L("Island.VoicePreparing");
+                    return;
+                }
+                var overall = (voicePhase * 100 + percent) / 3;
+                if (overall - lastProgress < 4) return;
+                lastProgress = overall;
+                StartupReport("Voice", Controls.StartupStepState.Running, overall,
+                    "VoiceDownloading", phaseLabel, FormatBytes(downloaded), FormatBytes(total));
             }
             var progress = new Progress<Models.ComponentDownloadProgress>(update =>
                 ReportProgress(update.DownloadedBytes, update.TotalBytes));
@@ -101,11 +79,15 @@ public partial class MainWindow
             if (!Services.Dictation.DictationComponents.IsInstalled(_componentManager))
                 throw new System.IO.InvalidDataException("The Island voice model is incomplete.");
 
+            voicePhase = 1;
+            phaseLabel = L("Startup.Terminal.VoiceRuntime");
             if (!cpuPrepared)
                 await _componentManager.DownloadAndInstallAsync(HardwareRuntimeCatalog.PythonCpuId, progress, token);
             if (!ManagedPythonRuntime.HasCpu)
                 throw new System.IO.InvalidDataException("The Island voice Python runtime is incomplete.");
 
+            voicePhase = 2;
+            phaseLabel = L("Startup.Terminal.VoiceSynthesis");
             if (!kittenPrepared)
             {
                 var voice = VideoNarratorCatalog.KittenMini;

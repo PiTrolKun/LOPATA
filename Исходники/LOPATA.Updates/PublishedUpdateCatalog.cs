@@ -214,7 +214,8 @@ public sealed class PublishedUpdateCatalog(HttpClient http, IReadOnlyDictionary<
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
         response.EnsureSuccessStatusCode();
         await using var input = await response.Content.ReadAsStreamAsync(token);
-        await foreach (var release in JsonSerializer.DeserializeAsyncEnumerable<JsonElement>(input, cancellationToken: token))
+        await foreach (var release in JsonSerializer.DeserializeAsyncEnumerable(input, ReleasePageJsonContext.Default.JsonElement,
+            cancellationToken: token))
             yield return release;
     }
 

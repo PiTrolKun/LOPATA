@@ -1,0 +1,20 @@
+Дополнительный компонент ЛОПАТЫ · температура ЦП
+Optional LOPATA component · CPU temperature
+
+Продолжая, вы подтверждаете ознакомление с условиями ниже и разрешаете установку службы датчика. Если требуется, установщик добавит подписанный драйвер PawnIO 2.2.0. Служба считывает температуру ЦП и передаёт показание ЛОПАТЕ на этом ПК.
+
+By continuing, you acknowledge the terms below and authorize installation of the sensor service. If needed, setup installs the signed PawnIO 2.2.0 driver. The service measures CPU temperature and gives the reading to LOPATA on this PC.
+
+PawnIO 2.2.0 · namazso · Official signed edition
+https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0
+https://github.com/namazso/PawnIO.Modules/wiki/Using-PawnIO-Modules
+https://pawnio.eu/
+
+Statements from the unmodified official installer:
+
+PawnIO is provided "as is" without warranty of any kind, either express or implied. Use at your own risk. The authors are not liable for any damages arising from the use of this software.
+This installer can be redistributed unmodified.
+
+LibreHardwareMonitorLib 0.9.6
+https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6
+The original license and third-party notices follow.

@@ -9,6 +9,15 @@ namespace AIHub.Services;
 public sealed partial class EngineSetService
 {
     public int MaximumParallelConnections { get; set; }
+
+    internal async Task<FirstLaunchPart[]> InspectFirstLaunchDownloadsAsync(CancellationToken token)
+    {
+        var installed = (await GetInstalledAsync(token)).ToHashSet(StringComparer.Ordinal);
+        return _catalog.Sets.Select(set => new FirstLaunchPart(
+            FirstLaunchFullCatalog.EngineSetPrefix + set.Id, "LOPATA · Engine Set " + set.Id, "github.com",
+            set.DownloadBytes, set.InstalledBytes, _cacheRoot, _installedRoot, installed.Contains(set.Id), Estimated: true)).ToArray();
+    }
+
     public async Task DownloadAsync(string id, IProgress<ManagedModelDownloadProgress>? progress = null,
         CancellationToken ct = default)
     {

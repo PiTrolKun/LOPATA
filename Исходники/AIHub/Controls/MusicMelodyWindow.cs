@@ -153,11 +153,11 @@ public sealed class MusicMelodyWindow : Window
         Edit(() => _editor.Set(MusicMidiFile.ReadProject(dialog.FileName) with { Enabled = false }));
     }
     private void Export() {
-        SyncTempo(); var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "MIDI|*.mid", FileName = "Melody.mid", AddExtension = true };
+        SyncTempo(); var dialog = new Microsoft.Win32.SaveFileDialog { InitialDirectory = AIHub.Services.ResultPaths.Preferred(AIHub.Models.ResultKind.Music), Filter = "MIDI|*.mid", FileName = "Melody.mid", AddExtension = true };
         if (dialog.ShowDialog(this) == true) { SaveUserMelody(dialog.FileName,_editor.Current,false); _status.Text = L("Saved"); }
     }
     private void SaveProject() {
-        SyncTempo(); var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "LOPATA Melody|*.lopata-melody.json", FileName = "Melody.lopata-melody.json" };
+        SyncTempo(); var dialog = new Microsoft.Win32.SaveFileDialog { InitialDirectory = AIHub.Services.ResultPaths.Preferred(AIHub.Models.ResultKind.Music), Filter = "LOPATA Melody|*.lopata-melody.json", FileName = "Melody.lopata-melody.json" };
         if (dialog.ShowDialog(this) == true) { SaveUserMelody(dialog.FileName,_editor.Current with { Enabled = _enabled.IsChecked == true },true); _status.Text = L("Saved"); }
     }
     internal static void SaveUserMelody(string path, MusicMelody melody, bool project)

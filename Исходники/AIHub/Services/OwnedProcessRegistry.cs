@@ -109,6 +109,18 @@ public sealed class OwnedProcessRegistry : IDisposable
         }
     }
 
+    internal HashSet<int> GetResourceProcessIds()
+    {
+        var result = new HashSet<int> { Environment.ProcessId };
+        lock (_gate)
+            foreach (var (pid, entry) in _entries)
+            {
+                if (!entry.Monitor.HasExited) result.Add(pid);
+                entry.Job.CollectProcessIds(result);
+            }
+        return result;
+    }
+
     public IReadOnlyList<Snapshot> GetSnapshot()
     {
         lock (_gate)

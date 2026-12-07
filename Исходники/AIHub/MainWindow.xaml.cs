@@ -17,6 +17,8 @@ using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 using Media = System.Windows.Media;
 
+using StartupStepState = AIHub.Controls.StartupStepState;
+
 namespace AIHub;
 
 public partial class MainWindow : Window
@@ -123,6 +125,8 @@ public partial class MainWindow : Window
         _executorWorkflowService.CheckpointChanged += ExecutorWorkflowService_CheckpointChanged;
         _choiceScenarioOrchestrator = new ChoiceScenarioOrchestrator(_choiceScenarioService);
         InitializeComponent();
+        SizeChanged += (_, args) => HeaderBrandText.MaxWidth = args.NewSize.Width < 980 ? 115
+            : args.NewSize.Width < 1120 ? 175 : 300;
         StartupMark("xaml");
         Title = $"{ProductBrand.WindowsName} {GetAppVersion()}";
         _profileBlinkTimer.Interval = TimeSpan.FromMilliseconds(760);
@@ -156,13 +160,15 @@ public partial class MainWindow : Window
         ChoiceSessionFilesItemsControl.ItemsSource = _sessionFileCards;
         ExecutorSessionFilesItemsControl.ItemsSource = _sessionFileCards;
         InitializeAppData();
+        ResourcesHeader.Configure(() => _storageSettings.Models.Locations.Select(location => location.Path)
+            .Concat(_storageSettings.Results.Locations.Select(location => location.Path))
+            .Concat(_storageSettings.ResultFolders.Values), L);
         StartupMark("app-data");
         InitializeImageInput();
         InitializeComponentCatalogUi();
         InitializeManagedModelsUi();
         StartupMark("component-model-ui");
-        RefreshPreviousSessions();
-        StartupMark("previous-sessions");
+        InitializeStartupTerminal();
         LoadCoreVoiceSettingsIntoControls();
         StartupMark("core-voice-settings");
         LoadCoreAutonomySettingsIntoControls();
@@ -172,11 +178,9 @@ public partial class MainWindow : Window
         LoadInterfaceSettingsIntoControls();
         StartupMark("sessions-settings");
         UpdateCoreVoiceControls();
-        _ = RefreshModelCatalogOnStartupAsync();
         UpdatePrimaryActionButton();
         InitializeApplicationUpdates();
         InitializeVoiceNotifications();
-        InitializeSettingsWorkspace();
         Activated += (_, _) => RefreshSavedIslandSettings();
         InitializeScreenCapture();
         InitializeApplicationTray();
@@ -218,40 +222,34 @@ public partial class MainWindow : Window
     {
         _isDarkTheme = !_isDarkTheme;
         ApplyTheme();
+        StartupTerminal.ApplyTheme(_isDarkTheme);
         ApplySettingsWorkspaceLocalization();
     }
 
     private async void PrimaryActionButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_storageConfigurationError is not null) { OpenSetupWindow(regeneratePassport: false); return; }
-        if (!_engineSetsInitialized) { StatusText.Text = L("EngineSets.Working"); return; }
+        if (_storageConfigurationError is not null || _setupStateError is not null)
+        {
+            OpenSetupWindow(regeneratePassport: false);
+            return;
+        }
+        if (!_engineSetsInitialized)
+        {
+            StatusText.Text = L("EngineSets.Working");
+            await RetryStartupReadinessAsync();
+            return;
+        }
+        if (_startupReadiness is { IsCompleted: false }) return;
         try { await ComponentLicenseGate.EnsureAsync("basic", CancellationToken.None); }
         catch (OperationCanceledException) { return; }
-        if (!await EnsureIslandMusicVoiceAsync()) return;
         if (_appState.HasCompletedSetup)
         {
-            var coreModelCheck = _coreModelManager.Check(_storageSettings);
-            if (coreModelCheck.Availability != CoreModelAvailability.Installed)
-            {
-                ShowCoreModelPrompt(coreModelCheck);
-                return;
-            }
-
-            if (!IsHardwareRuntimeCheckCurrent() && !await CheckHardwareRuntimePromptAsync()) return;
-
-            if (!_userProfile.IsComplete())
-            {
-                ShowProfileReminderPage();
-                StatusText.Text = L("Status.ProfileReminderOpened");
-                return;
-            }
-
             ShowWorkStartPage();
             StatusText.Text = L("Status.WorkStartOpened");
             return;
         }
 
-        OpenSetupWindow(regeneratePassport: false);
+        OpenFirstLaunchWizard();
     }
 
     private void ReconfigureButton_Click(object sender, RoutedEventArgs e)
@@ -267,6 +265,7 @@ public partial class MainWindow : Window
         SetBrush("BrandBackdropBrush", _isDarkTheme ? "#00000000" : "#DBD7D7");
         SetBrush("LineBrush", _isDarkTheme ? "#2D374B" : "#DADDE3");
         SetBrush("TextPrimaryBrush", _isDarkTheme ? "#F8FAFC" : "#1F1F1F");
+        SetBrush("FirstLaunchDownloadAllBrush", _isDarkTheme ? "#FF5555" : "#B91C1C");
         SetBrush("KaraokeChangeBrush", _isDarkTheme ? "#83AA88" : "#3D7046");
         SetBrush("KaraokePlaybackBrush", _isDarkTheme ? "#E27979" : "#AB3D43");
         SetBrush("ChatUserTextBrush", _isDarkTheme ? "#93C5FD" : "#1D4ED8");
@@ -555,6 +554,7 @@ public partial class MainWindow : Window
         ComponentLicensesButton.Content = L("licenses.title");
         HeaderProductNameText.Text = L("App.ProductName");
         HeaderSubtitleText.Text = L("App.Subtitle");
+        ResourcesHeader.RefreshLanguage();
         ProfileButton.ToolTip = L("Header.ProfileTooltip");
         LocalizeEmergencyStop();
         RefreshChatSpeechHeader();
@@ -1107,7 +1107,6 @@ public partial class MainWindow : Window
             LoadProfileIntoControls();
             UpdateProfileButtonState();
             StartCoreSessionLog();
-            _ = InitializeUserContextAsync();
             LoadStorageSettingsIntoControls();
             UpdateStorageSteps();
             if (SetupConfigurationMessage() is { } message) StatusText.Text = message;
@@ -1187,7 +1186,6 @@ public partial class MainWindow : Window
 
     private async Task RefreshModelCatalogOnStartupAsync()
     {
-        await Task.Yield();
         try
         {
             _coreSessionLog?.Write("catalog_startup_sync_started", new
@@ -1197,13 +1195,23 @@ public partial class MainWindow : Window
             });
             var result = await _catalogStartupService.SynchronizeIfDueAsync(_catalogStartupCts.Token);
             _coreSessionLog?.Write("catalog_startup_sync_finished", result);
+            if (result.Status == "updated")
+                StartupReport("Catalog", StartupStepState.Completed, 100,
+                    "CatalogUpdated", result.TrackedRepositoryCount, result.UpdatedCount, result.AddedCount);
+            else if (result.Status == "failed_preserved")
+                StartupReport("Catalog", StartupStepState.Failed, 0, "CatalogFailed");
+            else
+                StartupReport("Catalog", StartupStepState.Skipped, 0,
+                    result.Status == "skipped_fresh" ? "CatalogFresh" : "CatalogNoSeed");
         }
         catch (OperationCanceledException)
         {
             _coreSessionLog?.Write("catalog_startup_sync_cancelled");
+            StartupReport("Catalog", StartupStepState.Cancelled, 0, "Cancelled");
         }
         catch (Exception ex)
         {
+            StartupReport("Catalog", StartupStepState.Failed, 0, "CatalogFailed");
             _coreSessionLog?.Write("catalog_startup_sync_error", new
             {
                 ErrorType = ex.GetType().FullName,
@@ -1342,11 +1350,6 @@ public partial class MainWindow : Window
             ? LF("Status.StorageSavedComplete", AppDataPaths.StorageSettingsPath)
             : L("Status.StorageSavedIncomplete");
 
-        if (_appState.HasCompletedSetup)
-        {
-            _isCoreModelPromptPostponed = false;
-            EvaluateCoreModelAfterStorageSave();
-        }
     }
 
     private void BackToStartButton_Click(object sender, RoutedEventArgs e)
@@ -1711,7 +1714,7 @@ public partial class MainWindow : Window
 
     private void PreviousWorkExpander_Expanded(object sender, RoutedEventArgs e)
     {
-        RefreshPreviousSessions();
+        if (_startupArchive is not { IsCompleted: false }) RefreshPreviousSessions();
         StatusText.Text = L("Status.PreviousWorkExpanded");
     }
 
@@ -1722,11 +1725,7 @@ public partial class MainWindow : Window
 
     private void RefreshPreviousSessions()
     {
-        var selectedIds = _previousSessionCards
-            .Where(card => card.IsSelected)
-            .Select(card => card.Session.SessionId)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        _previousSessionCards.Clear();
+        _archiveRevision++;
         IReadOnlyList<ResumableScenarioSession> sessions;
         try
         {
@@ -1737,6 +1736,17 @@ public partial class MainWindow : Window
             sessions = [];
         }
 
+        ApplyPreviousSessions(sessions);
+    }
+
+    private void ApplyPreviousSessions(IReadOnlyList<ResumableScenarioSession> sessions,
+        IReadOnlySet<string>? missingExecutors = null)
+    {
+        var selectedIds = _previousSessionCards
+            .Where(card => card.IsSelected)
+            .Select(card => card.Session.SessionId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _previousSessionCards.Clear();
         var culture = _appSettings.LanguageCode.StartsWith("ru", StringComparison.OrdinalIgnoreCase)
             ? CultureInfo.GetCultureInfo("ru-RU")
             : CultureInfo.GetCultureInfo("en-US");
@@ -1744,8 +1754,8 @@ public partial class MainWindow : Window
         foreach (var session in sessions)
         {
             var canResume = session.Status != ResumableSessionStatuses.Unavailable;
-            var requiresDownload = HasExecutorSelection(session)
-                && executorLookup.Find(session) is null;
+            var requiresDownload = missingExecutors?.Contains(session.SessionId)
+                ?? (HasExecutorSelection(session) && executorLookup.Find(session) is null);
             _previousSessionCards.Add(new ResumableSessionCardViewModel
             {
                 Session = session,
@@ -2243,9 +2253,9 @@ public partial class MainWindow : Window
 
     private void UpdatePrimaryActionButton()
     {
-        PrimaryActionButton.Content = _appState.HasCompletedSetup
-            ? L("Home.StartWork")
-            : L("Home.StartSetup");
+        var requiresRecovery = _storageConfigurationError is not null || _setupStateError is not null;
+        PrimaryActionButton.Content = L(requiresRecovery ? "Home.RecoverSetup"
+            : _appState.HasCompletedSetup ? "Home.StartWork" : "Home.StartSetup");
         ReconfigureButton.Content = L("Home.Reconfigure");
     }
 
@@ -2262,29 +2272,46 @@ public partial class MainWindow : Window
 
     private async Task EvaluateCoreModelOnStartupAsync()
     {
-        if (_storageConfigurationError is not null) return;
-        var result = await Task.Run(() => _coreModelManager.Check(_storageSettings), _backgroundLifetime.Token);
-        if (_backgroundLifetime.IsCancellationRequested || _processShutdownPending || _processShutdownComplete) return;
-        _lastCoreModelCheck = result;
-        if (result.Availability != CoreModelAvailability.Installed && !_isCoreModelPromptPostponed)
+        if (_storageConfigurationError is not null)
         {
-            ShowCoreModelPrompt(result);
+            StartupReport("Models", StartupStepState.Skipped, 0, "ModelsStorageError");
+            StartupReport("Hardware", StartupStepState.Skipped, 0, "ModelsDeferred");
             return;
         }
 
-        var rerankerInstalled = result.Availability == CoreModelAvailability.Installed
-            && await Task.Run(() => _toolModelManager.IsRerankerInstalled(_storageSettings), _backgroundLifetime.Token);
+        StartupReport("Models", StartupStepState.Running, 0, "ModelsChecking");
+        var result = await Task.Run(() => _coreModelManager.Check(_storageSettings), _backgroundLifetime.Token);
         if (_backgroundLifetime.IsCancellationRequested || _processShutdownPending || _processShutdownComplete) return;
-        if (result.Availability == CoreModelAvailability.Installed
-            && !rerankerInstalled
-            && !_isCoreModelPromptPostponed)
+        _lastCoreModelCheck = result;
+        if (result.Availability != CoreModelAvailability.Installed)
         {
-            ShowRerankerModelPrompt();
+            StartupReport("Models", StartupStepState.Skipped, 50, "ModelsNeedsAction", BuildCoreModelPromptText(result));
+            StartupReport("Hardware", StartupStepState.Skipped, 0, "ModelsDeferred");
+            if (!_isCoreModelPromptPostponed) ShowCoreModelPrompt(result);
+            return;
         }
-        else if (result.Availability == CoreModelAvailability.Installed && !_isCoreModelPromptPostponed)
+
+        StartupReport("Models", StartupStepState.Running, 50, "ModelsReranker");
+        var rerankerInstalled = await Task.Run(() => _toolModelManager.IsRerankerInstalled(_storageSettings), _backgroundLifetime.Token);
+        if (_backgroundLifetime.IsCancellationRequested || _processShutdownPending || _processShutdownComplete) return;
+        StartupReport("Models", StartupStepState.Completed, 100,
+            rerankerInstalled ? "ModelsReady" : "ModelsRerankerMissing", ToolModelManager.RerankerDisplayName);
+        if (!rerankerInstalled || _isCoreModelPromptPostponed)
         {
-            await CheckHardwareRuntimePromptAsync(_lastPassport);
+            if (!_isCoreModelPromptPostponed) ShowRerankerModelPrompt();
+            StartupReport("Hardware", StartupStepState.Skipped, 0, "ModelsDeferred");
+            return;
         }
+
+        StartupReport("Hardware", StartupStepState.Running, 0, "HardwareChecking");
+        var hardwareReady = await CheckHardwareRuntimePromptAsync(_lastPassport);
+        if (hardwareReady)
+            StartupReport("Hardware", StartupStepState.Completed, 100, "HardwareReady");
+        else if (_hardwareRuntimePlan is { } plan)
+            StartupReport("Hardware", StartupStepState.Skipped, 0, "HardwareNeedsAction",
+                string.Join(", ", plan.Items.Where(item => !item.AlreadyAvailable).Select(item => item.Name)));
+        else
+            StartupReport("Hardware", StartupStepState.Failed, 0, "HardwareFailed");
     }
 
     private void EvaluateCoreModelAfterStorageSave()
@@ -2574,6 +2601,7 @@ public partial class MainWindow : Window
 
     private void ShowSettingsPage()
     {
+        if (_settingsCards is null) InitializeSettingsWorkspace();
         RefreshSavedIslandSettings();
         if (SettingsPage.Visibility != Visibility.Visible)
         {
@@ -2664,6 +2692,12 @@ public partial class MainWindow : Window
 
     private void StartChoiceScenario()
     {
+        var coreModel = _coreModelManager.Check(_storageSettings);
+        if (coreModel.Availability != CoreModelAvailability.Installed)
+        {
+            ShowCoreModelPrompt(coreModel);
+            return;
+        }
         if (!HideImageAnalysisPages()) return;
         PauseActiveSession("new_scenario_started");
         _choiceScenarioLog?.Write("scenario_session_end", new { Reason = "restart" });
@@ -5609,16 +5643,15 @@ public partial class MainWindow : Window
 
     private void RefreshStorageLists()
     {
-        RefreshLocationList(ModelsLocationList, _storageSettings.Models, showLimits: false);
+        RefreshLocationList(ModelsLocationList, _storageSettings.Models);
         RefreshLocationList(ResultsLocationList, _storageSettings.Results);
     }
 
-    private void RefreshLocationList(System.Windows.Controls.ListBox listBox, StorageCategorySettings category, bool showLimits = true)
+    private void RefreshLocationList(System.Windows.Controls.ListBox listBox, StorageCategorySettings category)
     {
         var selectedIndex = listBox.SelectedIndex;
         listBox.ItemsSource = category.Locations
-            .Select((location, index) => showLimits ? LF("Storage.ListItem", index + 1, location.Path, FormatGbForText(location.LimitGb))
-                : LF("ModelStorage.ListItem", index + 1, location.Path))
+            .Select((location, index) => LF("ModelStorage.ListItem", index + 1, location.Path))
             .ToList();
 
         if (selectedIndex >= 0 && selectedIndex < category.Locations.Count)
@@ -5734,11 +5767,11 @@ public partial class MainWindow : Window
 
     private void UpdateStorageSteps()
     {
-        ModelsStorageStepText.Text = BuildStorageSummary(_storageSettings.Models, L("Home.ModelsStorageEmpty"), showLimits: false);
+        ModelsStorageStepText.Text = BuildStorageSummary(_storageSettings.Models, L("Home.ModelsStorageEmpty"));
         ResultsStorageStepText.Text = BuildStorageSummary(_storageSettings.Results, L("Home.ResultsStorageEmpty"));
     }
 
-    private string BuildStorageSummary(StorageCategorySettings category, string emptyText, bool showLimits = true)
+    private string BuildStorageSummary(StorageCategorySettings category, string emptyText)
     {
         if (category.Locations.Count == 0)
         {
@@ -5757,19 +5790,7 @@ public partial class MainWindow : Window
             additionalText += LF("Storage.SummaryHidden", hiddenCount);
         }
 
-        if (!showLimits) return LF("ModelStorage.Summary", category.Locations.Count, defaultPath, additionalText);
-
-        var overflowText = category.AllowTemporaryOverflow
-            ? $"+{FormatGbForText(category.TemporaryOverflowGb)} {L("Units.Gb")}"
-            : L("Storage.OverflowOff");
-
-        return LF(
-            "Storage.SummaryConfigured",
-            category.Locations.Count,
-            defaultPath,
-            additionalText,
-            FormatGbForText(category.TotalLimitGb),
-            overflowText);
+        return LF("ModelStorage.Summary", category.Locations.Count, defaultPath, additionalText);
     }
 
     private static double ParseGb(string text)
