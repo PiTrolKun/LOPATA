@@ -185,7 +185,7 @@ public sealed partial class SongClipControl:UserControl
             if(restored is null&&OwnOperationState is {} own&&ApplicationBackgroundOperations.Current is {} c){if(CanResume(own)){await c.RetryPausedRetirementAsync(ApplicationBackgroundOperations.RetireModelsAsync);await c.ResumeAsync(own.Id,ApplicationBackgroundOperations.ExitToken);}return;}
             await StartCoreAsync(restoredAttempt,restored,token);
         }
-        catch(Exception error){_status.Text=FormatEngineProgress(error.Message);}
+        catch(Exception error){_status.Text=FormatEngineFailure(error);}
     }
     private async Task StartCoreAsync(SongClipAttempt? restoredAttempt,BackgroundOperationState? restored,CancellationToken token)
     {
@@ -240,11 +240,16 @@ public sealed partial class SongClipControl:UserControl
                     }
                     return published;
                 },_cancel.Token,restored,historyProjectName: _project.Name);
-            if(!_project.Results.Any(r=>r.Id==result.Id))_project.Results.Add(result);_project.PendingAttemptId="";_store.Save(_project);_store.ReleasePublished(_project.Id, result);_stage=_l("SongClip.Complete");_fraction=1;
+            if (!_project.Results.Any(r => r.Id == result.Id)) _project.Results.Add(result);
+            _project.PendingAttemptId = "";
+            _store.Save(_project);
+            await Task.Run(() => _store.ReleasePublished(attempt.ProjectId, result));
+            _stage = _l("SongClip.Complete");
+            _fraction = 1;
         }catch(OperationCanceledException){if(_stopRequested){_project.PendingAttemptId="";_store.Save(_project);}_stage=_l("SongClip.Canceled");}
         catch(AIHub.Services.VideoPreparation.VideoStructuredContextException error)
         {_stage=string.Format(System.Globalization.CultureInfo.CurrentCulture,_l("SongClip.PlanningContextSize"),error.RequiredTokens,error.Capacity);}
-        catch(Exception error){_stage=FormatEngineProgress(error.Message);}
+        catch(Exception error){_stage=FormatEngineFailure(error);}
         finally{_progressTimer.Stop();FlushGenerationProgress(preserveStage:true);EndLivePreview();_busy=false;SetInputs(true);_clock.Stop();_cancel.Dispose();_cancel=null;LoadFields();UpdateStatus();}
     }
     public async Task ResumeAsync(BackgroundOperationState state,CancellationToken token)

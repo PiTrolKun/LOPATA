@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Globalization;
 using System.Text.Json;
 using AIHub.Models;
+using AIHub.Services;
 using AIHub.Services.SongClip;
 using CheckBox = System.Windows.Controls.CheckBox;
 using ComboBox = System.Windows.Controls.ComboBox;
@@ -161,6 +162,9 @@ public sealed partial class SongClipControl
         InfiniteTalkRunner.ModelId => "InfiniteTalk · Wan2.1",
         _ => model
     };
+
+    private string FormatEngineFailure(Exception error) =>
+        WorkspaceCapacityException.Find(error)?.Localize(_l) ?? FormatEngineProgress(error.Message);
 
     private string FormatEngineProgress(string message)
     {

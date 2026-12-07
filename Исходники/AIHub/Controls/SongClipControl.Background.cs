@@ -81,6 +81,6 @@ public sealed partial class SongClipControl
             }
             else if (controller.State?.Id == own.Id) await controller.PauseAsync();
         }
-        catch (Exception error) { _status.Text = FormatEngineProgress(error.Message); }
+        catch (Exception error) { _status.Text = FormatEngineFailure(error); }
     }
 }

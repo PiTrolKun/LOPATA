@@ -75,6 +75,6 @@ public sealed partial class SongClipControl
             await SongClipKandinskyExport.SaveAsync(source, dialog.FileName, ApplicationBackgroundOperations.ExitToken);
             _status.Text = _l("SongClip.Saved");
         }
-        catch (Exception error) { _status.Text = FormatEngineProgress(error.Message); }
+        catch (Exception error) { _status.Text = FormatEngineFailure(error); }
     }
 }

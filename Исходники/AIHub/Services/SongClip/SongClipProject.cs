@@ -117,7 +117,7 @@ internal sealed record SongClipAttempt(string Id, string ProjectId, string Song,
 }
 
 /// <summary>Small atomic workspace documents, immutable per-attempt inputs and owned binary attachments.</summary>
-internal sealed class SongClipStore(string? directory = null, string family = "SongClip/Projects")
+internal sealed partial class SongClipStore(string? directory = null, string family = "SongClip/Projects")
 {
     internal string Root => directory is null ? ManagedWorkStorage.Current.Results(family) : Path.GetFullPath(directory);
     internal string Folder(string id, string? outputDirectory = null)
@@ -239,14 +239,6 @@ internal sealed class SongClipStore(string? directory = null, string family = "S
         }
     }
 
-    internal void ReleasePublished(string id, SongClipResult result)
-    {
-        if (directory is not null || result.File != "results/" + result.Id + ".mp4") return;
-        var path = Resolve(id, "attempts/" + result.Id + "/clip.mp4");
-        if (path.StartsWith(Folder(id) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return;
-        try { File.Delete(path); }
-        catch (IOException error) { OwnedProcessRegistry.Log("song_clip_cleanup_pending", "SongClip", detail: error.Message); }
-    }
     internal void EnsureAttemptSnapshot(SongClipAttempt attempt)
     {
         SongClipReferences.ValidateNewAttempt(attempt);

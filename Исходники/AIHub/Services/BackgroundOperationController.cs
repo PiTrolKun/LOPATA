@@ -351,6 +351,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
     private static bool IsFinal(BackgroundOperationPhase phase) => phase is BackgroundOperationPhase.Completed or BackgroundOperationPhase.Failed or BackgroundOperationPhase.Canceled;
 
     private static string FailureDetail(Exception error) =>
+        WorkspaceCapacityException.Find(error)?.StatusKey ??
         error switch
         {
             VideoGenerationWorkerCrashException crash => crash.StatusKey,

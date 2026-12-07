@@ -221,6 +221,7 @@ public partial class MainWindow
         {
             { Phase: BackgroundOperationPhase.Running, Detail: "VideoGeneration.AutoContinuing" } => state.Detail,
             { Phase: BackgroundOperationPhase.Waiting, Detail: { } detail } when VideoGenerationWorkerCrashException.IsWaitingStatus(detail) => detail,
+            { Phase: BackgroundOperationPhase.Waiting, Detail: { } detail } when WorkspaceCapacityException.IsStatusKey(detail) => detail,
             _ => null
         };
         if (recoveryKey is not null) StatusText.Text = _videoRecoveryStatus = L(recoveryKey);
@@ -230,7 +231,8 @@ public partial class MainWindow
             _videoRecoveryStatus = null;
         }
         if (IsActive && state is { Phase: BackgroundOperationPhase.Waiting or BackgroundOperationPhase.Paused or BackgroundOperationPhase.Failed,
-                LastInspectorFailure: { } issue } && !VideoGenerationWorkerCrashException.IsWaitingStatus(state.Detail) && issue.Id != _shownBackgroundDiagnosis &&
+                LastInspectorFailure: { } issue } && !VideoGenerationWorkerCrashException.IsWaitingStatus(state.Detail)
+                && !WorkspaceCapacityException.IsStatusKey(state.Detail) && issue.Id != _shownBackgroundDiagnosis &&
             (ImageGenerationNativeFiles.IsFileFailure(state.Detail) ? L(state.Detail!) : ApplicationInspector.Explain(issue)) is { } reason)
         {
             _shownBackgroundDiagnosis = issue.Id;
@@ -325,6 +327,8 @@ public partial class MainWindow
     {
         OwnedProcessRegistry.Log("background_command_failed", "Application", detail: error.GetType().Name);
         if (error is InspectorDeferredException deferred) { StatusText.Text = deferred.Warning; return; }
+        if (WorkspaceCapacityException.Find(error) is { } capacity)
+        { StatusText.Text = capacity.Localize(L); return; }
         if (ImageGenerationNativeFiles.IsFileFailure(error.Message))
         { StatusText.Text = L(error.Message); return; }
         if (error is BackgroundOperationFailedException { Message: ProfessionalImageJoyType.Filtered })

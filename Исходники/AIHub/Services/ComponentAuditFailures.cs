@@ -31,7 +31,8 @@ public static class ComponentAuditFailures
                 or "LivingArcade.DeletedRun" or "LivingArcade.LevelNotReady" or "LivingArcade.SaveConflict"
                 or "LivingArcade.InvalidSave" or "LivingArcade.SlotsFull" or "LivingArcade.InvalidName") return false;
             if (current is OperationCanceledException or OutOfMemoryException or HttpRequestException or SocketException or ArgumentException
-                or BackgroundOperationWaitingException or ImageAnalysisContextExhaustedException or LiteraryRamReserveException) return false;
+                or BackgroundOperationWaitingException or ImageAnalysisContextExhaustedException or LiteraryRamReserveException
+                or WorkspaceCapacityException) return false;
             var text = current.Message.ToLowerInvariant();
             if (new[] { "out of memory", "cuda out", "insufficient memory", "not enough memory", "нехват", "недостаточно памяти",
                 "недостаточно видеопамяти", "no internet", "network is unreachable", "name resolution", "connection refused",

@@ -73,7 +73,7 @@ internal static class WorkspaceCapacity
         if (!disk.IsReady) throw new IOException("Storage directory is unavailable: " + folder);
         var available = disk.AvailableFreeSpace;
         if (available < needed)
-            throw new IOException(FormattableString.Invariant($"Insufficient free storage: {folder} ({needed} bytes required, {available} bytes available)."));
+            throw new WorkspaceCapacityException(WorkspaceCapacityLimit.Disk, drive, needed, available);
 
         var locations = settings.Locations.Where(location => Path.IsPathFullyQualified(location.Path))
             .Select(x => (Path: Path.TrimEndingDirectorySeparator(Path.GetFullPath(x.Path)), x.LimitGb)).ToArray();
@@ -85,7 +85,7 @@ internal static class WorkspaceCapacity
             var remaining = Math.Max(0, (location.LimitGb + overflow) * GiB - Sum(location.Path)
                 - active.Where(x => Contains(x.Folder, location.Path)).Sum(x => x.Bytes));
             if (bytes > remaining)
-                throw new IOException(FormattableString.Invariant($"Storage directory limit exceeded: {location.Path} ({bytes} bytes required, {remaining:0} bytes available)."));
+                throw new WorkspaceCapacityException(WorkspaceCapacityLimit.Address, location.Path, bytes, remaining);
         }
         if (settings.TotalLimitGb <= 0) return;
         var roots = locations.Select(x => x.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -94,7 +94,7 @@ internal static class WorkspaceCapacity
         var totalRemaining = Math.Max(0, (settings.TotalLimitGb + overflow) * GiB - managed.Sum(Sum)
             - active.Where(x => managed.Any(root => Contains(x.Folder, root))).Sum(x => x.Bytes));
         if (bytes > totalRemaining)
-            throw new IOException(FormattableString.Invariant($"Total workspace storage limit exceeded: {folder} ({bytes} bytes required, {totalRemaining:0} bytes available)."));
+            throw new WorkspaceCapacityException(WorkspaceCapacityLimit.Total, folder, bytes, totalRemaining);
     }
 
     private static bool Contains(string path, string root)
