@@ -1,4 +1,12 @@
 {
+  "Cloud.Tag.material_links_audio": "Audio from a link",
+  "Cloud.Tag.material_links_subtitles": "Subtitles from a link",
+  "Cloud.Description.material_links": "Download available content from a public link in your chosen quality.",
+  "Cloud.Description.material_links_audio": "Save just the audio track from a public link in your chosen quality.",
+  "Cloud.Description.material_links_subtitles": "Save available subtitles or text from a public link.",
+  "Cloud.PlanetHint": "Drag to rotate · Scroll to zoom",
+  "Cloud.PlanetName": "Tag planet",
+  "Cloud.PlanetKeyboard": "Use Left and Right to select a tag, Enter to open details, and Home to return to the overview.",
   "Collage.Title": "Collages",
   "Collage.Description": "Arrange images freely or make a character sheet with equal cells and captions.",
   "Collage.Free": "Freeform",

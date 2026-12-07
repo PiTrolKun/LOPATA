@@ -664,7 +664,12 @@ public sealed partial class ScenarioNavigationControl : UserControl
                 _directionBody.ColumnDefinitions.Clear(); _directionBody.RowDefinitions.Clear();
                 for (var i = 0; i < columns; i++) _directionBody.ColumnDefinitions.Add(new ColumnDefinition());
                 for (var i = 0; i < (narrow ? 2 : 1); i++) _directionBody.RowDefinitions.Add(new RowDefinition());
-                Grid.SetColumn(TagCloud, narrow ? 0 : 1); Grid.SetRow(TagCloud, narrow ? 1 : 0);
+                Grid.SetColumnSpan(TagCloud, narrow ? 1 : 2);
+                Grid.SetRow(TagCloud, narrow ? 1 : 0);
+                System.Windows.Controls.Panel.SetZIndex(TagCloud, narrow ? 0 : -1);
+                if (!narrow) _scenarioScroll.Background = System.Windows.Media.Brushes.Transparent;
+                else _scenarioScroll.ClearValue(ScrollViewer.BackgroundProperty);
+                TagCloud.Planet.PlaceBesideCards(!narrow);
             }
             TagCloud.RefreshPositions();
         }

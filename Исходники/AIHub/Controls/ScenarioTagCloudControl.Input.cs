@@ -1,8 +1,5 @@
-using System.Windows;
-using System.Windows.Input;
-using System.Windows.Media;
+using System.Diagnostics;
 using AIHub.Services;
-using Button = System.Windows.Controls.Button;
 using Point = System.Windows.Point;
 
 namespace AIHub.Controls;
@@ -11,48 +8,73 @@ public sealed partial class ScenarioTagCloudControl
 {
     private readonly CloudPointerGesture _gesture = new();
     private Point _previousPointer;
+    private long _previousPointerTime;
 
     private void InitializePointerInput()
     {
-        _canvas.PreviewMouseLeftButtonDown += (_, e) =>
+        _surface.PreviewMouseLeftButtonDown += (_, e) =>
         {
-            var point = e.GetPosition(_canvas);
-            _gesture.Begin(point.X, point.Y, HitTag(point)); _previousPointer = point;
-            if (!_canvas.CaptureMouse()) _gesture.Cancel();
-            SyncAnimation(); e.Handled = true;
+            if (_surface.CaptureMouse()) BeginPointer(e.GetPosition(_surface));
+            e.Handled = true;
         };
-        _canvas.PreviewMouseMove += (_, e) =>
+        _surface.PreviewMouseMove += (_, e) =>
         {
-            if (!_gesture.IsPressed) return;
-            var point = e.GetPosition(_canvas); _gesture.Move(point.X, point.Y);
-            if (_gesture.IsDrag)
-            {
-                _yaw += (point.X - _previousPointer.X) * .006;
-                _pitch = Math.Clamp(_pitch + (point.Y - _previousPointer.Y) * .006, -Math.PI / 2, Math.PI / 2);
-                RefreshPositions();
-            }
-            _previousPointer = point; e.Handled = true;
+            e.Handled = _gesture.IsPressed;
+            MovePointer(e.GetPosition(_surface));
         };
-        _canvas.PreviewMouseLeftButtonUp += (_, e) =>
+        _surface.PreviewMouseLeftButtonUp += (_, e) =>
         {
             if (!_gesture.IsPressed) return;
-            var point = e.GetPosition(_canvas);
-            var clicked = _gesture.End(point.X, point.Y, HitTag(point));
-            _canvas.ReleaseMouseCapture(); SyncAnimation(); e.Handled = true;
-            if (clicked is not null) RequestDescription(ScenarioNavigationCatalog.GetTag(clicked));
+            e.Handled = true;
+            EndPointer(e.GetPosition(_surface));
         };
-        _canvas.LostMouseCapture += (_, _) => { _gesture.Cancel(); SyncAnimation(); };
+        _surface.LostMouseCapture += (_, _) => { _gesture.Cancel(); SyncAnimation(); };
     }
 
-    private string? HitTag(Point point)
+    internal void BeginPointer(Point point)
     {
-        // Resolve the visual under the actual pointer, not the captured event source.
-        DependencyObject? current = _canvas.InputHitTest(point) as DependencyObject;
-        while (current is not null && current != _canvas)
-        {
-            if (current is Button { Tag: string id }) return id;
-            current = VisualTreeHelper.GetParent(current);
-        }
-        return null;
+        _gesture.Begin(point.X, point.Y, HitTag(point));
+        _previousPointer = point;
+        _previousPointerTime = Stopwatch.GetTimestamp();
+        _planetOrbit.ResetThrow();
+        UpdatePlanetSound();
+        SyncAnimation();
     }
+
+    internal void MovePointer(Point point)
+    {
+        if (!_gesture.IsPressed)
+        {
+            UpdatePlanetHover(point);
+            return;
+        }
+        _gesture.Move(point.X, point.Y);
+        var now = Stopwatch.GetTimestamp();
+        if (_gesture.IsDrag)
+        {
+            var yawDelta = (point.X - _previousPointer.X) * .006;
+            var pitchDelta = (point.Y - _previousPointer.Y) * .004;
+            _yaw = Math.IEEERemainder(_yaw + yawDelta, Math.Tau);
+            _pitch = Math.IEEERemainder(_pitch + pitchDelta, Math.Tau);
+            _planetOrbit.SampleDrag(yawDelta, pitchDelta, Stopwatch.GetElapsedTime(_previousPointerTime, now).TotalSeconds);
+            UpdatePlanetSound();
+            RefreshPositions();
+        }
+        _previousPointer = point;
+        _previousPointerTime = now;
+    }
+
+    internal void EndPointer(Point point)
+    {
+        var wasDrag = _gesture.IsDrag;
+        var clicked = _gesture.End(point.X, point.Y, HitTag(point));
+        _planetOrbit.Release(Stopwatch.GetElapsedTime(_previousPointerTime).TotalSeconds, wasDrag);
+        UpdatePlanetSound();
+        if (_surface.IsMouseCaptured) _surface.ReleaseMouseCapture();
+        SyncAnimation();
+        if (clicked is null) { UpdatePlanetHover(point); return; }
+        RequestDescription(ScenarioNavigationCatalog.GetTag(clicked));
+    }
+
+    private string? HitTag(Point point) => _planet.Hit(point)?.Entry.Id;
 }

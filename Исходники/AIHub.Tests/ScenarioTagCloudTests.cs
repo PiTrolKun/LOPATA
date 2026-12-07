@@ -34,26 +34,6 @@ public sealed class ScenarioTagCloudTests
     }
 
     [TestMethod]
-    public void SpherePositionsStayFiniteAndDepthPreservesPerspective()
-    {
-        Assert.AreEqual(0, ScenarioTagSphere.CreatePoints(0).Count);
-        foreach (var point in ScenarioTagSphere.CreatePoints(80))
-        {
-            Assert.AreEqual(1d, point.X * point.X + point.Y * point.Y + point.Z * point.Z, 1e-10);
-            foreach (var yaw in new[] { 0d, 1d, 10000d })
-            {
-                var p = ScenarioTagSphere.Project(point, yaw, 1.4);
-                Assert.IsTrue(double.IsFinite(p.X) && double.IsFinite(p.Y));
-                Assert.IsTrue(p.Depth is >= -1 and <= 1);
-                Assert.IsTrue(p.Opacity is >= .36 and <= 1);
-            }
-        }
-        var front = ScenarioTagSphere.Project(new(0, 0, 1), 0, 0);
-        var rear = ScenarioTagSphere.Project(new(0, 0, -1), 0, 0);
-        Assert.IsTrue(front.Scale > rear.Scale && front.Opacity > rear.Opacity);
-    }
-
-    [TestMethod]
     public void DragAndCaptureCancellationNeverOpenDescription()
     {
         var gesture = new CloudPointerGesture();
@@ -67,29 +47,29 @@ public sealed class ScenarioTagCloudTests
     }
 
     [TestMethod]
-    [DataRow("ru", 1300d, 1.25d, true, 1, 0)]
-    [DataRow("en", 1300d, 1.25d, false, 1, 0)]
-    [DataRow("ru", 650d, 1.5d, true, 0, 1)]
-    public Task CommonCloudAppearsOnlyBesideCompactDirectionCards(string language, double width,
-        double scale, bool dark, int column, int row) => Sta(() =>
+    [DataRow("ru", 1300d, 1.25d, true, 2, 0)]
+    [DataRow("en", 1300d, 1.25d, false, 2, 0)]
+    [DataRow("ru", 650d, 1.5d, true, 1, 1)]
+    public Task TagPlanetAppearsOnlyOnDirectionPages(string language, double width,
+        double scale, bool dark, int columnSpan, int row) => Sta(() =>
     {
         var nav = Create(language, scale, dark);
         Assert.IsFalse(LogicalDescendants(nav).Contains(nav.TagCloud));
         foreach (var id in new[] { ScenarioNavigationCatalog.Creation, ScenarioNavigationCatalog.Analysis,
-            ScenarioNavigationCatalog.Experiments })
+            ScenarioNavigationCatalog.Experiments, ScenarioNavigationCatalog.Utilities })
         {
             nav.SelectDirection(id);
             nav.Measure(new Size(width, 850)); nav.Arrange(new Rect(0, 0, width, 850)); nav.UpdateLayout();
             Assert.IsTrue(LogicalDescendants(nav).Contains(nav.TagCloud));
-            Assert.AreEqual(column, Grid.GetColumn(nav.TagCloud)); Assert.AreEqual(row, Grid.GetRow(nav.TagCloud));
+            Assert.AreEqual(columnSpan, Grid.GetColumnSpan(nav.TagCloud));
+            Assert.AreEqual(row, Grid.GetRow(nav.TagCloud));
+            Assert.IsTrue(LogicalDescendants(nav.TagCloud).Contains(nav.TagCloud.Planet.View));
             var split = (Grid)nav.TagCloud.Parent;
             var list = split.Children.OfType<ScrollViewer>().Single();
             Assert.AreEqual(0, Grid.GetRow(list));
             if (row == 1)
                 Assert.IsTrue(nav.TagCloud.TranslatePoint(new Point(), split).Y >= list.ActualHeight - 1);
             var buttons = LogicalDescendants(nav).OfType<Button>().ToArray();
-            Assert.AreEqual(ScenarioNavigationCatalog.CloudTags.Count,
-                buttons.Count(b => AutomationProperties.GetAutomationId(b).StartsWith("Cloud.Tag.")));
             var cards = buttons.Where(b => AutomationProperties.GetAutomationId(b).StartsWith("Navigation.") && b.Tag is string tag && ScenarioNavigationCatalog.Nodes.Any(n =>
                 n.Id == tag && n.Kind == ScenarioNavigationKind.Scenario)).ToArray();
             Assert.IsTrue(cards.Length > 0);
@@ -139,13 +119,13 @@ public sealed class ScenarioTagCloudTests
         {
             window.Show(); Pump();
             Assert.AreEqual(SystemParameters.ClientAreaAnimation, nav.TagCloud.IsRenderingActive);
-            var tagButton = LogicalDescendants(nav.TagCloud).OfType<Button>().First();
-            tagButton.Focus();
-            tagButton.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
-                PresentationSource.FromVisual(tagButton), 0, System.Windows.Input.Key.Tab)
+            var surface = (Grid)nav.TagCloud.Planet.View.Parent;
+            surface.Focus();
+            surface.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(surface), 0, System.Windows.Input.Key.Tab)
                 { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
             AssertStopped(nav.TagCloud);
-            tagButton.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,
+            surface.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,
                 0, System.Windows.Input.MouseButton.Right) { RoutedEvent = System.Windows.Input.Mouse.PreviewMouseDownEvent });
             Assert.AreEqual(SystemParameters.ClientAreaAnimation, nav.TagCloud.IsRenderingActive);
             nav.TagCloud.SetManualPause(true); AssertStopped(nav.TagCloud);

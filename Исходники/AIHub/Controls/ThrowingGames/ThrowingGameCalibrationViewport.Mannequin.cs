@@ -77,16 +77,17 @@ internal sealed partial class ThrowingGameCalibrationViewport
         target.Children.Add(new GeometryModel3D(Sphere, material) { Transform = new MatrixTransform3D(transform) });
     }
 
-    private static MeshGeometry3D CreateSphere()
+    internal static MeshGeometry3D CreateSphere(bool textured = false)
     {
-        const int bands = 12;
-        const int slices = 16;
+        var bands = textured ? 36 : 12;
+        var slices = textured ? 48 : 16;
+        var columns = textured ? slices + 1 : slices;
         var geometry = new MeshGeometry3D();
         for (var band = 0; band <= bands; band++)
         {
             var latitude = band * Math.PI / bands;
             var radius = Math.Sin(latitude);
-            for (var slice = 0; slice < slices; slice++)
+            for (var slice = 0; slice < columns; slice++)
             {
                 var longitude = slice * 2 * Math.PI / slices;
                 var x = Math.Sin(longitude) * radius;
@@ -94,11 +95,13 @@ internal sealed partial class ThrowingGameCalibrationViewport
                 var z = Math.Cos(longitude) * radius;
                 geometry.Positions.Add(new Point3D(x, y, z));
                 geometry.Normals.Add(new Vector3D(x, y, z));
-                if (band == bands) continue;
-                var current = band * slices + slice;
-                var next = band * slices + (slice + 1) % slices;
-                if (band != bands - 1) Triangle(current, current + slices, next + slices);
-                if (band != 0) Triangle(current, next + slices, next);
+                // Duplicate the texture seam so no triangle interpolates from U=1 back to U=0.
+                if (textured) geometry.TextureCoordinates.Add(new System.Windows.Point(slice / (double)slices, band / (double)bands));
+                if (band == bands || slice == slices) continue;
+                var current = band * columns + slice;
+                var next = band * columns + (slice + 1) % columns;
+                if (band != bands - 1) Triangle(current, current + columns, next + columns);
+                if (band != 0) Triangle(current, next + columns, next);
             }
         }
         geometry.Freeze();

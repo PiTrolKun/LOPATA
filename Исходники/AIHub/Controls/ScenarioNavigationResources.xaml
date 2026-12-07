@@ -90,19 +90,4 @@
         <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
         <Setter Property="Padding" Value="9,5" />
     </Style>
-    <Style x:Key="NavigationTagStyle" TargetType="Button" BasedOn="{StaticResource NavigationTileStyle}">
-        <Setter Property="MinHeight" Value="0" />
-        <Setter Property="Padding" Value="6,3" />
-        <Setter Property="Margin" Value="0" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="FontSize" Value="{DynamicResource UiBodyFontSize}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
-            </Trigger>
-        </Style.Triggers>
-    </Style>
 </ResourceDictionary>

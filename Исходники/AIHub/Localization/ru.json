@@ -1,4 +1,12 @@
 {
+  "Cloud.Tag.material_links_audio": "Звук по ссылке",
+  "Cloud.Tag.material_links_subtitles": "Субтитры по ссылке",
+  "Cloud.Description.material_links": "Скачивайте доступные материалы из открытой ссылки и выбирайте качество.",
+  "Cloud.Description.material_links_audio": "Сохраните только звуковую дорожку из открытой ссылки в нужном качестве.",
+  "Cloud.Description.material_links_subtitles": "Сохраните доступные субтитры или текст из открытой ссылки.",
+  "Cloud.PlanetHint": "Перетащите шар для поворота · Колесо — масштаб",
+  "Cloud.PlanetName": "Планета тегов",
+  "Cloud.PlanetKeyboard": "Стрелки влево и вправо выбирают тег, Enter открывает описание, Home возвращает общий вид.",
   "Collage.Title": "Коллажи",
   "Collage.Description": "Свободная композиция или карточка персонажа с равными ячейками и подписями.",
   "Collage.Free": "Свободный",

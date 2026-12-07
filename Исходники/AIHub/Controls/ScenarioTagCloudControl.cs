@@ -6,25 +6,20 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using AIHub.Services;
-using Button = System.Windows.Controls.Button;
 using UserControl = System.Windows.Controls.UserControl;
 
 namespace AIHub.Controls;
 
-/// <summary>Native text elements projected from a virtual sphere. Owns no models or navigation.</summary>
+/// <summary>Navigation and input for the interactive tag planet.</summary>
 public sealed partial class ScenarioTagCloudControl : UserControl
 {
-    private sealed record TagVisual(ScenarioNavigationTag Tag, Button Button, SpherePoint Point,
-        ScaleTransform Scale, TranslateTransform Position);
-    private readonly Canvas _canvas = new() { Background = System.Windows.Media.Brushes.Transparent, ClipToBounds = true };
-    private readonly List<TagVisual> _tags = [];
+    private readonly Grid _surface = new() { Background = System.Windows.Media.Brushes.Transparent, ClipToBounds = true };
     private readonly System.Windows.Controls.MenuItem _pauseItem = new();
     private Window? _host;
     private Func<string, string> _localize = key => key;
     private bool _descriptionOpen, _menuOpen, _keyboardNavigation;
-    private Button? _hovered;
     private long _lastFrame;
-    private double _yaw = .32, _pitch = -.2;
+    private double _yaw = -Math.PI / 2, _pitch;
     public bool IsManuallyPaused { get; private set; }
     public bool IsRenderingActive { get; private set; }
     public long RenderedFrameCount { get; private set; }
@@ -33,14 +28,16 @@ public sealed partial class ScenarioTagCloudControl : UserControl
     public ScenarioTagCloudControl()
     {
         AutomationProperties.SetAutomationId(this, "Navigation.TagCloud");
-        Resources.MergedDictionaries.Add(new ResourceDictionary
-        { Source = new Uri("/AIHub;component/Controls/ScenarioNavigationResources.xaml", UriKind.Relative) });
         var root = new Grid { Margin = new Thickness(18, 0, 0, 0) };
-        root.Children.Add(_canvas);
+        root.Children.Add(_surface);
+        InitializePlanet();
         Content = root;
-        _canvas.SizeChanged += (_, _) => RefreshPositions();
         Loaded += OnLoaded; Unloaded += OnUnloaded;
-        IsVisibleChanged += (_, _) => SyncAnimation();
+        IsVisibleChanged += (_, _) =>
+        {
+            EnsurePlanetTexture();
+            SyncAnimation();
+        };
         IsKeyboardFocusWithinChanged += (_, _) =>
         {
             _keyboardNavigation = IsKeyboardFocusWithin && InputManager.Current.MostRecentInputDevice is KeyboardDevice;
@@ -64,30 +61,10 @@ public sealed partial class ScenarioTagCloudControl : UserControl
     public void Configure(Func<string, string> localize)
     {
         _localize = localize;
-        AutomationProperties.SetHelpText(this, localize("Cloud.Hint")); UpdatePauseLabel();
-        _canvas.Children.Clear(); _tags.Clear(); _hovered = null;
+        UpdatePauseLabel();
         var tags = ScenarioNavigationCatalog.CloudTags.Where(tag =>
             ScenarioNavigationCatalog.Get(tag.TargetId).IsAvailable).ToArray();
-        var points = ScenarioTagSphere.CreatePoints(tags.Length);
-        for (var i = 0; i < tags.Length; i++)
-        {
-            var tag = tags[i];
-            var label = new TextBlock { Text = localize(tag.TitleKey), TextWrapping = TextWrapping.Wrap };
-            var button = new Button { Content = label, Tag = tag.Id };
-            button.SetResourceReference(StyleProperty, "NavigationTagStyle");
-            var transform = new TransformGroup();
-            var scale = new ScaleTransform(); var position = new TranslateTransform();
-            transform.Children.Add(scale); transform.Children.Add(position); button.RenderTransform = transform;
-            AutomationProperties.SetAutomationId(button, "Cloud.Tag." + tag.Id);
-            AutomationProperties.SetName(button, localize(tag.TitleKey));
-            AutomationProperties.SetHelpText(button, localize("Cloud.OpenDescription"));
-            button.Click += (_, _) => RequestDescription(tag);
-            button.MouseEnter += (_, _) => { _hovered = button; SyncAnimation(); RefreshPositions(); };
-            button.MouseLeave += (_, _) => { if (_hovered == button) _hovered = null; SyncAnimation(); RefreshPositions(); };
-            button.IsKeyboardFocusedChanged += (_, _) => RefreshPositions();
-            _tags.Add(new(tag, button, points[i], scale, position)); _canvas.Children.Add(button);
-        }
-        RefreshPositions(); SyncAnimation();
+        ConfigurePlanet(tags);
     }
 
     public void SetManualPause(bool paused)
@@ -105,6 +82,7 @@ public sealed partial class ScenarioTagCloudControl : UserControl
         _host = Window.GetWindow(this);
         if (_host is not null) _host.StateChanged += HostStateChanged;
         SystemParameters.StaticPropertyChanged += AnimationSettingsChanged;
+        EnsurePlanetTexture();
         RefreshPositions(); SyncAnimation();
     }
 
@@ -113,7 +91,8 @@ public sealed partial class ScenarioTagCloudControl : UserControl
         StopAnimation();
         if (_host is not null) _host.StateChanged -= HostStateChanged;
         _host = null; SystemParameters.StaticPropertyChanged -= AnimationSettingsChanged;
-        _gesture.Cancel(); _hovered = null;
+        _gesture.Cancel(); SetPlanetHover(null);
+        _planetOrbit.ResetThrow(); _planetSound.Dispose();
     }
 
     private void HostStateChanged(object? sender, EventArgs e) => SyncAnimation();
@@ -124,7 +103,8 @@ public sealed partial class ScenarioTagCloudControl : UserControl
     {
         var allowed = IsLoaded && IsVisible && _host?.WindowState != WindowState.Minimized
             && SystemParameters.ClientAreaAnimation && !IsManuallyPaused && !_descriptionOpen
-            && !_menuOpen && _hovered is null && !(IsKeyboardFocusWithin && _keyboardNavigation) && !_gesture.IsPressed;
+            && !_menuOpen
+            && !(IsKeyboardFocusWithin && _keyboardNavigation) && !_gesture.IsPressed;
         if (allowed && !IsRenderingActive)
         {
             _lastFrame = Stopwatch.GetTimestamp(); IsRenderingActive = true;
@@ -137,36 +117,19 @@ public sealed partial class ScenarioTagCloudControl : UserControl
     {
         if (!IsRenderingActive) return;
         CompositionTarget.Rendering -= OnFrame; IsRenderingActive = false;
+        _planetSound.Follow(0);
     }
 
     private void OnFrame(object? sender, EventArgs e)
     {
         var now = Stopwatch.GetTimestamp();
         var elapsed = (now - _lastFrame) / (double)Stopwatch.Frequency;
-        if (elapsed < 1d / 30) return;
-        _lastFrame = now; _yaw += Math.Min(elapsed, .1) * .1;
+        if (elapsed < 1d / 75) return;
+        _lastFrame = now;
+        (_yaw, _pitch) = _planetOrbit.Advance(_yaw, _pitch, Math.Min(elapsed, .1));
+        UpdatePlanetSound();
         RefreshPositions(); RenderedFrameCount++;
     }
 
-    public void RefreshPositions()
-    {
-        var width = _canvas.ActualWidth; var height = _canvas.ActualHeight;
-        if (width < 1 || height < 1) return;
-        var radius = Math.Min(width, height) * .39;
-        foreach (var visual in _tags)
-        {
-            var projection = ScenarioTagSphere.Project(visual.Point, _yaw, _pitch);
-            var active = visual.Button == _hovered || visual.Button.IsKeyboardFocused;
-            visual.Button.MaxWidth = Math.Max(60, width * .48);
-            visual.Button.Measure(new System.Windows.Size(visual.Button.MaxWidth, double.PositiveInfinity));
-            var scale = projection.Scale;
-            var tagWidth = visual.Button.DesiredSize.Width * scale;
-            var tagHeight = visual.Button.DesiredSize.Height * scale;
-            visual.Scale.ScaleX = visual.Scale.ScaleY = scale;
-            visual.Position.X = Math.Clamp(width / 2 + projection.X * radius - tagWidth / 2, 0, Math.Max(0, width - tagWidth));
-            visual.Position.Y = Math.Clamp(height / 2 + projection.Y * radius - tagHeight / 2, 0, Math.Max(0, height - tagHeight));
-            visual.Button.Opacity = active ? 1 : projection.Opacity;
-            System.Windows.Controls.Panel.SetZIndex(visual.Button, active ? 3000 : (int)((projection.Depth + 1) * 1000));
-        }
-    }
+    public void RefreshPositions() => _planet.Orient(_yaw, _pitch);
 }
