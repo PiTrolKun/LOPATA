@@ -29,6 +29,9 @@ internal static class NetworkMonitorSetup
 
         var start = new ProcessStartInfo(executable) { UseShellExecute = true, Verb = "runas" };
         start.ArgumentList.Add(russian ? "/LANG=russian" : "/LANG=english");
+        start.ArgumentList.Add("/VERYSILENT");
+        start.ArgumentList.Add("/SUPPRESSMSGBOXES");
+        start.ArgumentList.Add("/NETWORKMONITORCONSENT=1");
         start.ArgumentList.Add("/NORESTART");
         using var process = Process.Start(start) ?? throw new IOException("The network monitor installer did not start.");
         await process.WaitForExitAsync(token).ConfigureAwait(false);

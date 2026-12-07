@@ -20,8 +20,9 @@ begin
   if Handle <> THandle(-1) then begin
     try
       if CompareText(GetSHA256OfFile(Path), NetworkMonitorSetupHash) = 0 then
-        Installed := ShellExec('', Path, '/LANG=' + ActiveLanguage() + ' /NORESTART', '',
-          SW_SHOWNORMAL, ewWaitUntilTerminated, Code) and (Code = 0);
+        Installed := ShellExec('', Path, '/LANG=' + ActiveLanguage() +
+          ' /VERYSILENT /SUPPRESSMSGBOXES /NETWORKMONITORCONSENT=1 /NORESTART', '',
+          SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
     finally
       CloseCpuSetupHandle(Handle);
     end;
