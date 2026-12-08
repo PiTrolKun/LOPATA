@@ -8,6 +8,8 @@ namespace AIHub.Services.SongClip;
 
 internal sealed class SongClipProject
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ScreenwriterModel { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool ExternalAgentProject { get; set; }
     public int Schema { get; set; } = 1;
@@ -94,6 +96,8 @@ internal sealed record SongClipResult(string Id, string File, string Model, doub
 internal sealed record SongClipAttempt(string Id, string ProjectId, string Song, string Reference, string Name,
     string Lyrics, string Timings, SongClipSettings Settings, string ModelsRoot, int Connections)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SongClipApprovedScript? ApprovedScript { get; init; }
     internal const string Kind = "song.clip.glitchframe";
     public string Model { get; init; } = "glitchframe";
     // Missing in historical snapshots: they must resume with their original inputs.
@@ -248,9 +252,11 @@ internal sealed partial class SongClipStore(string? directory = null, string fam
         // Typed defaults retain compatibility with earlier Glitchframe snapshots.
         // Never rewrite the original input, even when optional fields were absent.
         var saved = JsonSerializer.Deserialize<SongClipAttempt>(File.ReadAllText(path));
-        if (saved is null || saved with { References = attempt.References, ConfirmedTiming = attempt.ConfirmedTiming } != attempt
+        if (saved is null || saved with { References = attempt.References, ConfirmedTiming = attempt.ConfirmedTiming,
+            ApprovedScript = attempt.ApprovedScript } != attempt
             || !SongClipReferences.Same(saved.References, attempt.References)
-            || JsonSerializer.Serialize(saved.ConfirmedTiming) != JsonSerializer.Serialize(attempt.ConfirmedTiming))
+            || JsonSerializer.Serialize(saved.ConfirmedTiming) != JsonSerializer.Serialize(attempt.ConfirmedTiming)
+            || JsonSerializer.Serialize(saved.ApprovedScript) != JsonSerializer.Serialize(attempt.ApprovedScript))
             throw new InvalidDataException("SongClip.SnapshotMismatch");
     }
     internal async Task<string> ImportAsync(string id, string source, CancellationToken token)

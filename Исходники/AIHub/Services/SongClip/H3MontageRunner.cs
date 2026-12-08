@@ -106,6 +106,7 @@ internal static class H3MontageRunner
         using var receipt = JsonDocument.Parse(await File.ReadAllTextAsync(receiptPath, token));
         await H3MontageReceipt.ValidateAsync(receipt.RootElement, request, attempt, store, plan, token);
         var models = H3MusicRunner.Facts(environment.Cards).Concat(plan.Assistants)
+            .Concat(attempt.ApprovedScript?.SceneModels ?? []).Distinct()
             .Append(new(H3MontageComponents.SourceId, "H3 Any Song montage", H3MontageComponents.SourceRevision, "beat analysis and montage routing"));
         if (deno is not null)
             models = models.Concat(environment.Cards.Where(card => card.ModelArtifactId is
@@ -180,6 +181,8 @@ internal static class H3MontageRunner
         string job, JsonObject request, string python, Action<double, string> progress, CancellationToken token,
         bool warmDuringAnalysis, string? plannerId = null)
     {
+        if (attempt.ApprovedScript is { } approved)
+            return await approved.ValidateAsync(attempt, store, token);
         var analysisFile = Path.Combine(job, "montage-analysis.json");
         var analyze = !File.Exists(analysisFile);
         using var early = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -219,6 +222,31 @@ internal static class H3MontageRunner
                 catch (Exception) when (warming.IsFaulted || warming.IsCanceled) { }
             }
         }
+    }
+
+    internal static async Task<SongClipMontageAnalysis> AnalyzeForScreenwriterAsync(SongClipAttempt attempt,
+        SongClipStore store, string job, Action<double, string> progress, CancellationToken token)
+    {
+        ValidateSettings(attempt);
+        if (!SongClipModes.IsDeno(attempt)) throw new InvalidDataException("SongClip.InvalidSettings");
+        Directory.CreateDirectory(job);
+        var analysisFile = Path.Combine(job, "montage-analysis.json");
+        if (!File.Exists(analysisFile))
+        {
+            using var audit = ComponentAudit.CaptureOperation();
+            await VideoRuntime.PrepareAsync(token);
+            await SongClipResources.CheckH3AudioAsync(store.Resolve(attempt.ProjectId, attempt.Song), token);
+            var deno = await SongClipDenoComponents.PrepareAsync(attempt.ModelsRoot, attempt.Connections,
+                token, message => progress(0, message), SongClipDeno.Accelerated(attempt), attempt.MaintenanceComfy);
+            var request = Path.Combine(job, "montage-analysis-request.json");
+            SongClipStore.Atomic(request, Request(attempt, store, job, deno.Montage, deno));
+            await H3MusicRunner.RunWorkerAsync(deno.Montage.Motion.H3.Python.Python, request, job,
+                progress, token, montage: true, analyze: true);
+        }
+        var analysis = JsonSerializer.Deserialize<SongClipMontageAnalysis>(await File.ReadAllTextAsync(analysisFile, token))
+            ?? throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+        analysis.Validate();
+        return analysis;
     }
 
     private static async Task<SongClipPlannerSession> WarmPlannerAsync(SongClipAttempt attempt, CancellationToken token, string? plannerId)

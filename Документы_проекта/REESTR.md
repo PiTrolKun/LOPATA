@@ -1,3 +1,7 @@
+## 08.12.2026 — Модели режима сценариста
+
+Режим «Песня → клип» использует существующие локальные Gemma 4 26B и Qwen3.6‑27B Q4_K_M. Для Qwen4 WaveCut ЛОПАТА загружает отдельный комплект IQ4_XS, таблицу PLE и закреплённый NInfer для Windows CUDA. Контрольные суммы закреплены в каталоге компонентов сценария. Веса и исполняемые файлы загружаются отдельно через штатное окно компонентов. [Модель](https://huggingface.co/WaveCut/Qwen4-35B-A3B-UD-IQ4_XS-NInfer-v3) · [Таблица PLE](https://huggingface.co/WaveCut/Qwen4-35B-A3B-ngram-table-NInfer-v3) · [Релиз NInfer](https://github.com/iamwavecut/ninfer-all/releases/tag/2026-12-08.1)
+
 ## 07.12.2026 — Автоматическое измерение температуры ЦП
 
 Дополнительный компонент установки использует LibreHardwareMonitorLib 0.9.6 под MPL-2.0 с уведомлениями зависимостей и оригинальный подписанный PawnIO Setup 2.2.0. Условия официальной бинарной редакции разрешают распространять установщик PawnIO без изменений. ЛОПАТА проверяет SHA-256 и подпись издателя при подготовке пакета. Компонент Windows получает доступ к датчику после согласия пользователя на установку. [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6) · [Условия PawnIO](https://github.com/namazso/PawnIO.Modules/wiki/Using-PawnIO-Modules)

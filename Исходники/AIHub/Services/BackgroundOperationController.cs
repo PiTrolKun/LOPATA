@@ -118,7 +118,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
     }
 
     public async Task<T> RunAsync<T>(BackgroundOperationState input, Func<CancellationToken, Task<T>> execute,
-        Func<Task> releaseModels, CancellationToken lifetime)
+        Func<Task> releaseModels, CancellationToken lifetime, bool? notifyOnCompletion = null)
     {
         using var auditOperation = ComponentAudit.CaptureOperation();
         if (IsInOperationScope) return await execute(lifetime);
@@ -205,7 +205,8 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                     if (finished)
                     {
                         var seconds = measure?.PublishedSeconds ?? Elapsed;
-                        if (seconds > 30) notice = new(_state!.Id, _state.Kind, _state.Title, _state.Project, _state.Private);
+                        if (notifyOnCompletion ?? seconds > 30)
+                            notice = new(_state!.Id, _state.Kind, _state.Title, _state.Project, _state.Private);
                         var notices = notice is null ? _state!.Notices : _state!.Notices.Where(n => n.Id != notice.Id).Append(notice).ToArray();
                         var history = _state.GenerationHistory;
                         if (history is not null)

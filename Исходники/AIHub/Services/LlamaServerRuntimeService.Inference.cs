@@ -36,11 +36,12 @@ public sealed partial class LlamaServerRuntimeService
     }
 
     internal async Task<StructuredChatResult> GeneratePrivateStreamAsync(DebugModelInfo model, string json,
-        Action tokenReceived, CancellationToken token)
+        Action tokenReceived, CancellationToken token, Action<string>? reasoning = null)
     {
         using var privacy = ApplicationInspector.PrivateScope();
         return await CompletePayloadAsync(model, json,
-        (stream, _, cancellation) => OpenAiSseStreamParser.ReadAsync(stream, null, cancellation, tokenReceived, retainInterruptedContent: true),
+        (stream, _, cancellation) => OpenAiSseStreamParser.ReadAsync(stream, null, cancellation, tokenReceived,
+            retainInterruptedContent: true, reasoningReceived: reasoning),
         text => _poetryJournal?.Record("inference", text), null, token);
     }
 

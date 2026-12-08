@@ -20,6 +20,88 @@ namespace AIHub.Tests;
 public sealed class SongClipMontageUiTests
 {
     [TestMethod]
+    [DataRow(860d)]
+    [DataRow(1340d)]
+    public Task ScreenwriterActiveModelHeadingFitsOnOneLine(double width) => OnUi(() =>
+    {
+        using var fixture = new Fixture("ru");
+        var attempt = fixture.Control(fixture.Project()).SelectStartAttempt();
+        foreach (var choice in SongClipScreenwriterChoice.All)
+        {
+            var editor = new SongClipScreenwriterControl(new(attempt, fixture.Store), choice.Id, fixture.Localize.T,
+                _ => Task.FromResult(false), _ => Task.CompletedTask, () => true);
+            var host = Host(editor, dark: true, width, 760);
+            try
+            {
+                host.Show();
+                Flush(host);
+                var heading = Find<TextBlock>(editor, "Screenwriter.ActiveModel");
+                var rect = heading.TransformToAncestor(editor).TransformBounds(new Rect(heading.RenderSize));
+                Assert.AreEqual($"Активная модель {choice.Name}", heading.Text);
+                Assert.IsTrue(heading.ActualHeight <= heading.FontSize * 1.5, choice.Name);
+                Assert.IsTrue(rect.Right <= editor.ActualWidth + 1, choice.Name);
+                if (width >= 1340) Assert.AreEqual(heading.ActualWidth, rect.Width, 0.5, choice.Name);
+            }
+            finally { host.Close(); }
+        }
+    });
+
+    [TestMethod]
+    [DataRow("ru", true)]
+    [DataRow("en", false)]
+    public Task ScreenwriterEditorThemesItsTreeAndOnlyOffersTranslationInRussian(string language, bool russian) => OnUi(() =>
+    {
+        using var fixture = new Fixture(language);
+        var project = fixture.Project();
+        var attempt = fixture.Control(project).SelectStartAttempt();
+        var editor = new SongClipScreenwriterControl(new(attempt, fixture.Store), "executor", fixture.Localize.T,
+            _ => Task.FromResult(false), _ => Task.CompletedTask, () => russian);
+        var host = Host(editor, dark: true, 1340, 820);
+        try
+        {
+            host.Show();
+            Flush(host);
+            Assert.AreEqual(russian ? Visibility.Visible : Visibility.Collapsed, Find<Button>(editor, "Screenwriter.Language").Visibility);
+            Assert.AreEqual(fixture.Localize.T("SongClip.Screenwriter.ThinkingOff"), Find<Button>(editor, "Screenwriter.Thinking").ToolTip);
+            var tree = Find<TreeView>(editor, "Screenwriter.Tree");
+            Assert.AreEqual(((SolidColorBrush)host.Resources["PanelBrush"]).Color, ((SolidColorBrush)tree.Background).Color);
+            var active = Find<TextBlock>(editor, "Screenwriter.ActiveModel");
+            var color = ((SolidColorBrush)active.Foreground).Color;
+            Assert.IsGreaterThan(color.G, color.R);
+            Assert.IsGreaterThan(18, active.FontSize);
+            var log = Find<TextBox>(editor, "Screenwriter.UserLog");
+            var parent = (DockPanel)LogicalTreeHelper.GetParent(log);
+            Assert.AreEqual(VerticalAlignment.Top, parent.VerticalAlignment);
+
+            var notice = SongClipScreenwriterUi.Notice(host, "Title", fixture.Localize.T("SongClip.Screenwriter.Notice"), "Continue");
+            var text = Find<TextBlock>(notice, "Screenwriter.NoticeText");
+            Assert.AreEqual(TextWrapping.WrapWithOverflow, text.TextWrapping);
+        }
+        finally { host.Close(); }
+    });
+
+    [TestMethod]
+    public Task ScreenwriterToggleBelongsOnlyToDenoAndRestoresTheProjectChoice() => OnUi(() =>
+    {
+        using var fixture = new Fixture("ru");
+        var project = fixture.Project();
+        project.ScreenwriterModel = "executor";
+        fixture.Store.Save(project);
+        var control = fixture.Control(project);
+        var toggle = Find<CheckBox>(control, "Screenwriter.Toggle");
+        Assert.AreEqual(Visibility.Collapsed, toggle.Visibility);
+        Assert.IsTrue(control.SelectVariant(SongClipDeno.Mode));
+        Assert.AreEqual(Visibility.Visible, toggle.Visibility);
+        Assert.AreEqual(true, toggle.IsChecked);
+        Assert.AreEqual("Режим сценариста", toggle.Content);
+        Assert.IsTrue(control.Checkpoint());
+        var reopened = fixture.Control(fixture.Store.Load(project.Id));
+        Assert.AreEqual(true, Find<CheckBox>(reopened, "Screenwriter.Toggle").IsChecked);
+        Assert.IsTrue(reopened.SelectVariant(SongClipModes.Montage));
+        Assert.AreEqual(Visibility.Collapsed, Find<CheckBox>(reopened, "Screenwriter.Toggle").Visibility);
+    });
+
+    [TestMethod]
     public Task ExportOffersTheVerifiedKandinskyInputAfterReopening() => OnUi(async () =>
     {
         using var fixture = new Fixture("ru");
@@ -465,7 +547,7 @@ public sealed class SongClipMontageUiTests
         public void Dispose() { ApplicationBackgroundOperations.Current = _previous; _files.Dispose(); }
     }
 
-    private static Window Host(SongClipControl control, bool dark, double width, double height)
+    private static Window Host(FrameworkElement control, bool dark, double width, double height)
     {
         var host = new Window { Content = control, Width = width, Height = height, ShowInTaskbar = false, ShowActivated = false };
         foreach (var key in new[] { "UiBodyFontSize", "UiButtonFontSize", "UiSmallFontSize", "UiTinyFontSize" }) host.Resources[key] = 14d;

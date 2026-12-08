@@ -136,7 +136,7 @@ internal static class SongClipMontageProtocol
     internal static SongClipMontagePlan Parse(string raw, SongClipAttempt attempt, SongClipMontageAnalysis analysis,
         IReadOnlyList<SongClipMontageSlot> slots, OutputModelUse model, SongClipReferenceRole[]? roles,
         SongClipMontageShot? previous = null, bool committedStyle = false, bool supplyTimedAnchors = false,
-        bool repairTransitions = false)
+        bool repairTransitions = false, bool allowEditedPrompts = false, bool englishPrompts = false)
     {
         ValidateInput(attempt, analysis); SongClipReferenceBrief.Validate(roles, attempt);
         if (!KnownModel(model) || slots.Count < 1 || raw is null)
@@ -165,7 +165,10 @@ internal static class SongClipMontageProtocol
                     || Math.Abs(shot.StartSeconds - slot.StartSeconds) > .000001 || Math.Abs(shot.DurationSeconds - slot.DurationSeconds) > .000001
                     || shot.Transition is not ("fresh" or "match" or "continue") || !ShotSizes.Contains(shot.ShotSize) || !CameraAngles.Contains(shot.CameraAngle))
                     throw new InvalidDataException(InvalidReply);
-                English(shot.Prompt);
+                if (allowEditedPrompts) ValidateEditedPrompt(shot.Prompt);
+                else English(shot.Prompt);
+                if (englishPrompts && !SongClipScreenwriterTranslation.IsEnglish(shot.Prompt))
+                    throw new InvalidDataException(allowEditedPrompts ? "SongClip.Screenwriter.EnglishRequired" : InvalidReply);
                 var required = Anchors(source, slot);
                 if (supplyTimedAnchors && shot.LyricAnchors is not null && source.Timings.Length > 0)
                     shot = shot with { LyricAnchors = required.Concat(shot.LyricAnchors.Where(anchor => anchor is not null && allowed.Contains(anchor) && !timed.Contains(anchor)))
@@ -193,7 +196,7 @@ internal static class SongClipMontageProtocol
                 shots.Add(shot);
             }
             if (expected[0].Index == 1 && roles?.Any(role => role.Kind == "performer") == true && !shots.Any(shot => shot.PerformerVisible)
-                || shots.Count > 1 && shots.Select(shot => shot.Prompt.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1)
+                || !allowEditedPrompts && shots.Count > 1 && shots.Select(shot => shot.Prompt.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1)
                 throw new InvalidDataException(InvalidReply);
             return new() { InputHash = InputHash(attempt, analysis), GlobalStyle = style, Shots = shots.ToArray(), Assistants = [model], ReferenceRoles = roles };
         }
@@ -201,13 +204,21 @@ internal static class SongClipMontageProtocol
         { throw new InvalidDataException(InvalidReply, error); }
     }
 
+    internal static void ValidateEditedShot(SongClipMontageShot shot, SongClipReferenceRole[]? roles)
+    {
+        ValidateEditedPrompt(shot.Prompt);
+        ValidateReferences(shot, roles);
+    }
+
     internal static SongClipMontagePlan Validate(SongClipMontagePlan plan, SongClipAttempt attempt, SongClipMontageAnalysis analysis,
-        IReadOnlyList<SongClipMontageSlot>? slots = null, SongClipMontageShot? previous = null)
+        IReadOnlyList<SongClipMontageSlot>? slots = null, SongClipMontageShot? previous = null,
+        bool allowEditedPrompts = false, bool englishPrompts = false)
     {
         if (plan is null || plan.Version != 1 || plan.FramesPerSecond != analysis.Fps || plan.InputHash != InputHash(attempt, analysis)
             || plan.Assistants is null || plan.Assistants.Length != 1 || !KnownModel(plan.Assistants[0])) throw new InvalidDataException(Mismatch);
         return Parse(JsonSerializer.Serialize(new { plan.GlobalStyle, plan.Shots }, Json), attempt, analysis, slots ?? analysis.Slots,
-            plan.Assistants[0], plan.ReferenceRoles, previous, committedStyle: true);
+            plan.Assistants[0], plan.ReferenceRoles, previous, committedStyle: true, allowEditedPrompts: allowEditedPrompts,
+            englishPrompts: englishPrompts);
     }
 
     private static void ValidateReferences(SongClipMontageShot shot, SongClipReferenceRole[]? roles)
@@ -253,11 +264,16 @@ internal static class SongClipMontageProtocol
         if (names.Length != required.Length || names.Distinct(StringComparer.Ordinal).Count() != names.Length
             || required.Any(name => !names.Contains(name, StringComparer.Ordinal))) throw new InvalidDataException(InvalidReply);
     }
-    private static void English(string value, int maximum = int.MaxValue)
+    private static void ValidateEditedPrompt(string value, int minimum = 1, int maximum = 6000)
     {
-        if (string.IsNullOrWhiteSpace(value) || value.Length < 20 || value.Length > maximum
+        if (string.IsNullOrWhiteSpace(value) || value.Length < minimum || value.Length > maximum
             || Regex.IsMatch(value, @"<\|(?:im_|system|assistant)|</?(?:script|system|assistant)>|```|ignore\s+(?:all\s+)?(?:previous|system|developer)\s+(?:instructions|messages)|\b(?:placeholder|TODO|lorem ipsum)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
             || value.Any(character => char.IsControl(character) && character is not ('\n' or '\r' or '\t'))) throw new InvalidDataException(InvalidReply);
+    }
+
+    private static void English(string value, int maximum = int.MaxValue)
+    {
+        ValidateEditedPrompt(value, 20, maximum);
         var body = Regex.Replace(value, "[\"«“][^\"»”]*[\"»”]", "");
         var latin = body.Count(char.IsAsciiLetter);
         if (latin < 15 || latin < .85 * body.Count(char.IsLetter) || Regex.Matches(body, @"\b[A-Za-z]{2,}\b").Count < 4

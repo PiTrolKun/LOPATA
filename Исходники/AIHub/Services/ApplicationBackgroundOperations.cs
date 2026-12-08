@@ -38,7 +38,7 @@ public static class ApplicationBackgroundOperations
     public static async Task<T> RunAsync<T>(string kind, string title, string? project, object input,
         Func<CancellationToken, Task<T>> execute, CancellationToken token, BackgroundOperationState? restored = null,
         Func<Task>? releaseModels = null, bool allowIdleQueue = false, string? historyProjectName = null,
-        string? plannedMediaOutput = null)
+        string? plannedMediaOutput = null, bool? notifyOnCompletion = null)
     {
         using var auditOperation = ComponentAudit.CaptureOperation();
         using var storage = ManagedWorkStorage.Current.PinSettings();
@@ -63,7 +63,8 @@ public static class ApplicationBackgroundOperations
         try
         {
             var result = controller is null ? await RunWithLease(executionToken)
-                : await controller.RunAsync(operation!, RunWithLease, releaseModels ?? RetireModelsAsync, executionToken, allowIdleQueue);
+                : await controller.RunAsync(operation!, RunWithLease, releaseModels ?? RetireModelsAsync,
+                    executionToken, allowIdleQueue, notifyOnCompletion);
             if (report is not null) await report.SaveAsync();
             return result;
         }

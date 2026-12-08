@@ -699,7 +699,8 @@ public partial class MainWindow
                 _backgroundOperations!.Acknowledge(notice.Id);
                 return;
             }
-            if (notice.Kind is Services.SongClip.SongClipAttempt.Kind or Services.SongClip.H3MusicRunner.Kind or Services.SongClip.InfiniteTalkRunner.Kind)
+            if (notice.Kind is Services.SongClip.SongClipAttempt.Kind or Services.SongClip.H3MusicRunner.Kind
+                or Services.SongClip.InfiniteTalkRunner.Kind or Services.SongClip.SongClipScreenwriter.Kind)
             {
                 RestoreFromTray(); var songClip=OpenSongClip(); if(notice.Project is {} projectId)songClip.OpenProject(projectId); _backgroundOperations!.Acknowledge(notice.Id); return;
             }

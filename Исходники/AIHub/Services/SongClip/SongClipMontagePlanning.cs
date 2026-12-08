@@ -38,7 +38,7 @@ internal static class SongClipMontagePlanning
         return await ReadAsync(attempt, job, analysis, boundInput, token) ?? throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
     }
 
-    private static async Task<string> PrepareAsync(SongClipAttempt attempt, SongClipStore store,
+    internal static async Task<string> PrepareAsync(SongClipAttempt attempt, SongClipStore store,
         SongClipMontageAnalysis analysis, CancellationToken token, string? plannerId)
     {
         token.ThrowIfCancellationRequested(); SongClipMontageProtocol.ValidateInput(attempt, analysis);
@@ -56,13 +56,15 @@ internal static class SongClipMontagePlanning
     internal static async Task<SongClipMontagePlan> EnsureCoreAsync(SongClipAttempt attempt, string job,
         SongClipMontageAnalysis analysis, string boundInput,
         Func<string, string, object, CancellationToken, Task<VideoStructuredAnswer>> generate,
-        Action<double, string> report, CancellationToken token, bool prepareStory = false, bool growBatches = false)
+        Action<double, string> report, CancellationToken token, bool prepareStory = false, bool growBatches = false,
+        Action<SongClipMontagePlan>? acceptedPrefix = null, Action<int, int>? workingRange = null,
+        string? plannerId = null, bool englishPrompts = false)
     {
         token.ThrowIfCancellationRequested(); SongClipMontageProtocol.ValidateInput(attempt, analysis);
         if (boundInput is null || boundInput.Length != 64 || boundInput.Any(character => !Uri.IsHexDigit(character)))
             throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
         var completed = await ReadAsync(attempt, job, analysis, boundInput, token);
-        if (completed is not null) return completed;
+        if (completed is not null) { acceptedPrefix?.Invoke(completed); return completed; }
         var reference = await SongClipReferencePlanning.EnsureAsync(attempt, job, boundInput, generate, report, token);
         SongClipStoryPlanning.Prepared? story = null;
         if (prepareStory && SongClipStoryBrief.Lines(attempt).Length > 0)
@@ -89,16 +91,27 @@ internal static class SongClipMontagePlanning
                 batches.Add(Freeze(batches, validated));
             }
         }
+        SongClipMontagePlan Prefix() => new()
+        {
+            InputHash = SongClipMontageProtocol.InputHash(attempt, analysis),
+            GlobalStyle = (story is null ? "" : story.Anchor + "\n") + batches[0].GlobalStyle,
+            Shots = batches.SelectMany(batch => batch.Shots).ToArray(),
+            Assistants = batches[0].Assistants, ReferenceRoles = reference.Roles
+        };
+        if (batches.Count > 0) acceptedPrefix?.Invoke(Prefix());
         var preferredCount = batches.LastOrDefault()?.Shots.Length ?? SongClipPlannerRecovery.InitialBatch;
         for (var offset = batches.Sum(batch => batch.Shots.Length); offset < analysis.Slots.Length;) {
             token.ThrowIfCancellationRequested();
             var ordinal = batches.Count + 1;
             report(0, JsonSerializer.Serialize(new { kind = "planner", stage = "SongClip.PlanningBatch", current = offset + 1,
                 total = analysis.Slots.Length,
-                model = SongClipPlannerModel.ModelIdFor(attempt.Model) }));
-            var requestedCount = Math.Min(preferredCount, analysis.Slots.Length - offset);
+                model = plannerId ?? SongClipPlannerModel.ModelIdFor(attempt.Model) }));
+            var remaining = analysis.Slots.Length - offset;
+            if (acceptedPrefix is not null) remaining = SongClipScreenwriter.NextThreshold(offset, analysis.Slots.Length) - offset;
+            var requestedCount = Math.Min(preferredCount, remaining);
             var (accepted, count) = await SongClipPlannerRecovery.BatchAsync(requestedCount,
                 async (length, pass, guidance) => {
+                    workingRange?.Invoke(offset + 1, length);
                     var expected = analysis.Slots.AsSpan(offset, length).ToArray();
                     var system = SongClipMontageProtocol.System + (guidance is null ? "" : "\n" + guidance)
                         + (offset == 0 && length == 1 ? "\nWhen a performer reference is provided, the opening shot must show that performer." : "");
@@ -110,19 +123,17 @@ internal static class SongClipMontagePlanning
                     return SongClipPlannerRecovery.PreserveValidPrefix(response.Text, "shots", length, (text, available) =>
                         Freeze(batches, SongClipMontageProtocol.Parse(text, attempt, analysis, expected[..available], response.Model,
                             reference.Roles, batches.LastOrDefault()?.Shots.LastOrDefault(), supplyTimedAnchors: true,
-                            repairTransitions: guidance is not null)), response.IsPartial);
+                            repairTransitions: guidance is not null, englishPrompts: englishPrompts)), response.IsPartial);
                 }, report, token, plan => plan.Shots.Length);
             batches.Add(accepted);
             offset += count;
             preferredCount = growBatches && count == requestedCount ? count + 1 : count;
             SongClipStore.Atomic(progressFile, new Progress(1, boundInput, referenceHash, storyHash,
                 SongClipMontageProtocol.Hash(batches.ToArray()), batches.ToArray()));
+            acceptedPrefix?.Invoke(Prefix());
             token.ThrowIfCancellationRequested();
         }
-        var plan = new SongClipMontagePlan { InputHash = SongClipMontageProtocol.InputHash(attempt, analysis),
-            GlobalStyle = (story is null ? "" : story.Anchor + "\n") + batches[0].GlobalStyle,
-            Shots = batches.SelectMany(batch => batch.Shots).ToArray(), Assistants = batches[0].Assistants,
-            ReferenceRoles = reference.Roles };
+        var plan = Prefix();
         _ = SongClipMontageProtocol.Validate(plan, attempt, analysis);
         var path = Path.Combine(job, "montage-plan.json"); SongClipStore.Atomic(path, plan);
         SongClipStore.Atomic(Path.Combine(job, "montage-plan-binding.json"), new Binding(1, boundInput, await FileHashAsync(path, token)));

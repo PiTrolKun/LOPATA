@@ -22,14 +22,14 @@ public sealed partial class SongClipControl
 
     // Planning is enabled only for new work. Returning the saved object intact
     // preserves legacy request identity and its committed model checkpoints.
-    internal SongClipAttempt SelectStartAttempt(SongClipAttempt? restored = null)
+    internal SongClipAttempt SelectStartAttempt(SongClipAttempt? restored = null, bool fresh = false)
     {
         if (restored is not null) return restored;
-        if (_project.PendingAttemptId.Length > 0)
+        if (!fresh && _project.PendingAttemptId.Length > 0)
         {
             var previous = JsonSerializer.Deserialize<SongClipAttempt>(File.ReadAllText(
                 _store.Resolve(_project.Id, "attempts/" + _project.PendingAttemptId + "/snapshot.json")));
-            if (previous is not null && previous.Model == _project.Model
+            if (previous is { ApprovedScript: null } && previous.Model == _project.Model
                 && previous.Song == _project.Song && previous.Reference == _project.Reference
                 && previous.Name == _project.Name && previous.Lyrics == _project.Lyrics
                 && previous.Timings == _project.Timings

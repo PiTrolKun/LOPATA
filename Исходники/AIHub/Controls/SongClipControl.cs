@@ -75,7 +75,7 @@ public sealed partial class SongClipControl:UserControl
         _h3Mode.SelectionChanged+=(_,_)=>ChangeClipMode();
         _results.SelectionChanged+=(_,_)=>{ShowResult();RefreshExportAction();};
         IsVisibleChanged+=(_,_)=>{if(!IsVisible)SuspendPreview();};
-        Unloaded+=(_,_)=>{SuspendPreview();Checkpoint();LiterarySpellChecking.ReleaseTree(_promptInput);LiterarySpellChecking.ReleaseTree(_referenceMeaningPanel);};
+        Unloaded+=(_,_)=>{SuspendPreview();Checkpoint();_ = RetireHiddenScreenwriterAsync();LiterarySpellChecking.ReleaseTree(_promptInput);LiterarySpellChecking.ReleaseTree(_referenceMeaningPanel);};
     }
     public void Configure(Func<string,string> l,string root,int connections){
         _l=l;_root=root;_connections=connections;
@@ -191,21 +191,7 @@ public sealed partial class SongClipControl:UserControl
     {
         if(_busy||!Checkpoint()||_project.Song.Length==0)return;
         if(restored is null&&ApplicationBackgroundOperations.Current is { BlocksNewWork:true } background){background.ReportBlocked();_status.Text=_l("SongClip.OtherOperation");return;}
-        if (restoredAttempt is null)
-        {
-            var references = SongClipReferences.For(_project);
-            var descriptions = references.Select(reference => new VideoReferenceDescription(
-                reference.File, Path.GetFileName(_store.Resolve(_project.Id, reference.File)), reference.Description)).ToArray();
-            var resolved = VideoReferenceDescriptionsWindow.Resolve(this, _l, descriptions);
-            if (resolved is null) return;
-            if (resolved != descriptions)
-            {
-                _project.References = references.Select((reference, index) =>
-                    reference with { Description = resolved[index].Text }).ToArray();
-                _store.Save(_project);
-                RefreshReference();
-            }
-        }
+        if (restoredAttempt is null && !ResolveStartReferences()) return;
         var attempt=SelectStartAttempt(restoredAttempt);
         if(!TryValidateStartAttempt(attempt))return;
         if (!SongClipAutomaticPreparation.PrepareIfNeeded(attempt, variant =>
@@ -219,10 +205,7 @@ public sealed partial class SongClipControl:UserControl
             var song = _store.Resolve(attempt.ProjectId, attempt.Song);
             var fresh = restoredAttempt is null && attempt.Id != _project.PendingAttemptId;
             using var audioLease = fresh || attempt.ConfirmedAudioHash is not null ? File.OpenRead(song) : null;
-            if (fresh && await SongClipSourceMetadata.TryReadVerifiedAsync(song, _cancel.Token) is { } timing &&
-                MusicTimedLyrics.Normalize(attempt.Lyrics).TrimEnd() == timing.PerformedText().TrimEnd() &&
-                MusicTimedLyrics.Normalize(attempt.Timings).TrimEnd() == MusicLyricsTimingMetadata.Lrc(timing).TrimEnd())
-                attempt = attempt with { ConfirmedTiming = SongClipSourceMetadata.ConfirmedLines(timing), ConfirmedAudioHash = timing.AudioPayloadHash };
+            if (fresh) attempt = await ConfirmStartTimingAsync(attempt, song, _cancel.Token);
             else if (attempt.ConfirmedAudioHash is { } hash && !hash.Equals(
                 await MusicLyricsTimingMetadata.AudioPayloadHashAsync(song, _cancel.Token), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("SongClip.VisualPlanMismatch");
@@ -251,6 +234,31 @@ public sealed partial class SongClipControl:UserControl
         {_stage=string.Format(System.Globalization.CultureInfo.CurrentCulture,_l("SongClip.PlanningContextSize"),error.RequiredTokens,error.Capacity);}
         catch(Exception error){_stage=FormatEngineFailure(error);}
         finally{_progressTimer.Stop();FlushGenerationProgress(preserveStage:true);EndLivePreview();_busy=false;SetInputs(true);_clock.Stop();_cancel.Dispose();_cancel=null;LoadFields();UpdateStatus();}
+    }
+
+    private bool ResolveStartReferences()
+    {
+        var references = SongClipReferences.For(_project);
+        var descriptions = references.Select(reference => new VideoReferenceDescription(
+            reference.File, Path.GetFileName(_store.Resolve(_project.Id, reference.File)), reference.Description)).ToArray();
+        var resolved = VideoReferenceDescriptionsWindow.Resolve(this, _l, descriptions);
+        if (resolved is null) return false;
+        if (resolved != descriptions)
+        {
+            _project.References = references.Select((reference, index) => reference with { Description = resolved[index].Text }).ToArray();
+            _store.Save(_project);
+            RefreshReference();
+        }
+        return true;
+    }
+
+    private static async Task<SongClipAttempt> ConfirmStartTimingAsync(SongClipAttempt attempt, string song, CancellationToken token)
+    {
+        if (await SongClipSourceMetadata.TryReadVerifiedAsync(song, token) is { } timing
+            && MusicTimedLyrics.Normalize(attempt.Lyrics).TrimEnd() == timing.PerformedText().TrimEnd()
+            && MusicTimedLyrics.Normalize(attempt.Timings).TrimEnd() == MusicLyricsTimingMetadata.Lrc(timing).TrimEnd())
+            return attempt with { ConfirmedTiming = SongClipSourceMetadata.ConfirmedLines(timing), ConfirmedAudioHash = timing.AudioPayloadHash };
+        return attempt;
     }
     public async Task ResumeAsync(BackgroundOperationState state,CancellationToken token)
     {

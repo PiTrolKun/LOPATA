@@ -129,6 +129,7 @@ internal static partial class AgentProjects
         public string Variant { get; init; } = "glitchframe";
         public int? PiH3Steps { get; init; }
         public DenoProjectOptions? Deno { get; init; }
+        public string? ScreenwriterModel { get; init; }
         public CharacterDraft[] Characters { get; init; } = [];
         internal override object Create(Scenario scenario)
         {
@@ -139,11 +140,14 @@ internal static partial class AgentProjects
                 throw new InvalidDataException("piH3Steps must be 2 or 4 and requires the pi-h3-dwd variant.");
             if (Deno is not null && Variant != SongClipDeno.Mode)
                 throw new InvalidDataException("deno settings require the deno variant.");
+            if (ScreenwriterModel is not null && (Variant != SongClipDeno.Mode
+                || !SongClipScreenwriterChoice.All.Any(choice => choice.Id == ScreenwriterModel)))
+                throw new InvalidDataException("screenwriterModel requires the deno variant and a model listed in project_instructions.");
             var settings = new SongClipSettings { Prompt = Prompt, Motion = new() { Mode = variant.Mode } };
             if (Variant == PiH3Components.VariantId) settings.Geek = new() { PiH3Steps = PiH3Steps ?? PiH3Components.DefaultSteps };
             if (Variant == SongClipDeno.Mode) settings.Deno = (Deno ?? new()).Resolve();
             var project = new SongClipProject { ExternalAgentProject = true, Name = Title, Lyrics = Lyrics, Timings = Timings,
-                Model = variant.Model, Settings = settings };
+                Model = variant.Model, Settings = settings, ScreenwriterModel = ScreenwriterModel };
             var store = new SongClipStore(DestinationDirectory);
             foreach (var character in Characters)
             {

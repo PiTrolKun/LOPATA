@@ -115,14 +115,15 @@ internal sealed class SongClipPlannerSession(VideoConceptModelRequest request, V
     internal Task WarmAsync(CancellationToken token) => assistant.WarmAsync(ModelRequest, token);
 
     internal async Task<VideoStructuredAnswer> GenerateAsync(string system, string input, object schema,
-        int maxTokens, CancellationToken token)
+        int maxTokens, CancellationToken token, Action<string>? reasoning = null, bool think = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         while (true)
         {
             try
             {
-                var result = await assistant.GenerateStructuredAsync(ModelRequest, system, input, schema, maxTokens, token, reportFit: true);
+                var result = await assistant.GenerateStructuredAsync(ModelRequest, system, input, schema, maxTokens, token,
+                    reportFit: true, reasoning: reasoning, think: think);
                 return result with { Model = result.Model with { Role = "song-to-clip semantic planning" } };
             }
             catch (VideoStructuredContextException fit) when (SongClipPlannerRecovery.IsSmallRequest(input))

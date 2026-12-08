@@ -66,7 +66,8 @@ public sealed partial class VideoConceptAssistant
         _model = audited.Model; _residentId = request.ModelId;
         // Keep one worker across the wizard. Earlier editing/translation requests explicitly
         // disable thinking; scene planning can use a bounded reasoning stream without reload.
-        var reasoning = MusicPoetryReasoning.SupportsId(request.ModelId) ? new MusicPoetryReasoningOptions(true, 1024) : MusicPoetryReasoningOptions.Disabled;
+        var reasoning = songGemma || MusicPoetryReasoning.SupportsId(request.ModelId)
+            ? new MusicPoetryReasoningOptions(true, SongClip.SongClipScreenwriterModel.ReasoningBudget) : MusicPoetryReasoningOptions.Disabled;
         // The background song planner uses automatic placement. The interactive video wizard
         // keeps its separate admission dialog and its existing context policy.
         var admission = _adaptiveContext ? null : GpuAdmission ?? ((_, _) =>

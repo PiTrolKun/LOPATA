@@ -69,6 +69,8 @@ internal static partial class AgentProjects
                 Numbers(properties["piH3Steps"]!, PiH3Components.StepOptions, allowNull: true);
                 properties["piH3Steps"]!["description"] = "Applies only to the pi-h3-dwd variant.";
                 DescribeDeno(properties["deno"]!, "Applies only to the deno variant.");
+                Choices(properties["screenwriterModel"]!, SongClipScreenwriterChoice.All.Select(choice => choice.Id), allowNull: true);
+                properties["screenwriterModel"]!["description"] = "Deno RTX only. The user approves the script in LOPATA before rendering.";
                 break;
             case ScenarioNavigationCatalog.Shorts:
                 Choices(properties["variant"]!, [Standard, DenoOperation], allowNull: true);

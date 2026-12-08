@@ -17,7 +17,8 @@ public sealed partial class VideoConceptAssistant
 {
     /// <summary>Tool-free structured generation using the resident model's audited placement and exact private messages.</summary>
     internal async Task<VideoStructuredAnswer> GenerateStructuredAsync(VideoConceptModelRequest model,
-        string system, string input, object schema, int maxTokens, CancellationToken token, bool reportFit = false)
+        string system, string input, object schema, int maxTokens, CancellationToken token, bool reportFit = false,
+        Action<string>? reasoning = null, bool think = false)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(schema);
@@ -39,7 +40,7 @@ public sealed partial class VideoConceptAssistant
                 max_tokens = maxTokens, temperature = .35, top_p = .9, top_k = 40,
                 min_p = 0, repeat_penalty = 1.05, seed = 42,
                 stream = reportFit, cache_prompt = false,
-                chat_template_kwargs = new { enable_thinking = false },
+                chat_template_kwargs = new { enable_thinking = think },
                 reasoning_format = "deepseek", response_format = schema
             });
             if (reportFit) deadline.CancelAfter(TimeSpan.FromMinutes(2));
@@ -66,7 +67,7 @@ public sealed partial class VideoConceptAssistant
                 var idle = TimeSpan.FromMinutes(2);
                 deadline.CancelAfter(idle + TimeSpan.FromSeconds(used / 15d));
                 StructuredChatResult answer;
-                try { answer = await _runtime.GeneratePrivateStreamAsync(_model!, payload, () => deadline.CancelAfter(idle), cancellation); }
+                try { answer = await _runtime.GeneratePrivateStreamAsync(_model!, payload, () => deadline.CancelAfter(idle), cancellation, reasoning); }
                 catch (JsonException error) { throw new InvalidDataException("VideoPrep.AiInvalidReply", error); }
                 catch (HttpRequestException error) when (error.Message.Contains("\"exceed_context_size_error\"", StringComparison.Ordinal))
                 {

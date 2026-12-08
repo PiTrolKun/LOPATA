@@ -40,6 +40,7 @@ public sealed partial class SongClipControl
 
     private void RefreshGenerationActions()
     {
+        RefreshScreenwriter();
         var own = OwnOperationState;
         var resume = own is not null && CanResume(own);
         _model.IsEnabled = !_busy && own is null;

@@ -12,7 +12,8 @@ public static class OpenAiSseStreamParser
     public static async Task<StructuredChatResult> ReadAsync(
         Stream stream,
         IProgress<ModelStreamChunk>? progress,
-        CancellationToken cancellationToken, Action? tokenReceived = null, bool retainInterruptedContent = false)
+        CancellationToken cancellationToken, Action? tokenReceived = null, bool retainInterruptedContent = false,
+        Action<string>? reasoningReceived = null)
     {
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
         var content = new StringBuilder();
@@ -74,7 +75,11 @@ public static class OpenAiSseStreamParser
             }
 
             if (delta.TryGetProperty("reasoning_content", out var reasoning) && reasoning.ValueKind == JsonValueKind.String
-                && !string.IsNullOrEmpty(reasoning.GetString())) tokenReceived?.Invoke();
+                && reasoning.GetString() is { Length: > 0 } reasoningText)
+            {
+                tokenReceived?.Invoke();
+                reasoningReceived?.Invoke(reasoningText);
+            }
 
             if (delta.TryGetProperty("content", out var contentElement)
                 && contentElement.ValueKind == JsonValueKind.String)

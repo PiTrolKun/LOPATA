@@ -206,7 +206,7 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
         execution.SaveCheckpoint(checkpoint);
     }
     public async Task<T> RunAsync<T>(BackgroundOperationState input, Func<CancellationToken, Task<T>> execute,
-        Func<Task> releaseModels, CancellationToken lifetime, bool allowIdleQueue = false)
+        Func<Task> releaseModels, CancellationToken lifetime, bool allowIdleQueue = false, bool? notifyOnCompletion = null)
     {
         BackgroundOperationExecution execution = null!;
         Task<T> running;
@@ -236,7 +236,7 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
                 input = input with { Notices = _notices.Values.ToArray(), Notice = _notices.Values.LastOrDefault(), NeedsAttention = _notices.Count > 0 || input.NeedsAttention };
             }
             // Enter execution while both leases are held. RunAsync keeps its process lease until the run ends.
-            running = execution.RunAsync(input, execute, Release, lifetime);
+            running = execution.RunAsync(input, execute, Release, lifetime, notifyOnCompletion);
         }
         return await running;
     }

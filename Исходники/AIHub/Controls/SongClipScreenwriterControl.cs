@@ -1,0 +1,655 @@
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using AIHub.Models;
+using AIHub.Services;
+using AIHub.Services.SongClip;
+using Button = System.Windows.Controls.Button;
+using RadioButton = System.Windows.Controls.RadioButton;
+using TextBox = System.Windows.Controls.TextBox;
+using TreeView = System.Windows.Controls.TreeView;
+using UserControl = System.Windows.Controls.UserControl;
+using Point = System.Windows.Point;
+using Orientation = System.Windows.Controls.Orientation;
+using ShapePath = System.Windows.Shapes.Path;
+using Color = System.Windows.Media.Color;
+
+namespace AIHub.Controls;
+
+internal enum SongClipScriptPurpose { Generate, TranslateView, TranslateEditor, TranslateManualEdit }
+
+internal sealed record SongClipScriptJob(SongClipAttempt Attempt, string Version, string Model, int Scene = 0, string Wishes = "",
+    SongClipScriptPurpose Purpose = SongClipScriptPurpose.Generate, bool Reasoning = false, bool RussianView = false,
+    string? RequestId = null);
+
+internal sealed partial class SongClipScreenwriterControl : UserControl
+{
+    private sealed record SceneRow(FrameworkElement Panel, TextBox Editor, Button Save, Button Discard, Button Regenerate,
+        Button Back, Button Forward);
+    private sealed record SceneDraft(string Text, bool Russian);
+    private readonly SongClipScreenwriter _script;
+    private readonly SongClipScreenwriterModel _model = new();
+    private readonly Func<string, string> _l;
+    private readonly Func<SongClipScreenwriterChoice, Task<bool>> _ensureComponents;
+    private readonly Func<SongClipAttempt, Task> _submit;
+    private readonly TextBox _userLog = LogBox(), _modelLog = LogBox();
+    private readonly TextBlock _active = new() { FontSize = 23, FontWeight = FontWeights.Bold,
+        Foreground = new SolidColorBrush(Color.FromRgb(212, 65, 65)), TextWrapping = TextWrapping.NoWrap },
+        _status = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly StackPanel _scenes = new();
+    private readonly TreeView _tree = new();
+    private readonly ScrollViewer _scroll;
+    private readonly FrameworkElement _loading;
+    private readonly Button _back, _forward, _regenerate, _submitButton, _pause;
+    private readonly Dictionary<string, RadioButton> _choices = [];
+    private readonly Dictionary<int, SceneRow> _rows = [];
+    private readonly Dictionary<(string Version, int Scene), SceneDraft> _drafts = [];
+    private int _workingStart, _workingCount;
+    private string? _shownVersion, _buildingVersion;
+    private bool _refreshing, _busy, _whole;
+    private string _selectedModel;
+
+    internal SongClipScreenwriterControl(SongClipScreenwriter script, string model, Func<string, string> localize,
+        Func<SongClipScreenwriterChoice, Task<bool>> ensureComponents, Func<SongClipAttempt, Task> submit, Func<bool>? russianInterface = null)
+    {
+        _script = script; _selectedModel = model; _l = localize; _ensureComponents = ensureComponents; _submit = submit;
+        _useRussianInterface = russianInterface ?? (() => false);
+        Resources.MergedDictionaries.Add(SongClipScreenwriterUi.ChoiceResources());
+        var root = new Grid { Margin = new(3) };
+        Content = root;
+        root.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new() { Height = GridLength.Auto });
+
+        var top = new Grid { Margin = new(0, 0, 0, 6) };
+        foreach (var column in new[] { new GridLength(1, GridUnitType.Star), GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
+            top.ColumnDefinitions.Add(new() { Width = column });
+        root.Children.Add(top);
+        AutomationProperties.SetAutomationId(_userLog, "SongClip.Screenwriter.UserLog");
+        AutomationProperties.SetAutomationId(_modelLog, "SongClip.Screenwriter.ModelLog");
+        AutomationProperties.SetAutomationId(_active, "SongClip.Screenwriter.ActiveModel");
+        Place(top, Section(T("UserLog"), _userLog, alignTop: true), 0);
+        var commands = new StackPanel { Margin = new(6, 0, 6, 0) };
+        var activeModelHeading = new Viewbox
+        {
+            Child = _active, StretchDirection = StretchDirection.DownOnly,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Left, MaxWidth = 340
+        };
+        top.SizeChanged += (_, e) => activeModelHeading.MaxWidth = Math.Max(340, e.NewSize.Width * .4);
+        commands.Children.Add(activeModelHeading);
+        _regenerate = ButtonFor("Regenerate", () => ExecuteAsync(FullJob()));
+        commands.Children.Add(_regenerate);
+        _back = ButtonFor("Back", () => SelectVersion(-1));
+        _forward = ButtonFor("Forward", () => SelectVersion(1));
+        commands.Children.Add(BuildEditorCommands());
+        Place(top, commands, 1);
+        Place(top, Section(T("ModelLog"), _modelLog, alignTop: true), 2);
+
+        var choices = new StackPanel { Margin = new(8, 0, 0, 0), MaxWidth = 250 };
+        var benchmark = new TextBlock { Text = T("Benchmark"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new(5) };
+        benchmark.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+        choices.Children.Add(benchmark);
+        var group = Guid.NewGuid().ToString("N");
+        var russian = RussianInterface;
+        foreach (var option in SongClipScreenwriterChoice.All)
+        {
+            var radio = new RadioButton
+            {
+                GroupName = group, Margin = new(5),
+                Content = new TextBlock { Text = option.Name + " · " + (russian ? option.TimeRu : option.TimeEn), TextWrapping = TextWrapping.Wrap },
+                ToolTip = russian ? option.FindingRu : option.FindingEn
+            };
+            SongClipScreenwriterUi.ThemeChoice(radio);
+            AutomationProperties.SetAutomationId(radio, "SongClip.Screenwriter.Model." + option.Id);
+            choices.Children.Add(radio);
+            _choices.Add(option.Id, radio);
+            radio.Checked += async (_, _) => { if (!_refreshing) await ChangeModelAsync(option); };
+        }
+        Place(top, choices, 3);
+
+        var body = new Grid();
+        body.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        body.ColumnDefinitions.Add(new() { Width = new(182) });
+        Grid.SetRow(body, 1); root.Children.Add(body);
+        _scroll = new() { Content = _scenes, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, CanContentScroll = false };
+        AutomationProperties.SetAutomationId(_scroll, "SongClip.Screenwriter.Scenes");
+        Place(body, _scroll, 0);
+        _loading = Spinner();
+        Place(body, _loading, 0);
+        _tree.SelectedItemChanged += (_, e) =>
+        {
+            if (e.NewValue is not TreeViewItem { Tag: int index } || !_rows.TryGetValue(index, out var item)) return;
+            _scenes.UpdateLayout();
+            var topOffset = item.Panel.TranslatePoint(new Point(), _scenes).Y;
+            _scroll.ScrollToVerticalOffset(topOffset - Math.Max(0, _scroll.ViewportHeight - item.Panel.ActualHeight) / 2);
+        };
+        AutomationProperties.SetAutomationId(_tree, "SongClip.Screenwriter.Tree");
+        SongClipScreenwriterUi.ThemeTree(_tree);
+        Place(body, Section(T("Tree"), _tree), 1);
+
+        _submitButton = ButtonFor("Start", ApproveAsync);
+        _pause = ButtonFor("Pause", PauseAsync);
+        var footer = new DockPanel { Margin = new(0, 6, 0, 0) };
+        DockPanel.SetDock(_submitButton, Dock.Right); footer.Children.Add(_submitButton);
+        DockPanel.SetDock(_pause, Dock.Right); footer.Children.Add(_pause);
+        footer.Children.Add(_status);
+        Grid.SetRow(footer, 2); root.Children.Add(footer);
+        _model.Reasoning = text => Dispatcher.BeginInvoke(() => Append(_modelLog, text, line: false), DispatcherPriority.Background);
+        Refresh();
+    }
+
+    private string T(string key) => _l("SongClip.Screenwriter." + key);
+    internal bool Busy => _busy;
+    internal bool HasUncommittedInput => _drafts.Count > 0;
+    private bool HasUnsaved => HasUncommittedInput
+        || _script.State?.Selected?.Scenes.Any(scene => scene.PendingRussian is not null) == true;
+    internal Task ReleaseAsync() => _model.DisposeAsync().AsTask();
+
+    private BackgroundOperationState? Operation => ApplicationBackgroundOperations.Current?
+        .FindOperations(SongClipScreenwriter.Kind, _script.Attempt.ProjectId).FirstOrDefault();
+
+    internal async Task OpenAsync(BackgroundOperationState? restored = null, CancellationToken token = default)
+    {
+        if (restored is not null)
+        {
+            var job = restored.Input.Deserialize<SongClipScriptJob>() ?? throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+            if (job.Purpose == SongClipScriptPurpose.Generate) _think = job.Reasoning;
+            await ExecuteAsync(job, restored, token);
+            return;
+        }
+        SetBusy(true);
+        try { await _script.TryLoadAsync(token); }
+        catch (Exception error) { ShowError(error); return; }
+        finally { SetBusy(false); }
+        if (_script.State?.Selected is { Complete: true })
+        {
+            await ChangeModelAsync(SongClipScreenwriterChoice.For(_selectedModel), initial: true);
+            return;
+        }
+        await ExecuteAsync(FullJob());
+    }
+
+    private SongClipScriptJob FullJob()
+    {
+        var current = _script.State?.Selected;
+        var id = current is { Complete: false } && current.Model == _selectedModel && current.Reasoning == _think
+            ? current.Id : Guid.NewGuid().ToString("N");
+        return new(_script.Attempt, id, _selectedModel, Reasoning: _think, RussianView: _showRussian);
+    }
+
+    private async Task ExecuteAsync(SongClipScriptJob job, BackgroundOperationState? restored = null, CancellationToken token = default)
+    {
+        if (_busy || restored is null && Operation is not null) return;
+        _whole = job.Purpose == SongClipScriptPurpose.Generate && job.Scene == 0;
+        _buildingVersion = job.Version;
+        SetBusy(true);
+        _status.Text = "";
+        var operation = job.Purpose != SongClipScriptPurpose.Generate ? T("Translating")
+            : _whole ? T("Preparing") : $"{T("RegenerateScene")} {job.Scene}";
+        Append(_userLog, operation);
+        try
+        {
+            var choice = SongClipScreenwriterChoice.For(job.Model);
+            if (restored is null && !await _ensureComponents(choice)) return;
+            await ApplicationBackgroundOperations.RunAsync(SongClipScreenwriter.Kind,
+                operation, job.Attempt.ProjectId, job,
+                async ct =>
+                {
+                    if (!OperatingOnUi()) throw new InvalidOperationException();
+                    if (!RussianInterface && job.Purpose != SongClipScriptPurpose.Generate) return false;
+                    await _script.PrepareAsync(Report, ct);
+                    var state = _script.State!;
+                    var version = state.Versions.SingleOrDefault(version => version.Id == job.Version);
+                    if (version is null)
+                    {
+                        if (!_whole) throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+                        version = new() { Id = job.Version, Model = job.Model, Reasoning = job.Reasoning };
+                        state.Versions.Add(version);
+                        state.Selection = state.Versions.Count - 1;
+                        _script.Save();
+                    }
+                    if (_whole && (version.Model != job.Model || version.Reasoning != job.Reasoning))
+                        throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+                    Append(_modelLog, T("Warming") + " " + choice.Name);
+                    await _model.WarmAsync(job.Attempt, job.Model, ct);
+                    if (job.Purpose != SongClipScriptPurpose.Generate)
+                        await RunTranslationAsync(version, job, ct);
+                    else if (_whole)
+                    {
+                        var shown = SongClipScreenwriter.VisibleCount(version.Scenes.Count, state.Analysis.Slots.Length);
+                        await _script.GenerateAsync(version, _model, Report, plan =>
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            version.AcceptPrefix(plan);
+                            _script.Save();
+                            var visible = SongClipScreenwriter.VisibleCount(version.Scenes.Count, state.Analysis.Slots.Length);
+                            if (visible > shown)
+                            {
+                                shown = visible;
+                                Append(_modelLog, $"{T("Accepted")} {shown}/{state.Analysis.Slots.Length}");
+                            }
+                            Range(0, 0);
+                        }, Range, ct);
+                        version.Complete = true;
+                        _script.Save();
+                        if (RussianInterface && job.RussianView)
+                            await TranslateVersionAsync(version, ct);
+                    }
+                    else
+                    {
+                        Range(job.Scene, 1);
+                        var scene = version.Scenes[job.Scene - 1];
+                        if (job.RequestId is null || scene.Current.RequestId != job.RequestId)
+                        {
+                            var revision = await _script.EditAsync(version.CurrentPlan(), job.Scene, job.Wishes, _model, ct,
+                                job.Reasoning);
+                            ct.ThrowIfCancellationRequested();
+                            AddRevision(version, job.Scene, revision with { RequestId = job.RequestId });
+                        }
+                        if (RussianInterface) await TranslateSceneAsync(version, job.Scene, ct);
+                    }
+                    return true;
+                }, token, restored, releaseModels: ReleaseAsync, notifyOnCompletion: _whole);
+            _status.Text = _whole ? T("Complete") : job.Purpose == SongClipScriptPurpose.Generate ? T("SceneReady")
+                : RussianInterface ? T("TranslationReady") : "";
+        }
+        catch (OperationCanceledException) { _status.Text = _l("SongClip.Canceled"); }
+        catch (Exception error) { ShowError(error); }
+        finally
+        {
+            _workingStart = _workingCount = 0;
+            _buildingVersion = null;
+            SetBusy(false);
+            ScheduleTranslation();
+        }
+    }
+
+    private bool OperatingOnUi() => Dispatcher.CheckAccess();
+
+    private async Task ChangeModelAsync(SongClipScreenwriterChoice choice, bool initial = false)
+    {
+        if (_busy || !initial && _selectedModel == choice.Id) return;
+        var previous = _selectedModel;
+        SetBusy(true);
+        try
+        {
+            if (!await _ensureComponents(choice)) return;
+            using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(_l("SongClip.OtherOperation"));
+            Append(_modelLog, T("Warming") + " " + choice.Name);
+            await _model.WarmAsync(_script.Attempt, choice.Id, ApplicationBackgroundOperations.ExitToken);
+            _selectedModel = choice.Id;
+            ModelChanged?.Invoke(choice.Id);
+            Append(_userLog, T("Active") + " " + choice.Name);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _selectedModel = previous;
+            ShowError(error);
+        }
+        catch (OperationCanceledException) { _selectedModel = previous; }
+        finally { SetBusy(false); }
+    }
+
+    internal event Action<string>? ModelChanged;
+
+    private void Report(double _, string message)
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => Report(0, message)); return; }
+        if (message.StartsWith('{'))
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(message);
+                var data = json.RootElement;
+                if (data.TryGetProperty("stage", out var stage) && stage.GetString() is { } stageKey
+                    && data.TryGetProperty("current", out var from) && data.TryGetProperty("total", out var total))
+                    message = $"{_l(stageKey)} · {from}/{total}";
+            }
+            catch (JsonException) { }
+        }
+        Append(_modelLog, message.StartsWith("SongClip.", StringComparison.Ordinal) ? _l(message) : message);
+    }
+
+    private void Range(int start, int count)
+    {
+        _workingStart = start; _workingCount = count;
+        Refresh();
+    }
+
+    internal void RefreshOperation()
+    {
+        Refresh();
+        ScheduleTranslation();
+    }
+
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == LanguageProperty && _languageButton is not null) Refresh();
+    }
+
+    private async Task PauseAsync()
+    {
+        try
+        {
+            if (Operation is not { } job || ApplicationBackgroundOperations.Current is not { } controller) return;
+            if (job.Phase is BackgroundOperationPhase.Paused or BackgroundOperationPhase.Waiting)
+                await controller.ResumeAsync(job.Id, ApplicationBackgroundOperations.ExitToken);
+            else await controller.PauseAsync(job.Id);
+        }
+        catch (Exception error) { ShowError(error); }
+        finally { Refresh(); }
+    }
+
+    private void SelectVersion(int step)
+    {
+        if (_script.State is not { } state || HasUnsaved || _busy && !_whole) return;
+        var index = state.Selection + step;
+        if (index < 0 || index >= state.Versions.Count) return;
+        state.Selection = index;
+        _script.Save();
+        Append(_userLog, $"{T("Version")} {index + 1}");
+        Refresh();
+    }
+
+    private async Task ApproveAsync()
+    {
+        if (_busy || HasUnsaved || _script.State?.Selected is not { Complete: true } version) return;
+        SetBusy(true);
+        try
+        {
+            var approved = _script.Approve(version);
+            Append(_userLog, T("Start"));
+            await ReleaseAsync();
+            await _submit(approved);
+        }
+        catch (Exception error) { ShowError(error); }
+        finally { SetBusy(false); }
+    }
+
+    private bool Locked(SongClipScriptVersion version, int index) => _busy && version.Id == _buildingVersion
+        && index >= _workingStart && index < _workingStart + _workingCount;
+
+    private void SetBusy(bool busy)
+    {
+        _busy = busy;
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        if (_refreshing) return;
+        _refreshing = true;
+        try
+        {
+            var state = _script.State;
+            var version = state?.Selected;
+            var job = Operation;
+            var idle = !_busy && job is null;
+            var history = state is not null && !HasUnsaved && (!_busy || _whole);
+            _active.Text = T("Active") + " " + SongClipScreenwriterChoice.For(_selectedModel).Name;
+            RefreshLanguageControls(version, idle);
+            _back.IsEnabled = history && state!.Selection > 0;
+            _forward.IsEnabled = history && state!.Selection + 1 < state.Versions.Count;
+            _regenerate.IsEnabled = idle && !HasUnsaved;
+            var englishReady = version?.Scenes.All(scene => SongClipScreenwriterTranslation.IsEnglish(scene.Current.Text)) == true;
+            _submitButton.IsEnabled = idle && !HasUnsaved && version?.Complete == true && englishReady;
+            _submitButton.ToolTip = version?.Complete == true && !englishReady ? T("EnglishRequired") : T("Start");
+            ToolTipService.SetShowOnDisabled(_submitButton, true);
+            _pause.Visibility = job is null ? Visibility.Collapsed : Visibility.Visible;
+            _pause.IsEnabled = job is { Phase: not BackgroundOperationPhase.Pausing };
+            _pause.Content = job?.Phase is BackgroundOperationPhase.Paused or BackgroundOperationPhase.Waiting ? T("Resume") : T("Pause");
+            foreach (var (id, radio) in _choices) { radio.IsEnabled = idle; radio.IsChecked = id == _selectedModel; }
+            if (_shownVersion != version?.Id)
+            {
+                _shownVersion = version?.Id;
+                _scenes.Children.Clear(); _tree.Items.Clear(); _rows.Clear();
+                _scroll.ScrollToTop();
+            }
+            var visible = version is null ? 0 : _busy && _whole && version.Id == _buildingVersion && !version.Complete
+                ? SongClipScreenwriter.VisibleCount(version.Scenes.Count, state!.Analysis.Slots.Length)
+                : version.Scenes.Count;
+            _loading.Visibility = _busy && visible == 0 ? Visibility.Visible : Visibility.Collapsed;
+            for (var index = 1; index <= visible; index++)
+            {
+                var scene = version!.Scenes[index - 1];
+                if (!_rows.TryGetValue(index, out var row))
+                {
+                    row = BuildScene(version, state!.Analysis.Slots[index - 1]);
+                    _rows.Add(index, row); _scenes.Children.Add(row.Panel);
+                    _tree.Items.Add(new TreeViewItem { Header = $"{T("Scene")} {index}", Tag = index });
+                }
+                var pending = _drafts.TryGetValue((version.Id, index), out var draft) || scene.PendingRussian is not null;
+                var russianText = ShowsRussian(version, index);
+                var foreignDraft = draft is not null && draft.Russian != RussianInterface;
+                var value = (foreignDraft ? null : draft?.Text)
+                    ?? (russianText ? scene.PendingRussian ?? scene.Current.RussianText : null) ?? scene.Current.Text;
+                if (row.Editor.Text != value) row.Editor.Text = value;
+                var locked = Locked(version, index);
+                row.Editor.IsReadOnly = locked || foreignDraft || !RussianInterface && scene.PendingRussian is not null
+                    || RussianInterface && (!russianText || scene.Current.RussianText is null && scene.PendingRussian is null);
+                row.Editor.ToolTip = foreignDraft || !RussianInterface && scene.PendingRussian is not null
+                    ? T("EditLanguageChanged") : row.Editor.IsReadOnly && RussianInterface && !locked ? T("EditRussian") : null;
+                var legacyRussian = russianText && scene.Current.RussianText is not null
+                    && !SongClipScreenwriterTranslation.IsEnglish(scene.Current.Text);
+                row.Save.Visibility = (pending || legacyRussian) && !foreignDraft && (RussianInterface || scene.PendingRussian is null)
+                    ? Visibility.Visible : Visibility.Collapsed;
+                row.Save.IsEnabled = !locked;
+                row.Discard.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
+                row.Discard.IsEnabled = !locked;
+                row.Back.IsEnabled = idle && !pending && scene.Position > 0;
+                row.Forward.IsEnabled = idle && !pending && scene.Position + 1 < scene.Revisions.Count;
+                row.Regenerate.IsEnabled = idle && !pending;
+            }
+        }
+        finally { _refreshing = false; }
+    }
+
+    private SceneRow BuildScene(SongClipScriptVersion version, SongClipMontageSlot slot)
+    {
+        var index = slot.Index;
+        var editor = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 75,
+            MaxHeight = 235, MaxLength = 6000, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        AutomationProperties.SetAutomationId(editor, $"SongClip.Screenwriter.Scene.{index}");
+        editor.PreviewMouseLeftButtonDown += (_, _) => BeginSceneEdit(version, index);
+        editor.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.F2 || !RussianInterface) return;
+            e.Handled = true;
+            BeginSceneEdit(version, index);
+        };
+        editor.TextChanged += (_, _) =>
+        {
+            if (_refreshing || editor.IsReadOnly) return;
+            var scene = version.Scenes[index - 1];
+            var saved = RussianInterface ? scene.PendingRussian ?? scene.Current.RussianText : scene.Current.Text;
+            if (editor.Text == saved) _drafts.Remove((version.Id, index));
+            else _drafts[(version.Id, index)] = new(editor.Text, RussianInterface);
+            Refresh();
+        };
+        var undo = ButtonFor("Back", () => MoveScene(version, index, -1), "‹");
+        var redo = ButtonFor("Forward", () => MoveScene(version, index, 1), "›");
+        var save = ButtonFor("SaveScene", () => SaveEdit(version, index), "✓");
+        var discard = ButtonFor("DiscardEdit", () => DiscardEdit(version, index), "×");
+        var regen = ButtonFor("RegenerateScene", async () =>
+        {
+            if (_busy || _drafts.ContainsKey((version.Id, index)) || version.Scenes[index - 1].PendingRussian is not null) return;
+            if (Wishes(index) is { } wishes)
+                await ExecuteAsync(new(_script.Attempt, version.Id, _selectedModel, index, wishes,
+                    Reasoning: _think, RequestId: Guid.NewGuid().ToString("N")));
+        });
+        var heading = new DockPanel { Margin = new(0, 0, 0, 4) };
+        var actions = Row(undo, redo, save, discard, regen);
+        DockPanel.SetDock(actions, Dock.Right); heading.Children.Add(actions);
+        heading.Children.Add(new TextBlock
+        {
+            Text = $"{T("Scene")} {index}  ·  {TimeSpan.FromSeconds(slot.StartSeconds).ToString(@"h\:mm\:ss\.ff")}–{TimeSpan.FromSeconds(slot.EndSeconds).ToString(@"h\:mm\:ss\.ff")}",
+            FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center
+        });
+        var panel = new StackPanel { Margin = new(0, 0, 8, 8) };
+        panel.Children.Add(heading); panel.Children.Add(editor);
+        return new(panel, editor, save, discard, regen, undo, redo);
+    }
+
+    private void SaveEdit(SongClipScriptVersion version, int index)
+    {
+        if (Locked(version, index)) return;
+        var scene = version.Scenes[index - 1];
+        var key = (version.Id, index);
+        var draft = _drafts.GetValueOrDefault(key);
+        if (draft is not null && draft.Russian != RussianInterface || !RussianInterface && scene.PendingRussian is not null) return;
+        var text = draft?.Text ?? scene.PendingRussian;
+        if (text is null && RussianInterface && !SongClipScreenwriterTranslation.IsEnglish(scene.Current.Text))
+            text = scene.Current.RussianText;
+        if (text is null) return;
+        try
+        {
+            var plan = version.BasePlan!;
+            var formatted = text.Trim();
+            SongClipMontageProtocol.ValidateEditedShot(plan.Shots[index - 1] with { Prompt = formatted }, plan.ReferenceRoles);
+            if (RussianInterface) QueueManualTranslation(version, index, formatted);
+            else
+            {
+                SongClipScreenwriterTranslation.RequireEnglish(formatted);
+                AddRevision(version, index, new(formatted, null));
+                _drafts.Remove(key);
+                Append(_userLog, $"{T("SaveScene")} {index}");
+            }
+            _status.Text = "";
+        }
+        catch (Exception error) { ShowError(error); }
+        Refresh();
+    }
+
+    private void AddRevision(SongClipScriptVersion version, int index, SongClipSceneRevision revision)
+    {
+        var history = version.Scenes[index - 1];
+        var old = history.Revisions.ToArray();
+        var position = history.Position;
+        var pending = history.PendingRussian;
+        history.Add(revision);
+        history.PendingRussian = null;
+        try { _script.Save(); }
+        catch
+        {
+            history.Revisions.Clear();
+            history.Revisions.AddRange(old);
+            history.Position = position;
+            history.PendingRussian = pending;
+            throw;
+        }
+    }
+
+    private void MoveScene(SongClipScriptVersion version, int index, int delta)
+    {
+        if (_busy || _drafts.ContainsKey((version.Id, index))) return;
+        var history = version.Scenes[index - 1];
+        var prior = history.Position;
+        var next = prior + delta;
+        if (next < 0 || next >= history.Revisions.Count) return;
+        history.Position = next;
+        try
+        {
+            _script.Save();
+            Append(_userLog, $"{T("Scene")} {index} · {T("Version")} {next + 1}");
+        }
+        catch (Exception error) { history.Position = prior; ShowError(error); }
+        Refresh();
+    }
+
+    private string? Wishes(int index)
+    {
+        var owner = Window.GetWindow(this);
+        var window = SongClipScreenwriterUi.Dialog(owner, $"{T("RegenerateScene")} {index}", 460);
+        var panel = new StackPanel { Margin = new(18) };
+        panel.Children.Add(new TextBlock { Text = T("Wishes") });
+        var input = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 96, MaxLength = 4000, Margin = new(0, 6, 0, 10) };
+        panel.Children.Add(input);
+        var confirm = PromptDialogUi.Button(T("RegenerateScene"), () => window.DialogResult = true, primary: true);
+        confirm.IsDefault = true;
+        var cancel = PromptDialogUi.Button(T("Cancel"), () => window.DialogResult = false);
+        cancel.IsCancel = true;
+        panel.Children.Add(Row(confirm, cancel));
+        window.Content = panel;
+        input.Focus();
+        return window.ShowDialog() == true ? input.Text.Trim() : null;
+    }
+
+    private FrameworkElement Spinner()
+    {
+        var grid = new Grid { Width = 90, Height = 90, HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+        var arc = new ShapePath { Data = Geometry.Parse("M 45,5 A 40,40 0 1 1 5,45"), StrokeThickness = 7,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, RenderTransformOrigin = new(.5, .5) };
+        arc.SetResourceReference(Shape.StrokeProperty, "AccentBrush");
+        var rotation = new RotateTransform(); arc.RenderTransform = rotation;
+        grid.Children.Add(arc);
+        grid.IsVisibleChanged += (_, _) =>
+        {
+            rotation.BeginAnimation(RotateTransform.AngleProperty, grid.IsVisible
+                ? new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1)) { RepeatBehavior = RepeatBehavior.Forever } : null);
+        };
+        AutomationProperties.SetName(grid, T("Preparing"));
+        return grid;
+    }
+
+    private static TextBox LogBox() => new()
+    {
+        IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Height = 105, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+    };
+
+    private static StackPanel Row(params UIElement[] elements)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var item in elements) row.Children.Add(item);
+        return row;
+    }
+
+    private static DockPanel Section(string title, UIElement element, bool alignTop = false)
+    {
+        var panel = new DockPanel { Margin = new(3) };
+        if (alignTop) panel.VerticalAlignment = VerticalAlignment.Top;
+        var heading = new TextBlock { Text = title, Margin = new(0, 0, 0, 4), FontWeight = FontWeights.SemiBold };
+        DockPanel.SetDock(heading, Dock.Top); panel.Children.Add(heading); panel.Children.Add(element);
+        return panel;
+    }
+
+    private Button ButtonFor(string key, Action action, string? content = null) =>
+        ButtonFor(key, () => { action(); return Task.CompletedTask; }, content);
+
+    private Button ButtonFor(string key, Func<Task> action, string? content = null)
+    {
+        var button = new Button { Content = content ?? T(key), ToolTip = T(key), Padding = new(8, 5, 8, 5), Margin = new(2) };
+        AutomationProperties.SetAutomationId(button, "SongClip.Screenwriter." + key);
+        AutomationProperties.SetName(button, T(key));
+        button.Click += async (_, _) =>
+        {
+            try { await action(); }
+            catch (Exception error) { ShowError(error); }
+        };
+        return button;
+    }
+
+    private static void Place(Grid grid, UIElement item, int column) { Grid.SetColumn(item, column); grid.Children.Add(item); }
+
+    private static void Append(TextBox log, string text, bool line = true)
+    {
+        if (log.Text.Length > 24000) log.Text = log.Text[^16000..];
+        log.AppendText(line && log.Text.Length != 0 ? $"\n{text}" : text);
+        log.ScrollToEnd();
+    }
+
+    private void ShowError(Exception error)
+    {
+        _status.Text = error.Message.StartsWith("SongClip.", StringComparison.Ordinal)
+            || error.Message.StartsWith("VideoPrep.", StringComparison.Ordinal) ? _l(error.Message) : error.Message;
+        Append(_modelLog, _status.Text);
+    }
+}

@@ -21,9 +21,14 @@ public sealed partial class SongClipControl
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         var header = new StackPanel(); root.Children.Add(header);
         var title = Label("Title"); title.FontSize = 24; title.FontWeight = FontWeights.SemiBold;
-        header.Children.Add(title);
+        var heading = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(_screenwriterToggle, Dock.Right); heading.Children.Add(_screenwriterToggle);
+        heading.Children.Add(title); header.Children.Add(heading);
+        _screenwriterToggle.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
+        AutomationProperties.SetAutomationId(_screenwriterToggle, "SongClip.Screenwriter.Toggle");
+        _screenwriterToggle.Click += async (_, _) => await ToggleScreenwriterAsync();
         var projects = new DockPanel { LastChildFill = true, Margin = new(2, 0, 2, 6) };
-        header.Children.Add(projects);
+        header.Children.Add(projects); _screenwriterProjects = projects;
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         projects.Children.Add(actions);
         actions.Children.Add(Button("New", () => { if (_busy || !Checkpoint()) return; _project = FreshProject(); LoadFields(); }, "New"));
@@ -45,7 +50,7 @@ public sealed partial class SongClipControl
         var viewport = new ScrollViewer { Content = workspace, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, CanContentScroll = false };
         AutomationProperties.SetAutomationId(viewport, "SongClip.WorkspaceScroll");
-        Grid.SetRow(viewport, 1); root.Children.Add(viewport);
+        Grid.SetRow(viewport, 1); root.Children.Add(viewport); _screenwriterViewport = viewport;
         // A bounded canvas keeps star rows/columns finite inside the scroll viewer.
         // Small windows scroll the same layout instead of clipping controls or stacking the sketch differently.
         viewport.SizeChanged += (_, _) => FitWorkspace();
@@ -81,8 +86,8 @@ public sealed partial class SongClipControl
         Place(BuildOutputPanel(), 4, 1, 1, 2);
 
         var navigation = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(2, 6, 2, 0) };
-        navigation.Children.Add(Button("Back", () => { if (!_busy && Checkpoint()) BackRequested?.Invoke(); }, "Back"));
-        navigation.Children.Add(Button("Home", () => { if (Checkpoint()) HomeRequested?.Invoke(); }, "Home"));
+        navigation.Children.Add(Button("Back", () => _ = NavigateScreenwriterAsync(home: false), "Back"));
+        navigation.Children.Add(Button("Home", () => _ = NavigateScreenwriterAsync(home: true), "Home"));
         Grid.SetRow(navigation, 2); root.Children.Add(navigation);
         Button SongInput(string key, Action run)
         {
@@ -140,7 +145,7 @@ public sealed partial class SongClipControl
         var panel = new Grid();
         panel.ColumnDefinitions.Add(new()); panel.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         panel.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        _generate = Button("Start", () => _ = StartAsync(), "Generate");
+        _generate = Button("Start", () => _ = StartFromWorkspaceAsync(), "Generate");
         _generate.Background = new SolidColorBrush(Color.FromRgb(31, 134, 73)); _generate.Foreground = Brushes.White;
         _generate.Content = new TextBlock { Text = _l("SongClip.Start"), TextWrapping = TextWrapping.Wrap,
             TextAlignment = TextAlignment.Center, Foreground = Brushes.White };

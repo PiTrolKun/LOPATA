@@ -14,6 +14,195 @@ public sealed class SongClipMontagePlanTests
     private static readonly OutputModelUse Assistant = new("test-qwen", "Test Qwen", "revision-a", "song-to-clip semantic planning");
 
     [TestMethod]
+    public async Task ScreenwriterTranslationRetainsBothTextsAndProtectsReferenceMarkers()
+    {
+        const string english = "A wide shot of <Subject 1> walking slowly through the fog.";
+        const string russian = "Общий план. <Subject 1> медленно идёт через туман.";
+        Task<VideoStructuredAnswer> Answer(string text) => Task.FromResult(
+            new VideoStructuredAnswer(JsonSerializer.Serialize(new { text }), Assistant));
+
+        var translated = await SongClipScreenwriterTranslation.TranslateAsync(english, true,
+            (_, _, _, _, _) => Answer(russian), CancellationToken.None);
+        Assert.AreEqual(english, translated.Text);
+        Assert.AreEqual(russian, translated.RussianText);
+        var edited = await SongClipScreenwriterTranslation.TranslateAsync(russian, false,
+            (_, _, _, _, _) => Answer(english), CancellationToken.None);
+        var history = new SongClipSceneHistory { Revisions = [translated], PendingRussian = russian };
+        history.Add(edited);
+        var read = JsonSerializer.Deserialize<SongClipSceneHistory>(JsonSerializer.Serialize(history))!;
+        Assert.AreEqual(english, read.Current.Text);
+        Assert.AreEqual(russian, read.Current.RussianText);
+        Assert.AreEqual(russian, read.PendingRussian);
+        Assert.IsNotNull(read.Current.Model);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => SongClipScreenwriterTranslation.TranslateAsync(english, true,
+            (_, _, _, _, _) => Answer(russian.Replace("<Subject 1>", "<Subject 2>")), CancellationToken.None));
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => SongClipScreenwriterTranslation.TranslateAsync(russian, false,
+            (_, _, _, _, _) => Answer(russian), CancellationToken.None));
+    }
+
+    [TestMethod, TestCategory("InstalledRuntime"), DoNotParallelize]
+    public Task ScreenwriterNativeGemmaTranslatesAndStreamsReasoning() => CheckNativeScreenwriterAsync("gemma");
+
+    [TestMethod, TestCategory("InstalledRuntime"), DoNotParallelize]
+    public Task ScreenwriterNativeExecutorTranslatesAndStreamsReasoning() => CheckNativeScreenwriterAsync("executor");
+
+    [TestMethod, TestCategory("InstalledRuntime"), DoNotParallelize]
+    public Task ScreenwriterNativeWaveCutTranslatesAndStreamsReasoning() => CheckNativeScreenwriterAsync("wavecut");
+
+    private static async Task CheckNativeScreenwriterAsync(string choice)
+    {
+        var modelRoot = Environment.GetEnvironmentVariable(choice == "wavecut"
+            ? "LOPATA_SCREENWRITER_WAVECUT_ROOT" : "LOPATA_SCREENWRITER_MODELS_ROOT");
+        if (string.IsNullOrWhiteSpace(modelRoot))
+        {
+            Assert.Inconclusive("An installed screenwriter model root is required.");
+            return;
+        }
+        using var fixture = new Fixture(15);
+        var attempt = fixture.Attempt with { ModelsRoot = modelRoot };
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(7));
+        using var audit = ComponentAudit.UseTestStore(ComponentAudit.StoreDirectory, enabled: false);
+        await using var model = new SongClipScreenwriterModel();
+        var id = choice switch { "gemma" => SongClipScreenwriterChoice.All[0].Id, "wavecut" => SongClipWaveCut.Id, _ => choice };
+        await model.WarmAsync(attempt, id, deadline.Token);
+        const string source = "A slow camera push toward <Subject 1> as she attaches a kettle to a cardboard rocket.";
+        var russian = await model.TranslateAsync(source, true, deadline.Token);
+        Assert.Contains("<Subject 1>", russian.RussianText!);
+        var translated = await model.TranslateAsync(russian.RussianText!, false, deadline.Token);
+        Assert.Contains("<Subject 1>", translated.Text);
+        Assert.IsTrue(SongClipScreenwriterTranslation.IsEnglish(translated.Text));
+
+        var thought = 0;
+        model.Reasoning = text => Interlocked.Add(ref thought, text.Length);
+        var schema = new
+        {
+            type = "json_schema", json_schema = new
+            {
+                name = "scene", strict = true, schema = new
+                {
+                    type = "object", additionalProperties = false, required = new[] { "prompt" },
+                    properties = new { prompt = new { type = "string", minLength = 1 } }
+                }
+            }
+        };
+        var answer = await model.GenerateAsync("Think briefly, then return one English sentence in JSON.",
+            "Count the three red flags and the two blue flags. Write a shot prompt in which <Subject 1> raises exactly that number of flags.",
+            schema, 512, deadline.Token, think: true);
+        using var body = JsonDocument.Parse(answer.Text);
+        Assert.IsTrue(body.RootElement.GetProperty("prompt").GetString()!.Length > 0);
+        Assert.IsGreaterThan(0, thought, $"Reasoning stream for {choice}");
+    }
+
+    [TestMethod]
+    public async Task ScreenwriterPublishesEachTenthAndRetainsManualChangesDuringDrafting()
+    {
+        using var fixture = new Fixture(100);
+        var version = new SongClipScriptVersion { Model = Assistant.Id };
+        var prefixes = new List<int>();
+        await SongClipMontagePlanning.EnsureCoreAsync(fixture.Attempt, fixture.Job, fixture.Analysis, new('a', 64),
+            (_, body, _, _) => Task.FromResult(Reply(body)), (_, _) => { }, CancellationToken.None,
+            growBatches: true, acceptedPrefix: plan =>
+            {
+                version.AcceptPrefix(plan);
+                prefixes.Add(plan.Shots.Length);
+                if (plan.Shots.Length == 2) version.Scenes[0].Add(new("Ракета стоит у окна.", null));
+            });
+        CollectionAssert.AreEqual(Enumerable.Range(1, 10).Select(step => step * 2).ToArray(), prefixes);
+        Assert.AreEqual("Ракета стоит у окна.", version.CurrentPlan().Shots[0].Prompt);
+        Assert.AreEqual(2, version.Scenes[0].Revisions.Count);
+        var saved = JsonSerializer.Deserialize<SongClipScriptVersion>(JsonSerializer.Serialize(version))!;
+        Assert.AreEqual(version.CurrentPlan().Shots[0].Prompt, saved.CurrentPlan().Shots[0].Prompt);
+    }
+
+    [TestMethod]
+    public async Task ApprovedScriptRoundTripsAsAnImmutableAttempt()
+    {
+        using var fixture = new Fixture(15);
+        var attempt = fixture.Attempt with { Settings = new() { Motion = new() { Mode = SongClipDeno.Mode }, Deno = new(1920, 1080) } };
+        var plan = await fixture.Run((_, body, _, _) => Task.FromResult(Reply(body)), attempt: attempt);
+        plan.Shots[0] = plan.Shots[0] with { Prompt = "Кот поправляет латунные часы возле окна." };
+        var store = new SongClipStore(Path.Combine(fixture.Job, "projects"));
+        var snapshot = attempt with { ApprovedScript = new(fixture.Analysis, plan, new('a', 64), [Assistant]) };
+        Assert.AreEqual(plan.Shots[0].Prompt, SongClipMontageProtocol.Validate(plan, attempt,
+            fixture.Analysis, allowEditedPrompts: true).Shots[0].Prompt);
+        store.EnsureAttemptSnapshot(snapshot);
+        var roundTrip = JsonSerializer.Deserialize<SongClipAttempt>(JsonSerializer.Serialize(snapshot))!;
+        store.EnsureAttemptSnapshot(roundTrip);
+        roundTrip.ApprovedScript!.Plan.Shots[0] = plan.Shots[0] with { Prompt = "Другая сцена." };
+        Assert.ThrowsExactly<InvalidDataException>(() => store.EnsureAttemptSnapshot(roundTrip));
+    }
+
+    [TestMethod, TestCategory("InstalledRuntime")]
+    public async Task ScreenwriterWaveCutRunsStructuredRequestsAndStaysResident()
+    {
+        var modelRoot = Environment.GetEnvironmentVariable("LOPATA_SCREENWRITER_WAVECUT_ROOT");
+        if (string.IsNullOrWhiteSpace(modelRoot))
+        {
+            Assert.Inconclusive("An isolated WaveCut model root is required.");
+            return;
+        }
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(8));
+        using var audit = ComponentAudit.CaptureOperation();
+        await using var model = await SongClipWaveCut.OpenAsync(modelRoot, deadline.Token);
+        var schema = new
+        {
+            type = "json_schema",
+            json_schema = new { name = "scene", strict = true, schema = new
+            {
+                type = "object", additionalProperties = false, required = new[] { "index", "prompt" },
+                properties = new { index = new { type = "integer" }, prompt = new { type = "string", minLength = 20 } }
+            } }
+        };
+        for (var index = 1; index <= 2; index++)
+        {
+            var answer = await model.GenerateAsync("Return JSON. Follow the requested scene index. Write an English camera prompt.",
+                $"Scene index {index}. Show a small kettle attached to a cardboard rocket under warm workshop light.", schema,
+                300, deadline.Token, reasoning: null);
+            Assert.IsFalse(answer.IsPartial);
+            using var reply = JsonDocument.Parse(answer.Text);
+            Assert.AreEqual(index, reply.RootElement.GetProperty("index").GetInt32());
+            Assert.IsTrue(reply.RootElement.GetProperty("prompt").GetString()!.Length >= 20);
+            Assert.IsTrue(model.Running);
+        }
+    }
+
+    [TestMethod, TestCategory("InstalledRuntime")]
+    [DataRow("gemma")]
+    [DataRow("executor")]
+    [DataRow("wavecut")]
+    public async Task ScreenwriterModelRewritesOneSceneOfARealSavedPlan(string choice)
+    {
+        var fixture = Environment.GetEnvironmentVariable("LOPATA_SCREENWRITER_REPLAY");
+        var modelsRoot = Environment.GetEnvironmentVariable(choice == "wavecut"
+            ? "LOPATA_SCREENWRITER_WAVECUT_ROOT" : "LOPATA_SCREENWRITER_MODELS_ROOT");
+        if (string.IsNullOrWhiteSpace(fixture) || string.IsNullOrWhiteSpace(modelsRoot))
+        {
+            Assert.Inconclusive("Local clip replay and prepared assets are required.");
+            return;
+        }
+        var attempt = JsonSerializer.Deserialize<SongClipAttempt>(
+            await File.ReadAllTextAsync(Path.Combine(fixture, "input", "snapshot.json")))! with { ModelsRoot = modelsRoot };
+        var baseline = JsonSerializer.Deserialize<SongClipMontagePlan>(await File.ReadAllTextAsync(
+            Path.Combine(fixture, "Q4-WC-schema-compat", "montage-plan.json")))!;
+        Assert.HasCount(20, baseline.Shots);
+        const int index = 6;
+        var original = baseline.Shots[index - 1].Prompt;
+        var store = new SongClipStore(fixture);
+        var script = new SongClipScreenwriter(attempt, store);
+        await using var model = new SongClipScreenwriterModel();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var audit = ComponentAudit.UseTestStore(ComponentAudit.StoreDirectory, enabled: false);
+        var id = choice switch { "gemma" => SongClipScreenwriterChoice.All[0].Id, "wavecut" => SongClipWaveCut.Id, _ => choice };
+        await model.WarmAsync(attempt, id, deadline.Token);
+        var revision = await script.EditAsync(baseline, index,
+            "Preserve the characters and the scene action. Use warm amber highlights and add a slow, visible camera push-in.",
+            model, deadline.Token);
+        Assert.AreNotEqual(original, revision.Text);
+        Assert.AreEqual(original, baseline.Shots[index - 1].Prompt);
+        Assert.IsNotNull(revision.Model);
+    }
+
+    [TestMethod]
     public async Task BeatSlotsRemainExactAcrossIndependentBatchesAndReuseNeverCallsTheModel()
     {
         using var fixture = new Fixture(71); var batches = new List<int[]>();
