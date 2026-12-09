@@ -9,6 +9,58 @@ namespace AIHub.Tests;
 [TestClass, DoNotParallelize]
 public sealed class VideoUpscaleNativeTests
 {
+    [TestMethod, TestCategory("Native")]
+    public async Task ResidentDenoFinishesTwoFragmentsWithIdenticalDecodedFramesToSeparateWorkers()
+    {
+        var root = Environment.GetEnvironmentVariable("LOPATA_UPSCALE_NATIVE_ROOT");
+        var stand = Environment.GetEnvironmentVariable("LOPATA_DENO_UPSCALE_STAND");
+        if (root is null || stand is null) { Assert.Inconclusive("Opt-in installed Deno test."); return; }
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(8));
+        var token = limit.Token;
+        var work = Path.Combine(stand, "resident");
+        Directory.CreateDirectory(work);
+        using var audit = ComponentAudit.UseTestStore(Path.Combine(stand, "audit"), false);
+        var confirm = ComponentLicenseGate.ConfirmAsync;
+        ComponentLicenseGate.ConfirmAsync = (_, _) => Task.CompletedTask;
+        try
+        {
+            await UpscaleFfmpeg.PrepareAsync(token);
+            var step = new UpscaleStep { Engine = UpscaleEngine.Deno, Width = 512, Height = 288 };
+            var cards = UpscaleComponents.Cards(root, new UpscaleProject { Steps = [step] });
+            await using var worker = await UpscaleDeno.PrepareAsync([step], cards, new PrintProgress(), token);
+            var sources = new string[2];
+            for (var index = 0; index < sources.Length; index++)
+            {
+                sources[index] = Path.Combine(work, $"source-{index}.mkv");
+                await UpscaleFfmpeg.RunAsync(false, ["-v", "error", "-y", "-f", "lavfi", "-i",
+                    "testsrc2=size=512x288:rate=24", .. (index == 0 ? Array.Empty<string>() : ["-vf", "hflip"]),
+                    "-frames:v", "6", "-c:v", "ffv1", sources[index]], token);
+            }
+            List<string> logs = [];
+            for (var index = 0; index < sources.Length; index++)
+                await worker.RunAsync(step, sources[index], Path.Combine(work, $"resident-{index}.mkv"), "24/1", 6,
+                    logs.Add, token, index == 0 ? step : null);
+            await File.WriteAllLinesAsync(Path.Combine(work, "resident.log"), logs, token);
+            Assert.AreEqual(1, logs.Count(line => line.Contains("deno-effects-loaded", StringComparison.Ordinal)));
+            Assert.AreEqual(2, logs.Count(line => line.Contains("deno-finish-complete", StringComparison.Ordinal)));
+            for (var index = 0; index < sources.Length; index++)
+            {
+                var name = $"separate-{index}.mkv";
+                await worker.RunAsync(step, sources[index], Path.Combine(work, name), "24/1", 6, _ => { }, token);
+                var expected = await FrameHashes(name);
+                CollectionAssert.AreEqual(expected, await FrameHashes($"resident-{index}.mkv"));
+            }
+        }
+        finally { ComponentLicenseGate.ConfirmAsync = confirm; }
+
+        async Task<string[]> FrameHashes(string name)
+        {
+            var hash = Path.Combine(work, name + ".framehash");
+            await UpscaleFfmpeg.RunAsync(false, ["-v", "error", "-y", "-i", Path.Combine(work, name), "-an", "-f", "framehash", hash], token);
+            return (await File.ReadAllLinesAsync(hash, token)).Where(line => !line.StartsWith('#')).ToArray();
+        }
+    }
+
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]

@@ -32,6 +32,13 @@ public sealed class ImageAnalysisHeavyResourcePlanningService
     public Task<ImageAnalysisHeavyResourceSample> CaptureCurrentAsync(
         CancellationToken cancellationToken) => CaptureSampleAsync(cancellationToken);
 
+    internal static bool HasResidentHostBudget(long bytes)
+    {
+        var (available, total, commit, _) = ReadMemory();
+        return total > 0 && available >= 0 && available <= total && commit > 0
+            && LiteraryRamReservePolicy.Evaluate(Math.Max(1, bytes), total, Math.Min(available, commit)).Allowed;
+    }
+
     // Managed runtimes report their own ordinals. Do not attribute another GPU's memory
     // (or nvidia-smi's first device) to the process actually running this scenario.
     internal async Task<ImageAnalysisHeavyResourceSample> CaptureForRuntimeAsync(

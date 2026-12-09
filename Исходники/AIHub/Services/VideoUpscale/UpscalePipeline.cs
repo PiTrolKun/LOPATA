@@ -43,7 +43,7 @@ internal sealed class UpscalePipeline
             if (!await preparation.PrepareAsync(modelsRoot, project, false, null, token, includeKandinsky: false))
                 throw new IOException("VideoUpscale.ComponentsRequired");
         var steps = project.Steps.Where(s => s.Enabled).ToArray(); var count = (int)((job.Frames + job.ChunkFrames - 1) / job.ChunkFrames);
-        var deno = steps.Any(s => s.Engine == UpscaleEngine.Deno)
+        await using var deno = steps.Any(s => s.Engine == UpscaleEngine.Deno)
             ? await UpscaleDeno.PrepareAsync(steps, cards, progress, token) : null;
         var kandinsky = steps.Any(s => s.Engine == UpscaleEngine.Kandinsky)
             ? await KandinskyVsr.RequireAsync(modelsRoot, line => progress.Report(new(0, line)), token) : null;
@@ -58,7 +58,10 @@ internal sealed class UpscalePipeline
         for (var part = 0; part < count; part++) {
             token.ThrowIfCancellationRequested();
             var finalPart = Path.Combine(root, $"{part:D6}-ready.mkv");
-            if (await Reuse($"{part}/ready", finalPart)) { results.Add(finalPart); continue; }
+            if (await Reuse($"{part}/ready", finalPart)) {
+                if (deno is not null) await deno.DisposeAsync();
+                results.Add(finalPart); continue;
+            }
             if (drive.AvailableFreeSpace < estimatedPart + 512L * 1024 * 1024) throw new IOException("VideoUpscale.DiskSpace");
             var at = job.StartFrame + (long)part * job.ChunkFrames; var length = Math.Min(job.ChunkFrames, job.Frames - (long)part * job.ChunkFrames);
             // Shared overlap traverses the same whole chain, then is trimmed once. No duplicate frames in the export.
@@ -80,11 +83,18 @@ internal sealed class UpscalePipeline
                         progress.Report(new((part + (index + finished) / steps.Length) / count, line));
                     }
                     if (step.Engine == UpscaleEngine.Deno)
-                        await deno!.RunAsync(step, input, output, project.Media.Rate, total, Report, token);
-                    else if (step.Engine == UpscaleEngine.Kandinsky)
-                        await kandinsky!.RunAsync(input, output, step.Width, step.Height, project.Media.Rate, total, Report, token,
-                            Path.Combine(root, "kandinsky-hybrid"));
-                    else await UpscaleNative.Run(step, input, output, cards, token, Report);
+                    {
+                        var next = index + 1 < steps.Length ? steps[index + 1] : part + 1 < count ? steps[0] : null;
+                        await deno!.RunAsync(step, input, output, project.Media.Rate, total, Report, token, next);
+                    }
+                    else
+                    {
+                        if (deno is not null) await deno.DisposeAsync();
+                        if (step.Engine == UpscaleEngine.Kandinsky)
+                            await kandinsky!.RunAsync(input, output, step.Width, step.Height, project.Media.Rate, total, Report, token,
+                                Path.Combine(root, "kandinsky-hybrid"));
+                        else await UpscaleNative.Run(step, input, output, cards, token, Report);
+                    }
                     if (step.Mix < 1) {
                         var mixed = output + ".mix.mkv";
                         await UpscaleFfmpeg.RunAsync(false, ["-v", "error", "-y", "-i", input, "-i", output, "-filter_complex",
@@ -93,6 +103,7 @@ internal sealed class UpscalePipeline
                     }
                     await Checkpoint(key, output, total, step.Width, step.Height);
                 }
+                else if (deno is not null) await deno.DisposeAsync();
                 input = output;
             }
             if (!await Reuse($"{part}/ready", finalPart)) {

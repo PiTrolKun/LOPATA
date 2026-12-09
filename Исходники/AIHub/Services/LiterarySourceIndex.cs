@@ -29,7 +29,7 @@ public sealed class LiterarySourceIndex : IAsyncDisposable
         _projectRoot = projectRoot;
         _ownRuntime = projectRoot is not null;
         _runtime = runtime ?? (projectRoot is null ? QdrantRuntime.Shared : new QdrantRuntime(new() { DataDirectory = Path.Combine(projectRoot, "Rag", "Qdrant"), ValidateStorage = () => { if (!Directory.Exists(projectRoot) || (!File.Exists(Path.Combine(projectRoot, ".creation")) && !File.Exists(Path.Combine(projectRoot, "project.json")))) throw new IOException("Project preparation no longer exists."); } }));
-        _embedding = embedding ?? new GigaSourceEmbedding();
+        _embedding = embedding ?? new GigaSourceEmbedding(projectRoot: projectRoot);
         _stagingRoot = Path.GetFullPath(stagingRoot ?? (projectRoot is null ? StagingRoot : Path.Combine(projectRoot, "Rag", "Staging")));
         DirectoryPath = Path.Combine(_stagingRoot, Id); Directory.CreateDirectory(DirectoryPath);
         _lease = new FileStream(Path.Combine(DirectoryPath, "owner.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -59,7 +59,7 @@ public sealed class LiterarySourceIndex : IAsyncDisposable
         var vectorsPath = Path.Combine(DirectoryPath, "vectors.jsonl");
         await _embedding.EmbedAsync(inputPath, vectorsPath, progress, ct);
         if (_projectRoot is not null && _embedding is GigaSourceEmbedding) LiteraryModelHistory.Record(_projectRoot, LiteraryModelHistory.Embeddings);
-        // The worker has exited; all GPU allocations are released before Qdrant import.
+        // A one-shot GPU worker has exited before Qdrant import. Only CPU embeddings may remain resident.
         _collectionAttempted = true;
         PointCount = await LiteraryRagImport.ReplaceAsync(_runtime, Id, vectorsPath, progress, ct);
         await File.WriteAllTextAsync(Path.Combine(DirectoryPath, "manifest.json"), JsonSerializer.Serialize(new Manifest(Id, GigaEmbeddingInstallation.Revision, 1024, PointCount, "reference")), ct);

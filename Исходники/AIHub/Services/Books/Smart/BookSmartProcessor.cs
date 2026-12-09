@@ -17,6 +17,7 @@ internal interface IBookSmartProcessor
 { Task<BookSmartProcessed> ProcessAsync(BookContent content, string source, CancellationToken token); }
 internal interface IBookSmartModels : IDisposable
 {
+    void PlanOcr(bool needed) { }
     OutputModelUse OcrIdentity { get; }
     OutputModelUse[] OcrDependencies => [];
     OutputModelUse VisionIdentity { get; }
@@ -28,7 +29,7 @@ internal interface IBookSmartModels : IDisposable
 
 /// <summary>Model classification changes structure, never the author's text. One model stage at a time for the whole book.</summary>
 internal sealed class BookSmartProcessor(IBookSmartModels models, string cacheRoot,
-    IProgress<BookConversionProgress>? progress = null) : IBookSmartProcessor, IDisposable
+    IProgress<BookConversionProgress>? progress = null) : IBookSmartProcessor, IDisposable, IAsyncDisposable
 {
     private sealed record ImageJob(int Part, IElement Image, string Path, string Digest, bool ImageOnly);
     private sealed record Concern(bool Questionable, string Reason);
@@ -62,6 +63,8 @@ internal sealed class BookSmartProcessor(IBookSmartModels models, string cacheRo
                 images.Add(new(index, image, path, digest, imageOnly));
             }
         }
+        var scans = images.Where(image => image.ImageOnly).ToArray();
+        models.PlanOcr(scans.Length > 0);
         // All visual analysis precedes OCR: avoid unloading/reloading two large models for every page.
         var issuesByImage = new Dictionary<ImageJob, string[]>();
         for (var imageIndex = 0; imageIndex < images.Count; imageIndex++)
@@ -74,7 +77,6 @@ internal sealed class BookSmartProcessor(IBookSmartModels models, string cacheRo
             issuesByImage[image] = issues; used.Add(models.VisionIdentity);
             if (!image.ImageOnly && issues.Length > 0) content.Warnings.Add("BookConverter.Smart.ImageQuestions");
         }
-        var scans = images.Where(image => image.ImageOnly).ToArray();
         for (var imageIndex = 0; imageIndex < scans.Length; imageIndex++)
         {
             var image = scans[imageIndex];
@@ -233,4 +235,10 @@ internal sealed class BookSmartProcessor(IBookSmartModels models, string cacheRo
     private static async Task<byte[]> HashAsync(string path, CancellationToken token)
     { using var file = File.OpenRead(path); return await SHA256.HashDataAsync(file, token); }
     public void Dispose() => models.Dispose();
+    public ValueTask DisposeAsync()
+    {
+        if (models is IAsyncDisposable asyncModels) return asyncModels.DisposeAsync();
+        models.Dispose();
+        return ValueTask.CompletedTask;
+    }
 }

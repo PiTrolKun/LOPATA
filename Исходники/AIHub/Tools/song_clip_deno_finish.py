@@ -13,7 +13,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from song_clip_montage import contained, emit, file_hash
 
 
-def finish(request):
+class DenoEffects:
+    def __init__(self, resources):
+        self.resources = resources
+        self.key = None
+        self.effects = None
+
+    def get(self, key, build):
+        if self.key is None:
+            self.effects = build(self.resources)
+            self.key = key
+        elif self.key != key:
+            raise ValueError("The next Deno RTX request does not match the resident effects.")
+        return self.effects
+
+
+def finish(request, resident=None):
     config = request["deno"]
     job = Path(request["job"]).resolve()
     receipt = json.loads(contained(job, "worker-result.json").read_text(encoding="utf-8"))
@@ -42,7 +57,8 @@ def finish(request):
     if (stream["width"], stream["height"]) != (width, height) or Fraction(stream["avg_frame_rate"]) != rate:
         raise ValueError("The accepted video must have the configured dimensions and frame rate.")
 
-    sys.path.insert(0, config["vfx"])
+    if config["vfx"] not in sys.path:
+        sys.path.insert(0, config["vfx"])
     import nvvfx
     import torch
 
@@ -82,11 +98,21 @@ def finish(request):
         value.load()
         return value
 
+    def load_effects(stack):
+        level = nvvfx.VideoSuperRes.QualityLevel
+        denoise = effect(stack, level.DENOISE_LOW, width, height)
+        upscale = effect(stack, level.HIGHBITRATE_HIGH, target_width, target_height) if width != target_width else None
+        if resident is not None:
+            emit("deno-effects-loaded", fraction=0)
+        return denoise, upscale
+
     try:
         with torch.cuda.device(device), ExitStack() as stack:
-            level = nvvfx.VideoSuperRes.QualityLevel
-            denoise = effect(stack, level.DENOISE_LOW, width, height)
-            upscale = effect(stack, level.HIGHBITRATE_HIGH, target_width, target_height) if width != target_width else None
+            if resident is None:
+                denoise, upscale = load_effects(stack)
+            else:
+                key = (config["vfx"], index, width, height, target_width, target_height)
+                denoise, upscale = resident.get(key, load_effects)
             emit("stage", stage="deno-finish", fraction=0, message="Deno RTX")
             reader = stack.enter_context(subprocess.Popen(decode, stdout=subprocess.PIPE))
             writer = stack.enter_context(subprocess.Popen(encode, stdin=subprocess.PIPE))
@@ -122,9 +148,30 @@ def finish(request):
         partial.unlink(missing_ok=True)
 
 
+def serve():
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
+    with ExitStack() as resources:
+        resident = DenoEffects(resources)
+        for line in sys.stdin:
+            try:
+                path = Path(json.loads(line))
+                request = json.loads(path.read_text(encoding="utf-8-sig"))
+                if not request.get("preparedSource") or not request.get("lossless") or request.get("audio", True):
+                    raise ValueError("Only prepared lossless upscale fragments are supported in this session.")
+                finish(request, resident)
+                print('@resident {"ok":true}', flush=True)
+            except Exception as error:
+                print("@resident " + json.dumps(dict(ok=False, error=str(error)), ensure_ascii=False), flush=True)
+                raise
+
+
 if __name__ == "__main__":
     try:
-        finish(json.loads(Path(sys.argv[-1]).read_text(encoding="utf-8-sig")))
+        if sys.argv[-1] == "--serve":
+            serve()
+        else:
+            finish(json.loads(Path(sys.argv[-1]).read_text(encoding="utf-8-sig")))
     except Exception as error:
         emit("error", fraction=0, message=str(error), type=type(error).__name__)
         logging.exception("Deno RTX finishing failed")

@@ -22,12 +22,16 @@ public static class LiteraryEmbeddingRetry
     }
 }
 
-public sealed class GigaSourceEmbedding(string device = "auto", bool query = false, bool retry = true) : ILiterarySourceEmbedding
+public sealed class GigaSourceEmbedding(string device = "auto", bool query = false, bool retry = true,
+    string? projectRoot = null) : ILiterarySourceEmbedding
 {
     public async Task EmbedAsync(string inputPath, string outputPath, IProgress<LiteraryPreparationProgress> progress, CancellationToken ct)
     {
         var requestedDevice = device;
         var actualDevice = "unknown";
+        var logs = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(outputPath)!, "Logs");
+        if (projectRoot is not null && await LiteraryEmbeddingWorker.Shared
+            .TryRunAsync(projectRoot, requestedDevice, inputPath, outputPath, query, logs, Report, ct)) return;
         if (retry) await LiteraryEmbeddingRetry.RunAsync(RunWithCpuFallback, progress, ct);
         else await RunWithCpuFallback();
         async Task RunWithCpuFallback()
@@ -43,7 +47,8 @@ public sealed class GigaSourceEmbedding(string device = "auto", bool query = fal
             }
         }
         Task Run() => GigaEmbeddingInstallation.RunAsync(new[] { GigaEmbeddingInstallation.Script, "--model", GigaEmbeddingInstallation.ModelDirectory,
-            "--input", inputPath, "--output", outputPath, "--device", requestedDevice }.Concat(query ? new[] { "--query" } : []), line =>
+            "--input", inputPath, "--output", outputPath, "--device", requestedDevice }.Concat(query ? new[] { "--query" } : []), Report, ct, logs);
+        void Report(string line)
         {
             if (!line.StartsWith('{')) return;
             using var doc = JsonDocument.Parse(line);
@@ -54,6 +59,6 @@ public sealed class GigaSourceEmbedding(string device = "auto", bool query = fal
                 var percent = root.TryGetProperty("done", out var done) ? done.GetDouble() * 100 / root.GetProperty("total").GetDouble() : -1;
                 progress.Report(new(stage.GetString()!, percent, root.TryGetProperty("device", out var device) ? device.GetString()! : ""));
             }
-        }, ct, System.IO.Path.Combine(System.IO.Path.GetDirectoryName(outputPath)!, "Logs"));
+        }
     }
 }

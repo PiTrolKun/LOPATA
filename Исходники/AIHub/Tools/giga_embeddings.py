@@ -1,4 +1,4 @@
-"""One-shot, offline book embedding worker. No chat or background indexing."""
+"""Offline embedding worker for one request or a private sequential session."""
 import argparse
 import json
 import os
@@ -58,46 +58,73 @@ def resume_checkpoint(path, signature, chunks):
     return completed
 
 
+def load_model(model_path, requested_device, torch, transformers):
+    AutoModel, AutoTokenizer = transformers.AutoModel, transformers.AutoTokenizer
+    torch.set_num_threads(max(1, min(4, (os.cpu_count() or 2) // 2)))
+    device, inventory, reason = select_torch_device(torch, requested_device)
+    if device == "cpu":
+        total, available = system_memory()
+        required = cpu_model_budget(model_path, total)
+        if available < required:
+            raise RuntimeError(f"Insufficient physical RAM for CPU embeddings: required={required}, available={available}")
+    emit(stage="Loading", device=device, backend=torch_backend_name(torch, device), hardware=inventory, reason=reason,
+         pid=os.getpid())
+    tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True, local_files_only=True)
+    model = AutoModel.from_pretrained(model_path, trust_remote_code=True, local_files_only=True,
+                                      dtype=torch_inference_dtype(torch, device), attn_implementation="sdpa").to(device).eval()
+    if model.config.hidden_size != 1024 or model.config.is_causal:
+        raise ValueError("Expected 1024-dimensional bidirectional Giga encoder")
+    return tokenizer, model, device
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--serve", action="store_true")
     parser.add_argument("--model")
     parser.add_argument("--input")
     parser.add_argument("--output")
     parser.add_argument("--query", action="store_true")
     parser.add_argument("--device", default="auto")
     args = parser.parse_args()
+    if args.serve:
+        sys.stdin.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8")
     import torch
     import transformers
     require_supported_torch(torch)
     if transformers.__version__ != "5.3.0":
         raise RuntimeError("Unexpected runtime versions")
+    # Resolve the classes during the existing installation probe, too.
     from transformers import AutoModel, AutoTokenizer
     if args.check:
         emit(ready=True, cuda=torch.cuda.is_available())
         return
     started = time.monotonic()
-    torch.set_num_threads(max(1, min(4, (os.cpu_count() or 2) // 2)))
-    device, inventory, reason = select_torch_device(torch, args.device)
-    if device == "cpu":
-        total, available = system_memory()
-        required = cpu_model_budget(args.model, total)
-        if available < required:
-            raise RuntimeError(f"Insufficient physical RAM for CPU embeddings: required={required}, available={available}")
-    emit(stage="Loading", device=device, backend=torch_backend_name(torch, device), hardware=inventory, reason=reason)
-    dtype = torch_inference_dtype(torch, device)
+    loaded = load_model(args.model, args.device, torch, transformers)
+    if args.serve:
+        for line in sys.stdin:
+            try:
+                job = json.loads(line)
+                embed(args.model, job["input"], job["output"], job["query"], loaded, torch, started)
+                print('@resident {"ok":true}', flush=True)
+                started = time.monotonic()
+            except Exception as error:
+                print("@resident " + json.dumps(dict(ok=False, error=str(error)), ensure_ascii=False), flush=True)
+                raise
+        return
+    embed(args.model, args.input, args.output, args.query, loaded, torch, started)
+
+
+def embed(model_path, input_path, output_path, query, loaded, torch, started):
+    tokenizer, model, device = loaded
     device_api = torch_device_api(torch, device)
-    tokenizer = AutoTokenizer.from_pretrained(args.model, trust_remote_code=True, local_files_only=True)
-    model = AutoModel.from_pretrained(args.model, trust_remote_code=True, local_files_only=True,
-                                      dtype=dtype, attn_implementation="sdpa").to(device).eval()
-    if model.config.hidden_size != 1024 or model.config.is_causal:
-        raise ValueError("Expected 1024-dimensional bidirectional Giga encoder")
-    with open(args.input, encoding="utf-8-sig") as stream:
+    with open(input_path, encoding="utf-8-sig") as stream:
         sections = json.load(stream)
     chunks = []
     for section in sections:
         text = section["text"]
-        if args.query:
+        if query:
             text = "Instruct: Given a query, retrieve relevant passages\nQuery: " + text
             if len(tokenizer(text)["input_ids"]) > 512:
                 raise ValueError("Query exceeds the embedding context")
@@ -122,9 +149,9 @@ def main():
                                        offset=offset + section.get("offset", 0), text=part, kind=section.get("kind", "reference")))
     if not chunks:
         raise ValueError("No indexable text")
-    signature = hashlib.sha256(json.dumps([args.model, args.query, chunks], ensure_ascii=False).encode()).hexdigest()
-    completed = resume_checkpoint(args.output, signature, chunks)
-    with open(args.output, "a", encoding="utf-8") as output, torch.inference_mode():
+    signature = hashlib.sha256(json.dumps([model_path, query, chunks], ensure_ascii=False).encode()).hexdigest()
+    completed = resume_checkpoint(output_path, signature, chunks)
+    with open(output_path, "a", encoding="utf-8") as output, torch.inference_mode():
         for i in range(completed, len(chunks), 4):
             batch = chunks[i:i + 4]
             inputs = tokenizer([c["text"] for c in batch], padding=True, truncation=False, return_tensors="pt").to(device)

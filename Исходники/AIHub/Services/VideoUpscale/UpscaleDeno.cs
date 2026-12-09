@@ -1,11 +1,17 @@
+using System.Diagnostics;
 using System.IO;
+using System.Text.Json;
 using AIHub.Models;
 using AIHub.Services.SongClip;
 
 namespace AIHub.Services.VideoUpscale;
 
-internal sealed class UpscaleDeno(string vfx, IReadOnlyDictionary<string, ManagedPythonSelection> devices)
+internal sealed class UpscaleDeno(string vfx, IReadOnlyDictionary<string, ManagedPythonSelection> devices) : IAsyncDisposable
 {
+    private ResidentPythonWorker? _resident;
+    private UpscaleStep? _residentStep;
+    private bool _singleShot;
+
     private static readonly HashSet<string> CudaProfiles = [
         HardwareRuntimeCatalog.PythonCudaId, HardwareRuntimeCatalog.PythonCuda128Id
     ];
@@ -36,9 +42,16 @@ internal sealed class UpscaleDeno(string vfx, IReadOnlyDictionary<string, Manage
         return new(SongClipDenoComponents.PackageDirectory(vfx), devices);
     }
 
+    internal static bool MatchesAdjacent(UpscaleStep step, UpscaleStep? next) =>
+        next?.Engine == UpscaleEngine.Deno && step.Engine == next.Engine
+        && step.Width == next.Width && step.Height == next.Height
+        && step.Get("device", "auto") == next.Get("device", "auto");
+
     internal async Task RunAsync(UpscaleStep step, string input, string output, string rate, long frames,
-        Action<string> log, CancellationToken token)
+        Action<string> log, CancellationToken token, UpscaleStep? next = null)
     {
+        if (_residentStep is not null && !MatchesAdjacent(_residentStep, step)) await DisposeAsync();
+        var keepAfter = MatchesAdjacent(step, next);
         var factor = Math.Max(step.Width, step.Height) > 1920 ? 2 : 1;
         var width = step.Width / (2 * factor) * 2;
         var height = step.Height / (2 * factor) * 2;
@@ -65,8 +78,35 @@ internal sealed class UpscaleDeno(string vfx, IReadOnlyDictionary<string, Manage
                 device = device.Device
             });
             log("VideoUpscale.DenoProcessing");
-            await H3MusicRunner.RunWorkerAsync(device.Python, request, work, (_, line) => log(line), token,
-                montage: true, worker: SongClipDeno.FinishWorker, action: "--finish");
+            if (!_singleShot && (_resident is not null || keepAfter))
+            {
+                try
+                {
+                    if (_resident is null)
+                    {
+                        var info = new ProcessStartInfo(device.Python);
+                        ManagedPythonLaunch.ScriptArguments(info, [
+                            Path.Combine(AppContext.BaseDirectory, "Tools", SongClipDeno.FinishWorker), "--serve"]);
+                        _resident = await ResidentPythonWorker.StartAsync(info, "VideoUpscale.Deno", token, device.Device);
+                        _residentStep = step;
+                    }
+                    var worker = _resident;
+                    await worker.RunAsync(request, line => log(line.StartsWith("@motion ", StringComparison.Ordinal)
+                        ? line[8..] : line), token);
+                    if (!File.Exists(nativeOutput)) throw new InvalidDataException("Deno RTX did not write the fragment.");
+                    OwnedProcessRegistry.Log("resident_request_complete", "VideoUpscale.Deno", worker.Pid);
+                }
+                catch (Exception error) when (!token.IsCancellationRequested
+                    && error is IOException or InvalidDataException or JsonException or InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    OwnedProcessRegistry.Log("resident_fallback", "VideoUpscale.Deno", detail: error.Message);
+                    await DisposeAsync();
+                    _singleShot = true;
+                }
+            }
+            if (_resident is null)
+                await H3MusicRunner.RunWorkerAsync(device.Python, request, work, (_, line) => log(line), token,
+                    montage: true, worker: SongClipDeno.FinishWorker, action: "--finish");
             token.ThrowIfCancellationRequested();
             if ((step.Width, step.Height) == (width * factor, height * factor))
                 File.Move(nativeOutput, output, true);
@@ -79,8 +119,17 @@ internal sealed class UpscaleDeno(string vfx, IReadOnlyDictionary<string, Manage
         }
         finally
         {
+            if (!keepAfter || token.IsCancellationRequested) await DisposeAsync();
             File.Delete(normalized);
             File.Delete(nativeOutput);
         }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        var worker = _resident;
+        _resident = null;
+        _residentStep = null;
+        if (worker is not null) await worker.DisposeAsync();
     }
 }

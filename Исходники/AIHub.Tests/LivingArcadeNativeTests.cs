@@ -71,6 +71,7 @@ public sealed class LivingArcadeNativeTests
             Assert.IsTrue(ready.Ready, ready.StatusKey);
             var paths = ready.Paths!;
             await Measure("warmSeconds", () => generation.WarmAsync(paths, "ru", timeout.Token));
+            var initialMain = generation.RuntimeSession;
             var store = new LivingArcadeRunStore(Path.Combine(output, "isolated-runs"));
             actualRun = store.Create("Physical model integration", 136_877);
             var original = JsonSerializer.Serialize(actualRun.Levels[1], LivingArcadeLevelPolicy.JsonOptions);
@@ -80,6 +81,21 @@ public sealed class LivingArcadeNativeTests
             Assert.IsTrue(actualRun.FirstEventsPrepared);
             Assert.IsTrue(actualRun.Levels[1].Authored);
             Assert.IsTrue(actualRun.Levels[1].MiniEvents.Count >= 6);
+            if (Environment.GetEnvironmentVariable("LOPATA_ARCADE_WARM_SMOKE") == "1")
+            {
+                var artist = generation.RuntimeSession;
+                await Measure("repeatWarmSeconds", () => generation.WarmAsync(paths, "ru", timeout.Token));
+                Assert.IsNotNull(initialMain);
+                Assert.IsNotNull(artist);
+                var main = generation.RuntimeSession;
+                Assert.IsNotNull(main);
+                await File.WriteAllTextAsync(Path.Combine(output, "residency.json"),
+                    JsonSerializer.Serialize(new { initialMain, artist, main, times, stages }), timeout.Token);
+                Assert.AreNotEqual(initialMain.Pid, artist.Pid);
+                if (Environment.GetEnvironmentVariable("LOPATA_ARCADE_EXPECT_DUAL") == "1")
+                    Assert.AreEqual(initialMain.Pid, main.Pid, "The main model was reloaded after the artist.");
+                return;
+            }
             await Measure("aheadSeconds", () => generation.PrepareAheadAsync(store, actualRun.Id, paths, "ru", timeout.Token));
             actualRun = store.Load(actualRun.Id)!;
             Assert.IsTrue(actualRun.Levels.ContainsKey(2));

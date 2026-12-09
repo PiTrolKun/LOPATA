@@ -14,6 +14,7 @@ public sealed partial class LiteraryChatRuntime
     {
         ParagraphEvidence? evidence = null; LiteraryParagraphCatalog? catalog = null; string? stamp = null;
         LiteraryProject? project = null;
+        var effectiveRequest = request;
         var transfer = request.Action == "Transfer";
         var raw = await StructuredAnalysisAsync([], budget, ct, transfer ? LiteraryParagraphPrompts.Schema : null,
             "Studio" + request.Base.Role, request, prepareMessages: token => Task.Run(async () =>
@@ -33,12 +34,25 @@ public sealed partial class LiteraryChatRuntime
             reasoning: !transfer, options: request.RuntimeOptions, fitMessages: async (messages, token) =>
             {
                 var input = await MemoryInputTokensAsync(messages, token, thinking: !transfer).ConfigureAwait(false);
+                if (request.Base.Role == LiteraryChatProfile.Advisor && NeedsAutomaticCompaction(input))
+                {
+                    var prefix = request.Conversation.Take(Math.Max(0, request.Conversation.Count - 2))
+                        .TakeWhile(message => message.Quotes.Count == 0).ToArray();
+                    var older = prefix.Select(message => new StudioContextItem(message.Id, message.Role, message.Text)).ToArray();
+                    if (await CompactOlderContextAsync(older, request.Base.Role, token) is { } summary)
+                    {
+                        effectiveRequest = request with { Conversation =
+                            [new() { Role = "AutomaticSummary", Text = summary }, .. request.Conversation.Skip(prefix.Length)] };
+                        messages = LiteraryStudioPrompts.Build(effectiveRequest, evidence!, catalog!, project!, l);
+                        input = await MemoryInputTokensAsync(messages, token, thinking: !transfer).ConfigureAwait(false);
+                    }
+                }
                 ObserveStudioContext(request, evidence!, stamp!, input);
                 try { await AvailableReplyAsync(input, token).ConfigureAwait(false); return messages; }
                 catch (ImageAnalysisContextExhaustedException) { }
                 // The mandatory task and conversation are never silently shortened.
                 var plan = new LiteraryMemoryRequestPlan(evidence!);
-                var baseline = LiteraryStudioPrompts.Build(request, plan.Combine(new([], [])), catalog!, project!, l);
+                var baseline = LiteraryStudioPrompts.Build(effectiveRequest, plan.Combine(new([], [])), catalog!, project!, l);
                 var minimum = await MemoryInputTokensAsync(baseline, token).ConfigureAwait(false);
                 var replyReserve = ContextCapacity >= 8192 ? 1024 : 512;
                 if ((long)minimum + LiteraryAutomaticBudget.SafetyTokens + replyReserve > ContextCapacity)
@@ -48,7 +62,7 @@ public sealed partial class LiteraryChatRuntime
                 var fingerprint = LiteraryWorkIndex.Revision("studio-memory-v1\n" + LiteraryModelLocation.Sha256 + "\n" + stamp + "\n" + query);
                 var search = new LiteraryMemorySearch(MemoryMessagesFitAsync, ReadMemoryPassAsync);
                 try { evidence = plan.Combine(await search.RunAsync(new(request.Base.Editor.Directory, fingerprint, query, plan.SearchEvidence),
-                    result => LiteraryStudioPrompts.Build(request, plan.Combine(result), catalog!, project!, l), update =>
+                    result => LiteraryStudioPrompts.Build(effectiveRequest, plan.Combine(result), catalog!, project!, l), update =>
                     {
                         _diagnostics?.Write("memory_search_progress", update);
                         request.MemoryProgress?.Invoke(update);
@@ -60,7 +74,7 @@ public sealed partial class LiteraryChatRuntime
                 }
                 if (stamp != await Task.Run(() => LiteraryParagraphRevision.Capture(request.Base.Editor), token).ConfigureAwait(false))
                     throw new IOException("Project changed during memory reading.");
-                var finalMessages = LiteraryStudioPrompts.Build(request, evidence, catalog!, project!, l);
+                var finalMessages = LiteraryStudioPrompts.Build(effectiveRequest, evidence, catalog!, project!, l);
                 ObserveStudioContext(request, evidence!, stamp!, await MemoryInputTokensAsync(finalMessages, token, thinking: !transfer).ConfigureAwait(false));
                 return finalMessages;
             });

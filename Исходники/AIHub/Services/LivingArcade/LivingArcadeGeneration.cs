@@ -12,13 +12,18 @@ internal sealed record LivingArcadeInferenceMetric(string ModelId, string Stage,
 internal sealed record LivingArcadeInferenceTrace(string ModelId, string Stage, int Attempt,
     string RequestJson, string ResponseJson);
 
-/// <summary>Four logical jobs, two pinned models, one owned runtime. Only validated data reaches the game.</summary>
+/// <summary>Logical jobs share the two pinned models. Only validated data reaches the game.</summary>
 public sealed partial class LivingArcadeGeneration : IDisposable
 {
     public const string WarmupKind = "game.living_arcade.warmup";
     public const string FirstEventsKind = "game.living_arcade.firstevents";
     public const string Kind = "game.living_arcade.generate";
     private readonly LlamaServerRuntimeService _runtime;
+    private readonly UserContextService _userContext;
+    private LlamaServerRuntimeService? _artistRuntime;
+    private LlamaServerRuntimeService? _lastRuntime;
+    private LivingArcadeModelPaths? _plannedPaths;
+    private LlamaPlacementMode? _artistPlacement;
     private string? _preparedPath;
     private string _logicalStage = "Arcade.Ai.Warming";
     private bool _disposed;
@@ -27,10 +32,11 @@ public sealed partial class LivingArcadeGeneration : IDisposable
     internal event Action<LivingArcadeInferenceMetric>? InferenceCompleted;
     // Opt-in test diagnostics only: the product never subscribes or writes private machine inputs to disk.
     internal event Action<LivingArcadeInferenceTrace>? InferenceTrace;
-    internal LlamaServerRuntimeService.SessionInfo? RuntimeSession => _runtime.PoetrySession;
+    internal LlamaServerRuntimeService.SessionInfo? RuntimeSession => (_lastRuntime ?? _runtime).PoetrySession;
 
     public LivingArcadeGeneration(UserContextService userContext)
     {
+        _userContext = userContext;
         _runtime = new(userContext);
         _runtime.ConfigurePrivateNoRetry();
     }
@@ -374,6 +380,28 @@ public sealed partial class LivingArcadeGeneration : IDisposable
         new("critic", "Qwen/Qwen2.5-Coder-7B-Instruct-GGUF", LivingArcadeModels.MainRevision),
         new("artist", "Qwen/Qwen2.5-Coder-3B-Instruct-GGUF", LivingArcadeModels.ArtistRevision) ];
 
-    public async Task RetireAsync() { _preparedPath = null; await _runtime.RetirePoetryAsync(); }
-    public void Dispose() { if (_disposed) return; _disposed = true; _runtime.Dispose(); }
+    public async Task RetireAsync()
+    {
+        _plannedPaths = null;
+        _preparedPath = null;
+        _lastRuntime = null;
+        await Task.WhenAll(_runtime.RetirePoetryAsync(), CloseArtistAsync());
+    }
+
+    private async Task CloseArtistAsync()
+    {
+        var artist = _artistRuntime;
+        _artistRuntime = null;
+        if (artist is null) return;
+        try { await artist.RetirePoetryAsync(); }
+        finally { artist.Dispose(); }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _artistRuntime?.Dispose();
+        _runtime.Dispose();
+    }
 }

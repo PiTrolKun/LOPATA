@@ -1,28 +1,93 @@
 using System.IO;
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using AIHub.Models;
 
 namespace AIHub.Services.LivingArcade;
 
 public sealed partial class LivingArcadeGeneration
 {
-    private async Task PrepareModelAsync(LivingArcadeModelPaths paths, bool artist, CancellationToken token)
+    private const int ArcadeContextTokens = 16384;
+
+    private async Task<LlamaServerRuntimeService> PrepareModelAsync(LivingArcadeModelPaths paths, bool artist, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_plannedPaths != paths)
+        {
+            await RetireAsync();
+            _plannedPaths = paths;
+            await PlanArtistAsync(paths, token);
+        }
         var path = artist ? paths.Artist : paths.Main;
-        if (_preparedPath == path && _runtime.PoetrySession is not null) return;
+        if (_artistRuntime is { } artistRuntime)
+        {
+            var target = artist ? artistRuntime : _runtime;
+            try
+            {
+                if (target.PoetrySession is null)
+                {
+                    Status("Loading");
+                    await ApplicationBackgroundOperations.RetireModelsExceptAsync(_runtime, artistRuntime);
+                    await target.PreparePoetryAsync(Model(paths, artist), token, requestedContextTokens: ArcadeContextTokens,
+                        reasoningOptions: MusicPoetryReasoningOptions.Disabled,
+                        requiredPlacement: artist ? _artistPlacement : LlamaPlacementMode.Gpu);
+                    _lastRuntime = target;
+                    StatusChanged?.Invoke(_logicalStage);
+                }
+                return _lastRuntime = target;
+            }
+            catch (Exception error) when (!token.IsCancellationRequested && error is
+                (IOException or InvalidDataException or TimeoutException or InvalidOperationException or System.ComponentModel.Win32Exception))
+            {
+                OwnedProcessRegistry.Log("resident-fallback", "LivingArcade", detail: error.Message);
+                await CloseArtistAsync();
+                await _runtime.RetirePoetryAsync();
+            }
+        }
+        if (_preparedPath == path && _runtime.PoetrySession is not null) return _lastRuntime = _runtime;
         Status("Loading");
         await ApplicationBackgroundOperations.RetireModelsExceptAsync(_runtime);
         await _runtime.PreparePoetryAsync(Model(paths, artist), token,
-            requestedContextTokens: 16384,
+            requestedContextTokens: ArcadeContextTokens,
             reasoningOptions: MusicPoetryReasoningOptions.Disabled,
             gpuAdmission: (admission, ct) => {
                 ct.ThrowIfCancellationRequested();
                 return Task.FromResult(admission.Reason == "cpu_fallback" ? LlamaGpuDecision.Cpu : LlamaGpuDecision.Hybrid);
             });
         _preparedPath = path;
+        _lastRuntime = _runtime;
         StatusChanged?.Invoke(_logicalStage);
+        return _runtime;
+    }
+
+    private async Task PlanArtistAsync(LivingArcadeModelPaths paths, CancellationToken token)
+    {
+        await ApplicationBackgroundOperations.RetireModelsExceptAsync(_runtime);
+        try
+        {
+            var main = LiteraryModelMemoryMetadata.Read(paths.Main);
+            var artist = LiteraryModelMemoryMetadata.Read(paths.Artist);
+            var mainBytes = LlamaDenseMemoryPolicy.GpuRequired(main, Math.Min(main.ModelContextTokens, ArcadeContextTokens));
+            var artistBytes = LlamaDenseMemoryPolicy.GpuRequired(artist, Math.Min(artist.ModelContextTokens, ArcadeContextTokens));
+            void Log(string message) => OwnedProcessRegistry.Log("resident-plan", "LivingArcade", detail: message);
+            var devices = await LlamaRuntimeSelector.SelectAsync(mainBytes, false, Log, token);
+            if (devices.Device is not { } gpu || !LlamaGpuAdmissionPolicy.FitsFree(mainBytes, gpu)) return;
+            if (LlamaGpuAdmissionPolicy.FitsFree(mainBytes + artistBytes, gpu) &&
+                ImageAnalysisHeavyResourcePlanningService.HasResidentHostBudget(4 * LlamaDenseMemoryPolicy.GiB))
+                _artistPlacement = LlamaPlacementMode.Gpu;
+            else if (ImageAnalysisHeavyResourcePlanningService.HasResidentHostBudget(artistBytes + 4 * LlamaDenseMemoryPolicy.GiB))
+                _artistPlacement = LlamaPlacementMode.Cpu;
+            else return;
+            Log($"main=GPU; artist={_artistPlacement}; device={gpu.Id}; free={gpu.FreeBytes}");
+            _artistRuntime = new(_userContext, forceCpu: _artistPlacement == LlamaPlacementMode.Cpu);
+            _artistRuntime.ConfigurePrivateNoRetry();
+        }
+        catch (Exception error) when (!token.IsCancellationRequested && error is
+            (IOException or InvalidDataException or TimeoutException or InvalidOperationException or System.ComponentModel.Win32Exception))
+        {
+            OwnedProcessRegistry.Log("resident-fallback", "LivingArcade", detail: error.Message);
+        }
     }
 
     private static DebugModelInfo Model(LivingArcadeModelPaths paths, bool artist) => new() {
@@ -35,12 +100,12 @@ public sealed partial class LivingArcadeGeneration
         string input, int outputTokens, Func<string, T> parse, CancellationToken token, int repairs = 2,
         object? responseFormat = null)
     {
-        await PrepareModelAsync(paths, artist, token);
+        var runtime = await PrepareModelAsync(paths, artist, token);
         var correction = "";
         for (var attempt = 0; ; attempt++)
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-            deadline.CancelAfter(TimeSpan.FromMinutes(_runtime.PoetrySession?.Mode == "Gpu" ? 8 : 30));
+            deadline.CancelAfter(TimeSpan.FromMinutes(runtime.PoetrySession?.Mode == "Gpu" ? 8 : 30));
             var payload = JsonSerializer.Serialize(new {
                 messages = new[] { new { role = "system", content = system }, new { role = "user", content = input + correction } },
                 temperature = artist ? .8 : .7, top_p = .8, top_k = 20, repeat_penalty = 1.08,
@@ -53,8 +118,18 @@ public sealed partial class LivingArcadeGeneration
             var clock = Stopwatch.StartNew();
             try
             {
-                raw = await _runtime.GenerateBoundedPrivateJsonAsync(Model(paths, artist), payload,
-                    outputTokens, _ => { }, deadline.Token) ?? throw new InvalidDataException("Arcade.Ai.ContextTooSmall");
+                var answer = await runtime.GenerateBoundedPrivateJsonAsync(Model(paths, artist), payload,
+                    outputTokens, _ => { }, deadline.Token);
+                if (answer is null && CompactRewardHistory(input) is { } compact)
+                {
+                    input = compact;
+                    var request = JsonNode.Parse(payload)!.AsObject();
+                    request["messages"]![1]!["content"] = input + correction;
+                    payload = request.ToJsonString();
+                    answer = await runtime.GenerateBoundedPrivateJsonAsync(Model(paths, artist), payload,
+                        outputTokens, _ => { }, deadline.Token);
+                }
+                raw = answer ?? throw new InvalidDataException("Arcade.Ai.ContextTooSmall");
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested && deadline.IsCancellationRequested)
             { throw new TimeoutException("Arcade.Ai.TimedOut"); }
@@ -79,6 +154,18 @@ public sealed partial class LivingArcadeGeneration
                     "Validation: " + detail[..Math.Min(detail.Length, 900)];
             }
         }
+    }
+
+    private static string? CompactRewardHistory(string input)
+    {
+        if (!input.Contains("\"previousRewards\"", StringComparison.Ordinal)) return null;
+        if (JsonNode.Parse(input) is not JsonObject context || context["previousRewards"] is not JsonArray rewards || rewards.Count <= 3)
+            return null;
+        var old = new JsonArray(rewards.Take(rewards.Count - 3).Select(reward => (JsonNode)new JsonArray(
+            reward?["sourceLevel"]?.DeepClone(), reward?["titleEn"]?.DeepClone(), reward?["shotPattern"]?.DeepClone())).ToArray());
+        context["olderRewardsBySourceLevelTitleAndShotPattern"] = old;
+        context["previousRewards"] = new JsonArray(rewards.TakeLast(3).Select(reward => reward?.DeepClone()).ToArray());
+        return context.ToJsonString();
     }
 
     internal static string ReadCompletion(string raw)

@@ -77,11 +77,39 @@ public sealed partial class LiteraryChatRuntime : ILiteraryContextTools
             finally { EndBudgetOperation(); _diagnostics = null; _active = null; Interlocked.Exchange(ref _busy, 0); _gate.Release(); BusyChanged?.Invoke(); }
         }
     }
-    private async Task<string> ReadContextCompactionPassAsync(IReadOnlyList<ImageAnalysisHiddenMessage> messages, CancellationToken token)
+    private bool NeedsAutomaticCompaction(int input) =>
+        (long)input + LiteraryAutomaticBudget.SafetyTokens + (ContextCapacity >= 8192 ? 1024 : 512) > ContextCapacity;
+
+    private async Task<string?> CompactOlderContextAsync(IReadOnlyList<StudioContextItem> older,
+        LiteraryChatProfile role, CancellationToken token)
+    {
+        if (older.Count == 0) return null;
+        var engine = new LiteraryContextCompaction((text, ct) => TokenCountAsync(text, false, ct),
+            (messages, ct) => MemoryInputTokensAsync(messages, ct, thinking: false),
+            (messages, ct) => ReadContextCompactionPassAsync(messages, ct, 2048), () => ContextCapacity);
+        try
+        {
+            var result = await engine.RunAsync(new("", "", role, older), StudioContextMethod.Retelling, .35, null, token);
+            _diagnostics?.Write("automatic_context_compaction", new { result.BeforeTokens, result.AfterTokens, items = older.Count });
+            return result.AfterTokens < result.BeforeTokens && !string.IsNullOrWhiteSpace(result.Text) ? result.Text : null;
+        }
+        catch (Exception error) when (!token.IsCancellationRequested &&
+            error is IOException or InvalidDataException or HttpRequestException or InvalidOperationException or ImageAnalysisContextExhaustedException)
+        {
+            _diagnostics?.Write("automatic_context_compaction_failed", new { error = error.GetType().Name });
+            return null;
+        }
+    }
+
+    private async Task<string> ReadContextCompactionPassAsync(IReadOnlyList<ImageAnalysisHiddenMessage> messages, CancellationToken token) =>
+        await ReadContextCompactionPassAsync(messages, token, int.MaxValue);
+
+    private async Task<string> ReadContextCompactionPassAsync(IReadOnlyList<ImageAnalysisHiddenMessage> messages, CancellationToken token,
+        int maxOutput)
     {
         var count = await MemoryInputTokensAsync(messages, token, thinking: false).ConfigureAwait(false);
         var body = JsonNode.Parse(LiteraryModelPolicy.Request(LiteraryChatProfile.Advisor, messages))!.AsObject();
-        body["max_tokens"] = await AvailableReplyAsync(count, token);
+        body["max_tokens"] = Math.Min(maxOutput, await AvailableReplyAsync(count, token));
         body["temperature"] = .4; body["cache_prompt"] = false;
         body["chat_template_kwargs"] = System.Text.Json.JsonSerializer.SerializeToNode(LiteraryModelPolicy.Thinking(false));
         _diagnostics?.Write("context_compaction_pass_request", new { count, context = ContextCapacity, body });

@@ -58,6 +58,7 @@ public sealed class BookSmartModelNativeTests
             foreach (var card in BookSmartOcrCatalog.CreateCards(selection, modelsRoot))
             {
                 var stand = Path.Combine(project, "Runtime", "BookSmartStand");
+                card.ModelsRoot = stand;
                 card.InstallDirectory = card.ModelArtifactId switch
                 {
                     BookSmartOcrCatalog.PaddleId => Path.Combine(stand, "PaddlePaddle--PaddleOCR-VL-1.6-GGUF"),
@@ -97,7 +98,8 @@ public sealed class BookSmartModelNativeTests
             using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(12));
             using var models = new BookSmartModels(selection, store, new UserContextService(new(), new()), corePath,
                 async (endpoint, image, token) => recognized = await BookSmartOcrWorker.RecognizeAsync(selection, modelsRoot, endpoint, image, token),
-                line => { lock (log) log.Add(line); TestContext.WriteLine(line); });
+                line => { lock (log) log.Add(line); TestContext.WriteLine(line); },
+                tryCpuOcrLookAhead: Environment.GetEnvironmentVariable("LOPATA_BOOK_SMART_NATIVE_CPU_LOOKAHEAD") == "1");
             using var processor = new BookSmartProcessor(models, Path.Combine(folder, "checkpoints"));
             var reviewed = false; byte[]? staged = null; BookReviewEvidence? evidence = null;
             var converter = new BookConversionService(async (session, token) =>

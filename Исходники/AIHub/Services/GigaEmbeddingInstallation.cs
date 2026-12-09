@@ -76,13 +76,7 @@ public static class GigaEmbeddingInstallation
         if (deviceIndex == args.Length - 1 && deviceIndex >= 0) throw new ArgumentException("Missing Python device policy.", nameof(arguments));
         var runtime = await ManagedPythonRuntime.ResolveAsync(deviceIndex >= 0 ? args[deviceIndex + 1] : "cpu", ct, log: onLine);
         if (deviceIndex >= 0) args[deviceIndex + 1] = runtime.Device;
-        var info = new ProcessStartInfo(runtime.Python) { WorkingDirectory = Path.GetDirectoryName(runtime.Python)!, UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var key in info.Environment.Keys.Where(key => key.StartsWith("PYTHON", StringComparison.OrdinalIgnoreCase)).ToArray())
-            info.Environment.Remove(key);
-        ManagedPythonLaunch.ScriptArguments(info, args);
-        info.Environment["PYTHONUTF8"] = "1"; info.Environment["PYTHONUNBUFFERED"] = "1";
-        info.Environment["HF_HUB_OFFLINE"] = "1"; info.Environment["TRANSFORMERS_OFFLINE"] = "1";
+        var info = CreateStartInfo(runtime.Python, args);
         ct.ThrowIfCancellationRequested();
         if (logDirectory is not null && !Directory.Exists(Path.GetDirectoryName(logDirectory))) throw new DirectoryNotFoundException("Project embedding data disappeared.");
         var logs = logDirectory ?? Path.Combine(AppDataPaths.BaseDirectory, "Diagnostics", "Giga"); Directory.CreateDirectory(logs);
@@ -139,6 +133,20 @@ public static class GigaEmbeddingInstallation
             if (Directory.Exists(logs)) await File.AppendAllTextAsync(log, JsonSerializer.Serialize(new { resources = new { peakWorkingSet, peakPrivate, cpuMilliseconds } }) + "\n");
             try { await Task.WhenAll(stdout, stderr); } catch (OperationCanceledException) { }
         }
+    }
+
+    internal static ProcessStartInfo CreateStartInfo(string python, string[] args)
+    {
+        var info = new ProcessStartInfo(python) { WorkingDirectory = Path.GetDirectoryName(python)!, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var key in info.Environment.Keys.Where(key => key.StartsWith("PYTHON", StringComparison.OrdinalIgnoreCase)).ToArray())
+            info.Environment.Remove(key);
+        ManagedPythonLaunch.ScriptArguments(info, args);
+        info.Environment["PYTHONUTF8"] = "1";
+        info.Environment["PYTHONUNBUFFERED"] = "1";
+        info.Environment["HF_HUB_OFFLINE"] = "1";
+        info.Environment["TRANSFORMERS_OFFLINE"] = "1";
+        return info;
     }
 }
 

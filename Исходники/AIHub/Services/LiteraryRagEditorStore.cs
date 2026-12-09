@@ -46,7 +46,7 @@ public sealed class LiteraryRagEditorStore(LiteraryProjectLayout layout)
         var input = Path.Combine(staging,"text.json"); var vectors = Path.Combine(staging,"vectors.jsonl");
         LiteraryChapterFiles.Write(input,JsonSerializer.Serialize(after));
         await ComponentLicenseGate.EnsureAsync([GigaEmbeddingInstallation.LicenseId,GigaEmbeddingInstallation.RuntimeLicenseId,QdrantOptions.LicenseId],ct);
-        await (embedding ?? new GigaSourceEmbedding("cpu")).EmbedAsync(input,vectors,progress,ct);
+        await (embedding ?? new GigaSourceEmbedding("cpu", projectRoot: layout.Root)).EmbedAsync(input,vectors,progress,ct);
         if (embedding is null or GigaSourceEmbedding) LiteraryModelHistory.Record(layout.Root, LiteraryModelHistory.Embeddings);
         var runtime = layout.CreateRuntime();
         try

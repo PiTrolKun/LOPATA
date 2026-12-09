@@ -134,8 +134,12 @@ internal sealed class BookSmartWork(string? directory = null)
         }
         finally
         {
-            (processor as IDisposable)?.Dispose();
-            await ApplicationBackgroundOperations.RetireModelsAsync();
+            try
+            {
+                if (processor is IAsyncDisposable asyncProcessor) await asyncProcessor.DisposeAsync();
+                else (processor as IDisposable)?.Dispose();
+            }
+            finally { await ApplicationBackgroundOperations.RetireModelsAsync(); }
         }
     }
 

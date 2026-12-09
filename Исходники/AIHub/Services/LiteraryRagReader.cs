@@ -163,7 +163,8 @@ public sealed class LiteraryRagReader(LiteraryEditorSnapshot snapshot)
         if (!File.Exists(output + ".ready"))
         {
             LiteraryChapterFiles.Write(input, JsonSerializer.Serialize(new[] { new { text = query } }));
-            await new GigaSourceEmbedding("cpu", query: true).EmbedAsync(input, output, new InlineProgress<LiteraryPreparationProgress>(_ => { }), ct);
+            await new GigaSourceEmbedding("cpu", query: true, projectRoot: _layout.Root)
+                .EmbedAsync(input, output, new InlineProgress<LiteraryPreparationProgress>(_ => { }), ct);
             LiteraryModelHistory.Record(_layout.Root, LiteraryModelHistory.Embeddings);
             File.WriteAllText(output + ".ready", GigaEmbeddingInstallation.Revision);
         }

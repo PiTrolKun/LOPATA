@@ -107,6 +107,16 @@ public sealed partial class LiteraryChatRuntime : IDisposable, ILiteraryStudioRe
             await PrepareAsync(ct).ConfigureAwait(false);
             diagnostics.Write("process_ready", new { pid = _process!.Id, role, slot = LiteraryModelPolicy.Slot(role), arguments = _process.StartInfo.ArgumentList.ToArray() });
             diagnostics.Watch(_process);
+            if (history.Count > 2 && NeedsAutomaticCompaction(await MemoryInputTokensAsync(messages, ct)))
+            {
+                var prefix = history.Take(history.Count - 2).TakeWhile(message => message.Role is "user" or "assistant").ToArray();
+                var older = prefix.Select((message, index) => new StudioContextItem($"turn/{index}", message.Role, message.Content)).ToArray();
+                if (await CompactOlderContextAsync(older, role, ct) is { } summary)
+                    messages = LiteraryModelPolicy.Messages(role,
+                        [new() { Role = "assistant", Content = "Автоматическая выжимка предыдущей беседы, сверяй её с последними указаниями автора.\n" + summary },
+                            .. history.Skip(prefix.Length)],
+                        draft, project, includeDraft: editor is null, plotAnchor: anchor?.Context ?? "");
+            }
             var draftTokens = await TokenCountAsync(draft, false, ct);
             LiteraryReadingSession? reading = null;
             if (editor is not null)
@@ -379,6 +389,14 @@ public sealed partial class LiteraryChatRuntime : IDisposable, ILiteraryStudioRe
             var previous=_queueCancellation; _queueCancellation=new(); previous.Cancel(); previous.Dispose();
         }
         _active?.Cancel(); StopProcess();
+        if (_layout?.Root is { } root) _ = RetireEmbeddingsAsync(root);
+    }
+
+    private static async Task RetireEmbeddingsAsync(string root)
+    {
+        try { await LiteraryEmbeddingWorker.Shared.RetireAsync(root); }
+        catch (Exception error) when (error is IOException or TimeoutException or System.ComponentModel.Win32Exception)
+        { OwnedProcessRegistry.Log("resident_retire_failed", "Literary.Giga", detail: error.Message); }
     }
     private void StopProcess()
     {
