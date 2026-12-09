@@ -8565,6 +8565,7 @@
   "VideoEditor.Bitrate": "Video bitrate, Mbps",
   "VideoEditor.EmbeddedSubtitles": "Embed switchable subtitles",
   "VideoEditor.SeparateSrt": "Save separate SRT",
+  "VideoEditor.SubtitleTrackNumber": "Subtitles {0}",
   "VideoEditor.SelectClip": "Select a clip or track header.",
   "VideoEditor.TrackName": "Track name",
   "VideoEditor.TrackVolume": "Track volume, % (0–200)",

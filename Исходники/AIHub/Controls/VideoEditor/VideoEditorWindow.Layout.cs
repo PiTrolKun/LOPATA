@@ -105,7 +105,14 @@ internal sealed partial class VideoEditorWindow
         };
         BindMenu(addTrack, TrackCreationMenu);
         timelineHost.Children.Add(addTrack);
-        var bottom = new StackPanel { Margin = new(0, 5, 0, 0) }; Grid.SetRow(bottom, 4); root.Children.Add(bottom); bottom.Children.Add(_progress);
+        var bottom = new StackPanel { Margin = new(0, 5, 0, 0) }; Grid.SetRow(bottom, 4); root.Children.Add(bottom);
+        var progressRow = new DockPanel { MinHeight = 4 };
+        DockPanel.SetDock(_exportPercent, Dock.Right);
+        progressRow.Children.Add(_exportPercent);
+        progressRow.Children.Add(_progress);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_progress, "VideoEditor.ExportProgress");
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_exportPercent, "VideoEditor.ExportPercent");
+        bottom.Children.Add(progressRow);
         var operation = new WrapPanel(); bottom.Children.Add(operation);
         operation.Children.Add(OperationButton("Pause", System.Windows.Media.Color.FromRgb(212, 136, 25), () => Safe(async () => { if (ApplicationBackgroundOperations.Current is {} c && c.State?.Kind == VideoWork.Kind) await c.PauseAsync(); })));
         operation.Children.Add(OperationButton("Resume", System.Windows.Media.Color.FromRgb(39, 155, 94), () => Safe(async () => { if (ApplicationBackgroundOperations.Current is {} c && c.State?.Kind == VideoWork.Kind) await c.ResumeAsync(_lifetime.Token); })));

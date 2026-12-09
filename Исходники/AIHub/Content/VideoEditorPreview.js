@@ -26,7 +26,7 @@
     expand.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="'+(expanded?'M3 9h6V3M15 3v6h6M21 15h-6v6M9 21v-6H3':'M9 3H3v6M15 3h6v6M21 15v6h-6M9 21H3v-6')+'"/></svg>';
   }
   let data, time = 0, playing = false, last = 0, nodes = [], lastPost = 0;
-  let frameSeek = null;
+  let frameSeek = null, frameSeekAt = 0;
   let envelopePreview = new Map();
   let notifiedPlaying = false;
   function notifyPlayback() {
@@ -64,20 +64,60 @@
     return !track.Hidden && !track.Muted && at >= clip.Start - 1e-9 && at < clip.Start + clip.Duration - 1e-9;
   }
   const sourceTime = (clip, at) => clip.SourceIn + (clip.Freeze ? 0 : Math.max(0, at - clip.Start) * clip.Speed);
+  function loadMedia(item) {
+    if (!item.url || item.loaded) return;
+    item.loaded = true;
+    if (item.media) {
+      item.media.preload = 'auto';
+      if (item.track.Kind === 'audio') {
+        item.audioSource ??= context.createMediaElementSource(item.media);
+        item.gainNode ??= context.createGain();
+        item.gainNode.gain.value = 0;
+        item.audioSource.connect(item.gainNode).connect(mix);
+      }
+    }
+    item.element.src = item.url;
+  }
+  function unloadMedia(item) {
+    if (!item.loaded) return;
+    item.loaded = false;
+    item.audioSource?.disconnect();
+    item.gainNode?.disconnect();
+    if (item.media) {
+      item.media.pause();
+      item.media.preload = 'none';
+    }
+    item.element.removeAttribute('src');
+    item.media?.load();
+  }
   function sync() {
     if (!data) return;
-    for (const {clip: c, track: t, node, media, gainNode} of nodes) {
+    const upcoming = new Map();
+    if (playing) {
+      for (const item of nodes) {
+        const {clip, track, media} = item;
+        if (media && !track.Hidden && !track.Muted && clip.Start > time &&
+            clip.Start <= time + .5 && !upcoming.has(track)) upcoming.set(track, item);
+      }
+    }
+    for (const item of nodes) {
+      const {clip: c, track: t, node, media} = item;
       const active = activeAt(c, t, time);
+      const warm = upcoming.get(t) === item;
+      if (active || warm || (frameSeek && activeAt(c, t, frameSeekAt))) loadMedia(item);
+      else unloadMedia(item);
       const envelope = envelopePreview.get(c.Id) || c;
       const incoming = t.Kind === 'audio' ? Math.min(c.Duration, envelope.FadeIn) : envelope.FadeIn;
       const gain = fadeGain(time - c.Start, c.Duration, incoming, envelope.FadeOut);
       node.style.display = active ? 'flex' : 'none';
       if (media) {
         const target = sourceTime(c, time);
-        if (active && !frameSeek && !media.seeking && media.readyState >= 1 && Math.abs(media.currentTime - target) > (playing ? .15 : .005)) media.currentTime = target;
-        if (active && playing && !c.Freeze) { if (media.paused) media.play().catch(() => {}); } else media.pause();
-        media.volume = 1;
-        if(gainNode) gainNode.gain.value = active ? envelope.Volume*t.Volume*gain : 0;
+        if ((active || warm) && !frameSeek && !media.seeking && media.readyState >= 1 &&
+            Math.abs(media.currentTime - target) > (active && playing ? .15 : .005)) media.currentTime = target;
+        if (active && playing && !c.Freeze) {
+          if (media.paused) media.play().catch(() => {});
+        } else if (!media.paused) media.pause();
+        if (item.gainNode) item.gainNode.gain.value = active ? envelope.Volume * t.Volume * gain : 0;
       }
       node.style.opacity = envelope.Opacity * gain;
     }
@@ -127,6 +167,7 @@
     cancelFrameSeek();
     const pending = new AbortController();
     frameSeek = pending;
+    frameSeekAt = at;
     const timeout = setTimeout(() => pending.abort(), 8000);
     playing = false;
     sync();
@@ -163,21 +204,21 @@
       cancelFrameSeek();
       framing.reset();
       envelopePreview.clear();
-      playing = false; nodes.forEach(n => { if(n.gainNode) n.gainNode.disconnect(); if(n.audioSource) n.audioSource.disconnect(); if (n.media) { n.media.pause(); n.media.removeAttribute('src'); n.media.load(); } });
+      playing = false;
+      nodes.forEach(unloadMedia);
       data = next; time = next.at; stage.replaceChildren(); nodes = [];
       const p = data.project;
       const defs = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); defs.style.cssText = 'position:absolute;width:0;height:0'; stage.append(defs);
       for (const t of p.Tracks) for (const c of [...t.Clips].sort((a,b) => a.Start - b.Start)) {
         const a = p.Assets.find(a => a.Id === c.AssetId); if (!a && !c.Text) continue;
-        const node = document.createElement('div'); stage.append(node); let media, gainNode, audioSource, crop;
+        const node = document.createElement('div'); stage.append(node); let media, crop, url;
         const element = document.createElement(c.Text ? 'span' : t.Kind === 'audio' ? 'audio' : a.Kind === 'video' ? 'video' : 'img');
         if (c.Text) { element.textContent = c.Text; element.style.cssText = `color:white;font:${Math.max(16,p.Height/20)}px 'Segoe UI';white-space:pre-wrap;text-align:center;-webkit-text-stroke:1px black;`; node.style.paddingTop = p.Height * .7 + 'px'; }
         else {
-          element.crossOrigin = 'anonymous'; element.src = (t.Kind === 'audio' ? data.audioUrls?.[a.Id] : null) || data.urls[a.Id] || '';
+          element.crossOrigin = 'anonymous'; url = (t.Kind === 'audio' ? data.audioUrls?.[a.Id] : null) || data.urls[a.Id];
           if (t.Kind === 'audio' || a.Kind === 'video') {
-            media = element; media.preload = 'auto'; media.muted = t.Kind !== 'audio';
+            media = element; media.preload = 'none'; media.muted = t.Kind !== 'audio';
             media.playbackRate = Math.max(.0625, Math.min(16, c.Speed)); media.preservesPitch = true;
-            if(t.Kind === 'audio') { audioSource=context.createMediaElementSource(media); gainNode=context.createGain(); audioSource.connect(gainNode).connect(mix); }
           }
           if (t.Kind !== 'audio') {
             crop = document.createElement('section'); crop.style.cssText = 'position:relative;overflow:hidden;flex-shrink:0;pointer-events:none';
@@ -190,7 +231,7 @@
           } else node.append(element);
         }
         if(c.Text) { node.style.transform = `translate(${c.X}px,${c.Y}px) scale(${c.Scale}) rotate(${c.Rotation}deg)`; node.append(element); }
-        const item={clip:c,track:t,asset:a,node,media,gainNode,audioSource,crop,element}; nodes.push(item); layout(item);
+        const item={clip:c,track:t,asset:a,node,media,crop,element,url,loaded:false}; nodes.push(item); layout(item);
       }
       const sub = document.createElement('aside'); sub.id='sub'; sub.style.fontSize=Math.max(6,p.Height/30)+'px'; stage.append(sub); resize(); sync();
     },
@@ -201,7 +242,18 @@
     play(value) { cancelFrameSeek(); playing = value; if(value) context.resume(); last = performance.now(); sync(); notifyPlayback(); },
     volumes(value) { for (const n of nodes) { if (Object.hasOwn(value.tracks,n.track.Id)) n.track.Volume=value.tracks[n.track.Id]; if (Object.hasOwn(value.clips,n.clip.Id)) n.clip.Volume=value.clips[n.clip.Id]; } sync(); },
     envelopes(values) { envelopePreview = new Map(values.map(value => [value.Id, value])); sync(); },
-    diagnostics() { const samples=new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(samples); return {time,playing,audioState:context.state,audioRms:Math.sqrt(samples.reduce((sum,x)=>sum+x*x,0)/samples.length)}; }
+    diagnostics() {
+      const samples = new Float32Array(meter.fftSize);
+      meter.getFloatTimeDomainData(samples);
+      const loaded = nodes.filter(item => item.loaded && item.media);
+      return {
+        time, playing, audioState:context.state,
+        audioRms:Math.sqrt(samples.reduce((sum,x) => sum + x*x, 0) / samples.length),
+        mediaElements:nodes.filter(item => item.media).length,
+        loadedMedia:loaded.length,
+        readyVideo:loaded.filter(item => item.media.tagName === 'VIDEO' && item.media.readyState >= 2 && !item.media.seeking).length
+      };
+    }
   };
   new ResizeObserver(resize).observe(document.body); requestAnimationFrame(frame);
 })();

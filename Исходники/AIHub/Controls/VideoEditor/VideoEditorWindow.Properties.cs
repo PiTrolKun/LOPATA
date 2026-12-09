@@ -10,13 +10,29 @@ namespace AIHub.Controls.VideoEditor;
 internal sealed partial class VideoEditorWindow
 {
     private static double Number(string text) => double.Parse(text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture);
-    private Dictionary<string, string>? Ask(string title, (string Key, string Value)[] fields, string[]? checks = null)
+    private Dictionary<string, string>? Ask(string title, (string Key, string Value)[] fields, string[]? checks = null, IReadOnlyDictionary<string, string>? checkedChoices = null)
     {
         var window = new Window { Owner = this, Title = T(title), Width = 520, MaxHeight = Math.Max(400, SystemParameters.WorkArea.Height - 70), SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize };
         window.Resources.MergedDictionaries.Add(Resources); window.SetResourceReference(BackgroundProperty, "WindowBackgroundBrush"); window.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
         var panel = new StackPanel { Margin = new(18) }; window.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }; var inputs = new Dictionary<string, TextBox>(); var flags = new Dictionary<string, CheckBox>();
         foreach (var (key, value) in fields) { panel.Children.Add(new TextBlock { Text = T(key), Margin = new(0, 6, 0, 3) }); var input = new TextBox { Text = value, MinHeight = 30 }; Help(input, key); System.Windows.Automation.AutomationProperties.SetAutomationId(input, "VideoEditor.Dialog." + key); panel.Children.Add(input); inputs[key] = input; }
-        foreach (var key in checks ?? []) { var check = new CheckBox { Content = key.StartsWith('@') ? key[1..] : T(key), Margin = new(0, 10, 0, 0), IsChecked = key.StartsWith('@') }; Help(check, key.StartsWith('@') ? "ExportTrack" : key); panel.Children.Add(check); flags[key] = check; }
+        void AddCheck(string key, string label, bool selected, string help)
+        {
+            var check = new CheckBox
+            {
+                Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap },
+                Margin = new(0, 10, 0, 0),
+                IsChecked = selected
+            };
+            Help(check, help);
+            panel.Children.Add(check);
+            flags[key] = check;
+        }
+        foreach (var key in checks ?? [])
+            AddCheck(key, T(key), false, key);
+        if (checkedChoices is not null)
+            foreach (var (key, label) in checkedChoices)
+                AddCheck(key, label, true, "ExportTrack");
         panel.Children.Add(B("Apply", () => window.DialogResult = true));
         if (window.ShowDialog() != true) return null;
         var values = inputs.ToDictionary(p => p.Key, p => p.Value.Text); foreach (var flag in flags) values[flag.Key] = flag.Value.IsChecked == true ? "true" : "false"; return values;

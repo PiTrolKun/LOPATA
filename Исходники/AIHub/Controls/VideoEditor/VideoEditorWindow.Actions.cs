@@ -94,6 +94,7 @@ internal sealed partial class VideoEditorWindow
         var selectedFragments = SelectedFragments();
         if (selected && selectedFragments.Length == 0) { _status.Text = T("NoFragment"); return; }
         var musicSeconds = Project.Duration; _busy = true;
+        SetWorkProgressMode(action == "export");
         _localOperationCancel = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         using var audit = ComponentAudit.CaptureOperation();
         VideoPreparedModels? prepared = null;
@@ -137,6 +138,7 @@ internal sealed partial class VideoEditorWindow
                     }
                     _dirty = true; await PrepareMediaAsync(); await RefreshAsync(); VideoProjectStore.Save(Project, VideoProjectStore.Recovery(Project.Id));
                 }
+                else SetWorkFraction(1);
                 _status.Text = T("Done") + " " + (action == "export" ? result : ""); if (action == "detect") ShowEventSummary(); UpdateTitle();
                 var longCount = Project.Tracks.SelectMany(t => t.Clips).Count(c => VideoEditing.TooLong(Project, c));
                 if (action == "speech" && longCount > 0) _status.Text = string.Format(T("SpeechLongSummary"), longCount);
@@ -159,13 +161,26 @@ internal sealed partial class VideoEditorWindow
     }
     private async Task ExportAsync()
     {
-        var tracks = Project.Narration.GroupBy(TrackKey).ToDictionary(g => "@" + g.First().Language + " · " + g.First().SubtitleTitle + " [" + g.Key + "]", g => g.Key);
-        var values = Ask("Export", [("Width", Project.Width.ToString()), ("Height", Project.Height.ToString()), ("Fps", VideoExport.N(Project.Fps)), ("From", "0"), ("To", VideoExport.N(Project.Duration)), ("Bitrate", "12")], new[] { "EmbeddedSubtitles", "SeparateSrt" }.Concat(tracks.Keys).ToArray());
+        var tracks = Project.Narration.GroupBy(TrackKey).Select(g => g.First()).ToArray();
+        var labels = tracks.Select((track, i) =>
+        {
+            var title = track.SubtitleTitle.Trim();
+            if (string.IsNullOrEmpty(title) || Guid.TryParse(title, out _))
+                title = string.Format(T("SubtitleTrackNumber"), i + 1);
+            if (!string.IsNullOrWhiteSpace(track.Language) && !track.Language.Equals("und", StringComparison.OrdinalIgnoreCase))
+                title += " · " + track.Language;
+            return (Key: TrackKey(track), Label: title, Number: i + 1);
+        }).ToArray();
+        var repeatedLabels = labels.GroupBy(track => track.Label, StringComparer.CurrentCultureIgnoreCase)
+            .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+        var choices = labels.ToDictionary(track => track.Key,
+            track => repeatedLabels.Contains(track.Label) ? $"{track.Label} ({track.Number})" : track.Label);
+        var values = Ask("Export", [("Width", Project.Width.ToString()), ("Height", Project.Height.ToString()), ("Fps", VideoExport.N(Project.Fps)), ("From", "0"), ("To", VideoExport.N(Project.Duration)), ("Bitrate", "12")], ["EmbeddedSubtitles", "SeparateSrt"], choices);
         if (values is null) return;
         var picker = new SaveFileDialog { InitialDirectory = AIHub.Services.ResultPaths.Preferred(AIHub.Models.ResultKind.Video), Filter = "MPEG-4|*.mp4|Matroska|*.mkv", FileName = Project.Name + "-export", DefaultExt = ".mp4", Title = T("Export"), OverwritePrompt = false };
         if (picker.ShowDialog(this) != true) return;
         var options = new VideoExportOptions((int)Number(values["Width"]), (int)Number(values["Height"]), Number(values["Fps"]), Number(values["From"]), Number(values["To"]), values["EmbeddedSubtitles"] == "true", values["SeparateSrt"] == "true", (int)Number(values["Bitrate"]));
-        var snapshot = Project.Clone(); snapshot.Narration.RemoveAll(n => !tracks.Any(t => t.Value == TrackKey(n) && values[t.Key] == "true"));
+        var snapshot = Project.Clone(); snapshot.Narration.RemoveAll(n => values[TrackKey(n)] != "true");
         VideoExport.Validate(snapshot, picker.FileName, options); await RunWorkAsync("export", destination: picker.FileName, export: options, project: snapshot);
     }
 }

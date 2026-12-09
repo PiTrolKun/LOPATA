@@ -8565,6 +8565,7 @@
   "VideoEditor.Bitrate": "Битрейт видео, Мбит/с",
   "VideoEditor.EmbeddedSubtitles": "Субтитры внутри видеофайла",
   "VideoEditor.SeparateSrt": "Сохранить отдельный SRT",
+  "VideoEditor.SubtitleTrackNumber": "Субтитры {0}",
   "VideoEditor.SelectClip": "Выберите клип или заголовок дорожки.",
   "VideoEditor.TrackName": "Название дорожки",
   "VideoEditor.TrackVolume": "Громкость дорожки, % (0–200)",

@@ -8,7 +8,7 @@ using AIHub.Services.VectorGraphics;
 namespace AIHub.Services.VideoEditor;
 
 public sealed record VideoExportOptions(int Width, int Height, double Fps, double From, double To, bool EmbeddedSubtitles, bool SeparateSrt, int BitrateMbps = 12);
-internal static class VideoExport
+internal static partial class VideoExport
 {
     internal static string N(double x) => x.ToString("0.########", CultureInfo.InvariantCulture);
     public static async Task<string> RunAsync(VideoProject project, string destination, VideoExportOptions options, string operationId, Action<double>? progress, CancellationToken token)
@@ -16,11 +16,38 @@ internal static class VideoExport
         using var audit = ComponentAudit.CaptureOperation();
         if (!Guid.TryParseExact(operationId, "N", out _)) throw new InvalidDataException("VideoEditor.InvalidProject");
         project.Validate(); Validate(project, destination, options); VideoProjectStore.VerifySources(project); await VideoRuntime.PrepareAsync(token);
+        var straightCuts = await CanExportStraightCutsAsync(project, options, token);
+        var reported = 0d;
+        void Report(double fraction)
+        {
+            if (fraction <= reported) return;
+            reported = fraction;
+            progress?.Invoke(fraction);
+        }
+        try
+        {
+            return await RunCoreAsync(project, destination, options, operationId, straightCuts, Report, token);
+        }
+        catch (StraightCutExportException)
+        {
+            token.ThrowIfCancellationRequested();
+            return await RunCoreAsync(project, destination, options, operationId, false, Report, token);
+        }
+    }
+
+    private static async Task<string> RunCoreAsync(VideoProject project, string destination, VideoExportOptions options,
+        string operationId, bool straightCuts, Action<double> progress, CancellationToken token)
+    {
         var work = Path.Combine(VideoProjectStore.Work(project.Id), "Export", operationId); Directory.CreateDirectory(work);
         var temporary = Path.Combine(work, "result" + Path.GetExtension(destination));
         if (File.Exists(temporary)) File.Delete(temporary);
-        var args = new List<string> { "-hide_banner", "-v", "warning", "-nostdin", "-n", "-filter_complex_threads", "1", "-f", "lavfi", "-i", $"color=c=black:s={project.Width}x{project.Height}:r={N(options.Fps)}:d={N(project.Duration)}", "-f", "lavfi", "-i", $"anullsrc=r=48000:cl=stereo:d={N(project.Duration)}" };
-        var graph = new List<string> { "[0:v]format=rgba[base0]" }; var audios = new List<string> { "[1:a]" }; var input = 2; var layer = 0;
+        var args = new List<string> { "-hide_banner", "-v", "warning", "-nostdin", "-n", "-filter_complex_threads", "1",
+            "-f", "lavfi", "-i", $"color=c=black:s={project.Width}x{project.Height}:r={N(options.Fps)}:d={N(project.Duration)}",
+            "-f", "lavfi", "-i", $"anullsrc=r=48000:cl=stereo:d={N(project.Duration)}" };
+        var graph = new List<string> { straightCuts ? "[0:v]format=yuv420p[base0]" : "[0:v]format=rgba[base0]" };
+        var audios = new List<string> { "[1:a]" };
+        var input = 2;
+        var layer = 0;
         foreach (var track in project.CompositingTracks().Where(t => !t.Hidden && !t.Muted))
         foreach (var clip in track.Clips.OrderBy(c => c.Start))
         {
@@ -46,7 +73,11 @@ internal static class VideoExport
             }
             if (path is null) continue;
             if (image) args.AddRange(["-loop", "1", "-t", N(clip.Duration * clip.Speed)]);
-            else args.AddRange(["-ss", N(clip.SourceIn), "-t", N(clip.Freeze ? 1 / options.Fps : clip.Duration * clip.Speed)]);
+            else
+            {
+                if (straightCuts && track.Kind == "video") args.AddRange(["-threads", "2"]);
+                args.AddRange(["-ss", N(clip.SourceIn), "-t", N(clip.Freeze ? 1 / options.Fps : clip.Duration * clip.Speed)]);
+            }
             args.AddRange(["-i", path]);
             if (track.Kind == "audio")
             {
@@ -55,6 +86,11 @@ internal static class VideoExport
                 if (clip.FadeIn > 0) a += $",afade=t=in:st=0:d={N(Math.Min(clip.Duration, clip.FadeIn))}";
                 if (clip.FadeOut > 0) a += $",afade=t=out:st={N(Math.Max(0, clip.Duration - clip.FadeOut))}:d={N(clip.FadeOut)}";
                 a += $",adelay={N(Math.Round(clip.Start * 1000))}:all=1[a{input}]"; graph.Add(a); audios.Add($"[a{input}]");
+            }
+            else if (straightCuts)
+            {
+                graph.Add($"[{input}:{asset!.VideoStream}]setpts=PTS-STARTPTS+{N(clip.Start)}/TB,setsar=1[v{input}]");
+                graph.Add($"[base{layer}][v{input}]overlay=x=0:y=0:format=yuv420:eof_action=pass:repeatlast=0:enable='gte(t,{N(clip.Start)})*lt(t,{N(clip.Start + clip.Duration)})'[base{++layer}]");
             }
             else
             {
@@ -78,7 +114,8 @@ internal static class VideoExport
             }
             input++;
         }
-        graph.Add($"[base{layer}]trim=start={N(options.From)}:end={N(options.To)},setpts=PTS-STARTPTS,scale={options.Width}:{options.Height},format=yuv420p[vout]");
+        var finalScale = straightCuts ? "" : $",scale={options.Width}:{options.Height}";
+        graph.Add($"[base{layer}]trim=start={N(options.From)}:end={N(options.To)},setpts=PTS-STARTPTS{finalScale},format=yuv420p[vout]");
         graph.Add(string.Concat(audios) + $"amix=inputs={audios.Count}:normalize=0,alimiter=limit=0.95:latency=1,atrim=start={N(options.From)}:end={N(options.To)},asetpts=PTS-STARTPTS[aout]");
         var graphPath = Path.Combine(work, "graph.txt"); await File.WriteAllTextAsync(graphPath, string.Join(";\n", graph), new UTF8Encoding(false), token);
         var subtitlePaths = new List<(string Path, string Language, string Title, bool Default, bool Forced)>();
@@ -100,7 +137,20 @@ internal static class VideoExport
         args.AddRange(["-progress", "pipe:1", temporary]);
         try
         {
-            await VideoRuntime.RunAsync(false, args, token, line => { if (line.StartsWith("out_time_us=") && double.TryParse(line[12..], out var us)) progress?.Invoke(Math.Clamp(us / 1e6 / (options.To - options.From), 0, 1)); });
+            try
+            {
+                await VideoRuntime.RunAsync(false, args, token, line =>
+                {
+                    if (line.StartsWith("out_time_us=", StringComparison.Ordinal)
+                        && double.TryParse(line.AsSpan(12), CultureInfo.InvariantCulture, out var us))
+                        progress(.98 * Math.Clamp(us / 1e6 / (options.To - options.From), 0, 1));
+                });
+            }
+            catch (IOException error) when (straightCuts && error is not VideoGenerationWorkerCrashException)
+            {
+                throw new StraightCutExportException(error);
+            }
+            progress(.99);
             await GenerationVideoTiming.StampAsync(temporary, facts, VideoWork.Kind, "LOPATA_VIDEO",
                 async (copy, ct) => { await VideoRuntime.RunAsync(false, copy, ct); }, token);
             using var verified = await VideoRuntime.ProbeAsync(temporary, token);
@@ -121,7 +171,7 @@ internal static class VideoExport
             }
             catch { foreach (var file in published) if (File.Exists(file.Target) && File.ReadAllBytes(file.Source).SequenceEqual(File.ReadAllBytes(file.Target))) File.Delete(file.Target); throw; }
             CollectionExportJournal.Record(destination, "video-editor/export");
-            progress?.Invoke(1); return destination;
+            progress(1); return destination;
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }

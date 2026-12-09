@@ -41,6 +41,7 @@ internal sealed partial class VideoEditorWindow : Window
     private readonly CheckBox _follow = new() { IsChecked = true };
     private readonly CheckBox _framing = new();
     private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1, Height = 4 };
+    private readonly TextBlock _exportPercent = new() { Visibility = Visibility.Collapsed, Margin = new(10, 0, 0, 0), MinWidth = 48 };
     private readonly DispatcherTimer _saveTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly string _language;
     private string? _path, _selectedSegment;
@@ -205,11 +206,32 @@ internal sealed partial class VideoEditorWindow : Window
         HighlightNarration();
         UpdateVoiceSummary();
     }
+    private void SetWorkProgressMode(bool exporting)
+    {
+        _progress.Value = 0;
+        _progress.Height = exporting ? 10 : 4;
+        _exportPercent.Visibility = exporting ? Visibility.Visible : Visibility.Collapsed;
+        if (exporting) _status.Text = T("Exporting");
+        SetWorkFraction(0);
+    }
+
+    private void SetWorkFraction(double fraction)
+    {
+        if (_exportPercent.Visibility == Visibility.Visible)
+        {
+            fraction = Math.Max(fraction, _progress.Value);
+            _exportPercent.Text = Math.Floor(fraction * 100).ToString() + "%";
+        }
+        _progress.Value = fraction;
+    }
+
     private void WorkChanged(VideoWorkProgress progress)
     {
         if (progress.Id != _operationId || _closed) return;
         _ = Dispatcher.InvokeAsync(() => {
-            if (_closed) return; _progress.Value = progress.Fraction; _status.Text = progress.Error is null ? _l(progress.Status) : Error(new Exception(progress.Error));
+            if (_closed || progress.Id != _operationId) return;
+            SetWorkFraction(progress.Fraction);
+            _status.Text = progress.Error is null ? _l(progress.Status) : Error(new Exception(progress.Error));
             if (progress.Status.StartsWith("Vector.", StringComparison.Ordinal)) _svgLive?.SetStage(progress.Status[7..]);
         });
     }

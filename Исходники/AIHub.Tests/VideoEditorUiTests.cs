@@ -327,6 +327,10 @@ public sealed class VideoEditorUiTests
                 }
                 async Task CheckPicture(int channel, string? shot = null)
                 {
+                    using var media = JsonDocument.Parse(await preview.CoreWebView2.ExecuteScriptAsync("window.lopata.diagnostics()"));
+                    Assert.AreEqual(2, media.RootElement.GetProperty("mediaElements").GetInt32());
+                    Assert.AreEqual(1, media.RootElement.GetProperty("loadedMedia").GetInt32(),
+                        "Only the clip at the paused playhead should retain a decoder after a frame seek.");
                     const string read = """
                         (() => {
                           const video = [...document.querySelectorAll('video')].find(v => v.closest('#stage>div').style.display !== 'none');
