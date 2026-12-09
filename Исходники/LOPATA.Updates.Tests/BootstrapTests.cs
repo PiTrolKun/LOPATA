@@ -49,7 +49,9 @@ public sealed class BootstrapTests
     }
 
     [TestMethod]
-    public async Task UniversalSetupUpgradesRegisteredFilesAndPreservesUnknownData()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task UniversalSetupUpgradesRegisteredFilesAndPreservesUnknownData(bool awaitingHealth)
     {
         using var fixture = new UpdateFixture();
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -59,9 +61,21 @@ public sealed class BootstrapTests
         File.WriteAllText(Path.Combine(fixture.App, "settings.json"), "my settings");
         var state = Path.Combine(fixture.Folder, "state");
         var transaction = new UpdateTransaction(fixture.Roots, keys, state);
-        await transaction.RegisterInstalledAsync(SignedManifest.Sign(old, "test", key));
+        var signedOld = SignedManifest.Sign(old, "test", key);
+        await transaction.RegisterInstalledAsync(signedOld);
+        if (awaitingHealth)
+        {
+            var broken = UpdateFixture.Manifest("0.5.1-beta", UpdateFixture.Entry("AIHub.exe", "unconfirmed"));
+            var badStage = Path.Combine(fixture.Folder, "broken");
+            Directory.CreateDirectory(Path.Combine(badStage, "app"));
+            File.WriteAllText(Path.Combine(badStage, "app", "AIHub.exe"), "unconfirmed");
+            var id = await transaction.PrepareAsync(signedOld,
+                SignedManifest.Sign(broken, "test", key), badStage);
+            await transaction.ApplyAsync(id);
+            Assert.AreEqual(UpdatePhase.AwaitingHealth, transaction.ReadJournal()!.Phase);
+        }
         var entries = Entries("1"); entries.Add("app/AIHub.exe", "new");
-        var (zip, target) = fixture.Zip(entries, UpdateFixture.Manifest("0.5.1-beta",
+        var (zip, target) = fixture.Zip(entries, UpdateFixture.Manifest("0.5.2-beta",
             entries.Select(e => UpdateFixture.Entry(e.Key[4..], e.Value)).ToArray()));
         using var handler = new ParallelDownloadHandler(new() { [target.Packages[0].Id] = File.ReadAllBytes(zip) });
         using var http = new HttpClient(handler);
@@ -70,6 +84,8 @@ public sealed class BootstrapTests
         var cache = Path.Combine(fixture.Folder, "cache");
         await setup.InstallAsync(fixture.Roots, state, cache, fixture.Stage, signed);
         await setup.InstallAsync(fixture.Roots, state, cache, fixture.Stage, signed);
+        Assert.AreEqual(UpdatePhase.Healthy, transaction.ReadJournal()!.Phase);
+        Assert.AreEqual("0.5.2-beta", SignedManifest.Read(File.ReadAllBytes(transaction.InstalledManifestPath)).Verify(keys).Version);
         Assert.AreEqual("new", File.ReadAllText(Path.Combine(fixture.App, "AIHub.exe")));
         Assert.AreEqual("my model", File.ReadAllText(Path.Combine(fixture.App, "model.bin")));
         Assert.AreEqual("my settings", File.ReadAllText(Path.Combine(fixture.App, "settings.json")));

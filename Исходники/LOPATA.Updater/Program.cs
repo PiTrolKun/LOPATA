@@ -8,6 +8,13 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args is ["--verify-standalone"])
+        {
+            // The updater must be usable from a directory containing only its executable.
+            _ = HostText.Get("UpdateHost.Starting");
+            Environment.ExitCode = 0;
+            return;
+        }
         if (args.FirstOrDefault() is "--confirm" or "--configure-autostart")
         {
             try { new UpdateHost(_ => { }).RunAsync(args).GetAwaiter().GetResult(); Environment.ExitCode = 0; }

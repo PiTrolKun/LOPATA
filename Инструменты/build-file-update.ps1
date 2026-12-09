@@ -29,6 +29,23 @@ foreach ($required in @('Updater/LOPATA.Updater.exe', 'Licenses/installer.txt', 
 if ([IO.File]::ReadAllText((Join-Path $roots.app 'Installer/bootstrap-v1.txt')).Trim() -ne '1') { throw 'Unsupported bootstrap protocol.' }
 $payloadVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $PublishDir 'AIHub.dll')).ProductVersion
 if ($payloadVersion -ne $Version) { throw "Application payload version differs from target version: $payloadVersion / $Version" }
+# The installed application copies the updater on its own. Test that exact layout before signing.
+$probeDirectory = Join-Path $packaging ('updater-probe-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $probeDirectory | Out-Null
+$probePath = Join-Path $probeDirectory 'LOPATA.Updater.exe'
+Copy-Item -LiteralPath (Join-Path $roots.app 'Updater/LOPATA.Updater.exe') -Destination $probePath
+try {
+    $probe = Start-Process -FilePath $probePath -ArgumentList '--verify-standalone' -WorkingDirectory $probeDirectory -WindowStyle Hidden -PassThru
+    try {
+        if (!$probe.WaitForExit(60000)) {
+            $probe.Kill()
+            throw 'The packaged updater did not finish its standalone launch check.'
+        }
+        if ($probe.ExitCode -ne 0) { throw "The packaged updater must run without adjacent libraries. Exit code: $($probe.ExitCode)." }
+    }
+    finally { $probe.Dispose() }
+}
+finally { Remove-Item -LiteralPath $probePath; [IO.Directory]::Delete($probeDirectory, $false) }
 if (!$StandBuild) {
     $agentPath = Join-Path $PublishDir 'Lopata.Agent.exe'
     $agentInfoJson = '{}' | & $agentPath --call lopata_info
