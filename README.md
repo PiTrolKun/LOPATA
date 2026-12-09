@@ -711,6 +711,10 @@ Experiments, bug reports, careful improvements and attempts to continue the proj
 
 ## История публикаций
 
+### 09.12.2026 — 0.10.65-beta
+
+В «Песня → клип» восстановлен запуск сохранённых сценариев с округлёнными таймингами. [Выпуск 0.10.65-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.65-beta)
+
 ### 09.12.2026 — 0.10.64-beta
 
 Восстановлен автономный запуск обновлятора после файлового обновления. В выпуск вошли исправления импорта и экспорта видеоредактора. [Выпуск](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.64-beta)
