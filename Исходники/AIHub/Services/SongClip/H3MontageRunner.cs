@@ -81,15 +81,9 @@ internal static class H3MontageRunner
         var plan = await PreparePlanAsync(attempt, store, job, payload, environment.Motion.H3.Python.Python,
             progress, token, measureWarmOverlap, plannerId);
         if (plan is null || plan.Assistants is not { Length: > 0 }) throw new InvalidDataException(SongClipMontageProtocol.InvalidReply);
-        payload["montagePlan"] = JsonSerializer.SerializeToNode(plan);
         var request = Path.Combine(job, "request.json");
-        if (File.Exists(request)) {
-            var previous = JsonNode.Parse(await File.ReadAllTextAsync(request, token));
-            if (!JsonNode.DeepEquals(previous, payload)
-                && !(deno is not null && quality == DenoQuality.None && MatchesPreviousDeno(previous, payload, turbo)))
-                throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
-        }
-        else { token.ThrowIfCancellationRequested(); SongClipStore.Atomic(request, payload); }
+        plan = await PrepareWorkerRequestAsync(job, payload, plan, attempt.ApprovedScript?.Analysis,
+            deno is not null && quality == DenoQuality.None, turbo, token);
         var receiptPath = Path.Combine(job, "worker-result.json");
         var worker = codecOpsd ? SongClipDenoCodecOpsd.Worker : turbo ? SongClipDeno.TurboWorker
             : accelerated ? SongClipDeno.AcceleratedWorker : deno is not null ? SongClipDeno.Worker : null;
@@ -166,6 +160,58 @@ internal static class H3MontageRunner
         return await H3MusicRunner.CheckResult(final, attempt, store, facts.Models, token);
     }
 
+    internal static async Task<SongClipMontagePlan> PrepareWorkerRequestAsync(string job, JsonObject payload,
+        SongClipMontagePlan plan, SongClipMontageAnalysis? analysis, bool allowPreviousDeno, bool turbo, CancellationToken token)
+    {
+        var path = Path.Combine(job, "request.json");
+        var previous = File.Exists(path)
+            ? JsonNode.Parse(await File.ReadAllTextAsync(path, token)) as JsonObject
+                ?? throw new InvalidDataException(SongClipMontageProtocol.Mismatch)
+            : null;
+        bool MatchesPrevious() => previous is not null && (JsonNode.DeepEquals(previous, payload)
+            || allowPreviousDeno && MatchesPreviousDeno(previous, payload, turbo));
+
+        payload["montagePlan"] = JsonSerializer.SerializeToNode(plan);
+        var matchesOriginal = MatchesPrevious();
+        // The worker binds started scenes and receipts to the saved request.
+        if (matchesOriginal && HasMontageOutput(job)) return plan;
+
+        analysis ??= await ReadAnalysisAsync(Path.Combine(job, "montage-analysis.json"), token);
+        if (plan.Shots.Length != analysis.Slots.Length) throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+        var shots = plan.Shots.Zip(analysis.Slots, (shot, slot) =>
+        {
+            if (shot.Index != slot.Index) throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+            return shot with { StartSeconds = slot.StartSeconds, DurationSeconds = slot.DurationSeconds };
+        }).ToArray();
+        var exact = plan with { Shots = shots };
+        payload["montagePlan"] = JsonSerializer.SerializeToNode(exact);
+
+        if (previous is not null)
+        {
+            if (MatchesPrevious()) return exact;
+            if (!matchesOriginal || HasMontageOutput(job)) throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+            // Older pending jobs may have saved a rounded request before the worker failed its timing check.
+            previous["montagePlan"] = payload["montagePlan"]!.DeepClone();
+            payload = previous;
+        }
+        token.ThrowIfCancellationRequested();
+        SongClipStore.Atomic(path, payload);
+        return exact;
+    }
+
+    private static bool HasMontageOutput(string job) =>
+        Directory.Exists(Path.Combine(job, "montage-clips"))
+        || new[] { "montage-state.json", "worker-result.json", "montage-raw.mp4", "clip.mp4" }
+            .Any(name => File.Exists(Path.Combine(job, name)));
+
+    private static async Task<SongClipMontageAnalysis> ReadAnalysisAsync(string path, CancellationToken token)
+    {
+        var analysis = JsonSerializer.Deserialize<SongClipMontageAnalysis>(await File.ReadAllTextAsync(path, token))
+            ?? throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+        analysis.Validate();
+        return analysis;
+    }
+
     private static bool MatchesPreviousDeno(JsonNode? previous, JsonObject payload, bool turbo)
     {
         // The extra-step implementation does not change the default schedule. Keep the saved
@@ -197,9 +243,7 @@ internal static class H3MontageRunner
                 await H3MusicRunner.RunWorkerAsync(python, analysisRequest, job,
                     (value, message) => progress(.04 * value, message), token, montage: true, analyze: true);
             }
-            var analysis = JsonSerializer.Deserialize<SongClipMontageAnalysis>(await File.ReadAllTextAsync(analysisFile, token))
-                ?? throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
-            analysis.Validate();
+            var analysis = await ReadAnalysisAsync(analysisFile, token);
             if (File.Exists(Path.Combine(job, "clip.mp4")))
                 return await SongClipMontagePlanning.ReadCompletedAsync(attempt, store, job, analysis, token, plannerId);
 

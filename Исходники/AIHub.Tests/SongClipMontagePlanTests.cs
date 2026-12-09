@@ -14,6 +14,66 @@ public sealed class SongClipMontagePlanTests
     private static readonly OutputModelUse Assistant = new("test-qwen", "Test Qwen", "revision-a", "song-to-clip semantic planning");
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task MontageWorkerUsesAnalyzedTimingAndKeepsEditedSceneOnResume(bool hasSavedRequest)
+    {
+        using var fixture = new Fixture(10);
+        var cut = 73 / 24d;
+        var analysis = fixture.Analysis with { Slots = [new(1, 0, cut), new(2, cut, 10)] };
+        var plan = SongClipMontageProtocol.Parse(Reply(Body(fixture.Attempt, analysis)).Text,
+            fixture.Attempt, analysis, analysis.Slots, Assistant, null);
+        plan.Shots[0] = plan.Shots[0] with { DurationSeconds = 3.041666, Prompt = "The revised opening holds on the brass clock." };
+        plan.Shots[1] = plan.Shots[1] with { StartSeconds = 3.041667, DurationSeconds = 6.958333 };
+        var path = Path.Combine(fixture.Job, "request.json");
+        var payload = new JsonObject { ["quality"] = 85 };
+        if (hasSavedRequest)
+        {
+            payload["montagePlan"] = JsonSerializer.SerializeToNode(plan);
+            SongClipStore.Atomic(path, payload);
+        }
+
+        var exact = await H3MontageRunner.PrepareWorkerRequestAsync(fixture.Job, payload, plan, analysis, false, false, default);
+        Assert.AreEqual(cut, exact.Shots[0].DurationSeconds);
+        Assert.AreEqual(cut, exact.Shots[1].StartSeconds);
+        Assert.AreEqual(10 - cut, exact.Shots[1].DurationSeconds);
+        Assert.AreEqual(plan.Shots[0].Prompt, exact.Shots[0].Prompt);
+        Assert.AreEqual(plan.InputHash, exact.InputHash);
+        var savedRequest = File.ReadAllText(path);
+        Assert.IsTrue(JsonNode.DeepEquals(JsonNode.Parse(savedRequest)!["montagePlan"], JsonSerializer.SerializeToNode(exact)));
+
+        File.WriteAllText(Path.Combine(fixture.Job, "montage-state.json"), "{}");
+        var resumed = await H3MontageRunner.PrepareWorkerRequestAsync(fixture.Job, payload, plan, analysis, false, false, default);
+        Assert.AreEqual(exact.Shots[1], resumed.Shots[1]);
+        Assert.AreEqual(savedRequest, File.ReadAllText(path));
+
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => H3MontageRunner.PrepareWorkerRequestAsync(
+            fixture.Job, new JsonObject { ["quality"] = 75 }, plan, analysis, false, false, default));
+        Assert.AreEqual(savedRequest, File.ReadAllText(path));
+    }
+
+    [TestMethod]
+    public async Task MontageWorkerKeepsLegacyRequestAfterScenesHaveStarted()
+    {
+        using var fixture = new Fixture(10);
+        var cut = 73 / 24d;
+        var analysis = fixture.Analysis with { Slots = [new(1, 0, cut), new(2, cut, 10)] };
+        var plan = SongClipMontageProtocol.Parse(Reply(Body(fixture.Attempt, analysis)).Text,
+            fixture.Attempt, analysis, analysis.Slots, Assistant, null);
+        plan.Shots[0] = plan.Shots[0] with { DurationSeconds = 3.041667 };
+        plan.Shots[1] = plan.Shots[1] with { StartSeconds = 3.041667, DurationSeconds = 6.958333 };
+        var path = Path.Combine(fixture.Job, "request.json");
+        var payload = new JsonObject { ["montagePlan"] = JsonSerializer.SerializeToNode(plan) };
+        SongClipStore.Atomic(path, payload);
+        var savedRequest = File.ReadAllText(path);
+        File.WriteAllText(Path.Combine(fixture.Job, "montage-state.json"), "{}");
+
+        var resumed = await H3MontageRunner.PrepareWorkerRequestAsync(fixture.Job, payload, plan, analysis, false, false, default);
+        Assert.AreSame(plan, resumed);
+        Assert.AreEqual(savedRequest, File.ReadAllText(path));
+    }
+
+    [TestMethod]
     public async Task ScreenwriterTranslationRetainsBothTextsAndProtectsReferenceMarkers()
     {
         const string english = "A wide shot of <Subject 1> walking slowly through the fog.";
