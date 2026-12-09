@@ -15519,6 +15519,8 @@
   "DenoQuality.Processing": "Kandinsky · обрабатываем видео…",
   "DenoQuality.Frames": "Kandinsky · обработано {0:N0} из {1:N0} кадров",
   "DenoQuality.Assembling": "Kandinsky · собираем обработанные кадры…",
+  "DenoQuality.Ffv1Recovering": "Промежуточное видео не прошло проверку. Восстанавливаем его из сохранённых данных…",
+  "DenoQuality.Ffv1RecoveryFailed": "Не удалось восстановить промежуточное видео. Подробности в журнале задачи.",
   "Music.Examples.GenerationTime": "Генерация заняла {0}",
   "Updates.DiscardPatch": "Удалить скачанный патч",
   "Updates.ConfirmDiscardPatch": "Удалить скачанный патч {0}? Запланированная установка будет отменена, затем ЛОПАТА снова проверит обновления.",

@@ -127,10 +127,11 @@ internal sealed class KandinskyVsr(ManagedPythonSelection device, string runtime
     }
 
     internal async Task RunAsync(string input, string output, int width, int height, string rate, long frames,
-        Action<string> log, CancellationToken token, string? memoryMarker = null)
+        Action<string> log, CancellationToken token, string? memoryMarker = null,
+        string? verifiedInputSha256 = null, Func<string, CancellationToken, Task>? verifyOutput = null)
     {
-        var sourceHash = await UpscaleMediaTools.Hash(input, token);
-        var work = output + $".kandinsky-{sourceHash[..16]}-{width}x{height}";
+        var sourceHash = verifiedInputSha256 ?? await UpscaleMediaTools.Hash(input, token);
+        var work = WorkerDirectory(output, sourceHash, width, height);
         Lopata.Updates.SafeUpdatePath.RejectLinks(work);
         Directory.CreateDirectory(work);
         var result = Path.Combine(work, "result.mkv");
@@ -145,6 +146,7 @@ internal sealed class KandinskyVsr(ManagedPythonSelection device, string runtime
         {
             SongClipStore.Atomic(request, new { runtime, torch, weights, device = device.Device, source = input, work,
                 output = result, width, height, rate, frames, hybrid, cardMemory,
+                retainPartsUntilValidation = verifyOutput is not null,
                 memoryMarker = memoryMarker ?? Path.Combine(work, "hybrid") });
             var python = RuntimeFileAudit.Contained(runtime, "Python/python.exe");
             var info = new ProcessStartInfo(python) { WorkingDirectory = work, UseShellExecute = false, CreateNoWindow = true,
@@ -216,9 +218,14 @@ internal sealed class KandinskyVsr(ManagedPythonSelection device, string runtime
             }
         }
         VideoFailureReport.Record($"Kandinsky · stage=output_validation; expectedFrames={frames}; size={width}x{height}");
-        await UpscaleMediaTools.Check(result, frames, width, height, token);
+        if (verifyOutput is null) await UpscaleMediaTools.Check(result, frames, width, height, token);
+        else await verifyOutput(result, token);
+        token.ThrowIfCancellationRequested();
         File.Move(result, output, true);
     }
+
+    internal static string WorkerDirectory(string output, string sourceHash, int width, int height) =>
+        output + $".kandinsky-{sourceHash[..16]}-{width}x{height}";
 
     internal static async Task<KandinskyVsr?> ForDenoAsync(DenoQuality quality, string modelsRoot,
         Action<string> report, CancellationToken token)

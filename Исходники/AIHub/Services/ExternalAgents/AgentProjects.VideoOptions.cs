@@ -134,7 +134,7 @@ internal static partial class AgentProjects
         static void DescribeQuality(JsonNode primary, JsonNode kandinsky)
         {
             primary["description"] = "Deno only. Adds one first-pass H3 step and sets the output to 4K. May roughly double generation time.";
-            kandinsky["description"] = "Deno only. Runs Kandinsky before RTX finishing and sets the output to 4K. Can be combined with first-pass refinement.";
+            kandinsky["description"] = "Deno only. Runs Kandinsky before RTX finishing and sets the output to 4K. The finishing stage checks intermediate FFV1 files and can automatically recover them from verified data. Can be combined with first-pass refinement.";
         }
     }
 }

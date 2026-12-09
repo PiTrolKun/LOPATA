@@ -26,14 +26,21 @@ internal static class UpscaleFfmpeg
     internal static async Task<string> RunAsync(bool probe, IEnumerable<string> args, CancellationToken token,
         Action<string>? outputLine = null, string operation = "VideoUpscale.FFmpeg")
     {
+        var (exitCode, output, error) = await ExecuteAsync(probe, args, token, operation, outputLine);
+        if (exitCode != 0) throw VideoGenerationWorkerCrashException.FromExit(exitCode, operation + ".NativeFailed: " + error);
+        return output;
+    }
+
+    internal static async Task<(int ExitCode, string Output, string Diagnostic)> ExecuteAsync(bool probe,
+        IEnumerable<string> args, CancellationToken token, string operation, Action<string>? outputLine = null)
+    {
         token.ThrowIfCancellationRequested();
         using var process = OwnedProcessRegistry.Shared.Start(Info(probe, args), operation);
         var stderr = Read(process.StandardError); var stdout = Read(process.StandardOutput, outputLine);
         using var stop = token.Register(() => { try { if (!process.HasExited) process.Kill(true); } catch (InvalidOperationException) { } });
         await process.WaitForExitAsync(CancellationToken.None); var error = await stderr; var output = await stdout;
         token.ThrowIfCancellationRequested();
-        if (process.ExitCode != 0) throw VideoGenerationWorkerCrashException.FromExit(process.ExitCode, operation + ".NativeFailed: " + error);
-        return output;
+        return (process.ExitCode, output, error);
         static async Task<string> Read(StreamReader reader, Action<string>? lineRead = null) {
             StringBuilder tail = new();
             while (await reader.ReadLineAsync() is {} line) { lineRead?.Invoke(line); tail.AppendLine(line); if (tail.Length > 1_000_000) tail.Remove(0, 500_000); }

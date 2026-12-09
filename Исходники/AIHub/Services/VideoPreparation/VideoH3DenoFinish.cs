@@ -33,23 +33,34 @@ internal static class VideoH3DenoFinish
         var result = RuntimeFileAudit.Contained(work, "deno-finished.mp4");
         try
         {
-            var enhanced = kandinsky is null ? null : await kandinsky.BeforeRtxAsync(source, work, crop, width, height, frames, report, token);
-            if (enhanced is not null) report("SongClip.DenoFinishing");
-            List<string> args = ["-nostdin", "-v", "error", "-y", "-i", enhanced ?? source];
-            if (enhanced is not null && audio)
+            var useFfv1Recovery = kandinsky is not null && factor == 2
+                && Environment.GetEnvironmentVariable("LOPATA_DISABLE_FFV1_RTX_OPTIMIZATION") != "1";
+            var protectedFfv1 = useFfv1Recovery
+                ? await KandinskyRtxPreparation.PrepareAsync(source, work, crop, width, height, frames,
+                    (ffv1, destination, sha256, verify, ct) => kandinsky!.RunAsync(ffv1, destination, width, height,
+                        "24/1", frames, report, ct, verifiedInputSha256: sha256, verifyOutput: verify), report, token)
+                : null;
+            using (protectedFfv1)
             {
-                // Limit the audio input alone. The verified video can contain a frame at the rounded audio end.
-                if (duration is { } seconds) args.AddRange(["-t", seconds.ToString("0.#########", CultureInfo.InvariantCulture)]);
-                args.AddRange(["-i", source]);
+                var enhanced = protectedFfv1?.Path ?? (kandinsky is null ? null
+                    : await kandinsky.BeforeRtxAsync(source, work, crop, width, height, frames, report, token));
+                if (enhanced is not null) report("SongClip.DenoFinishing");
+                List<string> args = ["-nostdin", "-v", "error", "-y", "-i", enhanced ?? source];
+                if (enhanced is not null && audio)
+                {
+                    // Limit the audio input alone. The verified video can contain a frame at the rounded audio end.
+                    if (duration is { } seconds) args.AddRange(["-t", seconds.ToString("0.#########", CultureInfo.InvariantCulture)]);
+                    args.AddRange(["-i", source]);
+                }
+                args.AddRange(["-map", "0:v:0"]);
+                args.AddRange(audio ? ["-map", enhanced is null ? "0:a:0" : "1:a:0", "-c:a", "copy"] : ["-an"]);
+                if (enhanced is null && duration is { } sourceSeconds)
+                    args.AddRange(["-t", sourceSeconds.ToString("0.#########", CultureInfo.InvariantCulture)]);
+                args.AddRange(["-map_metadata", "-1", "-vf", enhanced is null ? filter : "setsar=1,format=yuv420p", "-frames:v", frames.ToString(CultureInfo.InvariantCulture),
+                    "-c:v", "h264_nvenc", "-gpu", python.Device.Split(':')[1], "-preset", "p4", "-tune", "lossless", input]);
+                if (enhanced is null) await VideoRuntime.RunAsync(false, args, token);
+                else await UpscaleFfmpeg.RunAsync(false, args, token);
             }
-            args.AddRange(["-map", "0:v:0"]);
-            args.AddRange(audio ? ["-map", enhanced is null ? "0:a:0" : "1:a:0", "-c:a", "copy"] : ["-an"]);
-            if (enhanced is null && duration is { } sourceSeconds)
-                args.AddRange(["-t", sourceSeconds.ToString("0.#########", CultureInfo.InvariantCulture)]);
-            args.AddRange(["-map_metadata", "-1", "-vf", enhanced is null ? filter : "setsar=1,format=yuv420p", "-frames:v", frames.ToString(CultureInfo.InvariantCulture),
-                "-c:v", "h264_nvenc", "-gpu", python.Device.Split(':')[1], "-preset", "p4", "-tune", "lossless", input]);
-            if (enhanced is null) await VideoRuntime.RunAsync(false, args, token);
-            else await UpscaleFfmpeg.RunAsync(false, args, token);
             SongClipStore.Atomic(RuntimeFileAudit.Contained(work, "worker-result.json"), new
             {
                 output = input, outputSha256 = await H3MontageBinding.HashAsync(input, token),

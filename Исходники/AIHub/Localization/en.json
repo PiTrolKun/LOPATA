@@ -15519,6 +15519,8 @@
   "DenoQuality.Processing": "Kandinsky · processing video…",
   "DenoQuality.Frames": "Kandinsky · processed {0:N0} of {1:N0} frames",
   "DenoQuality.Assembling": "Kandinsky · assembling processed frames…",
+  "DenoQuality.Ffv1Recovering": "Intermediate video failed validation. Recovering it from saved data…",
+  "DenoQuality.Ffv1RecoveryFailed": "Could not recover the intermediate video. See the task log for details.",
   "Music.Examples.GenerationTime": "Generated in {0}",
   "Updates.DiscardPatch": "Delete downloaded patch",
   "Updates.ConfirmDiscardPatch": "Delete downloaded patch {0}? This cancels its scheduled installation. LOPATA will then check for updates again.",

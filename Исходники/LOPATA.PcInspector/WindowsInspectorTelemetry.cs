@@ -171,15 +171,29 @@ internal sealed partial class WindowsInspectorTelemetry : IDisposable
         finally { Marshal.FreeHGlobal(buffer); }
     }
 
+    internal static async Task<(double? CpuPercent, long? AvailableRam)> ReadCpuAndMemoryAsync(CancellationToken token)
+    {
+        var before = ReadCpuTicks();
+        await Task.Delay(TimeSpan.FromMilliseconds(100), token);
+        var after = ReadCpuTicks();
+        var status = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+        return (CpuPercent(before, after), GlobalMemoryStatusEx(ref status) ? (long?)status.AvailablePhysical : null);
+    }
+
     private double? ReadCpu()
     {
-        if (!GetSystemTimes(out var idle, out var kernel, out var user)) return null;
-        var net = kernel.Value + user.Value;
         var previous = _lastCpu;
-        _lastCpu = (idle.Value, net);
-        if (previous is not { } old || net <= old.Total || idle.Value < old.Idle) return null;
-        return Math.Clamp(100.0 * (1 - (idle.Value - old.Idle) / (double)(net - old.Total)), 0, 100);
+        if (ReadCpuTicks() is not { } current) return null;
+        _lastCpu = current;
+        return CpuPercent(previous, current);
     }
+
+    private static (ulong Idle, ulong Total)? ReadCpuTicks() => GetSystemTimes(out var idle, out var kernel, out var user)
+        ? (idle.Value, kernel.Value + user.Value) : null;
+
+    private static double? CpuPercent((ulong Idle, ulong Total)? previous, (ulong Idle, ulong Total)? current) =>
+        previous is { } old && current is { } next && next.Total > old.Total && next.Idle >= old.Idle
+            ? Math.Clamp(100.0 * (1 - (next.Idle - old.Idle) / (double)(next.Total - old.Total)), 0, 100) : null;
 
     public void Dispose()
     {

@@ -225,9 +225,10 @@ def run(request, status):
     if index != total:
         raise ValueError("Kandinsky assembly dropped frames.")
     pending.replace(output)
-    for path in parts:
-        path.unlink(missing_ok=True)
-        path.with_suffix(".json").unlink(missing_ok=True)
+    if not request.get("retainPartsUntilValidation", False):
+        for path in parts:
+            path.unlink(missing_ok=True)
+            path.with_suffix(".json").unlink(missing_ok=True)
     return 0
 
 
