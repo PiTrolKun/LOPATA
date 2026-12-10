@@ -101,6 +101,7 @@ public sealed class SongClipComponentPickerTests
         var sdxl=SongClipVariantCatalog.Files(SongClipVariantCatalog.Cards(PiH3Components.VariantId,root)).Where(file=>file.Card.ModelArtifactId=="song-clip-glitch-sdxl").MaxBy(file=>file.File.SizeBytes)!;
         Assert.IsTrue(plan.Keep.Any(file=>file.Path==sdxl.Path));
         Assert.IsTrue(plan.Keep.Any(file=>file.Card.ModelArtifactId==GeekatplayComponents.ModelId));
+        var shared=sdxl.Card;shared.Consumers.Add(new(){Id="image_scenario",DisplayName="Image generation"});store.Upsert(shared);
         plan=SongClipComponentRemoval.Plan(root,[PiH3Components.VariantId],store);
         var fl=plan.Remove.Where(file=>file.Card.ModelArtifactId==GeekatplayComponents.ModelId).MaxBy(file=>file.File.SizeBytes)!;
         Write(fl.Path+".part");Assert.AreEqual(plan.Paths.Length*3L,plan.Bytes);
@@ -108,8 +109,7 @@ public sealed class SongClipComponentPickerTests
         SongClipComponentRemoval.Execute(plan,store,new NullModelUsageGuard());
         Assert.IsTrue(File.Exists(sdxl.Path));Assert.IsTrue(File.Exists(song));Assert.IsFalse(File.Exists(fl.Path));Assert.IsFalse(File.Exists(fl.Path+".part"));
         var saved=store.Load(fl.Card.ModelArtifactId)!;Assert.IsTrue(saved.IsPinned);Assert.IsFalse(saved.CanRemoveFiles);Assert.IsNull(saved.RuntimeVerifiedAt);
-        // A separately registered scenario also protects its SDXL copy even when this window deletes both variants.
-        var shared=sdxl.Card;shared.Consumers.Add(new(){Id="image_scenario",DisplayName="Image generation"});store.Upsert(shared);
+        // The registered scenario also protects SDXL when both clip variants are selected.
         var group=SongClipComponentRemoval.Plan(root,[PiH3Components.VariantId,SongClipDeno.Mode],store);
         Assert.IsTrue(group.Keep.Any(file=>file.Path==sdxl.Path));Assert.Contains("Image generation",group.ProtectedBy);
     }

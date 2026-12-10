@@ -292,13 +292,15 @@ public sealed class SongClipResumeTests
         }
         internal SongClipProject Project()
         {
-            var project = new SongClipProject { Name = "A song", Model = H3MusicRunner.ModelId, Song = "attachments/song.wav" };
+            var project = new SongClipProject { Name = "A song", Model = H3MusicRunner.ModelId, Song = "attachments/song.wav",
+                Settings = SongClipProject.DefaultDenoSettings() };
             Directory.CreateDirectory(Path.GetDirectoryName(Store.Resolve(project.Id, project.Song))!);
             File.WriteAllBytes(Store.Resolve(project.Id, project.Song), [1, 2, 3]); Store.Save(project); return project;
         }
         internal SongClipAttempt Attempt(SongClipProject project) => new(Guid.NewGuid().ToString("N"), project.Id,
             project.Song, project.Reference, project.Name, project.Lyrics, project.Timings,
-            project.Settings with { Motion = project.Settings.Motion with { } }, _files.File("models"), 8) { Model = project.Model };
+            project.Settings with { Motion = project.Settings.Motion with { } }, _files.File("models"), 8)
+            { Model = project.Model, PlanningVersion = 1 };
         internal string CommitAttempt(SongClipProject project, SongClipAttempt attempt)
         {
             project.PendingAttemptId = attempt.Id; Store.Save(project);

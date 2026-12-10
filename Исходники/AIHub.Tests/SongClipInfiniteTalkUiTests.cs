@@ -83,10 +83,10 @@ public sealed class SongClipInfiniteTalkUiTests
             Assert.AreEqual(InfiniteTalkRunner.ModelId,saved.Model);Assert.AreEqual(project.Settings.InfiniteTalk,saved.Settings.InfiniteTalk);
             Assert.AreEqual(result,saved.Results.Single());CollectionAssert.AreEqual(new byte[]{3,7,11},File.ReadAllBytes(output));
             // Applying Use for an installed replacement is explicit and never opens a downloader.
-            foreach(var file in SongClipVariantCatalog.DescribeFiles(SongClipVariantCatalog.Cards("motion",files.File("models")))) {
+            foreach(var file in SongClipVariantCatalog.DescribeFiles(SongClipVariantCatalog.Cards(SongClipDeno.Mode,files.File("models")))) {
                 Directory.CreateDirectory(Path.GetDirectoryName(file.Path)!);File.WriteAllBytes(file.Path,[1]);
             }
-            control.ApplyPickerRequest(new(SongClipPickerAction.Use,"motion"));
+            control.ApplyPickerRequest(new(SongClipPickerAction.Use,SongClipDeno.Mode));
             Assert.AreEqual("h3_music_context",store.Load(project.Id).Model);Assert.IsTrue(Find<Button>(control,"Generate").IsEnabled);
             Assert.AreEqual("",Field<TextBlock>(control,"_status").Text);
             Assert.AreEqual(result,store.Load(project.Id).Results.Single());

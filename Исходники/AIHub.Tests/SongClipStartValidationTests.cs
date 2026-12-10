@@ -18,7 +18,7 @@ public sealed class SongClipStartValidationTests
     [TestMethod]
     [DataRow("ru")]
     [DataRow("en")]
-    public Task EmptyLegacyPromptIsRejectedBeforeAnAttemptOrBackgroundOperationIsCreated(string language) => OnUi(() =>
+    public Task InvalidDenoOutputIsRejectedBeforeAnAttemptOrBackgroundOperationIsCreated(string language) => OnUi(() =>
     {
         using var fixture = new Fixture(language);
         var project = fixture.Project();
@@ -27,12 +27,12 @@ public sealed class SongClipStartValidationTests
         try
         {
             window.Show(); window.UpdateLayout();
-            Assert.IsFalse(control.TryValidateStartAttempt(fixture.Attempt(project)));
+            Assert.IsFalse(control.TryValidateStartAttempt(fixture.Attempt(project, invalid: true)));
             Assert.IsNull(fixture.Controller.State, "An invalid form must not reserve the model gate.");
             Assert.AreEqual("", fixture.Store.Load(project.Id).PendingAttemptId);
             Assert.IsFalse(Directory.Exists(Path.Combine(fixture.Store.Folder(project.Id), "attempts")));
-            Assert.AreEqual(fixture.Localize.T("SongClip.PromptRequired"), Field<TextBlock>(control, "_status").Text);
-            Assert.AreNotEqual("SongClip.PromptRequired", Field<TextBlock>(control, "_status").Text);
+            Assert.AreEqual(fixture.Localize.T("SongClip.InvalidSettings"), Field<TextBlock>(control, "_status").Text);
+            Assert.AreNotEqual("SongClip.InvalidSettings", Field<TextBlock>(control, "_status").Text);
             Assert.IsTrue(Find<Button>(control, "Model").IsEnabled);
             Assert.IsTrue(Find<Button>(control, "Generate").IsEnabled);
             Assert.IsFalse(Find<Button>(control, "Pause").IsEnabled);
@@ -53,7 +53,7 @@ public sealed class SongClipStartValidationTests
     {
         using var fixture = new Fixture("ru");
         var project = fixture.Project();
-        var attempt = fixture.Attempt(project);
+        var attempt = fixture.Attempt(project, invalid: true);
         project.PendingAttemptId = attempt.Id; fixture.Store.Save(project);
         var snapshot = fixture.WriteSnapshot(attempt);
         var original = File.ReadAllBytes(snapshot);
@@ -86,8 +86,7 @@ public sealed class SongClipStartValidationTests
     {
         using var fixture = new Fixture("en");
         var project = fixture.Project();
-        var attempt = fixture.Attempt(project);
-        if (scenario == "valid-input") attempt.Settings.Prompt = "Keep this valid task.";
+        var attempt = fixture.Attempt(project, invalid: scenario != "valid-input");
         project.PendingAttemptId = attempt.Id; fixture.Store.Save(project);
         var snapshot = fixture.WriteSnapshot(attempt);
         if (scenario == "worker-artifact") File.WriteAllText(Path.Combine(Path.GetDirectoryName(snapshot)!, "progress.jsonl"), "preserve");
@@ -120,7 +119,7 @@ public sealed class SongClipStartValidationTests
     public Task OpeningAProjectRecoversItsInvalidWaitingStartWithoutLaunchingIt() => OnUi(() =>
     {
         using var fixture = new Fixture("ru");
-        var project = fixture.Project(); var attempt = fixture.Attempt(project);
+        var project = fixture.Project(); var attempt = fixture.Attempt(project, invalid: true);
         project.PendingAttemptId = attempt.Id; fixture.Store.Save(project); fixture.WriteSnapshot(attempt);
         fixture.Host(fixture.Waiting(attempt));
         var control = new SongClipControl(fixture.Localize.T, fixture.Store);
@@ -226,13 +225,14 @@ public sealed class SongClipStartValidationTests
         internal SongClipProject Project()
         {
             var project = new SongClipProject { Model = H3MusicRunner.ModelId, Song = "attachments/song.wav",
-                Settings = new SongClipSettings { Prompt = "" } };
+                Settings = SongClipProject.DefaultDenoSettings() with { Prompt = "" } };
             Directory.CreateDirectory(Path.GetDirectoryName(Store.Resolve(project.Id, project.Song))!);
             File.WriteAllBytes(Store.Resolve(project.Id, project.Song), [1,2,3]); Store.Save(project); return project;
         }
-        internal SongClipAttempt Attempt(SongClipProject project) => new(Guid.NewGuid().ToString("N"), project.Id,
+        internal SongClipAttempt Attempt(SongClipProject project, bool invalid = false) => new(Guid.NewGuid().ToString("N"), project.Id,
             project.Song, project.Reference, project.Name, project.Lyrics, project.Timings,
-            project.Settings with { Motion = project.Settings.Motion with { } }, _files.File("models"), 8) { Model = project.Model };
+            project.Settings with { Deno = invalid ? new(1280, 720) : project.Settings.Deno }, _files.File("models"), 8)
+            { Model = project.Model, PlanningVersion = 1 };
         internal SongClipControl Control(SongClipProject project)
         { var control = new SongClipControl(Localize.T, Store); control.OpenProject(project.Id); return control; }
         internal string WriteSnapshot(SongClipAttempt attempt)

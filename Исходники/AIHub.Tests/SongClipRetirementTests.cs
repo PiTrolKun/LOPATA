@@ -114,7 +114,7 @@ public sealed class SongClipRetirementTests
 
         var variant = SongClipVariantCatalog.Find(id);
         var settings = id == SongClipDeno.Mode ? SongClipProject.DefaultDenoSettings() : new SongClipSettings
-            { Geek = new() { PiH3Steps = 2, ClipSeconds = 3 } };
+            { Geek = new() { PiH3Steps = 2, ClipSeconds = 5 } };
         settings.Prompt = "An animated night skyline, a small blue light moving across rooftops.";
         var cards = SongClipVariantCatalog.Cards(id, models);
         var missing = SongClipVariantCatalog.DescribeFiles(cards).Where(file => !File.Exists(file.Path)
@@ -131,13 +131,18 @@ public sealed class SongClipRetirementTests
         WriteShortAudio(source);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(8));
         var token = deadline.Token;
-        var project = new SongClipProject { Model = variant.Model, Name = "Synthetic clip check", Settings = settings };
+        var project = new SongClipProject
+        {
+            Model = variant.Model, Name = "Synthetic clip check", Settings = settings,
+            Lyrics = "Blue lights rise across the night.",
+            Timings = "[00:00.15]Blue lights rise across the night."
+        };
         project.Song = await store.ImportAsync(project.Id, source, token);
         store.Save(project);
         var attempt = new SongClipAttempt(Guid.NewGuid().ToString("N"), project.Id, project.Song, "",
-            project.Name, "", "", settings with { Seed = 74 }, models, 4)
+            project.Name, project.Lyrics, project.Timings, settings with { Seed = 74 }, models, 4)
         {
-            Model = variant.Model,
+            Model = variant.Model, PlanningVersion = 1, References = [],
             MaintenanceComfy = AIHub.Services.VideoPreparation.VideoH3RuntimeCatalog.UsesMaintenanceComfy
         };
         store.EnsureAttemptSnapshot(attempt);
