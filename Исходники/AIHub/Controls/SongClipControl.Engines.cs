@@ -19,6 +19,7 @@ public sealed partial class SongClipControl
     private readonly CheckBox _denoAccelerate = new(), _denoTurbo = new();
     private DenoQualityOptions? _denoQuality;
     private bool _denoManualAcceleration;
+    private bool _denoSituationalTurbo;
     private TextBlock? _referenceHeading, _referenceUse, _promptHeading;
     private string _deviceSummary = "";
     private bool IsMotion => _project.Model == "h3_music_context";
@@ -100,10 +101,36 @@ public sealed partial class SongClipControl
     {
         if (_loading || _busy || OwnOperation || !IsDeno) return;
         _loading = true;
-        try { UpdateDenoAcceleration(); }
+        try
+        {
+            var selection = _denoTurbo.IsChecked == true ? ChooseTurboMode() : null;
+            _denoSituationalTurbo = selection == true;
+            _denoTurbo.IsChecked = selection.HasValue;
+            UpdateDenoAcceleration();
+        }
         finally { _loading = false; }
         RefreshActions();
         Checkpoint();
+    }
+
+    private bool? ChooseTurboMode()
+    {
+        var window = SongClipScreenwriterUi.Dialog(Window.GetWindow(this)!, _l("SongClip.DenoTurbo"), 420);
+        AutomationProperties.SetAutomationId(window, "SongClip.DenoTurboMode");
+        bool? situational = null;
+        var panel = new StackPanel { Margin = new(18) };
+        foreach (var (key, mode) in new[] { ("SongClip.DenoTurboFull", false), ("SongClip.DenoTurboSituational", true) })
+        {
+            var button = PromptDialogUi.Button(_l(key), () =>
+            {
+                situational = mode;
+                window.DialogResult = true;
+            });
+            AutomationProperties.SetAutomationId(button, key);
+            panel.Children.Add(button);
+        }
+        window.Content = panel;
+        return window.ShowDialog() == true ? situational : null;
     }
 
     private void UpdateDenoAcceleration()
@@ -113,6 +140,10 @@ public sealed partial class SongClipControl
         var hint = _l(turbo ? "SongClip.DenoAccelerateWithTurbo" : "SongClip.DenoAccelerateHint");
         _denoAccelerate.ToolTip = hint;
         AutomationProperties.SetHelpText(_denoAccelerate, hint);
+        var turboHint = _l("SongClip.DenoTurboHint");
+        if (turbo) turboHint = _l(_denoSituationalTurbo ? "SongClip.DenoTurboSituational" : "SongClip.DenoTurboFull") + " · " + turboHint;
+        _denoTurbo.ToolTip = turboHint;
+        AutomationProperties.SetHelpText(_denoTurbo, turboHint);
     }
 
     private void CaptureMotionSettings()
@@ -213,6 +244,10 @@ public sealed partial class SongClipControl
                     : Format("MotionCached", Number("index"), Number("total")),
                 "complete" => _l("SongClip.MotionVerify"),
                 "deno-pass" => Format("DenoPass", Number("index"), Number("width"), Number("height"), Number("steps")),
+                "deno-scene-acceleration" => Format("DenoSceneRoute", Number("index"),
+                    _l(value.TryGetProperty("turbo", out var turbo) && turbo.ValueKind == JsonValueKind.True
+                        ? "SongClip.SceneTurbo" : "SongClip.DenoSceneAccelerated"),
+                    _l("SongClip.DenoSceneReason." + Text("reason"))),
                 "deno-codecopsd" => Format("DenoCodecOpsdShot", Number("index"), Number("references"), Number("kept"), Number("total")),
                 "deno-accelerated" when Number("calls") > 0 => Format("DenoAcceleratedShot", Number("index")),
                 "deno-finish-progress" => Format("DenoFinishProgress", Number("index"), Number("total")),

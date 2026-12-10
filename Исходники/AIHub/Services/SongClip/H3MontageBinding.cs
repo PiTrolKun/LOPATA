@@ -33,15 +33,18 @@ internal static class H3MontageBinding
         new("song_clip_montage_state.py", 9410, "69E1BD20BD7868DA3CF0AA852D054B52F6EC534E402D227A15079CC1CAB7D0A1"),
         PriorMedia,
         new("song_clip_motion.py", 39928, "14BD9498C755B2AEE2CE84EA2047BFA210F21B5D0D54FF74B8C0BC385F443F28")];
-    internal static PinnedTreeFile[] AdapterFiles(bool deno = false, bool accelerated = false, bool turbo = false, bool codecOpsd = false)
+    internal static PinnedTreeFile[] AdapterFiles(bool deno = false, bool accelerated = false, bool turbo = false,
+        bool codecOpsd = false, bool situational = false)
     {
         var scripts = deno ? Scripts.Concat(DenoScripts) : Scripts;
         if (deno && accelerated)
             scripts = scripts.Append((SongClipDeno.AcceleratedWorker, "AIHub.SongClip.DenoSolWorker"));
         if (deno && turbo)
             scripts = scripts.Append((SongClipDeno.TurboWorker, "AIHub.SongClip.DenoTurboWorker"));
-        if (deno && codecOpsd)
+        if (deno && (codecOpsd || situational))
             scripts = scripts.Append((SongClipDenoCodecOpsd.Worker, "AIHub.SongClip.DenoCodecOpsdWorker"));
+        if (deno && situational)
+            scripts = scripts.Append((SongClipDeno.SceneTurboWorker, "AIHub.SongClip.DenoSceneTurboWorker"));
         return scripts.Select(item => {
             using var source = typeof(H3MontageBinding).Assembly.GetManifestResourceStream(item.Resource)
                 ?? throw new InvalidDataException("Missing H3 montage adapter.");
@@ -55,7 +58,8 @@ internal static class H3MontageBinding
         var song = await HashAsync(store.Resolve(attempt.ProjectId, attempt.Song), token);
         var references = await SongClipReferences.HashAsync(attempt, store, token);
         var deno = SongClipModes.IsDeno(attempt);
-        var adapters = AdapterFiles(deno, SongClipDeno.Accelerated(attempt), SongClipDeno.IsTurbo(attempt), SongClipDenoCodecOpsd.IsSelected(attempt));
+        var adapters = AdapterFiles(deno, SongClipDeno.Accelerated(attempt), SongClipDeno.IsTurbo(attempt),
+            SongClipDenoCodecOpsd.IsSelected(attempt), SongClipDeno.IsSituational(attempt));
         Binding Identity(PinnedTreeFile[] scripts) => new(1, deno ? SongClipDeno.Mode : SongClipModes.Montage,
             Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {
             attempt, song, references, adapters = scripts,

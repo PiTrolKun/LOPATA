@@ -44,6 +44,12 @@ internal static class H3MontageReceipt
                 || route.GetProperty("previousFrame").GetBoolean() != (shot.Transition != "fresh")
                 || previous is not null && identity.GetProperty("previousHash").GetString() != previous)
                 throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+            if (SongClipDeno.IsSituational(attempt) && (shot.SceneAcceleration is not { } choice
+                || !route.TryGetProperty("sceneAcceleration", out var actual)
+                || !JsonElement.DeepEquals(actual, JsonSerializer.SerializeToElement(choice))
+                || !route.TryGetProperty("codecOpsd", out var codecOpsd)
+                || codecOpsd.GetBoolean() != (choice.Turbo && shot.ReferenceIndices.Length >= 3 && SongClipDenoCodecOpsd.IsSelected(attempt))))
+                throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
             var data = piece.GetProperty("data"); var path = RuntimeFileAudit.Contained(job, data.GetProperty("file").GetString()!);
             previous = data.GetProperty("sha256").GetString();
             if (new FileInfo(path).Length != data.GetProperty("size").GetInt64() || await H3MontageBinding.HashAsync(path, token) != previous)

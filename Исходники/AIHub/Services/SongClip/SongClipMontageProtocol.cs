@@ -215,10 +215,19 @@ internal static class SongClipMontageProtocol
         bool allowEditedPrompts = false, bool englishPrompts = false)
     {
         if (plan is null || plan.Version != 1 || plan.FramesPerSecond != analysis.Fps || plan.InputHash != InputHash(attempt, analysis)
-            || plan.Assistants is null || plan.Assistants.Length != 1 || !KnownModel(plan.Assistants[0])) throw new InvalidDataException(Mismatch);
-        return Parse(JsonSerializer.Serialize(new { plan.GlobalStyle, plan.Shots }, Json), attempt, analysis, slots ?? analysis.Slots,
+            || plan.Assistants is null || plan.Assistants.Length != 1 || !KnownModel(plan.Assistants[0])
+            || plan.Shots is not { Length: > 0 }) throw new InvalidDataException(Mismatch);
+        var bound = plan.Shots.Any(shot => shot.SceneAcceleration is not null);
+        if (bound)
+        {
+            if (!allowEditedPrompts || !SongClipDeno.IsSituational(attempt)) throw new InvalidDataException(Mismatch);
+            SongClipSceneTurbo.Validate(plan);
+        }
+        var shots = bound ? plan.Shots.Select(shot => shot with { SceneAcceleration = null }).ToArray() : plan.Shots;
+        var validated = Parse(JsonSerializer.Serialize(new { plan.GlobalStyle, Shots = shots }, Json), attempt, analysis, slots ?? analysis.Slots,
             plan.Assistants[0], plan.ReferenceRoles, previous, committedStyle: true, allowEditedPrompts: allowEditedPrompts,
             englishPrompts: englishPrompts);
+        return bound ? SongClipSceneTurbo.Freeze(validated, plan) : validated;
     }
 
     private static void ValidateReferences(SongClipMontageShot shot, SongClipReferenceRole[]? roles)

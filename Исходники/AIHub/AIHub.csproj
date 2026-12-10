@@ -155,6 +155,7 @@
     <EmbeddedResource Include="Tools\song_clip_deno_finish.py" LogicalName="AIHub.SongClip.DenoFinishWorker" />
     <EmbeddedResource Include="Tools\song_clip_deno_sol.py" LogicalName="AIHub.SongClip.DenoSolWorker" />
     <EmbeddedResource Include="Tools\song_clip_deno_turbo.py" LogicalName="AIHub.SongClip.DenoTurboWorker" />
+    <EmbeddedResource Include="Tools\song_clip_deno_scene_turbo.py" LogicalName="AIHub.SongClip.DenoSceneTurboWorker" />
     <EmbeddedResource Include="Tools\song_clip_deno_codecopsd.py" LogicalName="AIHub.SongClip.DenoCodecOpsdWorker" />
     <EmbeddedResource Include="Tools\song_clip_codecopsd_manifest.json" LogicalName="AIHub.SongClip.CodecOpsdManifest" />
     <EmbeddedResource Include="Tools\song_clip_deno_preview.py" LogicalName="AIHub.SongClip.DenoPreviewWorker" />
@@ -164,6 +165,7 @@
     <Content Include="Tools\song_clip_deno.py;Tools\song_clip_deno_finish.py;Tools\song_clip_deno_sol.py;Tools\song_clip_deno_turbo.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Tools\song_clip_deno_preview.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Tools\song_clip_deno_codecopsd.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Tools\song_clip_deno_scene_turbo.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Tools\song_clip_live_preview.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Tools\song_clip_montage.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Tools\song_clip_montage_state.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

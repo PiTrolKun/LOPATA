@@ -128,7 +128,7 @@ internal static partial class AgentProjects
         public string Timings { get; init; } = "";
         public string Variant { get; init; } = SongClipDeno.Mode;
         public int? PiH3Steps { get; init; }
-        public DenoProjectOptions? Deno { get; init; }
+        public SongClipDenoProjectOptions? Deno { get; init; }
         public string? ScreenwriterModel { get; init; }
         public CharacterDraft[] Characters { get; init; } = [];
         internal override object Create(Scenario scenario)

@@ -40,7 +40,7 @@ internal static partial class AgentProjects
         throw new InvalidDataException("Use standard or deno for a description. Shorts from a song use deno with acceleration.");
     }
 
-    private sealed class DenoProjectOptions
+    private class DenoProjectOptions
     {
         public int Resolution { get; init; } = 1080;
         public string Orientation { get; init; } = "landscape";
@@ -49,13 +49,25 @@ internal static partial class AgentProjects
         public bool Primary { get; init; }
         public bool Kandinsky { get; init; }
 
-        internal SongClipDenoSettings Resolve()
+        internal virtual SongClipDenoSettings Resolve()
         {
             if (!Orientations.Contains(Orientation) || !DenoResolutions.Contains(Resolution))
                 throw new InvalidDataException("deno requires a supported resolution and orientation. Read project_instructions.");
             var quality = QualityOptions(Primary, Kandinsky);
             return SongClipDeno.Sizes.Single(size => Math.Min(size.Width, size.Height) == (quality == DenoQuality.None ? Resolution : 2160)
                 && (size.Width < size.Height) == (Orientation == "portrait")) with { Accelerate = Accelerate, Turbo = Turbo, Quality = quality };
+        }
+    }
+
+    private sealed class SongClipDenoProjectOptions : DenoProjectOptions
+    {
+        public bool SituationalTurbo { get; init; }
+
+        internal override SongClipDenoSettings Resolve()
+        {
+            if (SituationalTurbo && !Turbo)
+                throw new InvalidDataException("deno.situationalTurbo requires deno.turbo.");
+            return base.Resolve() with { SituationalTurbo = SituationalTurbo };
         }
     }
 
@@ -70,6 +82,8 @@ internal static partial class AgentProjects
                 Numbers(properties["piH3Steps"]!, PiH3Components.StepOptions, allowNull: true);
                 properties["piH3Steps"]!["description"] = "Applies only to the pi-h3-dwd variant.";
                 DescribeDeno(properties["deno"]!, "Applies only to the deno variant.");
+                properties["deno"]!["properties"]!["situationalTurbo"]!["description"] =
+                    "With turbo enabled, chooses turbo for calm scenes and uses ordinary acceleration for fast motion or articulation. Defaults to false, which uses turbo for every scene.";
                 Choices(properties["screenwriterModel"]!, SongClipScreenwriterChoice.All.Select(choice => choice.Id), allowNull: true);
                 properties["screenwriterModel"]!["description"] = "Deno RTX only. The user approves the script in LOPATA before rendering.";
                 break;

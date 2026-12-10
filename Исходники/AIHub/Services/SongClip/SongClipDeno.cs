@@ -12,6 +12,9 @@ internal sealed record SongClipDenoSettings(int Width = 1920, int Height = 1080)
     public bool Turbo { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SituationalTurbo { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public DenoQuality Quality { get; init; }
 
     internal bool UsesAcceleration => Accelerate || Turbo;
@@ -24,6 +27,7 @@ internal static class SongClipDeno
     internal const string Worker = "song_clip_deno.py";
     internal const string AcceleratedWorker = "song_clip_deno_sol.py";
     internal const string TurboWorker = "song_clip_deno_turbo.py";
+    internal const string SceneTurboWorker = "song_clip_deno_scene_turbo.py";
     internal const string FinishWorker = "song_clip_deno_finish.py";
     internal static readonly SongClipDenoSettings[] Sizes = [new(1920, 1080), new(3840, 2160), new(1080, 1920), new(2160, 3840)];
 
@@ -37,6 +41,7 @@ internal static class SongClipDeno
     internal static bool Accelerated(SongClipAttempt attempt) =>
         attempt.Model == H3MusicRunner.ModelId && SongClipModes.IsDeno(attempt) && attempt.Settings.Deno?.UsesAcceleration == true;
     internal static bool IsTurbo(SongClipAttempt attempt) => Accelerated(attempt) && attempt.Settings.Deno?.Turbo == true;
+    internal static bool IsSituational(SongClipAttempt attempt) => IsTurbo(attempt) && attempt.Settings.Deno?.SituationalTurbo == true;
     internal static SongClipDenoSettings Intermediate(SongClipSettings settings) =>
         Output(settings) is { Width: var width, Height: var height } && width < height ? new(1080, 1920) : new();
 

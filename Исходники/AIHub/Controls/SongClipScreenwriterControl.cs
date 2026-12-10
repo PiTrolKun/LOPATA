@@ -12,6 +12,7 @@ using AIHub.Models;
 using AIHub.Services;
 using AIHub.Services.SongClip;
 using Button = System.Windows.Controls.Button;
+using CheckBox = System.Windows.Controls.CheckBox;
 using RadioButton = System.Windows.Controls.RadioButton;
 using TextBox = System.Windows.Controls.TextBox;
 using TreeView = System.Windows.Controls.TreeView;
@@ -32,7 +33,7 @@ internal sealed record SongClipScriptJob(SongClipAttempt Attempt, string Version
 internal sealed partial class SongClipScreenwriterControl : UserControl
 {
     private sealed record SceneRow(FrameworkElement Panel, TextBox Editor, Button Save, Button Discard, Button Regenerate,
-        Button Back, Button Forward);
+        Button Back, Button Forward, CheckBox? Turbo);
     private sealed record SceneDraft(string Text, bool Russian);
     private readonly SongClipScreenwriter _script;
     private readonly SongClipScreenwriterModel _model = new();
@@ -433,6 +434,18 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                     ?? (russianText ? scene.PendingRussian ?? scene.Current.RussianText : null) ?? scene.Current.Text;
                 if (row.Editor.Text != value) row.Editor.Text = value;
                 var locked = Locked(version, index);
+                if (row.Turbo is { } turbo)
+                {
+                    var decision = SongClipSceneTurbo.Choose(version.BasePlan!.Shots[index - 1] with
+                    {
+                        Prompt = pending && !foreignDraft ? value : scene.Current.Text
+                    }, scene.TurboOverride);
+                    turbo.IsChecked = decision.Turbo;
+                    turbo.IsEnabled = !locked;
+                    var reason = _l("SongClip.DenoSceneReason." + decision.Reason);
+                    turbo.ToolTip = reason;
+                    AutomationProperties.SetHelpText(turbo, reason);
+                }
                 row.Editor.IsReadOnly = locked || foreignDraft || !RussianInterface && scene.PendingRussian is not null
                     || RussianInterface && (!russianText || scene.Current.RussianText is null && scene.PendingRussian is null);
                 row.Editor.ToolTip = foreignDraft || !RussianInterface && scene.PendingRussian is not null
@@ -487,6 +500,24 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
         });
         var heading = new DockPanel { Margin = new(0, 0, 0, 4) };
         var actions = Row(undo, redo, save, discard, regen);
+        CheckBox? turbo = null;
+        if (SongClipDeno.IsSituational(_script.Attempt))
+        {
+            turbo = new CheckBox { Content = _l("SongClip.SceneTurbo"), VerticalAlignment = VerticalAlignment.Center, Margin = new(4, 0, 8, 0) };
+            turbo.SetResourceReference(CheckBox.ForegroundProperty, "TextPrimaryBrush");
+            AutomationProperties.SetAutomationId(turbo, $"SongClip.Screenwriter.SceneTurbo.{index}");
+            turbo.Checked += SaveTurbo;
+            turbo.Unchecked += SaveTurbo;
+            actions.Children.Insert(0, turbo);
+
+            void SaveTurbo(object sender, RoutedEventArgs e)
+            {
+                if (_refreshing || Locked(version, index)) return;
+                version.Scenes[index - 1].TurboOverride = ((CheckBox)sender).IsChecked == true;
+                _script.Save();
+                Refresh();
+            }
+        }
         DockPanel.SetDock(actions, Dock.Right); heading.Children.Add(actions);
         heading.Children.Add(new TextBlock
         {
@@ -495,7 +526,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
         });
         var panel = new StackPanel { Margin = new(0, 0, 8, 8) };
         panel.Children.Add(heading); panel.Children.Add(editor);
-        return new(panel, editor, save, discard, regen, undo, redo);
+        return new(panel, editor, save, discard, regen, undo, redo, turbo);
     }
 
     private void SaveEdit(SongClipScriptVersion version, int index)

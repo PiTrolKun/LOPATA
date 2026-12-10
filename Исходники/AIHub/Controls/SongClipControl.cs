@@ -95,6 +95,7 @@ public sealed partial class SongClipControl:UserControl
         {
             if(IsDeno) _project.Settings.Deno = new(size.Width, size.Height)
                 { Accelerate = _denoManualAcceleration, Turbo = _denoTurbo.IsChecked == true,
+                  SituationalTurbo = _denoTurbo.IsChecked == true && _denoSituationalTurbo,
                   Quality = _project.Settings.Deno?.Quality ?? DenoQuality.None };
             else { _project.Settings.Width=size.Width; _project.Settings.Height=size.Height; }
         }
@@ -110,6 +111,7 @@ public sealed partial class SongClipControl:UserControl
             _name.Text=_project.Name;_lyrics.Text=_project.Lyrics;_timings.Text=_project.Timings;_prompt.Text=_project.Settings.Prompt;
             LoadOutputSize();
             _denoManualAcceleration = _project.Settings.Deno?.Accelerate == true;
+            _denoSituationalTurbo = _project.Settings.Deno?.SituationalTurbo == true;
             _denoTurbo.IsChecked = _project.Settings.Deno?.Turbo == true;
             UpdateDenoAcceleration();
             _steps.SelectedItem=_project.Settings.Steps;_interval.SelectedItem=_project.Settings.Interval;
@@ -199,7 +201,7 @@ public sealed partial class SongClipControl:UserControl
         if(!TryValidateStartAttempt(attempt))return;
         if (!SongClipAutomaticPreparation.PrepareIfNeeded(attempt, variant =>
             new SongClipDownloadWindow(Window.GetWindow(this), _l, attempt.ModelsRoot, attempt.Connections,
-                variant.Model, variant.Mode, autoDownload: !attempt.ManagedCodecOpsd,
+                variant.Model, variant.Mode, autoDownload: !attempt.ManagedCodecOpsd || SongClipDeno.IsSituational(attempt),
                 requestedCards: attempt.ManagedCodecOpsd ? SongClipAutomaticPreparation.CardsFor(attempt, variant) : null,
                 denoAccelerated: SongClipDeno.Accelerated(attempt)).ShowDialog() == true)) return;
         _cancel=CancellationTokenSource.CreateLinkedTokenSource(token);_busy=true;_stopRequested=false;_deviceSummary="";SetInputs(false);RefreshActions();_started=DateTimeOffset.UtcNow;_fraction=0;_clock.Start();_progressTimer.Start();

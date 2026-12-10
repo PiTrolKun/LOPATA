@@ -134,7 +134,7 @@ public sealed partial class SongClipControl
             if (!TryValidateStartAttempt(attempt)) return;
             if (!SongClipAutomaticPreparation.PrepareIfNeeded(attempt, variant =>
                 new SongClipDownloadWindow(Window.GetWindow(this), _l, attempt.ModelsRoot, attempt.Connections,
-                    variant.Model, variant.Mode, autoDownload: !attempt.ManagedCodecOpsd,
+                    variant.Model, variant.Mode, autoDownload: !attempt.ManagedCodecOpsd || SongClipDeno.IsSituational(attempt),
                     requestedCards: attempt.ManagedCodecOpsd ? SongClipAutomaticPreparation.CardsFor(attempt, variant) : null,
                     denoAccelerated: SongClipDeno.Accelerated(attempt)).ShowDialog() == true)) return;
             attempt = await ConfirmStartTimingAsync(attempt, _store.Resolve(attempt.ProjectId, attempt.Song), ApplicationBackgroundOperations.ExitToken);

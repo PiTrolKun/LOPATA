@@ -37,8 +37,15 @@ internal static class SongClipDenoCodecOpsd
     internal static bool NeedsManagedBundle(bool turbo, int userReferences) =>
         turbo && userReferences > 2 && !HasLocalBundle();
 
-    internal static SongClipAttempt SelectForNewAttempt(SongClipAttempt attempt, bool? managed = null) =>
-        Eligible(attempt) ? attempt with { CodecOpsd = true, ManagedCodecOpsd = managed ?? !HasLocalBundle() } : attempt;
+    internal static SongClipAttempt SelectForNewAttempt(SongClipAttempt attempt, bool? managed = null)
+    {
+        if (!Eligible(attempt)) return attempt;
+        var useManaged = managed ?? !HasLocalBundle();
+        if (SongClipDeno.IsSituational(attempt) && (useManaged
+                ? SongClipAutomaticPreparation.NeedsDownload([Card(attempt.ModelsRoot)]) : !HasLocalBundle()))
+            return attempt;
+        return attempt with { CodecOpsd = true, ManagedCodecOpsd = useManaged };
+    }
 
     internal static bool HasLocalBundle() => Manifest.Value.All(file =>
         new FileInfo(Path.Combine(DirectoryPath, file.Path)) is { Exists: true } info && info.Length == file.Size);

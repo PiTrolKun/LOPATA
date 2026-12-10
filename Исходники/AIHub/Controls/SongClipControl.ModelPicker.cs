@@ -66,7 +66,7 @@ public sealed partial class SongClipControl
 
     private bool OffersCodecOpsd(string variant) =>
         variant == SongClipDeno.Mode && SongClipDenoCodecOpsd.NeedsManagedBundle(
-            _project.Settings.Deno?.Turbo == true, SongClipReferences.For(_project).Length);
+            _project.Settings.Deno is { Turbo: true, SituationalTurbo: false }, SongClipReferences.For(_project).Length);
 
     private void OpenComponents()
     {

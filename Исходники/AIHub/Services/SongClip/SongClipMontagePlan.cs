@@ -54,7 +54,11 @@ internal sealed record SongClipMontageShot(
     [property: JsonPropertyName("performerVisible")] bool PerformerVisible,
     [property: JsonPropertyName("referenceIndices")] int[] ReferenceIndices,
     [property: JsonPropertyName("shotSize")] string ShotSize,
-    [property: JsonPropertyName("cameraAngle")] string CameraAngle);
+    [property: JsonPropertyName("cameraAngle")] string CameraAngle)
+{
+    [JsonPropertyName("sceneAcceleration"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SongClipSceneAcceleration? SceneAcceleration { get; init; }
+}
 
 /// <summary>Host-validated director data consumed by the pinned Any Song router/composer.</summary>
 internal sealed record SongClipMontagePlan

@@ -102,6 +102,66 @@ public sealed class SongClipMontageUiTests
     });
 
     [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public Task ScreenwriterShowsSceneTurboOnlyForTheMixedProfile(bool turbo, bool situational) => OnUi(() =>
+    {
+        using var fixture = new Fixture("ru");
+        var project = fixture.Project();
+        project.Settings.Motion.Mode = SongClipDeno.Mode;
+        project.Settings.Deno = new() { Turbo = turbo, SituationalTurbo = situational };
+        project.ScreenwriterModel = "executor";
+        fixture.Store.Save(project);
+        var attempt = fixture.Control(project).SelectStartAttempt();
+        var analysis = new SongClipMontageAnalysis
+        {
+            DurationSeconds = 6, AnalyzerRevision = SongClipMontageProtocol.UpstreamRevision,
+            Slots = [new(1, 0, 3), new(2, 3, 6)]
+        };
+        var source = SongClipVisualProtocol.Source(attempt);
+        var plan = new SongClipMontagePlan
+        {
+            GlobalStyle = "Anime cinematography with warm light in an enclosed workshop.",
+            InputHash = SongClipMontageProtocol.InputHash(attempt, analysis),
+            Assistants = [new("executor", "Executor", "test-pin", "script planning")],
+            Shots = analysis.Slots.Select(slot => new SongClipMontageShot(slot.Index, slot.StartSeconds, slot.DurationSeconds,
+                slot.Index == 1 ? "The camera moves slowly past a still cat in the workshop." : "The cat jumps quickly onto the workshop table.",
+                SongClipVisualProtocol.TimingSlice(source.Timings, slot.StartSeconds, slot.EndSeconds).Select(cue => cue.Text).ToArray(),
+                "fresh", false, [], "wide", "eye_level")).ToArray()
+        };
+        var version = new SongClipScriptVersion { Model = "executor", Complete = true };
+        version.AcceptPrefix(plan);
+        var script = new SongClipScreenwriter(attempt, fixture.Store);
+        typeof(SongClipScreenwriter).GetProperty(nameof(SongClipScreenwriter.State), BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(script, new SongClipScreenwriterState { Analysis = analysis, SourceBinding = "test-binding", Versions = [version] });
+        var editor = new SongClipScreenwriterControl(script, "executor", fixture.Localize.T,
+            _ => Task.FromResult(false), _ => Task.CompletedTask);
+        var selected = ScenarioNavigationTests.LogicalDescendants(editor).OfType<CheckBox>().Where(box =>
+            AutomationProperties.GetAutomationId(box).StartsWith("SongClip.Screenwriter.SceneTurbo.", StringComparison.Ordinal)).ToArray();
+        Assert.HasCount(situational ? 2 : 0, selected);
+        if (!situational) return;
+
+        var first = Find<CheckBox>(editor, "Screenwriter.SceneTurbo.1");
+        var second = Find<CheckBox>(editor, "Screenwriter.SceneTurbo.2");
+        Assert.AreEqual("Турбо", first.Content);
+        Assert.AreEqual(true, first.IsChecked);
+        Assert.AreEqual(false, second.IsChecked);
+        var description = Find<TextBox>(editor, "Screenwriter.Scene.1");
+        var calm = description.Text;
+        description.Text = "The scene starts slowly, then the cat suddenly runs across the table.";
+        Assert.AreEqual(false, first.IsChecked);
+        description.Text = calm;
+        first.IsChecked = false;
+        second.IsChecked = true;
+        var saved = JsonSerializer.Deserialize<SongClipScreenwriterState>(
+            File.ReadAllText(fixture.Store.Resolve(project.Id, "screenwriter/script.json")))!;
+        CollectionAssert.AreEqual(new bool?[] { false, true }, saved.Selected!.Scenes.Select(scene => scene.TurboOverride).ToArray());
+        CollectionAssert.AreEqual(new[] { new SongClipSceneAcceleration(false, "manual"), new SongClipSceneAcceleration(true, "manual") },
+            script.Approve(version).ApprovedScript!.Plan.Shots.Select(shot => shot.SceneAcceleration).ToArray());
+    });
+
+    [TestMethod]
     public Task ExportOffersTheVerifiedKandinskyInputAfterReopening() => OnUi(async () =>
     {
         using var fixture = new Fixture("ru");
@@ -297,9 +357,9 @@ public sealed class SongClipMontageUiTests
     });
 
     [TestMethod]
-    [DataRow("ru", false)]
-    [DataRow("en", true)]
-    public Task DenoTurboForcesAccelerationAndRestoresTheSavedManualChoice(string language, bool manual) => OnUi(() =>
+    [DataRow("ru", false, false)]
+    [DataRow("en", true, true)]
+    public Task DenoTurboForcesAccelerationAndRestoresTheSavedManualChoice(string language, bool manual, bool situational) => OnUi(() =>
     {
         using var fixture = new Fixture(language);
         var project = fixture.Project();
@@ -315,7 +375,35 @@ public sealed class SongClipMontageUiTests
         Assert.IsFalse(JsonSerializer.Serialize(fixture.Store.Load(project.Id).Settings.Deno).Contains("Turbo", StringComparison.Ordinal));
         acceleration.IsChecked = manual;
 
-        turbo.IsChecked = true;
+        var host = Host(control, dark: true, 1160, 720);
+        host.Show();
+        void OpenPicker(Action<Window> choose)
+        {
+            var interaction = Dispatcher.CurrentDispatcher.InvokeAsync(() =>
+            {
+                var picker = host.OwnedWindows.Cast<Window>().Single(window =>
+                    AutomationProperties.GetAutomationId(window) == "SongClip.DenoTurboMode");
+                try { choose(picker); }
+                catch { picker.Close(); throw; }
+            }, DispatcherPriority.ApplicationIdle);
+            turbo.IsChecked = true;
+            interaction.Task.GetAwaiter().GetResult();
+        }
+        try
+        {
+            OpenPicker(window => window.Close());
+            Assert.AreEqual(false, turbo.IsChecked);
+            Assert.AreEqual(manual, acceleration.IsChecked);
+            OpenPicker(window =>
+            {
+                var full = Find<Button>(window, "DenoTurboFull");
+                var mixed = Find<Button>(window, "DenoTurboSituational");
+                Assert.AreEqual(language == "ru" ? "Полное ускорение" : "Full acceleration", full.Content);
+                Assert.AreEqual(language == "ru" ? "Ситуативный режим" : "Situational mode", mixed.Content);
+                (situational ? mixed : full).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            });
+        }
+        finally { host.Close(); }
         Assert.AreEqual(true, acceleration.IsChecked);
         Assert.IsFalse(acceleration.IsEnabled);
         Assert.IsTrue(ToolTipService.GetShowOnDisabled(acceleration));
@@ -323,7 +411,7 @@ public sealed class SongClipMontageUiTests
         var size = Find<ComboBox>(control, "Size");
         size.SelectedItem = size.Items.Cast<object>().Single(item => item.ToString() == "2160 × 3840");
         var saved = fixture.Store.Load(project.Id);
-        Assert.AreEqual(new SongClipDenoSettings(2160, 3840) { Accelerate = manual, Turbo = true }, saved.Settings.Deno);
+        Assert.AreEqual(new SongClipDenoSettings(2160, 3840) { Accelerate = manual, Turbo = true, SituationalTurbo = situational }, saved.Settings.Deno);
         var reopened = fixture.Control(saved);
         var reopenedTurbo = Find<CheckBox>(reopened, "DenoTurbo");
         var reopenedAcceleration = Find<CheckBox>(reopened, "DenoAccelerate");
@@ -334,6 +422,7 @@ public sealed class SongClipMontageUiTests
         H3MontageRunner.ValidateSettings(attempt);
         Assert.IsTrue(SongClipDeno.IsTurbo(attempt));
         Assert.IsTrue(SongClipDeno.Accelerated(attempt));
+        Assert.AreEqual(situational, SongClipDeno.IsSituational(attempt));
 
         reopenedTurbo.IsChecked = false;
         Assert.AreEqual(manual, reopenedAcceleration.IsChecked);

@@ -15,7 +15,8 @@ internal static class SongClipLivePreview
 
     internal static string[]? WorkerArguments(string tools, string script, string? action, string request)
     {
-        if (action is null && script is (SongClipDeno.Worker or SongClipDeno.AcceleratedWorker or SongClipDeno.TurboWorker or SongClipDenoCodecOpsd.Worker))
+        if (action is null && script is (SongClipDeno.Worker or SongClipDeno.AcceleratedWorker or SongClipDeno.TurboWorker
+            or SongClipDeno.SceneTurboWorker or SongClipDenoCodecOpsd.Worker))
             return [Path.Combine(tools, "song_clip_deno_preview.py"), script, request];
 
         var supported = script == "song_clip_geek.py" ? action is "--cards" or "--run" or null

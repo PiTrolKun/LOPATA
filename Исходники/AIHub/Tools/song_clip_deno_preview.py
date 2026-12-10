@@ -76,9 +76,11 @@ class PreviewSampler:
 
 def main():
     worker, source = sys.argv[1:]
-    run_codec = None
-    if worker == "song_clip_deno_codecopsd.py":
-        from song_clip_deno_codecopsd import CodecOpsdDeno as Deno, montage, run_codec_montage as run_codec
+    run_montage = None
+    if worker == "song_clip_deno_scene_turbo.py":
+        from song_clip_deno_scene_turbo import SceneTurboDeno as Deno, montage, run_scene_montage as run_montage
+    elif worker == "song_clip_deno_codecopsd.py":
+        from song_clip_deno_codecopsd import CodecOpsdDeno as Deno, montage, run_codec_montage as run_montage
     elif worker == "song_clip_deno_sol.py":
         from song_clip_deno_sol import AcceleratedDeno as Deno, montage
     elif worker == "song_clip_deno_turbo.py":
@@ -102,8 +104,8 @@ def main():
     faulthandler.enable(file=sys.stderr)
     try:
         request = json.loads(Path(source).read_text(encoding="utf-8-sig"))
-        if run_codec is not None:
-            run_codec(request, source, worker=DenoWithPreview)
+        if run_montage is not None:
+            run_montage(request, source, worker=DenoWithPreview)
         else:
             montage.NativeMontage = DenoWithPreview
             montage.run(request, source)

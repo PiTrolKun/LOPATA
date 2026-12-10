@@ -16,7 +16,8 @@ internal sealed record SongClipApprovedScript(SongClipMontageAnalysis Analysis, 
         if (!SongClipModes.IsDeno(attempt) || !SceneModels.All(SongClipMontageProtocol.KnownModel)
             || SourceBinding != await SongClipScreenwriter.SourceBindingAsync(attempt, store, Analysis, token))
             throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
-        return SongClipMontageProtocol.Validate(Plan, attempt, Analysis, allowEditedPrompts: true, englishPrompts: EnglishPrompts);
+        var plan = SongClipMontageProtocol.Validate(Plan, attempt, Analysis, allowEditedPrompts: true, englishPrompts: EnglishPrompts);
+        return SongClipDeno.IsSituational(attempt) ? SongClipSceneTurbo.Validate(plan) : plan;
     }
 }
 
@@ -34,6 +35,8 @@ internal sealed class SongClipSceneHistory
     public int Position { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PendingRussian { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? TurboOverride { get; set; }
     internal SongClipSceneRevision Current => Revisions[Position];
 
     internal void Add(SongClipSceneRevision revision)
@@ -211,6 +214,9 @@ internal sealed class SongClipScreenwriter(SongClipAttempt attempt, SongClipStor
             throw new InvalidOperationException("SongClip.PlanNotReady");
         var plan = version.CurrentPlan() with { InputHash = SongClipMontageProtocol.InputHash(attempt, state.Analysis) };
         plan = SongClipMontageProtocol.Validate(plan, attempt, state.Analysis, allowEditedPrompts: true, englishPrompts: true);
+        if (SongClipDeno.IsSituational(attempt))
+            plan = plan with { Shots = plan.Shots.Select((shot, index) => shot with
+                { SceneAcceleration = SongClipSceneTurbo.Choose(shot, version.Scenes[index].TurboOverride) }).ToArray() };
         var models = version.Scenes.Select(scene => scene.Current.Model).OfType<OutputModelUse>().Distinct().ToArray();
         return attempt with { ApprovedScript = new(state.Analysis, plan, state.SourceBinding, models) { EnglishPrompts = true } };
     }
