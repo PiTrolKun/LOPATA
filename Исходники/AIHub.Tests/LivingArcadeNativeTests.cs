@@ -14,7 +14,7 @@ public sealed class LivingArcadeNativeTests
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod, TestCategory("Native")]
-    public async Task PinnedModelsPrepareWarmAndGenerateFirstEventsNextLevelAndFutureDraft()
+    public async Task PinnedModelsPreserveTheSharedStarterAndGeneratePlayableFutureLevels()
     {
         var output = Environment.GetEnvironmentVariable("LOPATA_ARCADE_NATIVE_DIR");
         if (string.IsNullOrWhiteSpace(output)) { Assert.Inconclusive("Opt in with LOPATA_ARCADE_NATIVE_DIR after genuine component acknowledgement in the application."); return; }
@@ -76,13 +76,13 @@ public sealed class LivingArcadeNativeTests
             actualRun = store.Create("Physical model integration", 136_877);
             var original = JsonSerializer.Serialize(actualRun.Levels[1], LivingArcadeLevelPolicy.JsonOptions);
             await File.WriteAllTextAsync(Path.Combine(output, "authored-first-before.json"), original, timeout.Token);
-            await Measure("firstEventsSeconds", () => generation.PrepareFirstEventsAsync(store, actualRun.Id, paths, "ru", timeout.Token));
-            actualRun = store.Load(actualRun.Id)!;
             Assert.IsTrue(actualRun.FirstEventsPrepared);
             Assert.IsTrue(actualRun.Levels[1].Authored);
-            Assert.IsTrue(actualRun.Levels[1].MiniEvents.Count >= 6);
+            Assert.AreEqual(4, actualRun.Levels[1].MiniEvents.Count);
             if (Environment.GetEnvironmentVariable("LOPATA_ARCADE_WARM_SMOKE") == "1")
             {
+                store.Update(actualRun.Id, value => value.FirstEventsPrepared = false);
+                await Measure("firstEventsSeconds", () => generation.PrepareFirstEventsAsync(store, actualRun.Id, paths, "ru", timeout.Token));
                 var artist = generation.RuntimeSession;
                 await Measure("repeatWarmSeconds", () => generation.WarmAsync(paths, "ru", timeout.Token));
                 Assert.IsNotNull(initialMain);
@@ -101,6 +101,9 @@ public sealed class LivingArcadeNativeTests
             Assert.IsTrue(actualRun.Levels.ContainsKey(2));
             Assert.AreEqual(3, actualRun.Draft?.Number);
             Assert.IsFalse(actualRun.Levels[2].Authored);
+            Assert.IsNotNull(actualRun.Levels[2].GeneratedCombat);
+            AssertDistinctLoadouts(actualRun.Levels[2]);
+            Assert.AreEqual(original, JsonSerializer.Serialize(actualRun.Levels[1], LivingArcadeLevelPolicy.JsonOptions));
             Assert.AreEqual(4, actualRun.Levels[2].Credits.Count);
             LivingArcadeLevelPolicy.Validate(actualRun.Levels[2]);
             var probe = await Task.Run(() => LivingArcadeLevelPolicy.Probe(actualRun.Levels[2], actualRun.EntryState, timeout.Token), timeout.Token);
@@ -111,6 +114,23 @@ public sealed class LivingArcadeNativeTests
                 JsonSerializer.Serialize(actualRun.Levels[2], LivingArcadeLevelPolicy.JsonOptions), timeout.Token);
             await File.WriteAllTextAsync(Path.Combine(output, "probe.json"),
                 JsonSerializer.Serialize(probe, LivingArcadeLevelPolicy.JsonOptions), timeout.Token);
+            if (Environment.GetEnvironmentVariable("LOPATA_ARCADE_TEST_BOSS") == "1")
+            {
+                store.CompleteLevel(actualRun.Id, actualRun.EntryState, new() { IsComplete = true, Progress = actualRun.Levels[1].DurationSeconds });
+                Assert.IsTrue(store.TryAdvanceToReadyLevel(actualRun.Id, out _));
+                await Measure("bossStageSeconds", () => generation.PrepareAheadAsync(store, actualRun.Id, paths, "ru", timeout.Token));
+                actualRun = store.Load(actualRun.Id)!;
+                Assert.IsTrue(actualRun.Levels.TryGetValue(3, out var bossStage));
+                Assert.IsNotNull(bossStage.GeneratedCombat?.BossWeapon);
+                Assert.IsNotNull(bossStage.GeneratedCombat?.BossBehavior);
+                AssertDistinctLoadouts(bossStage);
+                var bossProbe = LivingArcadeGeneration.ProbeBaselineCandidate(bossStage, actualRun.EntryState, timeout.Token);
+                Assert.IsTrue(bossProbe.Accepted, bossProbe.RejectionKey);
+                await File.WriteAllTextAsync(Path.Combine(output, "accepted-boss-level.json"),
+                    JsonSerializer.Serialize(bossStage, LivingArcadeLevelPolicy.JsonOptions), timeout.Token);
+                await File.WriteAllTextAsync(Path.Combine(output, "boss-probe.json"),
+                    JsonSerializer.Serialize(bossProbe, LivingArcadeLevelPolicy.JsonOptions), timeout.Token);
+            }
         }
         catch (Exception error)
         {
@@ -138,6 +158,16 @@ public sealed class LivingArcadeNativeTests
         }
         async Task Measure(string name, Func<Task> work)
         { var timer = Stopwatch.StartNew(); try { await work(); } finally { times[name] = timer.Elapsed.TotalSeconds; } }
+
+        static void AssertDistinctLoadouts(LivingArcadeLevel stage)
+        {
+            var pack = stage.GeneratedCombat!;
+            var weapons = stage.EnemyTypes.Where(enemy => !enemy.Courier).Select(enemy => enemy.Weapon!)
+                .Concat([pack.PlayerWeapon, pack.Ally.Weapon, pack.ChaoticAlly.Weapon]).ToList();
+            if (pack.BossWeapon is { } boss) weapons.Add(boss);
+            Assert.AreEqual(weapons.Count, weapons.Select(weapon => (weapon.Silhouette, weapon.Color)).Distinct().Count());
+            Assert.AreEqual(weapons.Count, weapons.Select(weapon => weapon.Voice).Distinct().Count());
+        }
     }
 
     private sealed class Inline<T>(Action<T> action) : IProgress<T>

@@ -119,10 +119,23 @@ public sealed class LivingArcadeGenerationHealthBudgetTests
             JsonSerializer.Serialize(level, LivingArcadeLevelPolicy.JsonOptions), 7, 12));
         StringAssert.Contains((string)error.Data["ValidationDetail"]!, "before player contact");
 
+        var recovery = LivingArcadeGeneration.ParseProgrammedLevel(
+            JsonSerializer.Serialize(level, LivingArcadeLevelPolicy.JsonOptions), 7, 12, limitedEnemyDamage: true);
+        Assert.AreEqual(LivingArcadeLevel.LimitedEnemyDamageHitInterval, recovery.EnemyDamageHitInterval);
+        var probe = LivingArcadeGeneration.ProbeBaselineCandidate(recovery, new());
+        Assert.IsTrue(probe.Accepted, probe.RejectionKey);
+        Assert.ThrowsExactly<InvalidDataException>(() => LivingArcadeGeneration.ParseProgrammedLevel(
+            JsonSerializer.Serialize(level with { Waves = [level.Waves[0]] }, LivingArcadeLevelPolicy.JsonOptions),
+            7, 12, limitedEnemyDamage: true));
+
         level.EnemyTypes[0] = enemy with { Health = 200, States = [new() { Motion = "hold", ForwardSpeed = 0 }] };
+        level.EnemyDamageHitInterval = LivingArcadeLevel.LimitedEnemyDamageHitInterval;
+        level.RestoreHeroHealthOnEntry = true;
         var parsed = LivingArcadeGeneration.ParseProgrammedLevel(
             JsonSerializer.Serialize(level, LivingArcadeLevelPolicy.JsonOptions), 7, 12);
         Assert.AreEqual(200d, parsed.EnemyTypes.Single().Health);
+        Assert.AreEqual(LivingArcadeLevel.OrdinaryEnemyDamageHitInterval, parsed.EnemyDamageHitInterval);
+        Assert.IsFalse(parsed.RestoreHeroHealthOnEntry, "Model output must not turn on the recovery rule.");
     }
 
     private static LivingArcadeEnemyDefinition Enemy(string id, bool shooting, string encounterClass = "normal") => new()

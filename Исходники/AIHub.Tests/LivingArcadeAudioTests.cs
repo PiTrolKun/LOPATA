@@ -10,7 +10,7 @@ public sealed class LivingArcadeAudioTests
     public void EveryGameplayCueHasAudibleBoundedPcm16WithoutExternalFiles()
     {
         string[] cues = ["shoot", "hit", "enemy_down", "bonus", "negative", "boss", "boss_phase",
-            "speed_up", "slow_down", "super", "defeat", "complete"];
+            "speed_up", "slow_down", "super", "defeat", "complete", "stage_enter"];
         var hashes = new HashSet<string>();
         foreach (var cue in cues)
         {

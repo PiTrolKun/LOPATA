@@ -98,11 +98,12 @@ public sealed partial class LivingArcadeGeneration
 
     private async Task<T> AskAsync<T>(LivingArcadeModelPaths paths, bool artist, string system,
         string input, int outputTokens, Func<string, T> parse, CancellationToken token, int repairs = 2,
-        object? responseFormat = null)
+        object? responseFormat = null, Func<Exception, T>? invalidContentFallback = null)
     {
         var runtime = await PrepareModelAsync(paths, artist, token);
-        var correction = "";
-        for (var attempt = 0; ; attempt++)
+        return await ReadContentWithRepairsAsync(RequestAsync, parse, repairs, token, invalidContentFallback);
+
+        async Task<string> RequestAsync(string correction, int attempt)
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromMinutes(runtime.PoetrySession?.Mode == "Gpu" ? 8 : 30));
@@ -146,9 +147,28 @@ public sealed partial class LivingArcadeGeneration
                 InferenceCompleted?.Invoke(new(artist ? LivingArcadeModels.ArtistArtifactId : LivingArcadeModels.MainArtifactId,
                     _logicalStage, clock.Elapsed.TotalSeconds, prompt, completion));
             }
+            return raw;
+        }
+    }
+
+    internal static async Task<T> ReadContentWithRepairsAsync<T>(Func<string, int, Task<string>> request,
+        Func<string, T> parse, int repairs, CancellationToken token, Func<Exception, T>? invalidContentFallback = null)
+    {
+        var correction = "";
+        for (var attempt = 0; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            var raw = await request(correction, attempt);
+            token.ThrowIfCancellationRequested();
             try { return parse(ReadCompletion(raw)); }
-            catch (Exception error) when ((error is JsonException or InvalidDataException) && attempt < repairs)
+            catch (Exception error) when (error is JsonException or InvalidDataException)
             {
+                if (attempt >= repairs)
+                {
+                    if (invalidContentFallback is null) throw;
+                    token.ThrowIfCancellationRequested();
+                    return invalidContentFallback(error);
+                }
                 var detail = error.Data["ValidationDetail"] as string ?? error.Message;
                 correction = "\nYour last completed JSON failed validation. Return a new corrected object matching the schema and ranges exactly. " +
                     "Validation: " + detail[..Math.Min(detail.Length, 900)];

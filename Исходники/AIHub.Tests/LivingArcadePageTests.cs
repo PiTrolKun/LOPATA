@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using AIHub.Controls;
+using AIHub.Controls.LivingArcade;
 using AIHub.Models;
 using AIHub.Services;
 using AIHub.Services.LivingArcade;
@@ -15,6 +16,56 @@ namespace AIHub.Tests;
 [TestClass, DoNotParallelize]
 public sealed class LivingArcadePageTests
 {
+    [TestMethod]
+    [DataRow("ru")]
+    [DataRow("en")]
+    public Task PreparationDownloadsMissingGameDojoWithOtherComponents(string language) => ScenarioNavigationTests.Sta(() =>
+    {
+        var storage = new StorageSettings();
+        var localizer = new LocalizationService();
+        localizer.Load(language);
+        var owner = new Window { ShowActivated = false, ShowInTaskbar = false };
+        owner.Show();
+        try
+        {
+            var window = new LivingArcadePreparationWindow(owner, storage, 1, localizer.T, default);
+            try
+            {
+                var gameDojoReady = false;
+                var downloadRequests = 0;
+                window.Prepare = (download, _, _) =>
+                {
+                    if (download)
+                    {
+                        downloadRequests++;
+                        gameDojoReady = true;
+                    }
+                    return Task.FromResult(new LivingArcadeReadiness(new("main", "artist"), true, true,
+                        LivingArcadeGameDojoDownload.TotalBytes, gameDojoReady ? 0 : LivingArcadeGameDojoDownload.TotalBytes,
+                        gameDojoReady ? "Arcade.Preparation.Ready" : "Arcade.Preparation.Missing", !gameDojoReady)
+                        { GameDojoReady = gameDojoReady });
+                };
+                var dojo = Descendants(window).OfType<TextBlock>().Single(text => Id(text) == "Arcade.Preparation.GameDojo");
+                var next = Descendants(window).OfType<Button>().Single(button => Id(button) == "Arcade.Preparation.Continue");
+                var download = Descendants(window).OfType<Button>().Single(button => Id(button) == "Arcade.Preparation.Download");
+
+                window.RunPreparationAsync(false).GetAwaiter().GetResult();
+                Assert.AreEqual(localizer.T("Arcade.Preparation.GameDojoMissing"), dojo.Text);
+                Assert.IsFalse(next.IsEnabled);
+                Assert.IsTrue(download.IsEnabled);
+                Assert.AreEqual(0, downloadRequests);
+
+                download.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.AreEqual(localizer.T("Arcade.Preparation.GameDojoAvailable"), dojo.Text);
+                Assert.IsTrue(next.IsEnabled);
+                Assert.IsFalse(download.IsEnabled);
+                Assert.AreEqual(1, downloadRequests);
+            }
+            finally { window.Close(); }
+        }
+        finally { owner.Close(); }
+    });
+
     [TestMethod]
     [DataRow("ru")]
     [DataRow("en")]
@@ -36,6 +87,8 @@ public sealed class LivingArcadePageTests
             using var page = new LivingArcadeControl(localizer.T, store, generation, new("missing-main", "missing-artist"), () => language, default);
             nav.ShowLivingArcade(page);
             Assert.AreSame(page, nav.Content);
+            Assert.IsFalse(Descendants(page).OfType<CheckBox>().Any(box =>
+                Id(box) is "Arcade.GameDojo.Toggle" or "Arcade.GameDojo.CleanFrame"));
             var buttons = Descendants(page).OfType<Button>().ToArray();
             Assert.AreEqual(3, buttons.Count(b => Id(b).StartsWith("Arcade.Continue.")));
             Assert.IsFalse(buttons.Single(b => Id(b) == "Arcade.New").IsEnabled);

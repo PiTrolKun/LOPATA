@@ -1,10 +1,13 @@
+using System.IO;
 using AIHub.Models;
+using AIHub.Services.LivingArcade;
 
 namespace AIHub.Services;
 
 /// <summary>One compute lease, independent durable jobs. A fully retired pause releases the lease.</summary>
 public sealed class BackgroundOperationController(BackgroundOperationStore store)
 {
+    internal const string PendingWorkConflict = "Another background operation requires attention or is running.";
     private readonly object _gate = new();
     private readonly Dictionary<string, BackgroundOperationExecution> _jobs = [];
     private readonly Dictionary<string, Func<BackgroundOperationState, CancellationToken, Task>> _restorers = [];
@@ -31,6 +34,34 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
     private static bool Final(BackgroundOperationState? state) => state?.Phase is BackgroundOperationPhase.Completed or BackgroundOperationPhase.Failed or BackgroundOperationPhase.Canceled;
     private static bool Parked(BackgroundOperationExecution job) => job.State is { UserPaused: true, RequiresDecision: false, Phase: BackgroundOperationPhase.Paused }
         || !job.IsRunning && job.State is { UserPaused: true, RequiresDecision: false, Phase: BackgroundOperationPhase.Waiting or BackgroundOperationPhase.Countdown };
+
+    // GenerateAheadAsync retires its runtimes before rethrowing an invalid-data error.
+    // Other failure types can come from the retirement itself and still hold resources.
+    internal static bool IsRetiredArcadeValidationFailure(BackgroundOperationState state) =>
+        state is { Kind: LivingArcadeGeneration.Kind, Phase: BackgroundOperationPhase.Waiting,
+            RequiresDecision: true, UserPaused: false, Detail: nameof(InvalidDataException) }
+        && Guid.TryParseExact(state.Project, "N", out _);
+
+    private static bool BlocksPendingWork(BackgroundOperationExecution job, string kind, string? project, string? operationId)
+    {
+        if (!job.HasPending || Parked(job) || job.State is not { } state || state.Id == operationId) return false;
+        return job.IsRunning || !IsRetiredArcadeValidationFailure(state)
+            || kind is not (LivingArcadeGeneration.Kind or LivingArcadeGeneration.FirstEventsKind)
+            || !Guid.TryParseExact(project, "N", out var runId)
+            || runId == Guid.ParseExact(state.Project!, "N");
+    }
+
+    private bool HasAdmissionConflict(string kind, string? project, string? operationId, bool allowIdleQueue = false) =>
+        _loadFailed || _auxiliary || _resumingId is not null && _resumingId != operationId
+        || _jobs.Values.Any(job => job.IsRunning && !Parked(job))
+        || !allowIdleQueue && _jobs.Values.Any(job => BlocksPendingWork(job, kind, project, operationId));
+
+    internal bool CanStartArcadePreparation(string runId)
+    {
+        lock (_gate)
+            return !_emergencyStopping && !_emergencyFailed && !HasAdmissionConflict(LivingArcadeGeneration.Kind, runId, null);
+    }
+
     private bool Busy => _emergencyStopping || _auxiliary || _resumingId is not null || _jobs.Values.Any(job => job.IsRunning && !Parked(job));
     public bool IsRunning { get { lock (_gate) return Busy; } }
     public bool BlocksNewWork { get { lock (_gate) return _emergencyFailed || _loadFailed || Busy || _jobs.Values.Any(job => job.HasPending && !Parked(job)); } }
@@ -222,10 +253,8 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
             if (nested is not null) execution = nested;
             else
             {
-                if (_loadFailed || _auxiliary || _resumingId is not null && _resumingId != input.Id
-                    || _jobs.Values.Any(job => job.IsRunning && !Parked(job))
-                    || !allowIdleQueue && _jobs.Values.Any(job => job.HasPending && !Parked(job) && job.State?.Id != input.Id))
-                    throw Blocked("Another background operation requires attention or is running.");
+                if (HasAdmissionConflict(input.Kind, input.Project, input.Id, allowIdleQueue))
+                    throw Blocked(PendingWorkConflict);
                 execution = _jobs.TryGetValue(input.Id, out var previous) ? previous : Add(input.Id)!;
             }
             using var ownership = execution.OwnProcess();
@@ -284,7 +313,7 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
             return !Busy && !_emergencyFailed && !_loadFailed
                 && _jobs.GetValueOrDefault(id) is { HasPending: true, State: { RequiresDecision: false } state } job
                 && Parked(job) && (job.IsRunning || _restorers.ContainsKey(state.Kind))
-                && _jobs.Values.All(other => ReferenceEquals(other, job) || !other.HasPending || Parked(other));
+                && _jobs.Values.All(other => !BlocksPendingWork(other, state.Kind, state.Project, state.Id));
     }
 
     public async Task ResumeAsync(string? id, CancellationToken token)
@@ -296,16 +325,17 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
         {
             if (_emergencyStopping || _emergencyFailed) throw Blocked("Background.Stop.InProgress");
             job = id is null ? _selected : _jobs.GetValueOrDefault(id);
-            if (job?.HasPending != true) return;
-            if (_resumingId == job.State!.Id) return;
+            if (job?.HasPending != true || job.State is not { } state) return;
+            if (_resumingId == state.Id) return;
             if (_resumingId is not null) throw Blocked("Music.Poetry.OtherOperation");
-            if (job.State?.Phase == BackgroundOperationPhase.Running) return;
-            if (_auxiliary || _jobs.Values.Any(other => !ReferenceEquals(other, job) && (other.IsRunning && !Parked(other) || other.HasPending && !Parked(other))))
+            if (state.Phase == BackgroundOperationPhase.Running) return;
+            if (_auxiliary || _jobs.Values.Any(other => !ReferenceEquals(other, job)
+                && (other.IsRunning && !Parked(other) || BlocksPendingWork(other, state.Kind, state.Project, state.Id))))
                 throw Blocked("Music.Poetry.OtherOperation");
             _selected = job;
             resumeIdle = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _restoring.Add(restoreCancellation, resumeIdle.Task);
-            _resumingId = job.State!.Id; SaveVisibleState();
+            _resumingId = state.Id; SaveVisibleState();
         }
         Notify();
         try { await job.ResumeAsync(restoreCancellation.Token); }

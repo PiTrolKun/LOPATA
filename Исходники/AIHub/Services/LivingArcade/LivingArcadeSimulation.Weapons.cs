@@ -6,20 +6,23 @@ public sealed partial class LivingArcadeSimulation
     {
         "weapon_laser" => "laser",
         "weapon_rocket" => "rockets",
-        _ => _hero.WeaponKind
+        _ => _hero.GeneratedWeapon is null ? _hero.WeaponKind : "generated"
     };
     private double CurrentWeaponSeconds => _powerup is "weapon_laser" or "weapon_rocket" ? _powerupSeconds : 0;
-    private double WeaponRateMultiplier => CurrentWeapon switch
+    private double WeaponRateMultiplier => ActiveGeneratedWeapon is { } weapon
+        ? 1 / (5 * weapon.ShotSeconds) : CurrentWeapon switch
     { "shotgun" => .5, "smg" => 1.8, "laser" => 1.6, "rockets" => .4, _ => 1 };
-    private double WeaponDamageMultiplier => CurrentWeapon switch
-    { "shotgun" => .6, "smg" => .5, "laser" => .8, "rockets" => 3, _ => 1 };
-    private int WeaponShotCount => CurrentWeapon == "shotgun" ? 3 : 1;
+    private double WeaponDamageMultiplier => ActiveGeneratedWeapon?.Damage ?? (CurrentWeapon switch
+    { "shotgun" => .6, "smg" => .5, "laser" => .8, "rockets" => 3, _ => 1 });
+    private int WeaponShotCount => ActiveGeneratedWeapon?.Pellets ?? (CurrentWeapon == "shotgun" ? 3 : 1);
 
     private void ShootPlayerVolley()
     {
         var weapon = CurrentWeapon;
-        var speed = weapon switch { "laser" => 1.5, "rockets" => .52, "shotgun" => .72, _ => .78 };
-        var spread = weapon == "shotgun" ? .13 : .08;
+        var generated = ActiveGeneratedWeapon;
+        var speed = generated?.Speed ?? (weapon switch { "laser" => 1.5, "rockets" => .52, "shotgun" => .72, _ => .78 });
+        var spread = generated is null ? (weapon == "shotgun" ? .13 : .08)
+            : generated.SpreadDegrees * Math.PI / (180 * Math.Max(1, SpreadShots - 1));
         for (var index = 0; index < SpreadShots; index++)
         {
             if (_shots.Count >= 512) break;
@@ -28,8 +31,8 @@ public sealed partial class LivingArcadeSimulation
             {
                 X = _x, Y = .82, Vx = Math.Sin(angle) * speed, Vy = -Math.Cos(angle) * speed,
                 Damage = ProjectileDamage, Speed = speed, OriginX = _x, OriginY = .82,
-                Kind = weapon, Pierces = weapon == "laser" ? 3 : 0,
-                SplashRadius = weapon == "rockets" ? .07 : 0
+                Kind = weapon, GeneratedWeapon = generated, Pierces = generated?.Pierces ?? (weapon == "laser" ? 3 : 0),
+                SplashRadius = generated?.BlastRadius ?? (weapon == "rockets" ? .07 : 0)
             };
             ConfigurePlayerShot(shot);
             _shots.Add(shot);
@@ -60,7 +63,7 @@ public sealed partial class LivingArcadeSimulation
                 victim.Health -= shot.Damage * .65; victim.Flash = .12;
                 if (victim.Health <= 0) Kill(victim);
             }
-            Sound?.Invoke("hit");
+            CreateExplosion(shot.X, shot.Y, shot.SplashRadius, .75);
         }
         if (shot.Pierces > 0)
         {

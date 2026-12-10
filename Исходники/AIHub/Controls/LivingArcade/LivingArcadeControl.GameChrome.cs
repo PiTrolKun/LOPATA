@@ -183,6 +183,7 @@ public sealed partial class LivingArcadeControl
     private void OnPreparationChanged() => Dispatcher.InvokeAsync(() =>
     {
         if (!_disposed) RefreshPreparationControl();
+        TryStartDeferredPreparation();
     });
 
     private void DetachPreparationObserver()

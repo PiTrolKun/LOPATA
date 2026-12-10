@@ -1,6 +1,6 @@
 namespace AIHub.Models;
 
-public sealed record LivingArcadeCompanion
+public sealed partial record LivingArcadeCompanion
 {
     public string Id { get; set; } = "";
     public string Kind { get; set; } = "drone";

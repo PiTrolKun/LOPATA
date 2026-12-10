@@ -113,6 +113,9 @@ public sealed class LivingArcadeGameHudTests
                     AutomationProperties.GetAutomationId(element) == "Arcade.Game.Sound");
                 Assert.IsTrue(Bounds(actions, page).Right <= abilities.Left + 1, "Action icons must not cover ability cards.");
                 Assert.IsTrue(abilities.Right <= Bounds(sound, page).Left + 1, "Sound sliders must not cover ability cards.");
+                Assert.IsFalse(Descendants(page).OfType<FrameworkElement>().Any(element =>
+                    AutomationProperties.GetAutomationId(element) is "Arcade.Debug.CallChaotic"
+                        or "Arcade.GameDojo.Toggle" or "Arcade.GameDojo.CleanFrame"));
                 foreach (var region in new[] { hud.HeroPanel, hud.StageHeader, hud.Abilities })
                 {
                     var bounds = Bounds(region, page);

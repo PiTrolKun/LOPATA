@@ -185,12 +185,14 @@ public sealed class LivingArcadePerspectiveRenderTests
         var sceneLevel = Enumerable.Range(1, 3).First(level => LivingArcadePresentationPolicy.ModeFor(73, level) == LivingArcadeViewMode.Perspective);
         host.SetBackgroundScene(73, sceneLevel);
         var projection = new LivingArcadeProjection(true, 100, 600, 600);
+        var enemyMinimum = PlayerFigureHeight(Paint(host, "DrawPlayer",
+            dc => [dc, new LivingArcadeSnapshot(), 100d, 600d, 600d])) * .7;
         var widths = new List<double>();
         foreach (var depth in new[] { .15, .5, .85 })
         {
             var target = new LivingArcadeEntityView("test", .27, depth, .05, "#FF00FF", "circle");
             var shot = new LivingArcadeEntityView("hostile", .27, depth, .01, "#00FF00", "circle");
-            var targetImage = Paint(host, "DrawEntity", dc => [dc, target, 100d, 600d, 600d, false]);
+            var targetImage = Paint(host, "DrawEntity", dc => [dc, target, 100d, 600d, 600d, false, enemyMinimum]);
             var shotImage = Paint(host, "DrawProjectile", dc => [dc, shot, 100d, 600d, 600d]);
             var targetBounds = ColorBounds(targetImage, 255, 0, 255);
             var shotBounds = ColorBounds(shotImage, 0, 255, 0);
@@ -203,8 +205,36 @@ public sealed class LivingArcadePerspectiveRenderTests
             widths.Add(targetBounds.Width);
             Save(targetImage, $"target-depth-{depth.ToString("0.00", CultureInfo.InvariantCulture)}.png");
         }
-        Assert.IsTrue(widths[1] > widths[0] * 1.2 && widths[2] > widths[1] * 1.2,
-            "Enemy bodies must grow with depth, not merely move down a trapezoid.");
+        Assert.IsTrue(widths[1] >= widths[0] - 1 && widths[2] > widths[1] * 1.15,
+            "Distant enemies may share the minimum size, while nearby enemies must still grow with perspective.");
+    });
+
+    [TestMethod]
+    public Task DistantEnemyBodiesKeepSeventyPercentOfHeroHeightInBothViews() => ScenarioNavigationTests.Sta(() =>
+    {
+        const int seed = 73;
+        using var host = new LivingArcadeGameHost();
+        var sprites = (LivingArcadeSpriteRenderer)typeof(LivingArcadeGameHost)
+            .GetField("_sprites", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(host)!;
+        var vector = new LivingArcadeVisual { Mode = "vector", Animation = "pulse", AnimationAmount = 15, AnimationPeriod = 1,
+            Frames = [new() { Shapes = [new() { X = 72, Y = 96, Width = 112, Height = 64, Fill = "#FF00FF" }] }] };
+        var library = new LivingArcadeVisual { Mode = "library", AssetId = "bluebird-walk-cycle", Animation = "cycle" };
+        sprites.Prepare([new() { Visual = vector }, new() { Visual = library }]);
+        foreach (var mode in new[] { LivingArcadeViewMode.TopDown, LivingArcadeViewMode.Perspective })
+        {
+            var sceneLevel = Enumerable.Range(1, 3).First(number => LivingArcadePresentationPolicy.ModeFor(seed, number) == mode);
+            host.SetBackgroundScene(seed, sceneLevel);
+            foreach (var art in new[] { ("fallback", (LivingArcadeVisual?)null), ("vector", vector), ("library", library) })
+            {
+                var enemy = new LivingArcadeEntityView("test", .27, .15, .02, "#FF00FF", "star", Visual: art.Item2, Age: .75);
+                var snapshot = new LivingArcadeSnapshot { Enemies = [enemy] };
+                var bitmap = Paint(host, "DrawSceneActors", dc => [dc, snapshot, 100d, 600d, 600d]);
+                var heroHeight = PlayerFigureHeight(bitmap);
+                var enemyHeight = SolidHeight(bitmap, 300);
+                Assert.IsTrue(heroHeight > 40 && enemyHeight >= heroHeight * .7 - 1,
+                    $"{mode} {art.Item1}: the visible enemy body must be at least 70% of the hero, got {enemyHeight}px versus {heroHeight}px.");
+            }
+        }
     });
 
     [TestMethod]
@@ -254,7 +284,7 @@ public sealed class LivingArcadePerspectiveRenderTests
             const double depth = .65, worldRadius = .06;
             var enemy = new LivingArcadeEntityView("shield-test", x, depth, worldRadius, "#FF00FF", "circle",
                 ShieldMode: "rotating", WeakSpotAngleDegrees: 180, WeakSpotWidthDegrees: 20);
-            var bitmap = Paint(host, "DrawEntity", dc => [dc, enemy, 100d, 600d, 600d, false]);
+            var bitmap = Paint(host, "DrawEntity", dc => [dc, enemy, 100d, 600d, 600d, false, 38d]);
             Point RingPoint(double degrees)
             {
                 var radians = degrees * Math.PI / 180;
@@ -351,6 +381,28 @@ public sealed class LivingArcadePerspectiveRenderTests
     {
         var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
         bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0); return pixels;
+    }
+
+    private static double PlayerFigureHeight(BitmapSource bitmap)
+    {
+        var region = new Rect(0, 300, bitmap.PixelWidth, bitmap.PixelHeight - 300);
+        return Rect.Union(ColorBounds(bitmap, 0x9A, 0xD8, 0xDF, region), ColorBounds(bitmap, 0xBA, 0x7D, 0x48, region)).Height;
+    }
+
+    private static int SolidHeight(BitmapSource bitmap, int lastRow)
+    {
+        var pixels = Pixels(bitmap);
+        var first = lastRow;
+        var last = -1;
+        for (var y = 0; y < lastRow; y++)
+        for (var x = 0; x < bitmap.PixelWidth; x++)
+        {
+            if (pixels[(y * bitmap.PixelWidth + x) * 4 + 3] < 128) continue;
+            first = Math.Min(first, y);
+            last = y;
+            break;
+        }
+        return Math.Max(0, last - first + 1);
     }
 
     private static Rect ColorBounds(BitmapSource bitmap, byte red, byte green, byte blue, Rect? region = null)

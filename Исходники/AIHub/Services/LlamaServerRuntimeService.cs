@@ -344,7 +344,7 @@ public sealed partial class LlamaServerRuntimeService : IDisposable
                 await StartPoetryPlacementAsync(model, memory, log, cancellationToken, forceCpuFallback);
                 return;
             }
-            var required = LlamaDenseMemoryPolicy.GpuRequired(memory, RequestedContextTokens);
+            var required = LlamaDenseMemoryPolicy.GpuRequired(memory, RequestedContextTokens) + ArcadeVisionMemoryAllowance;
             var selection = await LlamaRuntimeSelector.SelectAsync(required, _forceCpu || forceCpuFallback, log, cancellationToken);
             if (!selection.UsesGpu) LlamaDenseMemoryPolicy.EnsureCurrentCpuMemory(memory, RequestedContextTokens);
             try
@@ -460,6 +460,7 @@ public sealed partial class LlamaServerRuntimeService : IDisposable
         AddArgument(startInfo, _poetryReasoning.Enabled ? "on" : "off");
         AddArgument(startInfo, "--no-webui");
         if (_letItOutEnabled) AddLetItOutArguments(startInfo);
+        AddArcadeVisionArguments(startInfo);
         if (_poetryJournal is not null)
         {
             AddArgument(startInfo, "--reasoning-format"); AddArgument(startInfo, "deepseek");

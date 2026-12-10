@@ -119,6 +119,7 @@ public static class LivingArcadeKillability
     {
         var states = definition.States.ToDictionary(s => s.Id, StringComparer.Ordinal);
         var stateId = definition.InitialState;
+        var enteredRoad = false;
         double y = spawnY, age = 0, stateTime = 0, elapsed = 0;
         var shots = new List<double>(24);
         var hits = new List<double>();
@@ -136,7 +137,8 @@ public static class LivingArcadeKillability
             if (movingSeconds > 1e-10)
             {
                 state = AdvanceState(states, ref stateId, ref stateTime, movingSeconds);
-                if (state.Motion != "hold") y += definition.Speed * state.ForwardSpeed * movingSeconds;
+                var speed = LivingArcadeRoadPolicy.EnemyDepthVelocity(definition, state);
+                y += LivingArcadeRoadPolicy.EnterRoadVelocity(y, ref enteredRoad, state, speed) * movingSeconds;
             }
             visible |= y + definition.Radius >= 0;
             if (visible)
@@ -172,6 +174,7 @@ public static class LivingArcadeKillability
     {
         var states = definition.States.ToDictionary(s => s.Id, StringComparer.Ordinal);
         var stateId = definition.InitialState;
+        var enteredRoad = false;
         double y = spawnY, age = 0, stateTime = 0;
         var frames = new List<OpeningFrame>(2200);
         var contact = false;
@@ -192,15 +195,16 @@ public static class LivingArcadeKillability
             if (movingSeconds > 1e-10)
             {
                 state = AdvanceState(states, ref stateId, ref stateTime, movingSeconds);
-                if (state.Motion != "hold") y += definition.Speed * state.ForwardSpeed * movingSeconds;
+                var speed = LivingArcadeRoadPolicy.EnemyDepthVelocity(definition, state);
+                y += LivingArcadeRoadPolicy.EnterRoadVelocity(y, ref enteredRoad, state, speed) * movingSeconds;
             }
         }
         var contactSeconds = contact ? Math.Min(age, Lifetime) : (double?)null;
         var deadline = Math.Min(earlierContact ?? Lifetime, contactSeconds ?? Lifetime);
-        // Enemy forward movement is nonnegative. In own time it cannot stretch the gap between
-        // successive arrivals beyond the firing gap. world/own never exceeds1.5 in any supported mode.
-        var maximumArrivalGap = 1.5 * (interval + maximumTick);
+        // A retreat can stretch the gap between successive projectile arrivals.
         var minimumVerticalSpeed = ProjectileSpeed(weapon) * Math.Cos(Math.PI / 18) / 1.5;
+        var retreat = Math.Max(0, -definition.States.Min(state => LivingArcadeRoadPolicy.EnemyDepthVelocity(definition, state)));
+        var maximumArrivalGap = 1.5 * (interval + maximumTick) * minimumVerticalSpeed / (minimumVerticalSpeed - retreat);
         var hits = 0;
         double? firstHit = null;
         for (var index = 0; index < frames.Count; index++)
@@ -253,15 +257,19 @@ public static class LivingArcadeKillability
 
     /// <summary>Relative swept circle: a small, fast target cannot fall between two rendered ticks.</summary>
     internal static bool SweptHit(double oldShotX, double oldShotY, double shotX, double shotY,
-        double oldEnemyX, double oldEnemyY, double enemyX, double enemyY, double radius, out double incomingAngle)
+        double oldEnemyX, double oldEnemyY, double enemyX, double enemyY, double radius, out double incomingAngle) =>
+        SweptHit(oldShotX, oldShotY, shotX, shotY, oldEnemyX, oldEnemyY, enemyX, enemyY, radius, out incomingAngle, out _);
+
+    internal static bool SweptHit(double oldShotX, double oldShotY, double shotX, double shotY,
+        double oldEnemyX, double oldEnemyY, double enemyX, double enemyY, double radius, out double incomingAngle, out double entry)
     {
         var x = oldShotX - oldEnemyX; var y = oldShotY - oldEnemyY;
         var dx = shotX - enemyX - x; var dy = shotY - enemyY - y;
         var length = dx * dx + dy * dy;
         var nearest = length > 1e-20 ? Math.Clamp(-(x * dx + y * dy) / length, 0, 1) : 0;
         var nearX = x + nearest * dx; var nearY = y + nearest * dy;
+        entry = 0;
         if (nearX * nearX + nearY * nearY > radius * radius) { incomingAngle = 0; return false; }
-        var entry = 0d;
         var outside = x * x + y * y - radius * radius;
         if (outside > 0 && length > 1e-20)
         {

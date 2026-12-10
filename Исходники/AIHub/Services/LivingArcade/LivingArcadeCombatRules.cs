@@ -26,10 +26,18 @@ public static class LivingArcadeCombatRules
         if (hero.WeaponKind is not ("pistol" or "shotgun" or "smg") || hero.Companions is null || hero.Companions.Count > 2
             || hero.Companions.Any(c => c is null || string.IsNullOrEmpty(c.Id) || c.Id.Length > 96
                 || !c.Id.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-')
-                || c.Kind is not ("drone" or "gunner") || !double.IsFinite(c.Health) || !double.IsFinite(c.MaxHealth)
-                || c.MaxHealth is < 1 or > 100 || c.Health < 0 || c.Health > c.MaxHealth)
+                || c.Kind is not ("drone" or "gunner" or "chaotic") || !double.IsFinite(c.Health) || !double.IsFinite(c.MaxHealth)
+                || c.MaxHealth is < .08 or > 200 || c.Health < 0 || c.Health > c.MaxHealth)
             || hero.Companions.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count() != hero.Companions.Count)
             throw new InvalidDataException("LivingArcade.InvalidSave");
+        LivingArcadeGeneratedCombatPolicy.Validate(hero.GeneratedWeapon);
+        foreach (var companion in hero.Companions)
+        {
+            LivingArcadeGeneratedCombatPolicy.Validate(companion.Weapon);
+            if (companion.GeneratedColor is not null && !LivingArcadeGeneratedCombatPolicy.Color(companion.GeneratedColor)
+                || companion.CombatDamage is { } damage && (!double.IsFinite(damage) || damage is < .1 or > 35))
+                throw new InvalidDataException("LivingArcade.InvalidSave");
+        }
         LivingArcadeRewardPolicy.ValidateActive(hero.ActiveBossReward);
     }
 }

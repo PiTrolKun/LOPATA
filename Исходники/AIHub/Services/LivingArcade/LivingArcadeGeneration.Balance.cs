@@ -42,6 +42,7 @@ public sealed partial class LivingArcadeGeneration
         checkpoint.Probe = null; checkpoint.Art = null;
         checkpoint.ReviewReason = checkpoint.Rejection = null;
         checkpoint.ProgramAttempt = 0; checkpoint.Attempts = [];
+        checkpoint.RejectedDesigns = [];
         checkpoint.BalanceProfile = BalanceProfileVersion;
     }
 }

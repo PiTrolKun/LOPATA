@@ -18,7 +18,7 @@ public sealed class LivingArcadePreparationWindow : Window
     private readonly CancellationTokenRegistration _exitRegistration;
     private CancellationTokenSource? _operation;
     private readonly TextBlock _models = MusicWishUi.Text(""), _runtime = MusicWishUi.Text(""),
-        _size = MusicWishUi.Text(""), _status = MusicWishUi.Text("");
+        _gameDojo = MusicWishUi.Text(""), _size = MusicWishUi.Text(""), _status = MusicWishUi.Text("");
     private readonly ProgressBar _progress = new() { Height = 8, Margin = new(0, 10, 0, 10) };
     private readonly Button _verify, _download, _next, _cancel;
     private bool _loaded, _closing, _closed, _accepted;
@@ -46,15 +46,18 @@ public sealed class LivingArcadePreparationWindow : Window
         var content = new StackPanel();
         content.Children.Add(MusicWishUi.Text(T("Title"), true));
         content.Children.Add(MusicWishUi.Text(T("Hint")));
-        foreach (var text in new[] { _models, _runtime, _size, _status }) content.Children.Add(text);
+        foreach (var text in new[] { _models, _runtime, _gameDojo, _size, _status }) content.Children.Add(text);
         content.Children.Add(_progress);
         body.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         Content = body;
         AutomationProperties.SetAutomationId(_status, Id("Status"));
+        AutomationProperties.SetAutomationId(_gameDojo, Id("GameDojo"));
         _models.Text = "Qwen2.5-Coder 7B + 3B Instruct · Q4_K_M";
         _runtime.Text = T("CheckingRuntime");
-        _size.Text = string.Format(T("Size"), Bytes(LivingArcadeModels.MainBytes + LivingArcadeModels.ArtistBytes), "—");
+        _gameDojo.Text = T("GameDojo");
+        _size.Text = string.Format(T("Size"),
+            Bytes(LivingArcadeModels.MainBytes + LivingArcadeModels.ArtistBytes + LivingArcadeGameDojoDownload.TotalBytes), "—");
         RefreshButtons();
         Loaded += async (_, _) => { if (_loaded) return; _loaded = true; if (_lifetime.IsCancellationRequested) Close(); else await RunPreparationAsync(false); };
         Closing += OnClosing;
@@ -72,7 +75,9 @@ public sealed class LivingArcadePreparationWindow : Window
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _operation = operation;
         _progress.IsIndeterminate = true; _status.Text = T("Checking");
-        _runtime.Text = T("CheckingRuntime"); RefreshButtons();
+        _runtime.Text = T("CheckingRuntime");
+        _gameDojo.Text = T("GameDojo");
+        RefreshButtons();
         try
         {
             var progress = new Progress<LivingArcadePreparationProgress>(p =>
@@ -89,6 +94,7 @@ public sealed class LivingArcadePreparationWindow : Window
             _readiness = result;
             _models.Text = "Qwen2.5-Coder 7B + 3B Instruct · Q4_K_M — " + T(result.ModelsReady ? "Available" : "MissingComponent");
             _runtime.Text = T("Runtime") + " — " + T(result.RuntimeReady ? "Available" : "MissingComponent");
+            _gameDojo.Text = T(result.GameDojoReady ? "GameDojoAvailable" : "GameDojoMissing");
             _size.Text = string.Format(T("Size"), Bytes(result.RequiredBytes), Bytes(result.RemainingBytes));
             _status.Text = _l(result.StatusKey);
         }

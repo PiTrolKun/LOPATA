@@ -10,7 +10,8 @@ public sealed record LivingArcadePreparationProgress(string StageKey, long Downl
 public sealed record LivingArcadeReadiness(LivingArcadeModelPaths? Paths, bool ModelsReady,
     bool RuntimeReady, long RequiredBytes, long RemainingBytes, string StatusKey, bool CanDownload)
 {
-    public bool Ready => ModelsReady && RuntimeReady && Paths is not null;
+    public bool Ready => ModelsReady && GameDojoReady && RuntimeReady && Paths is not null;
+    public bool GameDojoReady { get; init; }
 }
 
 /// <summary>Pinned author-provided GGUFs; verification and use share managed audit identities.</summary>
@@ -44,8 +45,9 @@ public static class LivingArcadeModels
         using var audit = ComponentAudit.CaptureOperation();
         var ct = lifetime.Token;
         var root = ModelsRoot(storage);
-        var total = MainBytes + ArtistBytes;
-        if (root is null || !Directory.Exists(root)) return new(null, false, false, total, total, "Arcade.Preparation.StorageRequired", false);
+        var total = MainBytes + ArtistBytes + LivingArcadeGameDojoDownload.TotalBytes;
+        if (root is null || !Directory.Exists(root))
+            return new(null, false, false, total, total, "Arcade.Preparation.StorageRequired", false);
         var cards = CreateCards(root);
         await LivingArcadeLibrary.Load().VerifyAsync(ct);
         var store = new ManagedModelLibraryStore();
@@ -59,16 +61,28 @@ public static class LivingArcadeModels
             if (!File.Exists(PathOf(card))) missing.Add(card);
             else if ((await acquisition.VerifyAsync(card.ModelArtifactId, null, ct)).Status != ManagedModelStatuses.Installed) missing.Add(card);
         }
-        var remaining = missing.Sum(card => Math.Max(0, card.TotalBytes - SegmentedModelFileDownloader.GetPartialStoredBytes(PathOf(card), card.TotalBytes)));
+        var gameDojoReady = await LivingArcadeGameDojoDownload.VerifyAsync(storage, ct);
+        var gameDojoRemaining = gameDojoReady ? 0 : LivingArcadeGameDojoDownload.RemainingBytes(storage);
+        if (!gameDojoReady && gameDojoRemaining == 0) gameDojoRemaining = LivingArcadeGameDojoDownload.TotalBytes;
+        var remaining = missing.Sum(card => Math.Max(0, card.TotalBytes - SegmentedModelFileDownloader.GetPartialStoredBytes(PathOf(card), card.TotalBytes)))
+            + gameDojoRemaining;
         var available = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(root))!).AvailableFreeSpace;
         var hasSpace = available >= remaining + 512L * 1024 * 1024;
         var set = EngineSetSelection.ActiveId;
         var runtimeReady = await RuntimeAvailableAsync(set, ct);
-        if (download && (missing.Count != 0 || !runtimeReady))
+        var modelsMissing = missing.Count != 0 || !gameDojoReady;
+        if (download && (modelsMissing || !runtimeReady))
         {
             await ApplicationBackgroundOperations.RetireModelsAsync();
-            if (missing.Count != 0 && !hasSpace) return new(null, false, runtimeReady, total, remaining, "Arcade.Preparation.SpaceRequired", false);
+            if (modelsMissing && !hasSpace)
+                return new(null, missing.Count == 0, runtimeReady, total, remaining, "Arcade.Preparation.SpaceRequired", false)
+                    { GameDojoReady = gameDojoReady };
             await ComponentLicenseGate.EnsureAsync(cards.Select(card => card.ModelArtifactId).ToArray(), ct);
+            if (!gameDojoReady)
+            {
+                await LivingArcadeGameDojoDownload.DownloadAsync(storage, connections, progress, ct);
+                gameDojoReady = true;
+            }
             foreach (var card in missing)
             {
                 var downloaded = await acquisition.DownloadAsync(card.ModelArtifactId,
@@ -101,10 +115,12 @@ public static class LivingArcadeModels
         var modelsReady = missing.Count == 0;
         if (modelsReady) await ComponentLicenseGate.EnsureAsync(cards.Select(card => card.ModelArtifactId).ToArray(), ct);
         var paths = modelsReady ? new LivingArcadeModelPaths(PathOf(cards[0]), PathOf(cards[1])) : null;
+        modelsMissing = !modelsReady || !gameDojoReady;
         return new(paths, modelsReady, runtimeReady, total, remaining,
-            !hasSpace && !modelsReady ? "Arcade.Preparation.SpaceRequired" : !modelsReady ? "Arcade.Preparation.Missing"
+            !hasSpace && modelsMissing ? "Arcade.Preparation.SpaceRequired" : modelsMissing ? "Arcade.Preparation.Missing"
                 : !runtimeReady ? "Arcade.Preparation.EngineRequired" : "Arcade.Preparation.Ready",
-            hasSpace && (!modelsReady || !runtimeReady && NativeRuntimeReleasePolicy.UsesManagedNative(set)));
+            hasSpace && (modelsMissing || !runtimeReady && NativeRuntimeReleasePolicy.UsesManagedNative(set)))
+            { GameDojoReady = gameDojoReady };
     }
 
     internal static async Task VerifyForUseAsync(LivingArcadeModelPaths paths, CancellationToken token)

@@ -26,7 +26,7 @@ public static class ComponentAuditFailures
             if (current.Message is "VideoPrep.TranslationLiteralLost" or "VideoPrep.AiContextLimit" or "VideoPrep.ShotsInvalidReply"
                 or "VideoPrep.ShotsDuplicateReply" or "VideoPrep.ShotsQualityFailed" or "LetItOut.ModelChanged") return false;
             if (current.Message is "Arcade.Ai.InvalidOutput" or "Arcade.Ai.IncompleteOutput" or "Arcade.Ai.ContextTooSmall"
-                or "Arcade.Ai.Rejected" or "Arcade.Ai.TimedOut" or "Arcade.Ai.InvalidCheckpoint"
+                or "Arcade.Ai.Rejected" or "Arcade.Ai.RepeatedPlan" or "Arcade.Ai.TimedOut" or "Arcade.Ai.InvalidCheckpoint"
                 or "LivingArcade.InvalidLevel" or "LivingArcade.LevelCostExceeded" or "LivingArcade.LevelProbeFailed"
                 or "LivingArcade.DeletedRun" or "LivingArcade.LevelNotReady" or "LivingArcade.SaveConflict"
                 or "LivingArcade.InvalidSave" or "LivingArcade.SlotsFull" or "LivingArcade.InvalidName") return false;

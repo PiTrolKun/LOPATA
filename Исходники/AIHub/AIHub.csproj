@@ -68,6 +68,7 @@
     <Content Include="Assets\LivingArcade\Library\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Assets\LivingArcade\Library\catalog.json" LogicalName="AIHub.ArcadeLibrary.Catalog" />
     <EmbeddedResource Include="Assets\LivingArcade\Library\files.json" LogicalName="AIHub.ArcadeLibrary.Files" />
+    <EmbeddedResource Include="Assets\LivingArcade\Audio\chaotic-helper.wav" LogicalName="AIHub.ArcadeChaoticLaugh" />
     <Content Include="Tools\VideoUpscale\**\*" Exclude="Tools\VideoUpscale\**\__pycache__\**;Tools\VideoUpscale\**\*.pyc" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\Runtime\VideoUpscale\ffmpeg-8.1.4-upscale-1\**\*" Link="VideoUpscaleRuntime\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Tools\VideoUpscale\ffmpeg-files.json" LogicalName="AIHub.VideoUpscaleFfmpeg" />

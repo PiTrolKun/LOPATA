@@ -142,83 +142,14 @@ public sealed partial class LivingArcadeGeneration : IDisposable
             {
                 checkpoint.InputContext ??= Context(run, target);
                 Save();
-                var context = checkpoint.InputContext;
-                if (checkpoint.Design is null || ReadTypedPlan(checkpoint.Design) is null)
-                {
-                    Status("Designing");
-                    checkpoint.Design = await AskAsync(request.Paths, false, DesignerPrompt,
-                        context, 1000, json => ParseTypedDraft(json, target), ct,
-                        responseFormat: DesignerResponseFormat(target, AllowsLargeEncounter(run.Seed,target)));
-                    checkpoint.Candidate = null; checkpoint.Probe = null; checkpoint.Level = null; checkpoint.Art = null;
-                    checkpoint.ProgramAttempt = 0; checkpoint.Rejection = null; checkpoint.ReviewReason = null; checkpoint.Attempts = [];
-                    Save();
-                }
-                if (checkpoint.Level is null)
-                {
-                    var plan = ReadTypedPlan(checkpoint.Design) ?? throw new InvalidDataException("Arcade.Ai.InvalidCheckpoint");
-                    if(plan.RareLarge && !AllowsLargeEncounter(run.Seed,target)) throw new InvalidDataException("Arcade.Ai.InvalidCheckpoint");
-                    var instruction = context + "\nConcept for flavor only: " + checkpoint.Design.Concept
-                        + "\nAUTHORITATIVE EXECUTABLE PLAN: " + JsonSerializer.Serialize(plan, CompactPlanOptions);
-                    for (; checkpoint.ProgramAttempt <= 2;)
-                    {
-                        LivingArcadeLevel level;
-                        if (checkpoint.Candidate is { } candidate)
-                        { ValidatePlanImplementation(candidate, plan); level = candidate; }
-                        else try
-                        {
-                            Status("Programming");
-                            level = await AskAsync(request.Paths, false, ProgrammerPrompt,
-                                instruction + (checkpoint.Rejection is null ? "" : "\nCorrect the previous candidate: " + checkpoint.Rejection),
-                                6500, json => { var generated = ParseProgrammedLevel(json, target, run.Seed, run.EntryState);
-                                    ValidatePlanImplementation(generated, plan); return generated; }, ct, repairs: 0,
-                                responseFormat: LevelResponseFormat(target, plan));
-                            checkpoint.Candidate = level; Save();
-                        }
-                        catch (Exception error) when (error is JsonException or InvalidDataException
-                            && error.Message != "Arcade.Ai.ContextTooSmall")
-                        {
-                            var detail = error.Data["ValidationDetail"] as string ?? error.Message;
-                            checkpoint.Rejection = "JSON schema or allowed range violation: " + detail[..Math.Min(detail.Length, 900)];
-                            checkpoint.ProgramAttempt++; Save();
-                            if (checkpoint.ProgramAttempt > 2) throw new BackgroundOperationFailedException("Arcade.Ai.Rejected", error);
-                            continue;
-                        }
-                        Status("Testing");
-                        checkpoint.Probe ??= await Task.Run(() => ProbeBaselineCandidate(level,
-                            run.EntryState, ct), ct);
-                        Save();
-                        if (!checkpoint.Probe.Accepted)
-                        {
-                            checkpoint.Attempts.Add(new(level, checkpoint.Probe, false, checkpoint.Probe.RejectionKey ?? "cost"));
-                            checkpoint.Rejection = "Bounded simulation/cost probe rejected the level: " + checkpoint.Probe.RejectionKey
-                                + ". Limit expanded spawns1200, simultaneous enemies80, conservative 12-second hostile shot envelope480. "
-                                + $"Your peak enemy/shot estimates: {checkpoint.Probe.PeakScheduledEnemies}/{checkpoint.Probe.EstimatedPeakHostileShots:0}. "
-                                + "Reduce simultaneous shooters, volley size, shot frequency or split cascades.";
-                            checkpoint.Candidate = null; checkpoint.Probe = null; checkpoint.ProgramAttempt++; Save(); continue;
-                        }
-                        Status("Reviewing");
-                        var verdict = await AskAsync(request.Paths, false, CriticPrompt,
-                            ReviewInput(run, checkpoint.Design, level, checkpoint.Probe, PlayableCandidate(level)),
-                            850, json => ParseVerdict(json, level, exactPlanVerified: true), ct, responseFormat: CriticResponseFormat(level));
-                        checkpoint.ReviewReason = verdict.Reason;
-                        checkpoint.Attempts.Add(new(level, checkpoint.Probe, verdict.Approved, verdict.Reason));
-                        if (verdict.Approved) { checkpoint.Level = level; Save(); break; }
-                        checkpoint.Rejection = verdict.Reason; checkpoint.Candidate = null;
-                        checkpoint.Probe = null;
-                        checkpoint.ProgramAttempt++; Save();
-                    }
-                    if (checkpoint.Level is null) throw new BackgroundOperationFailedException("Arcade.Ai.Rejected");
-                }
-                ValidatePlanImplementation(checkpoint.Level,
-                    ReadTypedPlan(checkpoint.Design) ?? throw new InvalidDataException("Arcade.Ai.InvalidCheckpoint"));
+                checkpoint.Level = await PrepareValidatedLevelAsync(store, run, request, target, checkpoint, Save, ct);
+                var acceptedDesign = checkpoint.Design ?? throw new InvalidDataException("Arcade.Ai.InvalidCheckpoint");
+                ValidatePlanImplementation(DesignedLayout(checkpoint.Level),
+                    ReadTypedPlan(acceptedDesign) ?? throw new InvalidDataException("Arcade.Ai.InvalidCheckpoint"));
                 if (checkpoint.Art is null)
                 {
                     Status("Drawing");
-                    var library = LivingArcadeLibrary.Load();
-                    checkpoint.Art = await AskAsync(request.Paths, true, ArtistPrompt,
-                        ArtInput(checkpoint.Level,checkpoint.Design,library), 6500,
-                        json => ParsePreparedArt(json, checkpoint.Level,library), ct,
-                        responseFormat: ArtistResponseFormat(checkpoint.Level,library));
+                    checkpoint.Art = await PrepareLevelArtAsync(request.Paths, checkpoint.Level, acceptedDesign, ct);
                     Save();
                 }
                 ApplyArt(checkpoint.Level, checkpoint.Art);
@@ -227,6 +158,12 @@ public sealed partial class LivingArcadeGeneration : IDisposable
                 var preparedScenery = await PrepareOptionalSceneryAsync(store, request.RunId, target, request.Paths, targetScenery,
                     scenery => { checkpoint.SceneryChapters[targetChapter] = scenery; Save(); }, ct);
                 checkpoint.Level.Scenery = LivingArcadeSceneryArtPolicy.Copy(preparedScenery.Artwork);
+                if (checkpoint.Level.GeneratedCombat is null)
+                {
+                    Status("PreparingCombat");
+                    checkpoint.Level = await PrepareCombatAsync(request.Paths, checkpoint.Level, run.EntryState, ct);
+                    Save();
+                }
                 RecordArtSources(checkpoint.Level,LivingArcadeLibrary.Load());
                 checkpoint.Level.Credits = Credits();
                 LivingArcadeLevelPolicy.Validate(checkpoint.Level);
@@ -311,6 +248,7 @@ public sealed partial class LivingArcadeGeneration : IDisposable
         public int ProgramAttempt { get; set; }
         public string? Rejection { get; set; }
         public List<GenerationAttemptReceipt> Attempts { get; set; } = [];
+        public List<RejectedLevelDesign> RejectedDesigns { get; set; } = [];
         public LivingArcadeLevel? Level { get; set; }
         public ArtPatch? Art { get; set; }
         public LivingArcadeDraft? Draft { get; set; }
@@ -328,9 +266,15 @@ public sealed partial class LivingArcadeGeneration : IDisposable
             CurrentLevel = request.CurrentLevel, BalanceProfile = BalanceProfileVersion };
         if (json.GetRawText().Length > 3_000_000) throw new InvalidDataException("Arcade.Ai.InvalidCheckpoint");
         var value = json.Deserialize<GenerationCheckpoint>() ?? throw new InvalidDataException("Arcade.Ai.InvalidCheckpoint");
-        if (value.RunId != request.RunId || value.CurrentLevel != request.CurrentLevel || value.ProgramAttempt is < 0 or > 3
+        if (value.RunId != request.RunId || value.CurrentLevel != request.CurrentLevel || value.ProgramAttempt < 0
+            || value.ProgramAttempt > AttemptsPerDesign
             || value.Rejection?.Length > 1000 || value.InputContext?.Length > 60_000 || value.DraftContext?.Length > 60_000
             || value.Attempts is null || value.Attempts.Count > 3 || value.RewardContext?.Length > 60_000
+            || value.RejectedDesigns is null || value.RejectedDesigns.Count > RejectedDesignMemory
+            || value.RejectedDesigns.Any(rejected => rejected is null || rejected.Design is null
+                || rejected.Reason is null || rejected.Reason.Length > 1000
+                || rejected.Design.Number != request.CurrentLevel + 1 || string.IsNullOrWhiteSpace(rejected.Design.NewMechanic)
+                || ReadTypedPlan(rejected.Design) is null)
             || value.BalanceProfile is < 0 or > BalanceProfileVersion)
             throw new InvalidDataException("Arcade.Ai.InvalidCheckpoint");
         if (value.SceneryChapters is null || value.SceneryChapters.Count > 2)

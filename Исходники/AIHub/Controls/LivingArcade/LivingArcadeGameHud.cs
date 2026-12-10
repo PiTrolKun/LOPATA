@@ -66,7 +66,10 @@ public sealed partial class LivingArcadeGameHud
         AutomationProperties.SetName(_fireRate, _fireRateTitle.Text + ": " + _fireRate.Text);
         AutomationProperties.SetName(_shots, _shotsTitle.Text + ": " + _shots.Text);
         SetText(_tempo, Format("Arcade.Tempo", Positive(snapshot.TempoMultiplier)));
-        SetText(_weapon, LivingArcadeHud.Weapon(_l, snapshot.WeaponKind, Positive(snapshot.WeaponSeconds)));
+        var english = _language().StartsWith("en", StringComparison.OrdinalIgnoreCase);
+        SetText(_weapon, snapshot.GeneratedWeapon is { } generated ? Format("Arcade.Weapon.Current",
+            english ? generated.NameEn : generated.NameRu)
+            : LivingArcadeHud.Weapon(_l, snapshot.WeaponKind, Positive(snapshot.WeaponSeconds)));
         Optional(_companions, LivingArcadeHud.Companions(_l, snapshot.Companions));
         if (snapshot.BossReward is { RemainingLevels: > 0 } active)
         {
@@ -78,15 +81,19 @@ public sealed partial class LivingArcadeGameHud
                 + Environment.NewLine + description;
         }
         else Optional(_reward, "");
-        Optional(_powerup, snapshot.PowerupSeconds > 0 && !string.IsNullOrEmpty(snapshot.PowerupEffect)
-            ? LivingArcadeHud.TimedEffect(_l, snapshot.PowerupEffect, Positive(snapshot.PowerupSeconds)) : "");
-        Optional(_negative, snapshot.NegativeSeconds > 0 && !string.IsNullOrEmpty(snapshot.NegativeEffect)
-            ? LivingArcadeHud.TimedEffect(_l, snapshot.NegativeEffect, Positive(snapshot.NegativeSeconds)) : "");
+        Optional(_powerup, snapshot.GeneratedBuff is { } buff
+            ? $"{(english ? buff.NameEn : buff.NameRu)} {Math.Ceiling(snapshot.PowerupSeconds):0} {_l("Arcade.SecondsShort")}"
+            : snapshot.PowerupSeconds > 0 && !string.IsNullOrEmpty(snapshot.PowerupEffect)
+                ? LivingArcadeHud.TimedEffect(_l, snapshot.PowerupEffect, Positive(snapshot.PowerupSeconds)) : "");
+        Optional(_negative, snapshot.GeneratedDebuff is { } debuff
+            ? $"{(english ? debuff.NameEn : debuff.NameRu)} {Math.Ceiling(snapshot.NegativeSeconds):0} {_l("Arcade.SecondsShort")}"
+            : snapshot.NegativeSeconds > 0 && !string.IsNullOrEmpty(snapshot.NegativeEffect)
+                ? LivingArcadeHud.TimedEffect(_l, snapshot.NegativeEffect, Positive(snapshot.NegativeSeconds)) : "");
         Optional(_penalty, !string.IsNullOrEmpty(snapshot.Penalty) && snapshot.PenaltyUntil > snapshot.Progress
             ? _l("Arcade.Penalty." + snapshot.Penalty) + " · " + Math.Ceiling(Positive(snapshot.PenaltyUntil - snapshot.Progress)).ToString("0")
                 + " " + _l("Arcade.SecondsShort") : "");
         Optional(_pickup, snapshot.RecentBonus is { } bonus && snapshot.BonusFeedbackSeconds > 0
-            ? LivingArcadeHud.Pickup(_l, bonus) : "");
+            ? LivingArcadeHud.Pickup(_l, bonus, _language()) : "");
 
         SetText(_gameLevel, Format("Arcade.Hud.GameLevel", Math.Max(1, snapshot.GameLevel)));
         var duration = Positive(snapshot.DurationSeconds);

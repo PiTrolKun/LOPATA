@@ -6,6 +6,25 @@ namespace AIHub.Services.LivingArcade;
 
 public sealed partial class LivingArcadeGeneration
 {
+    private Task<ArtPatch> PrepareLevelArtAsync(LivingArcadeModelPaths paths, LivingArcadeLevel level,
+        LivingArcadeDraft design, CancellationToken token)
+    {
+        var library = LivingArcadeLibrary.Load();
+        return AskAsync(paths, true, ArtistPrompt, ArtInput(level, design, library), 6500,
+            json => ParsePreparedArt(json, level, library), token,
+            responseFormat: ArtistResponseFormat(level, library), invalidContentFallback: error =>
+            {
+                var detail = error.Data["ValidationDetail"] as string ?? error.Message;
+                OwnedProcessRegistry.Log("level-art-fallback", "LivingArcade",
+                    detail: $"level={level.Number}, {error.GetType().Name}: {detail[..Math.Min(detail.Length, 900)]}");
+                return CreateFallbackArt(level);
+            });
+    }
+
+    internal static ArtPatch CreateFallbackArt(LivingArcadeLevel level) => new(level.BackgroundColor,
+        level.EnemyTypes.Select(enemy => new ArtStyle(enemy.Id, enemy.Color, enemy.Shape)).ToList(),
+        level.MusicNotes.ToList());
+
     internal static void RecordArtSources(LivingArcadeLevel level,LivingArcadeLibrary library)
     {
         level.AssetCredits=level.EnemyTypes.Where(e=>e.Visual is not null)

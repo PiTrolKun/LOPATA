@@ -74,6 +74,62 @@ public sealed class SongClipMontagePlanTests
     }
 
     [TestMethod]
+    [DataRow("rounded")]
+    [DataRow("exact")]
+    [DataRow("started")]
+    [DataRow("changed binary")]
+    [DataRow("changed quality")]
+    [DataRow("missing binary")]
+    public async Task PendingMontageAcceptsOnlyMatchingBundledVideoTools(string variant)
+    {
+        using var fixture = new Fixture(10);
+        var cut = 73 / 24d;
+        var analysis = fixture.Analysis with { Slots = [new(1, 0, cut), new(2, cut, 10)] };
+        var plan = SongClipMontageProtocol.Parse(Reply(Body(fixture.Attempt, analysis)).Text,
+            fixture.Attempt, analysis, analysis.Slots, Assistant, null);
+        plan.Shots[0] = plan.Shots[0] with { Prompt = "The revised opening holds on the brass clock." };
+        if (variant == "rounded") plan.Shots[0] = plan.Shots[0] with { DurationSeconds = 3.041666 };
+
+        var oldRuntime = Path.Combine(fixture.Job, "installed", "VideoEditorRuntime");
+        var newRuntime = Path.Combine(fixture.Job, "working", "VideoEditorRuntime");
+        Directory.CreateDirectory(oldRuntime);
+        Directory.CreateDirectory(newRuntime);
+        var previous = new JsonObject { ["quality"] = 85, ["montagePlan"] = JsonSerializer.SerializeToNode(plan) };
+        var payload = new JsonObject { ["quality"] = variant == "changed quality" ? 75 : 85 };
+        foreach (var name in new[] { "ffmpeg", "ffprobe" })
+        {
+            var oldPath = Path.Combine(oldRuntime, name + ".exe");
+            var newPath = Path.Combine(newRuntime, name + ".exe");
+            var oldContent = variant == "changed binary" && name == "ffprobe" ? "different" : name;
+            if (variant != "missing binary" || name != "ffprobe") File.WriteAllText(oldPath, oldContent);
+            File.WriteAllText(newPath, name);
+            previous[name] = oldPath;
+            payload[name] = newPath;
+        }
+        var path = Path.Combine(fixture.Job, "request.json");
+        SongClipStore.Atomic(path, previous);
+        var original = File.ReadAllText(path);
+        if (variant == "started") File.WriteAllText(Path.Combine(fixture.Job, "montage-state.json"), "{}");
+
+        if (variant is "rounded" or "exact")
+        {
+            var exact = await H3MontageRunner.PrepareWorkerRequestAsync(fixture.Job, payload, plan, analysis, false, false, default);
+            Assert.AreEqual(cut, exact.Shots[0].DurationSeconds);
+            Assert.AreEqual(plan.Shots[0].Prompt, exact.Shots[0].Prompt);
+            Assert.IsTrue(JsonNode.DeepEquals(payload, JsonNode.Parse(File.ReadAllText(path))));
+            var rewritten = File.ReadAllText(path);
+            await H3MontageRunner.PrepareWorkerRequestAsync(fixture.Job, payload, plan, analysis, false, false, default);
+            Assert.AreEqual(rewritten, File.ReadAllText(path));
+        }
+        else
+        {
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(() => H3MontageRunner.PrepareWorkerRequestAsync(
+                fixture.Job, payload, plan, analysis, false, false, default));
+            Assert.AreEqual(original, File.ReadAllText(path));
+        }
+    }
+
+    [TestMethod]
     public async Task ScreenwriterTranslationRetainsBothTextsAndProtectsReferenceMarkers()
     {
         const string english = "A wide shot of <Subject 1> walking slowly through the fog.";

@@ -6,7 +6,7 @@ using NAudio.Wave;
 namespace AIHub.Services.LivingArcade;
 
 /// <summary>Local PCM synthesis mixed through the existing NAudio WASAPI runtime.</summary>
-public sealed class LivingArcadeAudio : IDisposable
+public sealed partial class LivingArcadeAudio : IDisposable
 {
     public const int SampleRate = 22050;
     private const int MaximumVoices = 12;
@@ -40,17 +40,20 @@ public sealed class LivingArcadeAudio : IDisposable
     {
         if (_disposed || _unavailable || _paused || _effectsVolume <= 0) return;
         if (cue is not ("shoot" or "hit" or "enemy_down" or "bonus" or "negative" or "boss" or "boss_phase"
-            or "speed_up" or "slow_down" or "super" or "defeat" or "complete")) return;
+            or "speed_up" or "slow_down" or "super" or "defeat" or "complete" or "stage_enter"
+            or "shoot_shotgun" or "shoot_smg" or "shoot_rockets" or "shoot_laser" or "chaotic_laugh"
+            or "explosion_near" or "explosion_mid" or "explosion_far")) return;
         try
         {
             var now = Stopwatch.GetTimestamp();
-            var minimumInterval = cue == "shoot" ? .045 : cue == "hit" ? .04 : .065;
+            var minimumInterval = cue.StartsWith("shoot", StringComparison.Ordinal) ? .045 : cue == "hit" ? .04 : .065;
             if (_lastPlayed.TryGetValue(cue, out var previous) && Stopwatch.GetElapsedTime(previous, now).TotalSeconds < minimumInterval) return;
             _lastPlayed[cue] = now;
             if (!_effects.TryGetValue(cue, out var data)) { data = SynthesizeEffect(cue); _effects.Add(cue, data); }
             EnsureOutput();
             _mixer!.Add(data, cue is "defeat" or "complete",
-                cue is "super" or "defeat" or "complete" or "bonus" or "negative" or "boss" or "boss_phase");
+                cue is "super" or "defeat" or "complete" or "stage_enter" or "bonus" or "negative" or "boss" or "boss_phase" or "chaotic_laugh" or "explosion_near",
+                replaceEnding: cue == "stage_enter");
             if (_output!.PlaybackState != PlaybackState.Playing) _output.Play();
         }
         catch (Exception error) when (error is not OutOfMemoryException) { Disable(error); }
@@ -151,10 +154,11 @@ public sealed class LivingArcadeAudio : IDisposable
                 return _voices.Count > 0;
             }
         }
-        public void Add(byte[] data, bool ending, bool important)
+        public void Add(byte[] data, bool ending, bool important, bool replaceEnding = false)
         {
             lock (_gate)
             {
+                if (replaceEnding) _voices.RemoveAll(voice => voice.Ending);
                 if (_voices.Count >= MaximumVoices)
                 { if (!important) return; _voices.RemoveAt(0); }
                 _voices.Add(new(data, ending));
@@ -194,9 +198,16 @@ public sealed class LivingArcadeAudio : IDisposable
 
     public static byte[] SynthesizeEffect(string cue)
     {
+        if (cue is "explosion_near" or "explosion_mid" or "explosion_far") return SynthesizeExplosion(cue);
+        if (cue == "chaotic_laugh") return LoadChaoticLaugh();
+        if (cue == "stage_enter") return SynthesizeStageFanfare();
         var (duration, frequency, endFrequency, noise) = cue switch
         {
             "shoot" => (.075, 1050d, 330d, .08),
+            "shoot_shotgun" => (.12, 340d, 92d, .69),
+            "shoot_smg" => (.056, 1260d, 643d, .42),
+            "shoot_laser" => (.098, 2010d, 980d, .04),
+            "shoot_rockets" => (.22, 530d, 96d, .73),
             "hit" => (.10, 180d, 75d, .70),
             "enemy_down" => (.18, 260d, 45d, .65),
             "bonus" => (.28, 440d, 1760d, .02),
@@ -227,6 +238,24 @@ public sealed class LivingArcadeAudio : IDisposable
             WriteSample(bytes, i, (pulse * (1 - noise) + random * noise) * envelope * .46);
         }
         return bytes;
+    }
+
+    private static byte[] SynthesizeStageFanfare()
+    {
+        double[] melody = [523.25, 659.25, 783.99, 1046.50];
+        const int beatSamples = SampleRate / 10;
+        var buffer = new byte[SampleRate * 56 / 100 * 2];
+        for (var index = 0; index < buffer.Length / 2; index++)
+        {
+            var note = Math.Min(3, index / beatSamples);
+            var elapsed = (index - note * beatSamples) / (double)SampleRate;
+            var duration = note == 3 ? .26 : .1;
+            var envelope = Math.Min(1, elapsed / .006) * Math.Pow(Math.Max(0, 1 - elapsed / duration), 1.3);
+            var phase = elapsed * melody[note] * Math.Tau;
+            var tone = .77 * Math.Sin(phase) + .21 * Math.Sin(2 * phase) + .09 * Math.Sin(3 * phase);
+            WriteSample(buffer, index, .53 * envelope * tone);
+        }
+        return buffer;
     }
 
     public static byte[] SynthesizeMusic(int seed, IReadOnlyList<int>? notes = null)

@@ -20,9 +20,23 @@ public sealed class LivingArcadeAttemptTests
     }
 
     [TestMethod]
+    public void IndependentRunsStartWithTheSameAuthoredLevelAndKeepSeparateSeeds()
+    {
+        var store = new LivingArcadeRunStore(_root);
+        var left = store.Create("First run", 21);
+        var right = store.Create("Second run", 22);
+        Assert.AreNotEqual(left.Seed, right.Seed);
+        Assert.AreEqual(JsonSerializer.Serialize(left.Levels[1] with { CreatedUtc = default }),
+            JsonSerializer.Serialize(right.Levels[1] with { CreatedUtc = default }));
+        Assert.IsTrue(left.FirstEventsPrepared && right.FirstEventsPrepared);
+        Assert.IsFalse(store.TrySaveFirstMiniEvents(left.Id, [new() { At = 22, Kind = "fog" }]));
+    }
+
+    [TestMethod]
     public void AttemptSequenceIsDurableAndDoesNotMoveTheAuthoredTeachingBonuses()
     {
         var store = new LivingArcadeRunStore(_root); var run = store.Create("Run", 31);
+        store.Update(run.Id, saved => saved.FirstEventsPrepared = false);
         Assert.ThrowsExactly<InvalidOperationException>(() => store.GetOrCreateAttempt(run.Id));
         store.TrySaveFirstMiniEvents(run.Id, [new() { At = 20, Kind = "fog", X = .5, Strength = 1 }]);
         var first = store.GetOrCreateAttempt(run.Id);
@@ -39,6 +53,7 @@ public sealed class LivingArcadeAttemptTests
     public void DefeatChangesOnlyTheNextAttemptAndTheRandomizedEventsRemainValidated()
     {
         var store = new LivingArcadeRunStore(_root); var run = store.Create("Run", 31);
+        store.Update(run.Id, saved => saved.FirstEventsPrepared = false);
         store.TrySaveFirstMiniEvents(run.Id, [new() { At = 0, Kind = "fog", X = .08, Strength = .25 },
             new() { At = 120, Kind = "meteor", X = .92, Strength = 3 }]);
         var first = store.GetOrCreateAttempt(run.Id);
@@ -60,6 +75,7 @@ public sealed class LivingArcadeAttemptTests
     {
         var store = new LivingArcadeRunStore(_root);
         var run = store.Create("Legacy", 31);
+        store.Update(run.Id, savedRun => savedRun.FirstEventsPrepared = false);
         store.TrySaveFirstMiniEvents(run.Id, [new() { At = 20, Kind = "fog", X = .5, Strength = 1 }]);
         var first = store.GetOrCreateAttempt(run.Id);
         var legacy = first with { SimulationVersion = oldVersion };
@@ -109,7 +125,6 @@ public sealed class LivingArcadeAttemptTests
     {
         var store = new LivingArcadeRunStore(_root);
         var run = store.Create("Completed", 31);
-        store.TrySaveFirstMiniEvents(run.Id, [new() { At = 20, Kind = "fog" }]);
         var attempt = store.GetOrCreateAttempt(run.Id);
         var folder = Path.Combine(_root, run.Id, "attempts");
         var original = File.ReadAllBytes(Path.Combine(folder, "1-1.json"));

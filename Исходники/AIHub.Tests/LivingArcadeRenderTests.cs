@@ -41,7 +41,10 @@ public sealed class LivingArcadeRenderTests
                 var enemyPixels = Enumerable.Range(0, bitmap.PixelHeight).SelectMany(y => Enumerable.Range(0, bitmap.PixelWidth)
                     .Where(x => IsColor(pixels, (y * bitmap.PixelWidth + x) * 4, 0xF0, 0x71, 0x78)).Select(x => new Point(x, y))).ToArray();
                 var minEnemyX = enemyPixels.Min(p => p.X);
-                var firstCircle = enemyPixels.Where(p => p.X < minEnemyX + 40).ToArray();
+                var columns = enemyPixels.Select(p => p.X).ToHashSet();
+                var circleEnd = minEnemyX;
+                while (columns.Contains(circleEnd + 1)) circleEnd++;
+                var firstCircle = enemyPixels.Where(p => p.X <= circleEnd).ToArray();
                 var diameterX = firstCircle.Max(p => p.X) - firstCircle.Min(p => p.X);
                 var diameterY = firstCircle.Max(p => p.Y) - firstCircle.Min(p => p.Y);
                 Assert.IsTrue(Math.Abs(diameterX - diameterY) <= 2, "Normalized physics circles must stay physically circular at every viewport aspect.");

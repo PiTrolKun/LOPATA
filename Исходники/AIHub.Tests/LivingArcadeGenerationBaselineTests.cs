@@ -98,6 +98,40 @@ public sealed class LivingArcadeGenerationBaselineTests
     }
 
     [TestMethod]
+    public void ExhaustedCheckpointRequestsADifferentMechanicAndRetainsConfirmedWork()
+    {
+        const string designJson = """
+            {"number":4,"concept":"An orbit before a dash","plan":{"motions":["orbit","hold","dash"],"stateSeconds":2,
+            "shotInterval":5,"shotCount":1,"shotSpread":0,"splitCount":0,"shieldPattern":"rotating","returnAfterSeconds":3}}
+            """;
+        const string lastRejection = "An approaching enemy never opened a hit window.";
+        var checkpoint = RestoreObject(JsonSerializer.SerializeToElement(new
+        {
+            RunId = "baseline-fixture", CurrentLevel = 3, BalanceProfile = LivingArcadeGeneration.BalanceProfileVersion,
+            Design = LivingArcadeGeneration.ParseTypedDraft(designJson, 4), ProgramAttempt = 3, Rejection = lastRejection,
+            BossReward = LivingArcadeBossRewardTests.Reward(), RewardContext = "Confirmed reward request"
+        }));
+        var restart = typeof(LivingArcadeGeneration).GetMethod("RestartExhaustedDesign", BindingFlags.Static | BindingFlags.NonPublic)!;
+        Assert.IsTrue((bool)restart.Invoke(null, [checkpoint])!);
+        Assert.IsFalse((bool)restart.Invoke(null, [checkpoint])!, "A resumed step cannot consume the old plan twice.");
+        var saved = JsonSerializer.SerializeToElement(checkpoint, checkpoint.GetType());
+        Assert.AreEqual(0, saved.GetProperty("ProgramAttempt").GetInt32());
+        Assert.AreEqual(JsonValueKind.Null, saved.GetProperty("Design").ValueKind);
+        Assert.AreEqual("Confirmed reward request", saved.GetProperty("RewardContext").GetString());
+        Assert.AreEqual(1, saved.GetProperty("RejectedDesigns").GetArrayLength());
+        Assert.AreEqual(lastRejection, saved.GetProperty("RejectedDesigns")[0].GetProperty("Reason").GetString());
+
+        var resumed = RestoreObject(saved);
+        var rejectedDesigns = resumed.GetType().GetProperty("RejectedDesigns")!.GetValue(resumed);
+        var parse = typeof(LivingArcadeGeneration).GetMethod("ParseDistinctDesign", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var repeated = Assert.ThrowsExactly<TargetInvocationException>(() =>
+            parse.Invoke(null, [designJson.Replace("An orbit before a dash", "A different name"), 4, rejectedDesigns]));
+        Assert.IsTrue(repeated.InnerException?.Data["LivingArcade.RepeatedDesign"] is true);
+        var newDesign = (LivingArcadeDraft)parse.Invoke(null, [designJson.Replace("\"orbit\"", "\"line\""), 4, rejectedDesigns])!;
+        StringAssert.Contains(newDesign.NewMechanic, "\"line\"");
+    }
+
+    [TestMethod]
     public void AllBalanceRolesExplicitlyEvaluateBaselineAndTreatBotDefeatAsEvidence()
     {
         foreach (var name in new[] { "DesignerPrompt", "ProgrammerPrompt", "CriticPrompt" })
@@ -155,10 +189,15 @@ public sealed class LivingArcadeGenerationBaselineTests
 
     private static JsonElement Restore(JsonElement checkpoint)
     {
+        var result = RestoreObject(checkpoint);
+        return JsonSerializer.SerializeToElement(result, result.GetType());
+    }
+
+    private static object RestoreObject(JsonElement checkpoint)
+    {
         var request = new LivingArcadeGenerationRequest("baseline-fixture", 3, new("main.gguf", "artist.gguf"), "ru");
         var state = new BackgroundOperationState { Kind = LivingArcadeGeneration.Kind, Title = "Preparing", Checkpoint = checkpoint };
-        var result = typeof(LivingArcadeGeneration).GetMethod("ReadCheckpoint", BindingFlags.Static | BindingFlags.NonPublic)!
+        return typeof(LivingArcadeGeneration).GetMethod("ReadCheckpoint", BindingFlags.Static | BindingFlags.NonPublic)!
             .Invoke(null, [state, request])!;
-        return JsonSerializer.SerializeToElement(result, result.GetType());
     }
 }

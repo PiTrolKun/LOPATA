@@ -44,7 +44,11 @@ public sealed partial class LivingArcadeGeneration
         using (var parsed = JsonDocument.Parse(json))
             foreach (var property in new[] { "number", "titleRu", "titleEn", "durationSeconds", "enemyTypes", "waves", "mechanics" })
                 if (!parsed.RootElement.TryGetProperty(property, out _)) throw new InvalidDataException("Arcade.Ai.InvalidOutput");
-        var level = Object<LivingArcadeLevel>(json);
+        var level = Object<LivingArcadeLevel>(json) with
+        {
+            EnemyDamageHitInterval = LivingArcadeLevel.OrdinaryEnemyDamageHitInterval,
+            RestoreHeroHealthOnEntry = false
+        };
         try { LivingArcadeLevelPolicy.Validate(level); }
         catch (InvalidDataException error) { throw InvalidContent(LevelRepairHint(level), error); }
         if (level.Number != number || level.Mechanics.Count == 0) throw new InvalidDataException("Arcade.Ai.InvalidOutput");
@@ -53,7 +57,8 @@ public sealed partial class LivingArcadeGeneration
         level.ProducerVersion = new LivingArcadeLevel().ProducerVersion;
         return level;
     }
-    internal static LivingArcadeLevel ParseProgrammedLevel(string json, int number, int seed, LivingArcadeHeroState? hero = null)
+    internal static LivingArcadeLevel ParseProgrammedLevel(string json, int number, int seed, LivingArcadeHeroState? hero = null,
+        bool limitedEnemyDamage = false)
     {
         var level = ParseLevel(json, number, seed);
         if (level.DurationSeconds != 120 || level.EnemyTypes.Any(e => e.States.Any(s => s.Shield))
@@ -64,6 +69,7 @@ public sealed partial class LivingArcadeGeneration
             throw InvalidContent("Use nonzero horizontalSpeed for sine, zigzag and hunt. Zero makes these motion names inert.");
         if(!LivingArcadePacing.HasContinuousSchedule(level))
             throw InvalidContent("Keep every chronological wave tuple and its companion pack sizes; start within7seconds, continue through112seconds or later, no spawn gap over9seconds. Sparse single-enemy waves or an empty ending are not a complete level.");
+        if (limitedEnemyDamage) return level with { EnemyDamageHitInterval = LivingArcadeLevel.LimitedEnemyDamageHitInterval };
         var referenceFire = LivingArcadeKillability.CreateProfile(hero ?? new(), number);
         foreach (var enemy in level.EnemyTypes)
         {
@@ -290,10 +296,12 @@ public sealed partial class LivingArcadeGeneration
         Do not demand unsupported game features. Assess actual JSON, not the designer's promises.
         Measured probe contains actual three bounded bot trajectories and conservative cost estimates. Bot defeat alone
         is not proof that a human cannot win; do not automatically reject it. RuntimeTruncated means incomplete testing.
-        Judge health by the continuous-hit-before-contact rule: every approaching non-final-boss enemy needs a damaging window
-        from visible appearance before contact. There are no fixed ordinary/active/large HP bands.
+        For ordinary damage levels, every approaching non-final-boss enemy needs a damaging window from visible appearance
+        before contact. On a host-controlled recovery level, only every 100th enemy hit across the entire level applies
+        damage to the hero. Assess its actual danger; do not reject it solely because an approach lacks a frontal hit window.
+        There are no fixed ordinary/active/large HP bands.
         candidateFacts retains raw model health and reports the host's contact-window evidence when available.
-        Use actual spawn budget and guaranteed hits rather than demanding arbitrary low HP. No possible damaging window needs repair.
+        Use actual spawn budget and guaranteed hits rather than demanding arbitrary low HP.
         """ + "\n" + BalanceInstruction;
     private const string ArtistPrompt = """
         You are the visual and chiptune artist of a private arcade game. Return ONLY the requested JSON object:

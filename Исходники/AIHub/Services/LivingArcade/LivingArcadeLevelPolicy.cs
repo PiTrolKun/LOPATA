@@ -33,6 +33,7 @@ public static partial class LivingArcadeLevelPolicy
         LivingArcadeBossArtPolicy.Validate(level.BossArt);
         if (level.BossArt is not null && level.Number % 3 != 0) throw Invalid();
         if (level.SchemaVersion != 1 || level.Number < 1 || !Range(level.DurationSeconds, 30, 300)
+            || level.EnemyDamageHitInterval is not (LivingArcadeLevel.OrdinaryEnemyDamageHitInterval or LivingArcadeLevel.LimitedEnemyDamageHitInterval)
             || !Range(level.CarryFraction, 0, 1) || !Text(level.TitleRu, 100) || !Text(level.TitleEn, 100)
             || level.DescriptionRu is null || level.DescriptionEn is null
             || level.DescriptionRu.Length > 2000 || level.DescriptionEn.Length > 2000
@@ -41,6 +42,7 @@ public static partial class LivingArcadeLevelPolicy
             || level.MiniEvents.Count > 32 || level.MusicNotes is null || level.MusicNotes.Count is < 1 or > 64
             || level.MusicNotes.Any(n => n is < 36 or > 96) || level.Mechanics is null
             || level.Mechanics.Count > 20 || level.Mechanics.Any(x => !Text(x, 180))) throw Invalid();
+        LivingArcadeRoadPolicy.Validate(level);
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var enemy in level.EnemyTypes)
         {
@@ -58,6 +60,7 @@ public static partial class LivingArcadeLevelPolicy
             {
                 if (state is null || !Id(state.Id) || !states.Add(state.Id) || !Range(state.Duration, .2, 20)
                     || !Range(state.ForwardSpeed, 0, 3) || !Range(state.HorizontalSpeed, -.5, .5)
+                    || state.DepthMotion is not (null or "stationary" or "hold_distance" or "close" or "retreat")
                     || !Range(state.ShotInterval, 0, 20) || state.ShotInterval is > 0 and < .4
                     || state.ShotCount is < 1 or > 8 || !Range(state.ShotSpread, 0, 100)
                     || !Range(state.ShotSpeed, .1, .7)
@@ -115,6 +118,7 @@ public static partial class LivingArcadeLevelPolicy
                 || !Range(mini.Strength, .25, 3) || mini.Kind is not ("bonus" or "negative" or "ambush" or "fog" or "meteor")
                 || !LivingArcadePowerups.IsValidKind(mini)
                 || mini.Kind == "ambush" && (mini.EnemyId is null || !ids.Contains(mini.EnemyId))) throw Invalid();
+        LivingArcadeGeneratedCombatPolicy.Validate(level);
     }
 
     public static LivingArcadeHeroState Transfer(LivingArcadeHeroState source, LivingArcadeLevel destination)
@@ -152,7 +156,7 @@ public static partial class LivingArcadeLevelPolicy
         return level;
     }
 
-    private static void RejectDuplicateProperties(JsonElement element)
+    internal static void RejectDuplicateProperties(JsonElement element)
     {
         if (element.ValueKind == JsonValueKind.Object)
         {

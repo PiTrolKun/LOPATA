@@ -18,11 +18,12 @@ public sealed partial class LivingArcadeGameHost
     private bool IsSceneryPrepared => _generatedBackground.IsPrepared || (ViewMode == LivingArcadeViewMode.Perspective
         ? _perspectiveBackground.IsPrepared : _background.IsPrepared);
 
-    public void SetBackgroundScene(int runSeed, int levelNumber, LivingArcadeGeneratedScenery? scenery = null)
+    public void SetBackgroundScene(int runSeed, int levelNumber, LivingArcadeGeneratedScenery? scenery = null,
+        bool preserveViewMode = false)
     {
         _backgroundScene = LivingArcadeSceneryPolicy.Create(runSeed, levelNumber);
         _generatedScenery = scenery;
-        ViewMode = LivingArcadePresentationPolicy.ModeFor(runSeed, levelNumber);
+        if (!preserveViewMode) ViewMode = LivingArcadePresentationPolicy.ModeFor(runSeed, levelNumber);
         _explicitBackgroundScene = true;
         PrepareScenery();
         InvalidateVisual();

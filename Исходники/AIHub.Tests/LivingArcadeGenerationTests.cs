@@ -172,6 +172,64 @@ public sealed class LivingArcadeGenerationTests
     }
 
     [TestMethod]
+    public async Task RejectedLevelArtKeepsAcceptedDesignAfterTwoRepairs()
+    {
+        var level = LivingArcadeLevelPolicy.CreateFirst(3) with { Number = 2, Authored = false };
+        var originalLevel = Json(level);
+        var raw = Json(new { choices = new[] { new {
+            finish_reason = "stop", message = new { content = "{}" } } } });
+        var corrections = new List<string>();
+        var fallbackCalls = 0;
+
+        var result = await LivingArcadeGeneration.ReadContentWithRepairsAsync((correction, _) =>
+        {
+            corrections.Add(correction);
+            Assert.AreEqual(0, fallbackCalls);
+            return Task.FromResult(raw);
+        }, json => LivingArcadeGeneration.ParseArt(json, level), 2, TestContext.CancellationToken, _ =>
+        {
+            fallbackCalls++;
+            return LivingArcadeGeneration.CreateFallbackArt(level);
+        });
+
+        Assert.AreEqual(3, corrections.Count);
+        Assert.AreEqual("", corrections[0]);
+        StringAssert.Contains(corrections[1], "failed validation");
+        StringAssert.Contains(corrections[2], "failed validation");
+        Assert.AreEqual(1, fallbackCalls);
+        var validated = LivingArcadeGeneration.ParseArt(Json(result), level);
+        Assert.AreEqual(level.BackgroundColor, validated.BackgroundColor);
+        CollectionAssert.AreEqual(level.MusicNotes, validated.MusicNotes);
+        CollectionAssert.AreEqual(level.EnemyTypes.Select(enemy => (enemy.Id, enemy.Color, enemy.Shape)).ToArray(),
+            validated.EnemyStyles.Select(style => (style.Id, style.Color, style.Shape)).ToArray());
+        Assert.AreEqual(originalLevel, Json(level));
+    }
+
+    [TestMethod]
+    public async Task LevelArtFallbackDoesNotHideBackendFailure()
+    {
+        var backendFailure = new InvalidDataException("worker response was unavailable");
+        var requests = 0;
+        var fallbackCalls = 0;
+        var error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+            LivingArcadeGeneration.ReadContentWithRepairsAsync((_, _) =>
+            {
+                requests++;
+                return Task.FromException<string>(backendFailure);
+            }, json => json, 2, TestContext.CancellationToken, _ =>
+            {
+                fallbackCalls++;
+                return "fallback";
+            }));
+
+        Assert.AreSame(backendFailure, error);
+        Assert.AreEqual(1, requests);
+        Assert.AreEqual(0, fallbackCalls);
+    }
+
+    public TestContext TestContext { get; set; } = null!;
+
+    [TestMethod]
     public void BothPinnedModelsHaveExactMonolithicFileHashesAndDistinctLicenses()
     {
         var cards = LivingArcadeModels.CreateCards(Path.GetTempPath());

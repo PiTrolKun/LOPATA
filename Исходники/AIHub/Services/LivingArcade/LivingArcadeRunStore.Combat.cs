@@ -28,12 +28,12 @@ public sealed partial class LivingArcadeRunStore
         return baseline with
         {
             TotalKills = Math.Max(stored.TotalKills, incoming.TotalKills),
-            WeaponKind = incoming.WeaponKind,
+            WeaponKind = incoming.WeaponKind, GeneratedWeapon = incoming.GeneratedWeapon,
             Companions = incoming.Companions.Where(c => c.Health > 0).Select(c => c with { }).ToList()
         };
     }
 
     private static bool SameCombatProgress(LivingArcadeHeroState left, LivingArcadeHeroState right) =>
         left.TotalKills == right.TotalKills && left.WeaponKind == right.WeaponKind
-        && left.Companions.SequenceEqual(right.Companions);
+        && left.GeneratedWeapon == right.GeneratedWeapon && left.Companions.SequenceEqual(right.Companions);
 }

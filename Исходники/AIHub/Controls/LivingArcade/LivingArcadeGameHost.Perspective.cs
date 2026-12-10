@@ -9,6 +9,9 @@ namespace AIHub.Controls.LivingArcade;
 
 public sealed partial class LivingArcadeGameHost
 {
+    // The shovel figure runs from -40 at the top to 27 at the feet, including their strokes.
+    private const double HeroFigureHeight = 70;
+    private const double MinimumEnemyHeightRatio = .70;
     private readonly List<SceneActor> _sceneActors = new(256);
     private readonly record struct SceneActor(int Kind, LivingArcadeEntityView? Entity, double Y, int Order);
     private sealed class SceneActorOrder : IComparer<SceneActor>
@@ -23,6 +26,9 @@ public sealed partial class LivingArcadeGameHost
             : new LivingArcadeProjection(true, left, width, height).Project(x, y);
     private double DepthScale(double y) => new LivingArcadeProjection(
         ViewMode == LivingArcadeViewMode.Perspective, 0, 1, 1).ScaleAt(y);
+
+    private double PlayerDisplayScale(double y, double width, double height) =>
+        Math.Clamp(Math.Min(width / 640, height / 600), .55, 2) * DepthScale(y);
 
     private void DrawProjectedShield(DrawingContext dc, LivingArcadeEntityView entity,
         double left, double width, double height, double radius)
@@ -49,10 +55,11 @@ public sealed partial class LivingArcadeGameHost
 
     private void DrawSceneActors(DrawingContext dc, LivingArcadeSnapshot snapshot, double left, double width, double height)
     {
+        var enemyMinimum = PlayerDisplayScale(snapshot.PlayerY, width, height) * HeroFigureHeight * MinimumEnemyHeightRatio;
         if (ViewMode == LivingArcadeViewMode.TopDown)
         {
-            foreach (var entity in snapshot.Pickups) DrawEntity(dc, entity, left, width, height, true);
-            foreach (var entity in snapshot.Enemies) DrawEntity(dc, entity, left, width, height, false);
+            foreach (var entity in snapshot.Pickups) DrawEntity(dc, entity, left, width, height, true, 0);
+            foreach (var entity in snapshot.Enemies) DrawEntity(dc, entity, left, width, height, false, enemyMinimum);
             foreach (var companion in snapshot.Companions) DrawCompanion(dc, companion, left, width, height);
             DrawSceneFog(dc, snapshot, left, width, height);
             DrawPlayer(dc, snapshot, left, width, height);
@@ -70,7 +77,7 @@ public sealed partial class LivingArcadeGameHost
         {
             if (actor.Kind == 3) DrawPlayer(dc, snapshot, left, width, height);
             else if (actor.Kind == 2) DrawCompanion(dc, actor.Entity!, left, width, height);
-            else DrawEntity(dc, actor.Entity!, left, width, height, actor.Kind == 0);
+            else DrawEntity(dc, actor.Entity!, left, width, height, actor.Kind == 0, enemyMinimum);
         }
         _sceneActors.Clear();
         DrawSceneFog(dc, snapshot, left, width, height);
@@ -93,7 +100,7 @@ public sealed partial class LivingArcadeGameHost
     private void DrawPlayer(DrawingContext dc, LivingArcadeSnapshot snapshot, double left, double width, double height)
     {
         var player = ProjectWorld(snapshot.PlayerX, snapshot.PlayerY, left, width, height);
-        var scale = Math.Clamp(Math.Min(width / 640, height / 600), .55, 2) * DepthScale(snapshot.PlayerY);
+        var scale = PlayerDisplayScale(snapshot.PlayerY, width, height);
         if (snapshot.SuperFlash > 0)
         {
             var strength = Math.Clamp(snapshot.SuperFlash, 0, 1);

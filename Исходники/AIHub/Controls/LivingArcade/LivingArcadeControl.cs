@@ -33,6 +33,7 @@ public sealed partial class LivingArcadeControl : UserControl, IDisposable
     private LivingArcadeSimulation? _simulation;
     private string? _runId;
     private string? _shownOperationId;
+    private string? _deferredPreparationRunId;
     private bool _playing, _paused, _transitioning, _disposed;
     private bool _generating, _warming, _ready;
     private double _musicVolume = .18, _effectsVolume = .55;
@@ -119,6 +120,7 @@ public sealed partial class LivingArcadeControl : UserControl, IDisposable
     {
         if (_disposed) return;
         _shownOperationId = state.Id;
+        if (BackgroundOperationController.IsRetiredArcadeValidationFailure(state)) _ready = true;
         if (!_playing) ShowMenuCore(false);
         _status.Text = _l(state.Phase is BackgroundOperationPhase.Running or BackgroundOperationPhase.Pausing
             ? "Arcade.Busy" : "Arcade.PausedGeneration");
@@ -146,6 +148,7 @@ public sealed partial class LivingArcadeControl : UserControl, IDisposable
         catch (OperationCanceledException) { OnGenerationStatus("Arcade.PausedGeneration"); }
         catch (Exception error) { ShowError(error); }
         finally { _generating = false; }
+        TryStartDeferredPreparation();
         if (succeeded && !_disposed && _pendingStartId is { } pending) StartRun(pending);
     }
 
@@ -154,22 +157,40 @@ public sealed partial class LivingArcadeControl : UserControl, IDisposable
         if (_generating || _runId is null || _disposed) return;
         _generating = true;
         var id = _runId;
+        _deferredPreparationRunId = null;
         int? levelNumber = null;
         var succeeded = false;
         try {
             levelNumber = _store.Load(id)?.CurrentLevel;
+            StopGameDojo();
+            await _gameDojoRetirement;
             await _generation.PrepareAheadAsync(_store, id, _paths, _language(), token ?? _lifetime, restored);
             succeeded = true;
         }
         catch (OperationCanceledException) { OnGenerationStatus("Arcade.PausedGeneration"); }
-        catch (Exception error) { ShowError(error); }
+        catch (InvalidOperationException error) when (error.Message == BackgroundOperationController.PendingWorkConflict
+            && restored is null && _playing && _runId == id)
+        {
+            _deferredPreparationRunId = id;
+            OnGenerationStatus("Arcade.Busy");
+        }
+        catch (Exception error) { if (_runId == id) ShowError(error); }
         finally { _generating = false; }
+        TryStartDeferredPreparation();
         try {
             if (succeeded && _pendingStartId is { } pending && !_disposed) StartRun(pending);
             else if (succeeded && _playing && !_disposed && (_runId != id || _store.Load(id)?.CurrentLevel != levelNumber))
                 _ = PrepareAheadAsync();
         }
         catch (Exception error) { ShowError(error); }
+    }
+
+    private void TryStartDeferredPreparation()
+    {
+        if (_disposed || !_playing || !IsVisible || _transitioning || _generating
+            || _deferredPreparationRunId is not { } id || _runId != id
+            || ApplicationBackgroundOperations.Current?.CanStartArcadePreparation(id) != true) return;
+        _ = PrepareAheadAsync();
     }
 
     private void OnGenerationStatus(string key) => Dispatcher.InvokeAsync(() =>
@@ -185,12 +206,17 @@ public sealed partial class LivingArcadeControl : UserControl, IDisposable
         try
         {
             var run = _store.Load(id);
+            if (run is { PendingHero: not null } waiting && _simulation.IsInExtension
+                && waiting.CurrentLevel == _simulation.LevelDefinition.Number
+                && waiting.Levels.ContainsKey(waiting.CurrentLevel + 1))
+                _readySuccessor = true;
             if (run is null || run.CurrentLevel != _simulation.Snapshot.GameLevel
                 || !run.Levels.TryGetValue(run.CurrentLevel, out var level)) return;
             // Only replace the temporary decoration; never restart the battle when the artist finishes.
             if (!host.HasGeneratedScenery && level.Scenery is not null)
             {
-                host.SetBackgroundScene(run.Seed, run.CurrentLevel, level.Scenery);
+                host.SetBackgroundScene(level.Authored && run.CurrentLevel == 1 ? level.Seed : run.Seed,
+                    run.CurrentLevel, level.Scenery, preserveViewMode: true);
                 if (_body.Content is Grid surface)
                     surface.Background = new System.Windows.Media.SolidColorBrush(
                         (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(host.BackgroundColor));
@@ -208,8 +234,10 @@ public sealed partial class LivingArcadeControl : UserControl, IDisposable
         Dispatcher.InvokeAsync(() =>
         {
             if (_disposed) return;
-            var key = error.Message.StartsWith("Arcade.", StringComparison.Ordinal) || error.Message.StartsWith("LivingArcade.", StringComparison.Ordinal)
-                ? error.Message : "Arcade.Failed";
+            var message = error.Message;
+            var key = BackgroundWorkNotice.IsConflict(message) ? "Arcade.Busy"
+                : message.StartsWith("Arcade.", StringComparison.Ordinal) || message.StartsWith("LivingArcade.", StringComparison.Ordinal)
+                    ? message : "Arcade.Failed";
             _status.Text = _l(key);
         });
     }
@@ -224,7 +252,9 @@ public sealed partial class LivingArcadeControl : UserControl, IDisposable
     public void SuspendForNavigation()
     {
         SaveExperience();
+        StopGameDojo();
         _pendingStartId = null;
+        _deferredPreparationRunId = null;
         _host?.Stop();
         _host?.Audio.Pause();
         if (_playing) _paused = true;
@@ -236,6 +266,7 @@ public sealed partial class LivingArcadeControl : UserControl, IDisposable
         if (_disposed) return;
         SaveExperience();
         _disposed = true;
+        StopGameDojo();
         _generation.StatusChanged -= OnGenerationStatus;
         _generation.RunUpdated -= OnRunUpdated;
         DetachPreparationObserver();

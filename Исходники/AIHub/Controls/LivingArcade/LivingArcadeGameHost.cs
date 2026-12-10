@@ -84,13 +84,16 @@ public sealed partial class LivingArcadeGameHost : FrameworkElement, IDisposable
     public void SetSimulation(LivingArcadeSimulation? simulation)
     {
         Stop();
+        _stageBannerSeconds = 0;
+        _roadScrollOffset = 0;
         if (simulation is not null) PrepareSprites(simulation);
         else _sprites.Clear();
-        if (_simulation is not null) _simulation.Sound -= Audio.Play;
+        if (_simulation is not null) { _simulation.Sound -= Audio.Play; _simulation.WeaponSound -= Audio.PlayWeaponVoice; }
         _simulation = simulation;
         if (_simulation is not null)
         {
             _simulation.Sound += Audio.Play;
+            _simulation.WeaponSound += Audio.PlayWeaponVoice;
             _lastHealth = _simulation.Snapshot.Health;
             PrepareScenery();
         }
@@ -167,6 +170,7 @@ public sealed partial class LivingArcadeGameHost : FrameworkElement, IDisposable
             var snapshot = _simulation.Snapshot;
             if (snapshot.Health < _lastHealth) _hitFlash = .20;
             _lastHealth = snapshot.Health; _hitFlash = Math.Max(0, _hitFlash - seconds);
+            _stageBannerSeconds = Math.Max(0, _stageBannerSeconds - seconds);
             Audio.Update(); InvalidateVisual(); FrameAdvanced?.Invoke(snapshot);
             if (snapshot.IsComplete || snapshot.IsDefeated) Stop();
         }
@@ -182,7 +186,12 @@ public sealed partial class LivingArcadeGameHost : FrameworkElement, IDisposable
     {
         base.OnRender(context);
         if (_released || _graphicsReleased || _renderFailed || ActualWidth < 1 || ActualHeight < 1) return;
-        try { Draw(context, Snapshot); }
+        try
+        {
+            var snapshot = Snapshot;
+            Draw(context, snapshot);
+            if (snapshot is not null) DrawBattleFeedback(context, snapshot);
+        }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             _renderFailed = true;
@@ -191,7 +200,7 @@ public sealed partial class LivingArcadeGameHost : FrameworkElement, IDisposable
         }
     }
 
-    private void Draw(DrawingContext dc, LivingArcadeSnapshot? snapshot)
+    private void Draw(DrawingContext dc, LivingArcadeSnapshot? snapshot, bool shakeCamera = true)
     {
         var width = ActualWidth; var viewportHeight = ActualHeight;
         Fill(dc, 0, 0, width, viewportHeight, BackgroundColor);
@@ -202,16 +211,22 @@ public sealed partial class LivingArcadeGameHost : FrameworkElement, IDisposable
         var left = (width - roadWidth) / 2;
         dc.PushTransform(new TranslateTransform(0, (viewportHeight - height) / 2));
         dc.PushClip(new RectangleGeometry(new Rect(0, 0, width, height)));
+        var shake = shakeCamera ? CameraShake(snapshot, roadWidth) : default;
+        dc.PushTransform(new TranslateTransform(shake.X, shake.Y));
+        var roadProgress = _roadScrollOffset + snapshot.Progress;
         if (_generatedBackground.IsPrepared)
-            _generatedBackground.Draw(dc, width, height, left, roadWidth, snapshot.Progress,
+            _generatedBackground.Draw(dc, width, height, left, roadWidth, roadProgress,
                 ViewMode == LivingArcadeViewMode.Perspective);
         else if (ViewMode == LivingArcadeViewMode.Perspective)
-            _perspectiveBackground.Draw(dc, width, height, left, roadWidth, snapshot.Progress);
-        else _background.Draw(dc, width, height, left, roadWidth, snapshot.Progress);
+            _perspectiveBackground.Draw(dc, width, height, left, roadWidth, roadProgress);
+        else _background.Draw(dc, width, height, left, roadWidth, roadProgress);
+        DrawRoadHazards(dc, snapshot, left, roadWidth, height);
         DrawSceneActors(dc, snapshot, left, roadWidth, height);
         // Projectiles are foreground objects: the first shot must not disappear behind its own hero sprite.
         foreach (var shot in snapshot.Shots)
             DrawProjectile(dc, shot, left, roadWidth, height);
+        DrawExplosions(dc, snapshot, left, roadWidth, height);
+        dc.Pop();
         if (snapshot.ActiveEffect.Length != 0 && snapshot.EffectSeconds > 0)
             Fill(dc, left, height - 4, roadWidth, 4, snapshot.ActiveEffect.Contains("slow", StringComparison.OrdinalIgnoreCase) ? "#50AAF5" : "#EEB54A");
         if (_hitFlash > 0)
@@ -223,12 +238,26 @@ public sealed partial class LivingArcadeGameHost : FrameworkElement, IDisposable
         dc.Pop(); dc.Pop();
     }
 
-    private void DrawEntity(DrawingContext dc, LivingArcadeEntityView entity, double left, double width, double height, bool pickup)
+    private void DrawEntity(DrawingContext dc, LivingArcadeEntityView entity, double left, double width, double height,
+        bool pickup, double enemyMinimum)
     {
         if (entity.Y is < -.2 or > 1.2) return;
         var center = ProjectWorld(entity.X, entity.Y, left, width, height);
         var depth = DepthScale(entity.Y);
         var radius = Math.Max(ViewMode == LivingArcadeViewMode.Perspective ? 4 : 7, entity.Radius * width * depth);
+        var visual = entity.Visual is { } candidate && _sprites.IsPrepared(candidate) ? candidate : null;
+        var bodyRadius = radius;
+        var drawBodyArt = true;
+        if (!pickup)
+        {
+            var artHeight = _sprites.MinimumBodyHeightRatio(visual);
+            // Transparent or nearly empty art cannot be grown without displacing its body from the anchor.
+            drawBodyArt = artHeight >= .10;
+            var bodyHeight = drawBodyArt ? artHeight
+                : LivingArcadeSpriteRenderer.ProceduralHeightRatio(visual, entity.Shape);
+            radius = Math.Max(radius, enemyMinimum / 2);
+            bodyRadius = Math.Max(bodyRadius, enemyMinimum / (2 * bodyHeight));
+        }
         var color = entity.Flash > 0 ? "#FFFFFF" : entity.Color;
         dc.PushOpacity(.27);
         if (ViewMode == LivingArcadeViewMode.Perspective)
@@ -242,21 +271,22 @@ public sealed partial class LivingArcadeGameHost : FrameworkElement, IDisposable
             Line(dc, center + new Vector(0, radius * 1.3), center + new Vector(0, radius * 3.2), 2, "#FFB34D");
         }
         dc.PushTransform(new TranslateTransform(center.X, center.Y));
-        dc.PushTransform(LivingArcadeSpriteRenderer.AnimationTransform(entity.Visual, entity.Age, radius));
-        var illustrated = _sprites.DrawBody(dc, entity.Visual, entity.Age, radius, entity.Flash > 0);
-        if (!illustrated) DrawProceduralBody(dc, entity.Shape, radius, color);
+        dc.PushTransform(LivingArcadeSpriteRenderer.AnimationTransform(visual, entity.Age, bodyRadius));
+        var illustrated = drawBodyArt && _sprites.DrawBody(dc, visual, entity.Age, bodyRadius, entity.Flash > 0);
+        if (!illustrated) DrawProceduralBody(dc, entity.Shape, bodyRadius, color);
         if (pickup)
         {
             DrawPickupGlyph(dc, entity.Id, radius);
         }
         else if (!illustrated)
         {
-            Disc(dc, new(-radius * .3, -radius * .18), Math.Max(2, radius * .16), "#121724");
-            Disc(dc, new(radius * .3, -radius * .18), Math.Max(2, radius * .16), "#121724");
+            Disc(dc, new(-bodyRadius * .3, -bodyRadius * .18), Math.Max(2, bodyRadius * .16), "#121724");
+            Disc(dc, new(bodyRadius * .3, -bodyRadius * .18), Math.Max(2, bodyRadius * .16), "#121724");
         }
-        _sprites.DrawLayers(dc, entity.Visual, entity.Age, radius, entity.Flash > 0);
-        _sprites.DrawDecoration(dc, entity.Visual, radius, entity.Flash > 0);
+        _sprites.DrawLayers(dc, visual, entity.Age, bodyRadius, entity.Flash > 0);
+        _sprites.DrawDecoration(dc, visual, bodyRadius, entity.Flash > 0);
         dc.Pop(); dc.Pop();
+        if (entity.Courier) DrawCourierTag(dc, center, radius);
         if (entity.IsBoss) dc.DrawEllipse(null, new Pen(Brush(entity.BossPhase == 3 ? "#FF757F" : "#FFB34D"),
             Math.Max(2, radius * .035)), center, radius * 1.08, radius * 1.08);
         if (entity.ShieldMode == "full") dc.DrawEllipse(null,
@@ -353,7 +383,7 @@ public sealed partial class LivingArcadeGameHost : FrameworkElement, IDisposable
         if (_released) return;
         _released = true; Stop();
         _source?.RemoveHook(_keyboardHook); _source = null;
-        if (_simulation is not null) _simulation.Sound -= Audio.Play;
+        if (_simulation is not null) { _simulation.Sound -= Audio.Play; _simulation.WeaponSound -= Audio.PlayWeaponVoice; }
         _simulation = null; Audio.Dispose(); _colors.Clear(); _sprites.Clear(); ClearScenery();
     }
     private static bool Down(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;

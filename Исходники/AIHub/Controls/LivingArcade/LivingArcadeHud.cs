@@ -10,11 +10,11 @@ internal static class LivingArcadeHud
     internal static string TimedEffect(Func<string, string> localize, string kind, double seconds) =>
         Name(localize, kind) + $" {Math.Ceiling(seconds):0} {localize("Arcade.SecondsShort")}";
 
-    internal static string Pickup(Func<string, string> localize, LivingArcadeBonusFeedback bonus)
+    internal static string Pickup(Func<string, string> localize, LivingArcadeBonusFeedback bonus, string language = "ru")
     {
-        var name = Name(localize, bonus.Kind);
+        var name = PickupName(localize, bonus, language);
         var prefix = localize(bonus.IsNegative ? "Arcade.Bonus.Negative" : "Arcade.Bonus.Picked");
-        if (bonus.IsNegative) return prefix + " " + TimedEffect(localize, bonus.Kind, bonus.DurationSeconds);
+        if (bonus.IsNegative) return prefix + " " + name + $" {Math.Ceiling(bonus.DurationSeconds):0} {localize("Arcade.SecondsShort")}";
         var changes = new List<string>();
         if (bonus.DamageGain > 0) changes.Add(string.Format(localize("Arcade.Bonus.Damage"), bonus.DamageGain));
         if (bonus.FireRateGain > 0) changes.Add(string.Format(localize("Arcade.Bonus.FireRate"), bonus.FireRateGain));
@@ -24,11 +24,22 @@ internal static class LivingArcadeHud
         if (bonus.TimeScopeChanged) changes.Add(localize("Arcade.Bonus.TimeScope"));
         if (bonus.DurationSeconds > 0) changes.Add($"{bonus.DurationSeconds:0} {localize("Arcade.SecondsShort")}");
         if (bonus.Kind is "weapon" or "cadence" or "vitality") changes.Add(localize("Arcade.Bonus.Permanent"));
-        if (bonus.Kind is "weapon_pistol" or "weapon_shotgun" or "weapon_smg") changes.Add(localize("Arcade.Weapon.UntilReplaced"));
-        if (bonus.Kind == "helper") changes.Add(localize(bonus.CompanionAdded ? "Arcade.Companion.OneLife" : "Arcade.Bonus.Maximum"));
+        if (bonus.Kind is "weapon_pistol" or "weapon_shotgun" or "weapon_smg" or "generated_weapon") changes.Add(localize("Arcade.Weapon.UntilReplaced"));
+        if (bonus.Kind is "helper" or "chaotic_helper") changes.Add(localize(bonus.CompanionAdded ? "Arcade.Companion.OneLife" : "Arcade.Bonus.Maximum"));
         return prefix + " " + (name.Length > 0 ? name + ": " : "")
             + (changes.Count > 0 ? string.Join(", ", changes) : localize("Arcade.Bonus.Maximum"));
     }
+
+    internal static string PickupLabel(Func<string, string> localize, LivingArcadeBonusFeedback bonus, string language)
+    {
+        var name = PickupName(localize, bonus, language);
+        if (bonus.HealthRestored > 0) return name + " · " + string.Format(localize("Arcade.Bonus.Health"), bonus.HealthRestored);
+        return bonus.Kind == "repair" ? name + " · " + localize("Arcade.Bonus.FullHealth") : name;
+    }
+
+    private static string PickupName(Func<string, string> localize, LivingArcadeBonusFeedback bonus, string language) =>
+        (language.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? bonus.GeneratedNameEn : bonus.GeneratedNameRu)
+        ?? Name(localize, bonus.Kind);
 
     internal static string Weapon(Func<string, string> localize, string kind, double seconds)
     {
@@ -68,7 +79,7 @@ internal static class LivingArcadeHud
     {
         "power" or "rapid" or "spread" or "shield" or "repair" or "weapon" or "cadence" or "vitality" or "time_scope"
             or "jam" or "drag" or "fragile" or "weapon_pistol" or "weapon_shotgun" or "weapon_smg"
-            or "weapon_laser" or "weapon_rocket" or "helper" => localize("Arcade.Powerup." + kind),
+            or "weapon_laser" or "weapon_rocket" or "helper" or "chaotic_helper" => localize("Arcade.Powerup." + kind),
         _ => ""
     };
 }

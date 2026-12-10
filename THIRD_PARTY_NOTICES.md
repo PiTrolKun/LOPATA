@@ -1,3 +1,8 @@
+## 2026-12-10 — Living Arcade / GameDojo-4B
+
+Living Arcade uses LOPATA's existing local llama.cpp runtime for tactical decisions. LOPATA downloads the pinned GGUF and vision projector directly from Hugging Face at the user's request and verifies their sizes and SHA-256 digests. The upstream model card leaves the weight license unspecified. The separate benchmark code has a non-commercial research license and is not included. Installers, engine sets and file updates do not contain the model weights or projector.
+[Benchmark license](https://raw.githubusercontent.com/THUSI-Lab/GameDojo/main/LICENSE) · [Model card](https://huggingface.co/THUSI-Lab/GameDojo-4B) · [Quantized files](https://huggingface.co/mradermacher/GameDojo-4B-GGUF) · [Packaged notice](Исходники/AIHub/Licenses/texts/living-arcade-gamedojo-weights-NOTICE.txt)
+
 ## 2026-12-07 — Optional CPU temperature sensor
 
 LibreHardwareMonitorLib 0.9.6 is used by the Windows CPU sensor service.

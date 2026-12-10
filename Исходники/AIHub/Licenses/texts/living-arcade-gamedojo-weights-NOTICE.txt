@@ -1,0 +1,20 @@
+GameDojo-4B model weights
+Reviewed 2026-12-10
+
+The original model card and the GGUF quantization card do not declare a
+license for the weights. This notice does not grant permission to use,
+redistribute or commercially exploit the weights. The GameDojo benchmark
+code is published under separate terms and is not included in this download.
+
+The application downloads the selected GGUF and vision projector from
+Hugging Face on request. The LOPATA installer and update packages do not
+include these weights.
+
+Original model by THUSI-Lab
+https://huggingface.co/THUSI-Lab/GameDojo-4B
+
+GGUF quantization by mradermacher
+https://huggingface.co/mradermacher/GameDojo-4B-GGUF/tree/50605a4623711c45d823dae092fcea43b09546ce
+
+Separate benchmark code terms
+https://github.com/THUSI-Lab/GameDojo/blob/main/LICENSE

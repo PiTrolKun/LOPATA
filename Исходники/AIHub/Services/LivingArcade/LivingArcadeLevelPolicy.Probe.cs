@@ -80,7 +80,12 @@ public static partial class LivingArcadeLevelPolicy
             while (reachable.Add(next))
             {
                 var state = enemy.States.Single(s => s.Id == next);
-                rate = Math.Max(rate, state.ShotInterval == 0 ? 0 : state.ShotCount / state.ShotInterval);
+                if (state.ShotInterval > 0)
+                {
+                    var interval = Math.Max(state.ShotInterval, enemy.Weapon?.ShotSeconds ?? 0);
+                    var pellets = enemy.Weapon?.Pellets ?? state.ShotCount;
+                    rate = Math.Max(rate, pellets / interval);
+                }
                 next = state.NextState;
             }
             if (enemy.DeathSpawnCount == 0) return (1, rate);

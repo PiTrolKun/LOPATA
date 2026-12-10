@@ -168,13 +168,18 @@ internal static class H3MontageRunner
             ? JsonNode.Parse(await File.ReadAllTextAsync(path, token)) as JsonObject
                 ?? throw new InvalidDataException(SongClipMontageProtocol.Mismatch)
             : null;
-        bool MatchesPrevious() => previous is not null && (JsonNode.DeepEquals(previous, payload)
-            || allowPreviousDeno && MatchesPreviousDeno(previous, payload, turbo));
+        var hasOutput = previous is not null && HasMontageOutput(job);
+        var relocated = previous is not null && !hasOutput
+            ? await TryRelocateVideoToolsAsync(previous, payload, token)
+            : null;
+        var comparable = relocated ?? previous;
+        bool MatchesPrevious() => comparable is not null && (JsonNode.DeepEquals(comparable, payload)
+            || allowPreviousDeno && MatchesPreviousDeno(comparable, payload, turbo));
 
         payload["montagePlan"] = JsonSerializer.SerializeToNode(plan);
         var matchesOriginal = MatchesPrevious();
         // The worker binds started scenes and receipts to the saved request.
-        if (matchesOriginal && HasMontageOutput(job)) return plan;
+        if (matchesOriginal && hasOutput) return plan;
 
         analysis ??= await ReadAnalysisAsync(Path.Combine(job, "montage-analysis.json"), token);
         if (plan.Shots.Length != analysis.Slots.Length) throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
@@ -186,17 +191,48 @@ internal static class H3MontageRunner
         var exact = plan with { Shots = shots };
         payload["montagePlan"] = JsonSerializer.SerializeToNode(exact);
 
-        if (previous is not null)
+        if (comparable is not null)
         {
-            if (MatchesPrevious()) return exact;
-            if (!matchesOriginal || HasMontageOutput(job)) throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
-            // Older pending jobs may have saved a rounded request before the worker failed its timing check.
-            previous["montagePlan"] = payload["montagePlan"]!.DeepClone();
-            payload = previous;
+            var matchesExact = MatchesPrevious();
+            if (matchesExact && relocated is null) return exact;
+            if ((!matchesExact && !matchesOriginal) || HasMontageOutput(job))
+                throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+            comparable["montagePlan"] = payload["montagePlan"]!.DeepClone();
+            payload = comparable;
         }
         token.ThrowIfCancellationRequested();
         SongClipStore.Atomic(path, payload);
         return exact;
+    }
+
+    private static async Task<JsonObject?> TryRelocateVideoToolsAsync(JsonObject previous, JsonObject payload,
+        CancellationToken token)
+    {
+        JsonObject? relocated = null;
+        foreach (var name in new[] { "ffmpeg", "ffprobe" })
+        {
+            if (JsonNode.DeepEquals(previous[name], payload[name])) continue;
+            if (previous[name] is not JsonValue oldValue || !oldValue.TryGetValue<string>(out var oldPath)
+                || payload[name] is not JsonValue currentValue || !currentValue.TryGetValue<string>(out var currentPath)
+                || string.IsNullOrEmpty(oldPath) || string.IsNullOrEmpty(currentPath))
+                return null;
+            try
+            {
+                // Both paths describe the bundled tool. Only the current, already audited copy will run.
+                if (!Path.IsPathFullyQualified(oldPath) || Path.GetPathRoot(oldPath)?.Length != 3
+                    || !string.Equals(Path.GetFileName(oldPath), name + ".exe", StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(Path.GetFileName(Path.GetDirectoryName(oldPath)), "VideoEditorRuntime", StringComparison.OrdinalIgnoreCase)
+                    || await H3MontageBinding.HashAsync(oldPath, token) != await H3MontageBinding.HashAsync(currentPath, token))
+                    return null;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                return null;
+            }
+            relocated ??= (JsonObject)previous.DeepClone();
+            relocated[name] = currentPath;
+        }
+        return relocated;
     }
 
     private static bool HasMontageOutput(string job) =>

@@ -238,6 +238,7 @@ public sealed class LivingArcadeRunStoreTests
     public void CompletedWaitingRunAndFirstEventsSurviveRestartWithoutChangingAuthoredCore()
     {
         var store = new LivingArcadeRunStore(_root); var run = store.Create("Run", 4);
+        store.Update(run.Id, saved => saved.FirstEventsPrepared = false);
         Assert.IsTrue(store.TrySaveFirstMiniEvents(run.Id, [new() { At = 20, Kind = "fog" }]));
         Assert.IsFalse(store.TrySaveFirstMiniEvents(run.Id, [new() { At = 25 }]));
         store.CompleteLevel(run.Id, new(), new() { IsComplete = true, Progress = 120 });

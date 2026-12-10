@@ -3,7 +3,7 @@ using System.Reflection;
 
 namespace AIHub.Models;
 
-public sealed record LivingArcadeHeroState
+public sealed partial record LivingArcadeHeroState
 {
     public int PowerupBalanceVersion { get; set; }
     public long TotalKills { get; set; }
@@ -17,7 +17,7 @@ public sealed record LivingArcadeHeroState
     public LivingArcadeActiveReward? ActiveBossReward { get; set; }
 }
 
-public sealed record LivingArcadeEnemyState
+public sealed partial record LivingArcadeEnemyState
 {
     [JsonRequired]
     public string Id { get; set; } = "advance";
@@ -42,7 +42,7 @@ public sealed record LivingArcadeEnemyState
     public double ShotReturnAfterSeconds { get; set; }
 }
 
-public sealed record LivingArcadeEnemyDefinition
+public sealed partial record LivingArcadeEnemyDefinition
 {
     [JsonRequired]
     public string Id { get; set; } = "scout";
@@ -88,8 +88,23 @@ public sealed record LivingArcadeModelCredit(string Role, string ModelId, string
 public sealed record LivingArcadeAssetCredit(string AssetId,string LibraryRevision,string PackId,string Author,
     string License,string SourceUrl,List<LivingArcadeModelCredit> Models);
 
-public sealed record LivingArcadeLevel
+public sealed partial record LivingArcadeLevel
 {
+    public const int OrdinaryEnemyDamageHitInterval = 1;
+    public const int LimitedEnemyDamageHitInterval = 100;
+
+    [JsonIgnore]
+    public int EnemyDamageHitInterval { get; set; } = OrdinaryEnemyDamageHitInterval;
+
+    // Omit the ordinary rule in saved levels so existing saves keep their original wire format.
+    [JsonInclude, JsonPropertyName("enemyDamageHitInterval")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal int? SavedEnemyDamageHitInterval
+    {
+        get => EnemyDamageHitInterval == OrdinaryEnemyDamageHitInterval ? null : EnemyDamageHitInterval;
+        private set => EnemyDamageHitInterval = value ?? OrdinaryEnemyDamageHitInterval;
+    }
+
     public List<LivingArcadeAssetCredit> AssetCredits { get; set; } = [];
     [JsonRequired]
     public int SchemaVersion { get; set; } = 1;
@@ -173,6 +188,8 @@ public sealed record LivingArcadeRun
     public string Penalty { get; set; } = "";
     public LivingArcadeHeroState EntryState { get; set; } = new();
     public LivingArcadeHeroState? PendingHero { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? PendingPreparationRecoveryLevel { get; set; }
     public Dictionary<int, LivingArcadeBossReward> BossRewards { get; set; } = [];
     public int? PendingBossRewardLevel { get; set; }
     public bool FirstEventsPrepared { get; set; }
@@ -190,7 +207,7 @@ public sealed record LivingArcadeRun
 public readonly record struct LivingArcadeInput(bool Left = false, bool Right = false,
     bool SpeedUp = false, bool SlowDown = false, bool Super = false);
 
-public sealed record LivingArcadeEntityView(string Id, double X, double Y, double Radius,
+public sealed partial record LivingArcadeEntityView(string Id, double X, double Y, double Radius,
     string Color, string Shape, double HealthFraction = 1, bool Hostile = true, double Flash = 0,
     LivingArcadeVisual? Visual = null, double Age = 0, bool Telegraph = false,
     string ShieldMode = "off", double WeakSpotAngleDegrees = 180, double WeakSpotWidthDegrees = 90,
@@ -210,9 +227,11 @@ public sealed record LivingArcadeBonusFeedback(double DamageGain, double FireRat
     public double MaxHealthGain { get; init; }
     public bool IsNegative { get; init; }
     public bool CompanionAdded { get; init; }
+    public string? GeneratedNameRu { get; init; }
+    public string? GeneratedNameEn { get; init; }
 }
 
-public sealed record LivingArcadeSnapshot
+public sealed partial record LivingArcadeSnapshot
 {
     public double PlayerX { get; init; } = .5;
     public double PlayerY { get; init; } = .86;

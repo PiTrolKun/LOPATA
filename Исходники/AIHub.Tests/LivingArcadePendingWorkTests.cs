@@ -91,6 +91,75 @@ public sealed class LivingArcadePendingWorkTests
     }
 
     [TestMethod]
+    [DataRow(LivingArcadeGeneration.Kind)]
+    [DataRow(LivingArcadeGeneration.FirstEventsKind)]
+    public async Task AnotherRunPreparesWhileRetiredValidationFailureKeepsItsCheckpoint(string incomingKind)
+    {
+        var old = Work(LivingArcadeGeneration.Kind, Guid.NewGuid().ToString("N")) with
+        { RequiresDecision = true, Detail = nameof(InvalidDataException) };
+        var controller = Reload(old);
+        var next = Work(incomingKind, Guid.NewGuid().ToString("N"));
+
+        Assert.IsTrue(controller.CanStartArcadePreparation(next.Project!));
+        Assert.AreEqual(31, await controller.RunAsync(next, _ => Task.FromResult(31), () => Task.CompletedTask, default));
+
+        var pending = controller.PendingOperations.Single();
+        Assert.AreEqual(old.Id, pending.Id);
+        Assert.AreEqual(BackgroundOperationPhase.Waiting, pending.Phase);
+        Assert.IsTrue(pending.RequiresDecision);
+        Assert.IsTrue(JsonElement.DeepEquals(old.Checkpoint!.Value, pending.Checkpoint!.Value));
+        Assert.IsTrue(JsonElement.DeepEquals(old.Input, pending.Input));
+    }
+
+    [TestMethod]
+    [DataRow(LivingArcadeGeneration.Kind, nameof(InvalidDataException), true, LivingArcadeGeneration.Kind)]
+    [DataRow(LivingArcadeGeneration.Kind, nameof(InvalidDataException), false, "test.foreign")]
+    [DataRow("test.foreign", nameof(InvalidDataException), false, LivingArcadeGeneration.Kind)]
+    [DataRow(LivingArcadeGeneration.Kind, nameof(TimeoutException), false, LivingArcadeGeneration.Kind)]
+    public async Task SameRunForeignWorkAndUnconfirmedRetirementStillBlock(string oldKind, string detail, bool sameRun, string nextKind)
+    {
+        var oldRun = Guid.NewGuid().ToString("N");
+        var old = Work(oldKind, oldRun) with { RequiresDecision = true, Detail = detail };
+        var controller = Reload(old);
+        var next = Work(nextKind, sameRun ? oldRun.ToUpperInvariant() : Guid.NewGuid().ToString("N"));
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => controller.RunAsync(next,
+            _ => Task.FromResult(31), () => Task.CompletedTask, default));
+
+        Assert.AreEqual(BackgroundOperationController.PendingWorkConflict, error.Message);
+        Assert.AreEqual(old.Id, controller.PendingOperations.Single().Id);
+    }
+
+    [TestMethod]
+    public async Task PreparationCanRetryOnChangedAfterAContendingJobExpires()
+    {
+        var controller = new BackgroundOperationController(BackgroundStore);
+        var current = Work(LivingArcadeGeneration.Kind, Guid.NewGuid().ToString("N"));
+        var next = Work(LivingArcadeGeneration.Kind, Guid.NewGuid().ToString("N"));
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var canRetry = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        controller.Changed += () =>
+        {
+            if (controller.CanStartArcadePreparation(next.Project!)) canRetry.TrySetResult();
+        };
+        var execution = controller.RunAsync(current, async _ => { ready.SetResult(); await release.Task; return 1; },
+            () => Task.CompletedTask, default);
+        try
+        {
+            await ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.IsFalse(controller.CanStartArcadePreparation(next.Project!));
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => controller.RunAsync(next,
+                _ => Task.FromResult(2), () => Task.CompletedTask, default));
+            Assert.IsFalse(canRetry.Task.IsCompleted);
+        }
+        finally { release.TrySetResult(); await execution.WaitAsync(TimeSpan.FromSeconds(5)); }
+
+        await canRetry.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(2, await controller.RunAsync(next, _ => Task.FromResult(2), () => Task.CompletedTask, default));
+    }
+
+    [TestMethod]
     public void DiscardOnlyProvenDeletedArcadeRunKeepsLiveMissingCorruptForeignAndWarmJobs()
     {
         var runs = new LivingArcadeRunStore(Path.Combine(_folder, "runs"));

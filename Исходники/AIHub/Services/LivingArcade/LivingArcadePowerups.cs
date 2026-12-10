@@ -10,7 +10,7 @@ public static class LivingArcadePowerups
     private static readonly string[] Negative = ["jam", "drag", "fragile"];
 
     public static bool IsValidKind(LivingArcadeMiniEvent mini) => mini.BonusKind == "auto"
-        || mini.Kind == "bonus" && (mini.BonusKind == "helper" || Positive.Contains(mini.BonusKind, StringComparer.Ordinal))
+        || mini.Kind == "bonus" && (mini.BonusKind is "helper" or "chaotic_helper" || Positive.Contains(mini.BonusKind, StringComparer.Ordinal))
         || mini.Kind == "negative" && Negative.Contains(mini.BonusKind, StringComparer.Ordinal);
 
     internal static string Choose(int seed, int level, int ordinal, bool negative)

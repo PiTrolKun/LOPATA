@@ -15,6 +15,29 @@ namespace AIHub.Tests;
 public sealed class LivingArcadeCombatHudTests
 {
     [TestMethod, DoNotParallelize]
+    public Task StageTitleAndPickupAreRenderedAsSeparateBattleFeedback() => ScenarioNavigationTests.Sta(() =>
+    {
+        using var host = new LivingArcadeGameHost();
+        var localizer = new LocalizationService(); localizer.Load("ru");
+        host.ConfigureFeedback(localizer.T, () => "ru");
+        host.Measure(new Size(320, 320)); host.Arrange(new Rect(0, 0, 320, 320));
+        var snapshot = new LivingArcadeSnapshot { PlayerX = .17, PlayerY = .86 };
+        string Feedback(LivingArcadeSnapshot state) => Signature(Paint(host, "DrawBattleFeedback", dc => [dc, state], size: 320));
+        var empty = Feedback(snapshot);
+        var receipt = new LivingArcadeBonusFeedback(0, 0, 0, 12, false) { Kind = "repair" };
+        var pickedUp = snapshot with { RecentBonus = receipt, BonusFeedbackSeconds = 2.95 };
+        Assert.AreNotEqual(empty, Feedback(pickedUp));
+        Assert.AreNotEqual(Feedback(pickedUp), Feedback(pickedUp with { PlayerX = .83 }));
+        Assert.AreEqual(empty, Feedback(pickedUp with { BonusFeedbackSeconds = .4 }));
+        host.ShowStageAnnouncement("УРОВЕНЬ 2", "Ночная дорога", false);
+        Assert.AreNotEqual(empty, Feedback(snapshot));
+        Assert.AreNotEqual(Feedback(snapshot), Feedback(pickedUp));
+        StringAssert.Contains(LivingArcadeHud.PickupLabel(localizer.T, receipt, "ru"), "+12");
+        StringAssert.Contains(LivingArcadeHud.PickupLabel(localizer.T, receipt with { HealthRestored = 0 }, "ru"),
+            localizer.T("Arcade.Bonus.FullHealth"));
+    });
+
+    [TestMethod, DoNotParallelize]
     public Task WeaponAndHelperPickupsHaveDifferentVisibleGlyphs() => ScenarioNavigationTests.Sta(() =>
     {
         using var host = new LivingArcadeGameHost();
@@ -58,7 +81,7 @@ public sealed class LivingArcadeCombatHudTests
         byte[] Scene(LivingArcadeEntityView? companion)
         {
             var snapshot = new LivingArcadeSnapshot { Companions = companion is null ? [] : [companion] };
-            return Paint(host, "Draw", dc => [dc, snapshot], size: 320);
+            return Paint(host, "Draw", dc => [dc, snapshot, true], size: 320);
         }
         var empty = Signature(Scene(null));
         Assert.AreNotEqual(empty, Signature(Scene(helper)), "Live helpers must actually be drawn by the field.");
@@ -66,6 +89,43 @@ public sealed class LivingArcadeCombatHudTests
             "Helper health must change its visible bar.");
         Assert.AreEqual(empty, Signature(Scene(helper with { HealthFraction = 0, Health = 0 })),
             "A helper has one life and must leave no immortal decorative ship behind.");
+    });
+
+    [TestMethod, DoNotParallelize]
+    public Task RoadHazardsAndExplosionsRenderInBothViews() => ScenarioNavigationTests.Sta(() =>
+    {
+        using var host = new LivingArcadeGameHost();
+        host.Measure(new Size(320, 320)); host.Arrange(new Rect(0, 0, 320, 320));
+        foreach (var mode in Enum.GetValues<LivingArcadeViewMode>())
+        {
+            var level = Enumerable.Range(1, 3).First(number => LivingArcadePresentationPolicy.ModeFor(7, number) == mode);
+            host.SetBackgroundScene(7, level);
+            string Frame(LivingArcadeSnapshot state, bool shake) =>
+                Signature(Paint(host, "Draw", dc => [dc, state, shake], size: 320));
+
+            var empty = new LivingArcadeSnapshot();
+            var obstacle = new LivingArcadeRoadView(.5, .6, .18, .07, "cover", 1);
+            var frames = new HashSet<string> { Frame(empty, false) };
+            foreach (var kind in new[] { "cover", "spikes", "lethal_spikes" })
+                for (var variant = 0; variant < 3; variant++)
+                    Assert.IsTrue(frames.Add(Frame(empty with { Road = [obstacle with { Kind = kind, Variant = variant }] }, false)),
+                        $"A distinct {kind} variant {variant} should be visible in {mode}.");
+
+            const double roadSize = 320 * .88;
+            const double padding = (320 - roadSize) / 2;
+            var camera = new LivingArcadeProjection(mode == LivingArcadeViewMode.Perspective, padding, roadSize, roadSize);
+            var firstGroundRow = (int)(padding + camera.Project(obstacle.X, obstacle.Y - obstacle.Depth / 2).Y) - 2;
+            var bytesAboveFootprint = firstGroundRow * 320 * 4;
+            var blankPixels = Paint(host, "Draw", dc => [dc, empty, false], size: 320);
+            var coverPixels = Paint(host, "Draw", dc => [dc, empty with { Road = [obstacle] }, false], size: 320);
+            Assert.IsFalse(blankPixels.AsSpan(0, bytesAboveFootprint).SequenceEqual(coverPixels.AsSpan(0, bytesAboveFootprint)),
+                $"Raised cover should have visible geometry above its ground footprint in {mode}.");
+
+            var explosion = empty with { Explosions = [new(1, .54, .77, .12, 1, .07)] };
+            var stable = Frame(explosion, false);
+            Assert.AreNotEqual(Frame(empty, false), stable, $"The explosion should be visible in {mode}.");
+            Assert.AreNotEqual(stable, Frame(explosion, true), $"Presentation shake should move the field in {mode}.");
+        }
     });
 
     [TestMethod]

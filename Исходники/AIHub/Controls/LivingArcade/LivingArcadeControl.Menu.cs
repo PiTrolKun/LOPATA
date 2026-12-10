@@ -19,6 +19,7 @@ public sealed partial class LivingArcadeControl
     private void ShowMenuCore(bool cancelPending)
     {
         SaveExperience();
+        StopGameDojo();
         if (cancelPending) _pendingStartId = null;
         _playing = false;
         _host?.Stop(); _body.Content = null;

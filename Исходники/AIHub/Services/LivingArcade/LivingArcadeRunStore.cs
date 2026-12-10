@@ -8,6 +8,7 @@ namespace AIHub.Services.LivingArcade;
 /// <summary>Three independent run slots. Atomic manifests and deletion tombstones reject late generation.</summary>
 public sealed partial class LivingArcadeRunStore
 {
+    private const int SharedFirstLevelSeed = 41;
     private static readonly ConcurrentDictionary<string, object> Locks = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate;
     public string RootDirectory { get; }
@@ -35,8 +36,8 @@ public sealed partial class LivingArcadeRunStore
         lock (_gate)
         {
             if (List().Count >= 3) throw new InvalidOperationException("LivingArcade.SlotsFull");
-            var run = new LivingArcadeRun { Name = CleanName(name), Seed = seed ?? Random.Shared.Next() };
-            run.Levels[1] = LivingArcadeLevelPolicy.CreateFirst(run.Seed);
+            var run = new LivingArcadeRun { Name = CleanName(name), Seed = seed ?? Random.Shared.Next(), FirstEventsPrepared = true };
+            run.Levels[1] = LivingArcadeLevelPolicy.CreateFirst(SharedFirstLevelSeed);
             LivingArcadeStarterArt.Apply(run.Levels[1], LivingArcadeLibrary.Load());
             Write(run);
             return run;
@@ -182,6 +183,19 @@ public sealed partial class LivingArcadeRunStore
 
     public bool IsDeleted(string id) => File.Exists(Tombstone(id));
 
+    internal void RecordPreparationRecovery(string id, int targetLevel)
+    {
+        lock (_gate)
+        {
+            var run = Load(id);
+            if (run is null || targetLevel != run.CurrentLevel + 1
+                || run.PendingPreparationRecoveryLevel == targetLevel || run.Levels.ContainsKey(targetLevel)) return;
+            run.PendingPreparationRecoveryLevel = targetLevel;
+            run.Revision++;
+            Write(run);
+        }
+    }
+
     public bool TrySaveLevel(string id, LivingArcadeLevel level)
     {
         LivingArcadeLevelPolicy.Validate(level);
@@ -194,6 +208,11 @@ public sealed partial class LivingArcadeRunStore
                 level = level with { Scenery = LivingArcadeSceneryArtPolicy.Copy(scenery.Artwork) };
             if (ReadBossArtReceipt(run, level.Number) is { } bossArt)
                 level = level with { BossArt = LivingArcadeBossArtPolicy.Copy(bossArt.Artwork) };
+            if (run.PendingPreparationRecoveryLevel == level.Number)
+            {
+                level = level with { RestoreHeroHealthOnEntry = true };
+                run.PendingPreparationRecoveryLevel = null;
+            }
             run.Levels[level.Number] = level;
             run.Revision++; Write(run); return true;
         }
@@ -285,6 +304,9 @@ public sealed partial class LivingArcadeRunStore
             || !double.IsFinite(run.DeathProgress) || run.DeathProgress < 0 || run.Penalty is null
             || run.Penalty is not ("" or "heavy" or "weak" or "fragile")) throw new InvalidDataException("LivingArcade.InvalidSave");
         if (!run.Levels.ContainsKey(run.CurrentLevel)) throw new InvalidDataException("LivingArcade.InvalidSave");
+        if (run.PendingPreparationRecoveryLevel is { } target
+            && (target != run.CurrentLevel + 1 || run.Levels.ContainsKey(target)))
+            throw new InvalidDataException("LivingArcade.InvalidSave");
         ValidateHero(run.EntryState);
         if (run.PendingHero is not null) ValidateHero(run.PendingHero);
         ValidateAttempt(run);

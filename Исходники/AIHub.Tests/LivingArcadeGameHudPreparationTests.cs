@@ -15,6 +15,72 @@ namespace AIHub.Tests;
 public sealed class LivingArcadeGameHudPreparationTests
 {
     [TestMethod]
+    public Task PreparationAutomaticallyRetriesWhenAnotherJobReleasesTheGate() => ScenarioNavigationTests.Sta(() =>
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "arcade-hud-preparation-" + Guid.NewGuid().ToString("N"));
+        var previous = ApplicationBackgroundOperations.Current;
+        var previousLicense = ComponentLicenseGate.ConfirmAsync;
+        using var lifetime = new CancellationTokenSource();
+        try
+        {
+            var controller = new BackgroundOperationController(new BackgroundOperationStore(Path.Combine(directory, "background", "state.json")));
+            ApplicationBackgroundOperations.Current = controller;
+            ComponentLicenseGate.ConfirmAsync = (_, _) => Task.FromException(new IOException("Model loading is disabled in this test."));
+            var store = new LivingArcadeRunStore(Path.Combine(directory, "runs"));
+            var run = store.Create("Deferred preparation fixture", 37);
+            store.Update(run.Id, value => value.FirstEventsPrepared = true);
+            var localizer = new LocalizationService(); localizer.Load("ru");
+            var paths = new LivingArcadeModelPaths("never-start-main.gguf", "never-start-artist.gguf");
+            using var generation = new LivingArcadeGeneration(new UserContextService(new(), new()));
+            using var page = new LivingArcadeControl(localizer.T, store, generation, paths, () => "ru", lifetime.Token);
+            page.ShowPendingOperation(new()
+            {
+                Kind = LivingArcadeGeneration.Kind, Title = "Older arcade fixture", Project = Guid.NewGuid().ToString("N"),
+                Phase = BackgroundOperationPhase.Waiting, RequiresDecision = true, Detail = nameof(InvalidDataException)
+            });
+            var window = LivingArcadeGameHudTests.WindowFor(page, 1024, 700);
+            try
+            {
+                window.Show(); window.UpdateLayout();
+                LivingArcadeGameHost host;
+                using (controller.BeginAuxiliary())
+                {
+                    var continueRun = ScenarioNavigationTests.LogicalDescendants(page).OfType<Button>().Single(button =>
+                        AutomationProperties.GetAutomationId(button) == "Arcade.Continue." + run.Id);
+                    continueRun.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var pauseGame = ScenarioNavigationTests.LogicalDescendants(page).OfType<Button>().Single(button =>
+                        button.IsVisible && AutomationProperties.GetAutomationId(button) == "Arcade.PauseGame");
+                    pauseGame.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    host = ScenarioNavigationTests.LogicalDescendants(page).OfType<LivingArcadeGameHost>().Single();
+                    PumpUntil(() => ScenarioNavigationTests.LogicalDescendants(page).OfType<System.Windows.Controls.TextBlock>()
+                        .Any(text => text.Text == localizer.T("Arcade.Busy")));
+                    Assert.AreEqual(0, controller.FindOperations(LivingArcadeGeneration.Kind, run.Id).Count);
+                }
+
+                PumpUntil(() => controller.FindOperations(LivingArcadeGeneration.Kind, run.Id).Any(state =>
+                    state.Phase == BackgroundOperationPhase.Waiting));
+                Assert.AreEqual(1, controller.FindOperations(LivingArcadeGeneration.Kind, run.Id).Count);
+                Assert.IsTrue(host.Snapshot!.IsPaused);
+                Assert.IsNull(generation.RuntimeSession);
+            }
+            finally
+            {
+                lifetime.Cancel();
+                PumpUntil(() => !controller.IsRunning);
+                window.Close();
+            }
+        }
+        finally
+        {
+            ComponentLicenseGate.ConfirmAsync = previousLicense;
+            ApplicationBackgroundOperations.Current = previous;
+            var full = Path.GetFullPath(directory);
+            if (Directory.Exists(full) && full.StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase)
+                && Path.GetFileName(full).StartsWith("arcade-hud-preparation-", StringComparison.Ordinal)) Directory.Delete(full, true);
+        }
+    });
+
+    [TestMethod]
     [DataRow("ru")]
     [DataRow("en")]
     public Task PreparationIconPausesAndResumesActualWorkWhileTheGameIsPaused(string language) => ScenarioNavigationTests.Sta(() =>

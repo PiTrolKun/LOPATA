@@ -34,6 +34,7 @@ public sealed partial class LivingArcadeGeneration
         conceptForFlavorOnly = design.Concept,
         candidateFacts = new {
             scope = "CANDIDATE_TO_REVIEW", candidate.Number, candidate.DurationSeconds,
+            candidate.EnemyDamageHitInterval, candidate.RestoreHeroHealthOnEntry,
             enemies = candidate.EnemyTypes.Select(e => new {
                 candidateEnemy = $"candidate:{candidate.Number}/{e.Id}", enemyId = e.Id, e.InitialState,
                 e.Health, killability = HealthEvidence(e, candidate, run.EntryState),

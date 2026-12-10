@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using AIHub.Models;
+using AIHub.Services.LivingArcade;
 using Point = System.Windows.Point;
 using Pen = System.Windows.Media.Pen;
 
@@ -8,19 +9,22 @@ namespace AIHub.Controls.LivingArcade;
 
 public sealed partial class LivingArcadeGameHost
 {
+    private readonly Dictionary<string, StreamGeometry> _projectileShapes = new(StringComparer.Ordinal);
     private void DrawProjectile(DrawingContext dc, LivingArcadeEntityView shot, double left, double width, double height)
     {
         var center = ProjectWorld(shot.X, shot.Y, left, width, height);
         var radius = Math.Max(ViewMode == AIHub.Services.LivingArcade.LivingArcadeViewMode.Perspective ? 1.5 : 2.5,
             shot.Radius * width * DepthScale(shot.Y));
-        var color = shot.Color;
+        var color = shot.Projectile?.Color ?? shot.Color;
         dc.PushOpacity(.18); Disc(dc, center, radius * 2, color); dc.Pop();
         dc.PushTransform(new TranslateTransform(center.X, center.Y));
         var perspective = ViewMode == AIHub.Services.LivingArcade.LivingArcadeViewMode.Perspective;
-        if (perspective) dc.PushTransform(new RotateTransform(new LivingArcadeProjection(true, left, width, height)
+        var rotate = perspective || shot.Projectile is not null;
+        if (rotate) dc.PushTransform(new RotateTransform(new LivingArcadeProjection(perspective, left, width, height)
             .AimAngle(shot.X, shot.Y, shot.HeadingRadians ?? 0) * 180 / Math.PI));
         // Kind is simulation data, not a weapon inferred from its colour: model rewards may change that colour.
-        switch (shot.Hostile ? "hostile" : shot.Id)
+        var drawn = shot.Projectile is { } generated && DrawGeneratedProjectile(dc, generated, shot.Hostile, radius);
+        if (!drawn) switch (shot.Hostile ? "hostile" : shot.Id)
         {
             case "laser":
                 Line(dc, new(0, radius * 2.8), new(0, -radius * 3.3), radius * 1.5, color);
@@ -55,8 +59,23 @@ public sealed partial class LivingArcadeGameHost
                 break;
         }
         if (shot.Returning) dc.DrawEllipse(null, new Pen(Brush("#FFFFFF"), 1.2), new(), radius * 1.7, radius * 1.7);
-        if (perspective) dc.Pop();
+        if (rotate) dc.Pop();
         dc.Pop();
+    }
+
+    private bool DrawGeneratedProjectile(DrawingContext dc, LivingArcadeGeneratedWeapon weapon, bool hostile, double radius)
+    {
+        if (!_projectileShapes.TryGetValue(weapon.Silhouette, out var geometry))
+        {
+            if (!LivingArcadeGeneratedCombatPolicy.TryReadSilhouette(weapon.Silhouette, out var points)) return false;
+            if (_projectileShapes.Count >= 128) _projectileShapes.Clear();
+            geometry = Polygon(points.Select(point => new Point(point.X, point.Y)).ToArray());
+            _projectileShapes[weapon.Silhouette] = geometry;
+        }
+        dc.PushTransform(new ScaleTransform(radius, radius));
+        dc.DrawGeometry(Brush(weapon.Color), new Pen(Brush(hostile ? "#FF5B56" : "#D8FFFF"), hostile ? .64 : .43), geometry);
+        dc.Pop();
+        return true;
     }
 
     private void DrawCompanion(DrawingContext dc, LivingArcadeEntityView companion, double left, double width, double height)

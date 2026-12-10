@@ -28,5 +28,22 @@
     "Delivery": "download",
     "Terms": "",
     "Texts": ["texts/living-arcade-qwen25-coder3b-LICENSE.txt", "texts/living-arcade-qwen25-coder3b-NOTICE.txt"]
+  },
+  {
+    "Id": "model-gamedojo-4b-q4km",
+    "Name": "GameDojo-4B GGUF Q4_K_M · Living Arcade",
+    "Version": "50605a4623711c45d823dae092fcea43b09546ce",
+    "Author": "THUSI-Lab / mradermacher",
+    "License": "License not declared for the weights",
+    "Source": "https://huggingface.co/mradermacher/GameDojo-4B-GGUF/tree/50605a4623711c45d823dae092fcea43b09546ce",
+    "Checked": "2026-12-10",
+    "Ru": "Лицензия на веса GameDojo-4B в карточках исходной модели и квантизации не указана. Ознакомьтесь с карточками перед загрузкой. Файлы скачиваются отдельно с Hugging Face и отсутствуют в поставке ЛОПАТЫ.",
+    "En": "The original and quantization model cards do not declare a license for the GameDojo-4B weights. Review the model cards before downloading. The files are downloaded separately from Hugging Face and are not bundled with LOPATA.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "59278EDD84B238750ABBA80988CBA468A9CB26A8E7269078D3F123BE7DC58B8D",
+    "Texts": [
+      "texts/living-arcade-gamedojo-weights-NOTICE.txt"
+    ]
   }
 ]

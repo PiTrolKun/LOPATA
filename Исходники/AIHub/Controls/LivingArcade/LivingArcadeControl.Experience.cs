@@ -10,16 +10,18 @@ public sealed partial class LivingArcadeControl
     private void SaveExperience(bool force = true)
     {
         if (!_playing || _runId is not { } id || _simulation is not { } simulation) return;
+        var now = DateTime.UtcNow;
+        if (!force && (now - _lastExperienceSave).TotalSeconds < 1) return;
         var hero = simulation.ResultHero;
         var kills = hero.TotalKills;
-        var combatState = CombatStateKey(hero);
-        if (kills <= _lastSavedKills && combatState == _lastSavedCombatState
-            || !force && (DateTime.UtcNow - _lastExperienceSave).TotalSeconds < 1) return;
-        _lastExperienceSave = DateTime.UtcNow;
+        var combatState = simulation.IsInExtension ? System.Text.Json.JsonSerializer.Serialize(hero) : CombatStateKey(hero);
+        if (kills <= _lastSavedKills && combatState == _lastSavedCombatState) return;
+        _lastExperienceSave = now;
         try
         {
             if (_store.IsDeleted(id)) return;
-            _store.RecordCombatProgress(id, hero);
+            if (simulation.IsInExtension) _store.RecordExtensionHero(id, simulation.LevelDefinition.Number, hero);
+            else _store.RecordCombatProgress(id, hero);
             _lastSavedKills = kills;
             _lastSavedCombatState = combatState;
             _experienceSaveErrorReported = false;
@@ -33,5 +35,5 @@ public sealed partial class LivingArcadeControl
     }
 
     private static string CombatStateKey(AIHub.Models.LivingArcadeHeroState hero) =>
-        System.Text.Json.JsonSerializer.Serialize(new { hero.WeaponKind, hero.Companions });
+        System.Text.Json.JsonSerializer.Serialize(new { hero.WeaponKind, hero.GeneratedWeapon, hero.Companions });
 }

@@ -19,6 +19,7 @@ public sealed partial class LlamaServerRuntimeService
     private MusicPoetryReasoningOptions _poetryReasoning = MusicPoetryReasoningOptions.Disabled;
     private Func<LlamaGpuAdmission, CancellationToken, Task<LlamaGpuDecision>>? _poetryGpuAdmission;
     private int RequestedContextTokens => _letItOutEnabled ? _letItOutContextTokens
+        : _arcadeVisionProjector is not null ? 4096
         : _poetryContextTokens ?? CoreContextRuntimeLimits.CurrentBackendContextLimit;
     internal async Task<int> PreparePoetryAsync(DebugModelInfo model, CancellationToken token, string? reasoningMode = null,
         MusicPoetryReasoningPreference? reasoningPreference = null, int? requestedContextTokens = null,
