@@ -32,7 +32,7 @@ public sealed class SongClipUiTests
             var nodes=ScenarioNavigationTests.LogicalDescendants(control).ToArray();
             foreach(var id in new[]{"New","Projects","ImportSong","ImportLrc","Components","Generate","Pause","Stop","Export","Editor"})
                 Assert.AreEqual(1,nodes.Count(n=>AutomationProperties.GetAutomationId(n)=="SongClip."+id));
-            var model=nodes.OfType<Button>().Single(n=>AutomationProperties.GetAutomationId(n)=="SongClip.Model");Assert.Contains("Glitchframe",((TextBlock)model.Content).Text);
+            var model=nodes.OfType<Button>().Single(n=>AutomationProperties.GetAutomationId(n)=="SongClip.Model");Assert.Contains("Deno RTX",((TextBlock)model.Content).Text);
             var lyrics=nodes.OfType<TextBox>().Single(n=>AutomationProperties.GetAutomationId(n)=="SongClip.Lyrics");lyrics.Text="Keep these lyrics";Assert.IsTrue(control.Checkpoint());
             Assert.AreEqual("Keep these lyrics",new SongClipStore(f.File("projects")).List().Single().Lyrics);
             foreach(var list in nodes.OfType<ListBox>()){

@@ -6,10 +6,7 @@ namespace AIHub.Controls;
 
 public sealed partial class SongClipControl
 {
-    private static SongClipProject FreshProject() => new()
-    {
-        Settings = new SongClipSettings { Prompt = "" }
-    };
+    private static SongClipProject FreshProject() => SongClipProject.CreateDraft();
 
     // Importing a different song creates a fresh project. Reimporting the same
     // song must keep its direction and any immutable attempt awaiting continuation.
@@ -17,6 +14,7 @@ public sealed partial class SongClipControl
     {
         if (imported.Id != _project.Id) imported.Settings = imported.Settings with { Prompt = "" };
         _store.Save(imported);
+        SongClipAttemptRetirement.ClearRetiredCheckpoint(_store, imported);
         _project = imported;
     }
 
@@ -29,7 +27,8 @@ public sealed partial class SongClipControl
         {
             var previous = JsonSerializer.Deserialize<SongClipAttempt>(File.ReadAllText(
                 _store.Resolve(_project.Id, "attempts/" + _project.PendingAttemptId + "/snapshot.json")));
-            if (previous is { ApprovedScript: null } && previous.Model == _project.Model
+            if (previous is { ApprovedScript: null } && !SongClipVariantCatalog.IsRetired(previous)
+                && previous.Model == _project.Model
                 && previous.Song == _project.Song && previous.Reference == _project.Reference
                 && previous.Name == _project.Name && previous.Lyrics == _project.Lyrics
                 && previous.Timings == _project.Timings

@@ -11,25 +11,27 @@ internal sealed record SongClipPresence(long Total, long Missing, long Present, 
 internal static class SongClipVariantCatalog
 {
     internal static readonly SongClipVariant[] Variants = [
-        new("glitchframe", "SDXL", "glitchframe", null, "Glitchframe", "PickerGlitch"),
-        new("motion", "MiniMax H3", "h3_music_context", null, "Motion Context", "PickerMotion"),
-        new("montage", "MiniMax H3", "h3_music_context", "montage", "Any Song", "PickerMontage"),
+        new("glitchframe", "SDXL", "glitchframe", null, "Glitchframe", "PickerGlitch", false, true),
+        new("motion", "MiniMax H3", "h3_music_context", null, "Motion Context", "PickerMotion", false, true),
+        new("montage", "MiniMax H3", "h3_music_context", "montage", "Any Song", "PickerMontage", false, true),
         new(SongClipDeno.Mode, "MiniMax H3", "h3_music_context", SongClipDeno.Mode, SongClipDeno.Title, "PickerDeno"),
-        new("geekatplay", "MiniMax H3", GeekatplayRunner.ModelId, null, "Geekatplay", "PickerGeek"),
+        new("geekatplay", "MiniMax H3", GeekatplayRunner.ModelId, null, "Geekatplay", "PickerGeek", false, true),
         new(PiH3Components.VariantId, "MiniMax H3", PiH3Components.ModelId, null, "pi-H3 DWD", "PickerPiH3"),
         new("infinitetalk", "Wan2.1", "infinitetalk", null, "InfiniteTalk", "PickerInfinite", false, true),
         new("longcat_avatar_15", "LongCat-Video", "longcat_avatar_15", null, "LongCat Avatar 1.5", "PickerLongCat", false, true)];
     // Historical identities remain readable and maintainable without offering a retired pipeline.
     internal static IEnumerable<SongClipVariant> VisibleVariants => Variants.Where(v => !v.Retired);
-    internal static bool IsRetiredModel(string model) => Variants.Any(v => v.Model == model && v.Retired);
-    internal static bool CanGenerateModel(string model) => Variants.Any(v => v.Model == model && v.Available && !v.Retired);
+    internal static SongClipVariant Default => Find(SongClipDeno.Mode);
+    internal static bool IsRetiredModel(string model, string? mode = null) => Match(model, mode)?.Retired == true;
+    internal static bool CanGenerateModel(string model, string? mode = null) => Match(model, mode) is { Available: true, Retired: false };
+    internal static bool IsRetired(SongClipAttempt attempt) => IsRetiredModel(attempt.Model, attempt.Settings.Motion.Mode);
     internal static SongClipVariant? AvailableFamily(string family) => VisibleVariants.FirstOrDefault(v => v.Available && v.Family == family);
     internal const string RetiredMessageKey = "SongClip.ModelRetired";
     internal static SongClipVariant Find(string id) => Variants.Single(v => v.Id == id);
-    internal static SongClipVariant Current(string model, string? mode) => Variants.FirstOrDefault(v => v.Model == model
-        && (model != "h3_music_context" || SongClipModes.Normalize(mode) == v.Mode)) ?? Variants[0];
+    internal static SongClipVariant Current(string model, string? mode) => Match(model, mode) ?? Variants[0];
+    private static SongClipVariant? Match(string model, string? mode) => Variants.FirstOrDefault(v => v.Model == model
+        && (model != H3MusicRunner.ModelId || (mode is "" or "connected" ? null : mode) == v.Mode));
     internal static ManagedModelArtifactCard[] Cards(string id, string root, bool denoAccelerated = false, bool? maintenanceComfy = null) => id switch {
-        "glitchframe" => GlitchframeComponents.Cards(root),
         "motion" => H3MusicComponents.Cards(root, maintenanceComfy ?? VideoH3RuntimeCatalog.UsesMaintenanceComfy).ToArray(),
         "montage" => H3MontageComponents.Cards(root, maintenanceComfy ?? VideoH3RuntimeCatalog.UsesMaintenanceComfy).ToArray(),
         SongClipDeno.Mode => [..H3MontageComponents.Cards(root, maintenanceComfy ?? VideoH3RuntimeCatalog.UsesMaintenanceComfy),
@@ -69,7 +71,7 @@ internal static class SongClipVariantCatalog
         }
         return new(files.Sum(f => f.File.SizeBytes), missing, present, files.Length > 0 && files.All(f => System.IO.File.Exists(f.Path)));
     }
-    internal static ManagedModelArtifactCard[] GroupCards(string family, string root, bool denoAccelerated = false) => Union(Variants
+    internal static ManagedModelArtifactCard[] GroupCards(string family, string root, bool denoAccelerated = false) => Union(VisibleVariants
         .Where(v => v.Available && v.Family == family).SelectMany(v => Cards(v.Id, root, denoAccelerated)));
     internal static ManagedModelArtifactCard[] Union(IEnumerable<ManagedModelArtifactCard> cards)
     {

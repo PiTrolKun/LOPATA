@@ -53,7 +53,7 @@ public sealed partial class SongClipControl
             choice.IsEnabled = !_busy && own is null;
         if (_generate is not null)
         {
-            _generate.IsEnabled = SongClipVariantCatalog.CanGenerateModel(_project.Model)
+            _generate.IsEnabled = SongClipVariantCatalog.CanGenerateModel(_project.Model, _project.Settings.Motion.Mode)
                 && _project.Song.Length > 0 && (resume || !_busy && own is null);
             var text = _l(resume ? "SongClip.Resume" : "SongClip.Start");
             if (_generate.Content is System.Windows.Controls.TextBlock label) label.Text = text;
@@ -61,7 +61,7 @@ public sealed partial class SongClipControl
         }
         if (_pause is not null)
         {
-            _pause.IsEnabled = !SongClipVariantCatalog.IsRetiredModel(_project.Model) && own is not null && own.Phase != BackgroundOperationPhase.Pausing;
+            _pause.IsEnabled = !SongClipVariantCatalog.IsRetiredModel(_project.Model, _project.Settings.Motion.Mode) && own is not null && own.Phase != BackgroundOperationPhase.Pausing;
             _pause.Content = resume ? "▶" : "Ⅱ";
             _pause.ToolTip = _l(resume ? "SongClip.Resume" : "SongClip.PauseAction");
             AutomationProperties.SetName(_pause, (string)_pause.ToolTip);
@@ -73,7 +73,7 @@ public sealed partial class SongClipControl
     {
         try
         {
-            if(SongClipVariantCatalog.IsRetiredModel(_project.Model)){_status.Text=_l(SongClipVariantCatalog.RetiredMessageKey);return;}
+            if(SongClipVariantCatalog.IsRetiredModel(_project.Model, _project.Settings.Motion.Mode)){_status.Text=_l(SongClipVariantCatalog.RetiredMessageKey);return;}
             if (OwnOperationState is not { } own || ApplicationBackgroundOperations.Current is not { } controller) return;
             if (CanResume(own))
             {

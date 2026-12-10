@@ -30,9 +30,10 @@ public sealed class SongClipSemanticInstalledTests
         if (string.IsNullOrWhiteSpace(models) || !Path.IsPathFullyQualified(models)) {
             Assert.Inconclusive("LOPATA_SONG_SEMANTIC_MODELS must identify installed model storage."); return;
         }
-        var engine = Environment.GetEnvironmentVariable("LOPATA_SONG_SEMANTIC_ENGINE") ?? "both";
-        Assert.IsTrue(engine is "core" or "glitchframe" or "h3" or "both", "Use core, h3 or both.");
         var planOnly = Environment.GetEnvironmentVariable("LOPATA_SONG_SEMANTIC_PLAN_ONLY") == "1";
+        var engine = Environment.GetEnvironmentVariable("LOPATA_SONG_SEMANTIC_ENGINE") ?? "h3";
+        Assert.IsTrue(engine == "h3" || planOnly && engine is "core" or "glitchframe" or "both",
+            "Glitchframe is supported only for historical planning fixtures.");
         var typedReference = Environment.GetEnvironmentVariable("LOPATA_SONG_SEMANTIC_TYPED_REFERENCE") == "1";
         var sourceId = Environment.GetEnvironmentVariable("LOPATA_SONG_SEMANTIC_SOURCE_ID") ?? SourceId;
         Assert.IsTrue(Guid.TryParseExact(sourceId, "N", out _));
@@ -87,7 +88,7 @@ public sealed class SongClipSemanticInstalledTests
             foreach (var trial in trials) {
                 try {
                     if (!planOnly) {
-                        var cards = trial.Model == "glitchframe" ? GlitchframeComponents.Cards(models) : H3MusicComponents.Cards(models);
+                        var cards = H3MusicComponents.Cards(models);
                         foreach (var card in cards) foreach (var file in card.Files) {
                             var path = RuntimeFileAudit.Contained(card.InstallDirectory, file.RelativePath);
                             Assert.IsTrue(File.Exists(path) && new FileInfo(path).Length == file.SizeBytes,
@@ -142,8 +143,7 @@ public sealed class SongClipSemanticInstalledTests
                         Console.WriteLine($"[{trial.Model}] PLAN COMPLETE {job}; {watch.Elapsed.TotalSeconds:0.00} seconds; planner {string.Join(", ", prepared!.Assistants.Select(model => model.Name))}");
                         continue;
                     }
-                    var result = trial.Model == "glitchframe" ? await GlitchframeRunner.RunAsync(attempt, store, Progress, token)
-                        : await H3MusicRunner.RunAsync(attempt, store, Progress, token);
+                    var result = await H3MusicRunner.RunAsync(attempt, store, Progress, token);
                     watch.Stop(); Assert.AreEqual(Seconds, result.Seconds, .1);
                     var plan = await SongClipPlanning.ReadCompletedAsync(attempt, store, job, token);
                     AssertPlan(plan); Assert.IsNotNull(plan); AssertReferencePlan(attempt, plan);

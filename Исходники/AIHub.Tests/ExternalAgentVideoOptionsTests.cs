@@ -42,7 +42,9 @@ public sealed class ExternalAgentVideoOptionsTests
         using var folder = new ProjectFolder();
         var store = new SongClipStore(folder.Path);
         var old = Save(ScenarioNavigationCatalog.SongClip, """{"title":"Legacy","prompt":"Fade in"}""", folder.Path);
-        Assert.AreEqual("glitchframe", store.Load(Text(old, "projectId")).Model);
+        var defaultProject = store.Load(Text(old, "projectId"));
+        Assert.AreEqual(H3MusicRunner.ModelId, defaultProject.Model);
+        Assert.AreEqual(SongClipDeno.Mode, defaultProject.Settings.Motion.Mode);
         var pi = Save(ScenarioNavigationCatalog.SongClip,
             """{"title":"Pi","prompt":"Fade in","variant":"pi-h3-dwd","piH3Steps":2}""", folder.Path);
         var piProject = store.Load(Text(pi, "projectId"));

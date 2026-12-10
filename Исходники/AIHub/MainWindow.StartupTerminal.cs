@@ -235,40 +235,30 @@ public partial class MainWindow
         var revision = _archiveRevision;
         var settings = new StorageSettings
         {
-            Models = SnapshotStorageCategory(_storageSettings.Models),
             Results = SnapshotStorageCategory(_storageSettings.Results)
         };
-        StartupReport("Archive", StartupStepState.Running, 0, "ArchiveReading",
+        StartupReport("Archive", StartupStepState.Running, 0, "ArchiveLatestReading",
             ScenarioSessionArchiveService.GetProjectsRoot(settings));
         var clock = Stopwatch.StartNew();
         try
         {
-            var progress = new Progress<SessionArchiveProgress>(update =>
+            var (latest, modelNotFound) = await Task.Run(() =>
             {
-                if (_startupStates.GetValueOrDefault("Archive") == StartupStepState.Running)
-                    StartupReport("Archive", StartupStepState.Running,
-                        update.Total == 0 ? 0 : 80 * update.Processed / update.Total,
-                        "ArchiveCounting", update.Processed, update.Total, update.Loaded);
-            });
-            var (sessions, missing) = await Task.Run(() =>
-            {
-                var sessions = _sessionArchiveService.LoadAll(settings, progress, _backgroundLifetime.Token);
-                var lookup = new SessionExecutorLookup(() => _choiceModelDiscoveryService.Discover(settings));
-                var missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var session in sessions)
-                {
-                    _backgroundLifetime.Token.ThrowIfCancellationRequested();
-                    if (HasExecutorSelection(session) && lookup.Find(session) is null)
-                        missing.Add(session.SessionId);
-                }
-                return (sessions, missing);
+                var session = _sessionArchiveService.LoadLatest(settings, _backgroundLifetime.Token);
+                return (session, session is not null && session.Status != ResumableSessionStatuses.Unavailable
+                    && HasExecutorSelection(session) && SessionExecutorLookup.FindSaved(session) is null);
             }, _backgroundLifetime.Token);
             if (_backgroundLifetime.IsCancellationRequested) return;
-            StartupReport("Archive", StartupStepState.Running, 90, "ArchiveCards", sessions.Count);
-            if (revision == _archiveRevision) ApplyPreviousSessions(sessions, missing);
-            StartupReport("Archive", StartupStepState.Completed, 100, "ArchiveFinished", sessions.Count,
-                sessions.Count(session => session.Status == ResumableSessionStatuses.Unavailable), missing.Count, clock.ElapsedMilliseconds);
-            OwnedProcessRegistry.Log("startup_archive_ready", "Application", detail: $"elapsedMs={clock.ElapsedMilliseconds}");
+            var missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (latest is not null && modelNotFound) missing.Add(latest.SessionId);
+            if (revision == _archiveRevision)
+                ApplyPreviousSessions(latest is null ? [] : [latest], missing, fullHistory: false);
+            var result = latest is null ? "ArchiveLatestEmpty"
+                : latest.Status == ResumableSessionStatuses.Unavailable ? "ArchiveLatestUnavailable"
+                : modelNotFound ? "ArchiveLatestExecutorUnknown" : "ArchiveLatestFinished";
+            StartupReport("Archive", StartupStepState.Completed, 100, result, clock.ElapsedMilliseconds);
+            OwnedProcessRegistry.Log("startup_archive_ready", "Application",
+                detail: $"elapsedMs={clock.ElapsedMilliseconds}; scope=latest; loaded={(latest is null ? 0 : 1)}");
         }
         catch (OperationCanceledException) when (_backgroundLifetime.IsCancellationRequested)
         {

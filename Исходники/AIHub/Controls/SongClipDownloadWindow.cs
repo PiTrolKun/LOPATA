@@ -28,16 +28,16 @@ internal sealed class SongClipDownloadWindow:Window
     private readonly int _connections;
     private bool _busy;
     private readonly string _model, _root;
-    private readonly bool _montage, _deno, _acquisitionOnly, _denoAccelerated;
-    internal SongClipDownloadWindow(Window owner,Func<string,string> l,string root,int connections,string model="glitchframe",string? mode=null,bool autoDownload=false,ManagedModelArtifactCard[]? requestedCards=null,bool denoAccelerated=false)
+    private readonly bool _deno, _acquisitionOnly, _denoAccelerated;
+    internal SongClipDownloadWindow(Window owner,Func<string,string> l,string root,int connections,string model=H3MusicRunner.ModelId,string? mode=SongClipDeno.Mode,bool autoDownload=false,ManagedModelArtifactCard[]? requestedCards=null,bool denoAccelerated=false)
     {
-        if(SongClipVariantCatalog.IsRetiredModel(model))throw new InvalidOperationException(l(SongClipVariantCatalog.RetiredMessageKey));
+        if(SongClipVariantCatalog.IsRetiredModel(model, mode))throw new InvalidOperationException(l(SongClipVariantCatalog.RetiredMessageKey));
         Owner=owner;_l=l;_connections=connections;MusicWishUi.PrepareWindow(this,l("SongClip.Components"),"SongClip.Download.Window",820);Height=580;MinWidth=600;MinHeight=400;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;SetResourceReference(BackgroundProperty,"WindowBackgroundBrush");
         SetResourceReference(ForegroundProperty,"TextPrimaryBrush");
         Resources.MergedDictionaries.Insert(0,owner.Resources);
-        _model=model;_root=root;_montage=model=="h3_music_context"&&SongClipModes.IsMontage(mode);
-        _deno = _montage && SongClipModes.Normalize(mode) == SongClipDeno.Mode;
+        _model=model;_root=root;
+        _deno = model == H3MusicRunner.ModelId && mode == SongClipDeno.Mode;
         _denoAccelerated = _deno && denoAccelerated;
         _acquisitionOnly=requestedCards is not null;
         _cards = requestedCards ?? SongClipVariantCatalog.Cards(SongClipVariantCatalog.Current(model, mode).Id, root, _denoAccelerated);
@@ -93,12 +93,8 @@ internal sealed class SongClipDownloadWindow:Window
                 if (!_acquisitionOnly)
                 {
                     var report = BindPreparationStatus(_status, IsCurrent);
-                    if (_model == InfiniteTalkRunner.ModelId) await InfiniteTalkComponents.PrepareAsync(_root, _connections, token, report);
-                    else if (GeekatplayRunner.Handles(_model)) await GeekatplayComponents.PrepareAsync(_root, _connections, token, report, _model);
-                    else if (_deno) await SongClipDenoComponents.PrepareAsync(_root, _connections, token, report, _denoAccelerated, UsesMaintenanceComfy);
-                    else if (_montage) await H3MontageComponents.PrepareAsync(_root, _connections, token, report, maintenanceComfy: UsesMaintenanceComfy);
-                    else if (_model == H3MusicRunner.ModelId) await H3MusicComponents.PrepareAsync(_root, _connections, token, report, maintenanceComfy: UsesMaintenanceComfy);
-                    else await GlitchframeComponents.PrepareTreesAsync(_cards, token, repair: true);
+                    if (_deno) await SongClipDenoComponents.PrepareAsync(_root, _connections, token, report, _denoAccelerated, UsesMaintenanceComfy);
+                    else if (_model == PiH3Components.ModelId) await GeekatplayComponents.PrepareAsync(_root, _connections, token, report, _model);
                 }
                 token.ThrowIfCancellationRequested();
                 _progress.Value = 100;

@@ -20,8 +20,8 @@ internal static class SongClipAutomaticPreparation
     internal static bool PrepareIfNeeded(SongClipAttempt attempt, Func<SongClipVariant, bool> prepare)
     {
         var variant = SongClipVariantCatalog.Current(attempt.Model, attempt.Settings.Motion.Mode);
-        if (variant.Model != attempt.Model || !variant.Available || variant.Retired)
-            throw new InvalidOperationException("SongClip.Pending");
+        if (SongClipVariantCatalog.IsRetired(attempt)) throw new InvalidOperationException(SongClipVariantCatalog.RetiredMessageKey);
+        if (variant.Model != attempt.Model || !variant.Available) throw new InvalidDataException("SongClip.InvalidSettings");
         var cards = CardsFor(attempt, variant);
         if (cards.Length == 0) throw new InvalidDataException("SongClip.DownloadRequired");
         return !NeedsDownload(cards) || prepare(variant);

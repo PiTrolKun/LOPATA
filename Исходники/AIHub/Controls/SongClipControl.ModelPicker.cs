@@ -16,11 +16,11 @@ public sealed partial class SongClipControl
     internal bool SelectVariant(string id)
     {
         var variant=SongClipVariantCatalog.Find(id);
-        if(!variant.Available)return false;
+        if(!variant.Available || variant.Retired)return false;
         if(_busy || OwnOperation || !Checkpoint())return false;
+        SongClipAttemptRetirement.ClearRetiredCheckpoint(_store, _project);
         _project.Model=variant.Model;
-        if(variant.Model=="h3_music_context")
-            _project.Settings.Motion=_project.Settings.Motion with {Mode=SongClipModes.Normalize(variant.Mode)};
+        _project.Settings.Motion = _project.Settings.Motion with { Mode = variant.Mode };
         LoadFields();return Checkpoint();
     }
     private void OpenModelPicker()
@@ -74,7 +74,7 @@ public sealed partial class SongClipControl
         try {
             if(!Path.IsPathFullyQualified(_root)){_status.Text=_l("Generation.StorageRequired");return;}
             var variant=SongClipVariantCatalog.Current(_project.Model,_project.Settings.Motion.Mode);
-            if(variant.Retired){_status.Text=_l(SongClipVariantCatalog.RetiredMessageKey);return;}
+            if(variant.Retired){OpenModelPicker();return;}
             if(!variant.Available){_status.Text=_l("SongClip.Pending");return;}
             ApplyPickerRequest(new(SongClipPickerAction.Download,variant.Id));
         }

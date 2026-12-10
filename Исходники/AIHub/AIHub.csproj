@@ -128,8 +128,6 @@
     <EmbeddedResource Include="Tools\song-clip-glitch-components.json" LogicalName="AIHub.SongClip.Components" />
     <EmbeddedResource Include="Tools\song-clip-glitch-library-tree.json" LogicalName="AIHub.SongClip.LibraryTree" />
     <EmbeddedResource Include="Tools\song-clip-glitch-source-tree.json" LogicalName="AIHub.SongClip.SourceTree" />
-    <EmbeddedResource Include="Tools\song_clip_glitch.py" LogicalName="AIHub.SongClip.Worker" />
-    <Content Include="Tools\song_clip_glitch.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Tools\song-clip-infinitetalk-components.json" LogicalName="AIHub.SongClip.InfiniteTalkComponents" />
     <EmbeddedResource Include="Tools\song-clip-infinitetalk-runtime.json.gz" LogicalName="AIHub.SongClip.InfiniteTalkRuntime" />
     <EmbeddedResource Include="Tools\song_clip_infinitetalk.py" LogicalName="AIHub.SongClip.InfiniteWorker" />

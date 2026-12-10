@@ -28,15 +28,16 @@ internal static class SongClipComponentRemoval
         var targets=SongClipVariantCatalog.Files(variantIds.SelectMany(id=>SongClipVariantCatalog.Cards(id,root))
             .Concat(selected.Contains(SongClipDeno.Mode)?optional:[]));
         var targetPaths=targets.Select(f=>f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var retained=SongClipVariantCatalog.Variants.Where(v=>v.Available&&!selected.Contains(v.Id))
-            .Where(v=>SongClipVariantCatalog.DescribeFiles(SongClipVariantCatalog.Cards(v.Id,root)).All(f=>File.Exists(f.Path))).ToArray();
+        var retained=SongClipVariantCatalog.VisibleVariants.Where(v=>v.Available&&!selected.Contains(v.Id)).ToArray();
         var knownIds=SongClipVariantCatalog.Variants.Where(v=>v.Available||v.Retired).SelectMany(v=>SongClipVariantCatalog.Cards(v.Id,root))
             .Concat(optional).Select(c=>c.ModelArtifactId).ToHashSet(StringComparer.Ordinal);
         var foreign=Registered(root,store).Where(c=>!knownIds.Contains(c.ModelArtifactId)||c.Consumers.Any(c=>c.Id!="song_clip"))
             .Select(c=>(Card:c,Files:SongClipVariantCatalog.DescribeFiles([c]).Where(f=>targetPaths.Contains(f.Path)).ToArray()))
             .Where(p=>p.Files.Length>0).ToArray();
         var protectedPaths=SongClipVariantCatalog.DescribeFiles(SongClipVariantCatalog.BaseCards("MiniMax H3",root)
-            .Concat(retained.SelectMany(v=>SongClipVariantCatalog.Cards(v.Id,root))))
+            .Concat(retained.SelectMany(v=>SongClipVariantCatalog.Cards(v.Id,root,denoAccelerated:true)))
+            .Concat(retained.SelectMany(v=>SongClipVariantCatalog.Cards(v.Id,root)))
+            .Concat(H3MontageComponents.Cards(root, VideoH3RuntimeCatalog.UsesMaintenanceComfy)))
             .Select(f=>f.Path).Concat(foreign.SelectMany(p=>p.Files.Select(f=>f.Path))).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return new(targets.Where(f=>!protectedPaths.Contains(f.Path)&&HasArtifacts(f)).ToArray(),
             targets.Where(f=>protectedPaths.Contains(f.Path)&&File.Exists(f.Path)).ToArray(),

@@ -47,9 +47,9 @@ public sealed class SongClipPlanningUiTests
     });
 
     [TestMethod]
-    [DataRow("glitchframe", "")]
+    [DataRow(PiH3Components.ModelId, "")]
     [DataRow("h3_music_context", "")]
-    [DataRow("glitchframe", "Сказочный город и добрый юмор.")]
+    [DataRow(PiH3Components.ModelId, "Сказочный город и добрый юмор.")]
     [DataRow("h3_music_context", "Сказочный город и добрый юмор.")]
     public Task NewAttemptsEnablePlanningAndAllowAnEmptyOrLocalLanguageDirection(string model, string direction) => OnUi(() =>
     {
@@ -86,8 +86,8 @@ public sealed class SongClipPlanningUiTests
     });
 
     [TestMethod]
-    [DataRow("glitchframe", false)]
-    [DataRow("glitchframe", true)]
+    [DataRow(PiH3Components.ModelId, false)]
+    [DataRow(PiH3Components.ModelId, true)]
     [DataRow("h3_music_context", false)]
     [DataRow("h3_music_context", true)]
     public Task MatchingLegacyAttemptAndExplicitRestorationKeepTheirOriginalIdentity(string model, bool generic) => OnUi(() =>
@@ -119,7 +119,7 @@ public sealed class SongClipPlanningUiTests
     });
 
     [TestMethod]
-    [DataRow("glitchframe")]
+    [DataRow(PiH3Components.ModelId)]
     [DataRow("h3_music_context")]
     public Task SongImportPreservesSameProjectContinuationAndClearsOnlyANewProjectsDirection(string model) => OnUi(() =>
     {
@@ -194,7 +194,9 @@ public sealed class SongClipPlanningUiTests
             var project = new SongClipProject
             {
                 Model = model, Song = "attachments/song.wav", Lyrics = "Words from the complete song.",
-                Timings = "[00:01.00]Words from the complete song.", Settings = new SongClipSettings { Prompt = prompt }
+                Timings = "[00:01.00]Words from the complete song.",
+                Settings = (model == H3MusicRunner.ModelId ? SongClipProject.DefaultDenoSettings() : new SongClipSettings())
+                    with { Prompt = prompt }
             };
             Store.Save(project); return project;
         }

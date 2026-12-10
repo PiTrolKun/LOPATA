@@ -155,7 +155,8 @@ public sealed class ManagedModelRemovalService
     // Explicit, reviewed removal for predefined scenario packages. The pinned
     // catalog definition stays pinned; arbitrary paths and user-owned cards are rejected.
     internal ManagedModelRemovalResult RemoveScenarioFiles(string modelArtifactId,
-        IReadOnlyCollection<string> relativePaths, bool includePartialFiles)
+        IReadOnlyCollection<string> relativePaths, bool includePartialFiles,
+        IReadOnlyList<ManagedModelRemovalFile>? reviewedFiles = null)
     {
         var card = _store.Load(modelArtifactId) ?? throw new InvalidOperationException("Unknown scenario component.");
         if (!card.IsManaged || card.IsSystem || card.Origin != ManagedModelOrigins.PredefinedScenario
@@ -172,6 +173,8 @@ public sealed class ManagedModelRemovalService
         var paths = relativePaths.Select(p => GetContainedPath(install, p)).ToArray();
         var targets = paths.SelectMany(p => includePartialFiles
             ? new[] { p }.Concat(SegmentedModelFileDownloader.GetPartialArtifactPaths(p)) : [p]).ToArray();
+        var reviewed = reviewedFiles?.ToDictionary(file => file.Path, StringComparer.OrdinalIgnoreCase);
+        if (reviewed is not null) targets = targets.Where(reviewed.ContainsKey).ToArray();
         foreach (var path in targets) {
             if (!path.StartsWith(install, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Unsafe partial file.");
             Lopata.Updates.SafeUpdatePath.RejectLinks(path);
@@ -180,6 +183,14 @@ public sealed class ManagedModelRemovalService
         try {
             foreach (var path in targets) {
                 if (_usageGuard.IsActive(modelArtifactId)) throw new InvalidOperationException("Component became active.");
+                if (reviewed is not null)
+                {
+                    var current = new FileInfo(path);
+                    var approved = reviewed[path];
+                    SafeUpdatePath.RejectLinks(path);
+                    if (!current.Exists || current.Length != approved.Bytes || current.LastWriteTimeUtc.Ticks != approved.WriteTicks)
+                        throw new IOException("A model file changed during removal.");
+                }
                 bytes += DeleteExactFile(path, removed);
             }
         }

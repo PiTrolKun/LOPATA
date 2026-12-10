@@ -10,6 +10,29 @@ namespace LOPATA.Updates.Tests;
 [TestClass]
 public sealed class ReleaseInputPreparationTests
 {
+    [TestMethod]
+    public async Task RetiredGlitchframeWorkerIsOmittedFromTheTransition()
+    {
+        using var fixture = new UpdateFixture();
+        fixture.Put("Tools/song_clip_glitch.py", "retired worker");
+        fixture.Put("Tools/keep.py", "shared worker");
+        var oldPackages = Path.Combine(fixture.Folder, "previous-packages");
+        var previous = await Build(fixture.App, oldPackages);
+        var current = Path.Combine(fixture.Folder, "current");
+        Directory.CreateDirectory(current);
+        var changes = await ReleaseInputPreparation.RestorePreviousAsync(
+            new Dictionary<string, string> { ["app"] = current }, previous, oldPackages,
+            Path.Combine(fixture.Folder, "preparation"));
+        CollectionAssert.AreEqual(new[] { "app/Tools/keep.py" }, changes.RestoredPaths);
+        var next = await Build(current, Path.Combine(fixture.Folder, "next-packages"));
+        ReleaseInputPreparation.EnsurePreviousPaths(next, previous);
+        const string version = "0.10.73-beta";
+        var target = next with { Version = version, Notes = [new(version, DateTimeOffset.UtcNow, "Retire Glitchframe worker")] };
+        var plan = await UpdatePlanner.CreateAsync(previous, target, fixture.Roots);
+        CollectionAssert.AreEqual(new[] { "app/Tools/song_clip_glitch.py" },
+            plan.Operations.Where(x => x.Action == UpdateAction.Delete).Select(x => x.File.Key).ToArray());
+    }
+
     [TestMethod, DataRow(false), DataRow(true)]
     public async Task PreparationRetainsOldPathsAndExactTextWithoutUndoingRealChanges(bool withBom)
     {

@@ -97,7 +97,7 @@ public sealed class SongClipMontageUiTests
         Assert.IsTrue(control.Checkpoint());
         var reopened = fixture.Control(fixture.Store.Load(project.Id));
         Assert.AreEqual(true, Find<CheckBox>(reopened, "Screenwriter.Toggle").IsChecked);
-        Assert.IsTrue(reopened.SelectVariant(SongClipModes.Montage));
+        Assert.IsTrue(reopened.SelectVariant(PiH3Components.VariantId));
         Assert.AreEqual(Visibility.Collapsed, Find<CheckBox>(reopened, "Screenwriter.Toggle").Visibility);
     });
 
@@ -173,8 +173,9 @@ public sealed class SongClipMontageUiTests
         var snapshot = fixture.Store.Resolve(project.Id, "attempts/" + legacy.Id + "/snapshot.json");
         var before = File.ReadAllBytes(snapshot);
         var reopened = fixture.Control(saved);
-        Assert.AreEqual(legacy.Id, reopened.SelectStartAttempt().Id);
-        Find<ComboBox>(reopened, "ClipMode").SelectedIndex = 1;
+        Assert.AreEqual("", fixture.Store.Load(project.Id).PendingAttemptId);
+        Assert.IsFalse(reopened.TryValidateStartAttempt(legacy));
+        Assert.IsTrue(reopened.SelectVariant(SongClipDeno.Mode));
         Assert.AreNotEqual(legacy.Id, reopened.SelectStartAttempt().Id,
             "A different rendering contract must not silently resume the connected attempt.");
         CollectionAssert.AreEqual(before, File.ReadAllBytes(snapshot));
@@ -206,7 +207,7 @@ public sealed class SongClipMontageUiTests
         try
         {
             Flush(host);
-            foreach (var (picker, pixels) in new[] { (output, Math.Min(width, height)), (generation, Math.Min(montage.Width, montage.Height)) })
+            foreach (var (picker, pixels) in new[] { (output, Math.Min(width, height)) })
             {
                 var templateRoot = (Grid)VisualTreeHelper.GetChild(picker, 0);
                 var presenter = templateRoot.Children.OfType<ContentPresenter>().Single();
@@ -252,7 +253,7 @@ public sealed class SongClipMontageUiTests
         Assert.AreEqual(width.CompareTo(height), generation.Width.CompareTo(generation.Height));
         Assert.ThrowsExactly<InvalidDataException>(() => H3MontageRunner.ValidateSettings(
             attempt with { Settings = attempt.Settings with { Deno = new(1280, 720) } }));
-        Assert.IsTrue(reopened.SelectVariant("montage"));
+        Assert.IsTrue(reopened.SelectVariant(PiH3Components.VariantId));
         Assert.AreEqual("720 × 1280", Find<ComboBox>(reopened, "Size").SelectedItem?.ToString());
         Assert.IsTrue(reopened.SelectVariant(SongClipDeno.Mode));
         Assert.AreEqual(choice, Find<ComboBox>(reopened, "Size").SelectedItem?.ToString());
@@ -281,7 +282,7 @@ public sealed class SongClipMontageUiTests
         var attempt = reopened.SelectStartAttempt();
         Assert.IsTrue(SongClipDeno.Accelerated(attempt));
         H3MontageRunner.ValidateSettings(attempt);
-        Assert.IsTrue(reopened.SelectVariant(SongClipModes.Montage));
+        Assert.IsTrue(reopened.SelectVariant(PiH3Components.VariantId));
         Assert.AreEqual(Visibility.Collapsed, Find<CheckBox>(reopened, "DenoAccelerate").Visibility);
         Assert.IsFalse(SongClipDeno.Accelerated(reopened.SelectStartAttempt()));
         Assert.IsTrue(reopened.SelectVariant(SongClipDeno.Mode));
@@ -425,6 +426,7 @@ public sealed class SongClipMontageUiTests
     public Task PausedAttemptKeepsItsVisibleModeAndParametersLockedUntilItIsStopped(string language) => OnUi(async () =>
     {
         using var fixture = new Fixture(language); var project = fixture.Project();
+        project.Settings = SongClipProject.DefaultDenoSettings() with { Prompt = "" };
         var attempt = new SongClipAttempt(Guid.NewGuid().ToString("N"), project.Id, project.Song, "", project.Name,
             project.Lyrics, project.Timings, project.Settings with { Seed = 123 }, "", 8) { Model = project.Model };
         project.PendingAttemptId = attempt.Id; fixture.Store.Save(project); fixture.Store.EnsureAttemptSnapshot(attempt);
@@ -461,9 +463,9 @@ public sealed class SongClipMontageUiTests
             var mode = Find<ComboBox>(control, "ClipMode");
             var peer = new ComboBoxAutomationPeer(mode);
             Assert.ThrowsExactly<ElementNotEnabledException>(() => ((IExpandCollapseProvider)peer).Expand());
-            Assert.AreEqual(0, mode.SelectedIndex);
+            Assert.AreEqual(1, mode.SelectedIndex);
             Assert.IsTrue(control.Checkpoint());
-            Assert.IsNull(fixture.Store.Load(project.Id).Settings.Motion.Mode);
+            Assert.AreEqual(SongClipDeno.Mode, fixture.Store.Load(project.Id).Settings.Motion.Mode);
             CollectionAssert.AreEqual(before, File.ReadAllBytes(snapshot));
         }
         finally
@@ -491,7 +493,7 @@ public sealed class SongClipMontageUiTests
     [DataRow("ru", false, 860, 560)]
     [DataRow("en", false, 1700, 960)]
     [DataRow("en", true, 860, 560)]
-    public Task BothModeChoicesRemainVisibleLocalizedAndThemed(string language, bool dark, int width, int height) => OnUi(() =>
+    public Task HistoricalModesStayHiddenInThemedWorkspace(string language, bool dark, int width, int height) => OnUi(() =>
     {
         using var fixture = new Fixture(language); var control = fixture.Control(fixture.Project());
         var host = Host(control, dark, width, height);
@@ -500,20 +502,11 @@ public sealed class SongClipMontageUiTests
             host.Show(); Flush(host);
             var mode = Find<ComboBox>(control, "ClipMode");
             Assert.AreEqual(fixture.Localize.T("SongClip.ClipMode"), AutomationProperties.GetName(mode));
-            foreach (var index in new[] { 0, 1 })
-            {
-                mode.SelectedIndex = index; mode.BringIntoView(); Flush(host);
-                Assert.IsTrue(mode.IsVisible); Assert.IsTrue(mode.ActualWidth >= 100); Assert.IsTrue(mode.ActualHeight > 0);
-                var text = ((ComboBoxItem)mode.SelectedItem).Content?.ToString()!;
-                Assert.AreEqual(fixture.Localize.T(index == 0 ? "SongClip.ConnectedMode" : "SongClip.MontageMode"), text);
-                Assert.DoesNotContain("SongClip.", text);
-                if (index == 1)
-                {
-                    var duration = Find<ComboBox>(control, "MontageClipSeconds"); duration.BringIntoView(); Flush(host);
-                    Assert.IsTrue(duration.IsVisible); Assert.IsTrue(duration.ActualWidth >= 100);
-                }
-                WriteEvidence(host, language, dark, width, height, index);
-            }
+            Assert.IsFalse(mode.IsVisible);
+            Assert.IsFalse(Find<ComboBox>(control, "MontageClipSeconds").IsVisible);
+            Assert.IsTrue(Find<Button>(control, "Model").IsVisible);
+            Assert.IsFalse(Find<Button>(control, "Generate").IsEnabled);
+            WriteEvidence(host, language, dark, width, height, 0);
         }
         finally { host.Close(); Flush(host); }
     });

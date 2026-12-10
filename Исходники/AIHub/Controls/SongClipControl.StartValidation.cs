@@ -29,7 +29,7 @@ public sealed partial class SongClipControl
     // Reject invalid input before creating an immutable attempt or entering the model gate.
     internal bool TryValidateStartAttempt(SongClipAttempt attempt)
     {
-        if(SongClipVariantCatalog.IsRetiredModel(attempt.Model)) {
+        if(SongClipVariantCatalog.IsRetired(attempt)) {
             _stage=_l(SongClipVariantCatalog.RetiredMessageKey);_status.Text=_stage;return false;
         }
         try { SongClipReferences.ValidateNewAttempt(attempt); }

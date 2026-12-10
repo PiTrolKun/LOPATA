@@ -63,6 +63,81 @@ public sealed class ScenarioSessionArchiveServiceTests
     }
 
     [TestMethod]
+    public void LoadLatest_UsesMostRecentlySavedManifest()
+    {
+        var root = CreateRoot();
+        try
+        {
+            var settings = Settings(root);
+            var service = new ScenarioSessionArchiveService();
+            var state = new ChoiceScenarioSessionState();
+            state.Reset(Step("budget_setup", "Глубина", "budget_4"));
+            var older = service.Create(settings, "Первый проект", state.CreateCheckpoint());
+            var latest = service.Create(settings, "Последний проект", state.CreateCheckpoint());
+            var now = DateTime.UtcNow;
+            File.SetLastWriteTimeUtc(Path.Combine(service.GetSessionDirectory(settings, older.SessionId), "session.json"),
+                now.AddMinutes(-3));
+            File.SetLastWriteTimeUtc(Path.Combine(service.GetSessionDirectory(settings, latest.SessionId), "session.json"),
+                now.AddMinutes(-2));
+            var empty = Path.Combine(ScenarioSessionArchiveService.GetProjectsRoot(settings), "uncommitted-session");
+            Directory.CreateDirectory(empty);
+            Directory.SetLastWriteTimeUtc(empty, now);
+
+            var loaded = service.LoadLatest(settings);
+
+            Assert.IsNotNull(loaded);
+            Assert.AreEqual(latest.SessionId, loaded.SessionId);
+        }
+        finally
+        {
+            DeleteRoot(root);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void LoadLatest_UsesBackupOfMostRecentWork(bool primaryMissing)
+    {
+        var root = CreateRoot();
+        try
+        {
+            var settings = Settings(root);
+            var service = new ScenarioSessionArchiveService();
+            var state = new ChoiceScenarioSessionState();
+            state.Reset(Step("budget_setup", "Глубина", "budget_4"));
+            var older = service.Create(settings, "Старый проект", state.CreateCheckpoint());
+            var latest = service.Create(settings, "Восстанавливаемый проект", state.CreateCheckpoint());
+            service.Rename(settings, latest, "Новый заголовок");
+            var directory = service.GetSessionDirectory(settings, latest.SessionId);
+            var primary = Path.Combine(directory, "session.json");
+            var now = DateTime.UtcNow;
+            File.SetLastWriteTimeUtc(Path.Combine(service.GetSessionDirectory(settings, older.SessionId), "session.json"),
+                now.AddMinutes(-3));
+            File.SetLastWriteTimeUtc(Path.Combine(directory, "session.previous.json"), now.AddMinutes(-2));
+            if (primaryMissing)
+            {
+                File.Delete(primary);
+            }
+            else
+            {
+                File.WriteAllText(primary, "{broken");
+                File.SetLastWriteTimeUtc(primary, now.AddMinutes(-1));
+            }
+
+            var loaded = service.LoadLatest(settings);
+
+            Assert.IsNotNull(loaded);
+            Assert.AreEqual(latest.SessionId, loaded.SessionId);
+            Assert.AreEqual("Восстанавливаемый проект", loaded.DisplayTitle);
+        }
+        finally
+        {
+            DeleteRoot(root);
+        }
+    }
+
+    [TestMethod]
     public void BeginRestoredRun_DetectsUncleanStopAndKeepsSessionId()
     {
         var root = CreateRoot();
@@ -109,6 +184,7 @@ public sealed class ScenarioSessionArchiveServiceTests
 
             Assert.AreEqual(session.SessionId, loaded.SessionId);
             Assert.AreEqual(ResumableSessionStatuses.Unavailable, loaded.Status);
+            Assert.AreEqual(ResumableSessionStatuses.Unavailable, service.LoadLatest(settings)?.Status);
             Assert.IsTrue(Directory.Exists(directory));
         }
         finally

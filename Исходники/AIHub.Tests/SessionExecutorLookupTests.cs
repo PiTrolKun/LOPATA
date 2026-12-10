@@ -27,6 +27,12 @@ public sealed class SessionExecutorLookupTests
         try {
             var lookup = new SessionExecutorLookup(() => { scans++; return [new() { Name = "model", Role = "tool", IsRunnable = true }]; });
             var saved = new ExecutorModelArtifact { IsInstalled = true, InstalledPath = path };
+            Assert.AreSame(saved, SessionExecutorLookup.FindSaved(new() { ExecutorArtifact = saved }));
+            Assert.IsNull(SessionExecutorLookup.FindSaved(new() { SelectedExecutorModel = "model" }));
+            Assert.IsNull(SessionExecutorLookup.FindSaved(new()
+            {
+                ExecutorArtifact = new() { IsInstalled = true, InstalledPath = path + ".missing" }
+            }));
             Assert.AreSame(saved, lookup.Find(new() { ExecutorArtifact = saved }));
             Assert.IsNull(lookup.Find(new())); Assert.AreEqual(0, scans);
             Assert.IsNull(lookup.Find(new() { SelectedExecutorModel = "model" })); Assert.AreEqual(1, scans);

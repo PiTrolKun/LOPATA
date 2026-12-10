@@ -2,6 +2,7 @@ using System.Windows.Threading;
 using AIHub.Models;
 using AIHub.Services;
 using AIHub.Services.ProfessionalImages;
+using AIHub.Services.SongClip;
 using AIHub.Services.ThrowingGames;
 
 namespace AIHub;
@@ -130,7 +131,9 @@ public partial class MainWindow
             RefreshBackgroundTray();
         });
         try {
-            _backgroundOperations.Load(); ImageGenerationFailureRecovery.Recover(_backgroundOperations);
+            _backgroundOperations.Load();
+            SongClipAttemptRetirement.StopQueued(_backgroundOperations, new SongClipStore());
+            ImageGenerationFailureRecovery.Recover(_backgroundOperations);
             ChatSpeechWork.RecoverFailedAttempts(_backgroundOperations);
             Services.OfficeReader.ReaderSpeechWork.DiscardOrphans(_backgroundOperations);
             Services.OfficeReader.ReaderTranslationWork.DiscardOrphans(_backgroundOperations);

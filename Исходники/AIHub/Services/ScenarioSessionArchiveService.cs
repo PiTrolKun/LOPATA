@@ -77,6 +77,51 @@ public sealed class ScenarioSessionArchiveService
             .ToList();
     }
 
+    public ResumableScenarioSession? LoadLatest(StorageSettings storageSettings, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        var root = GetProjectsRoot(storageSettings);
+        if (!Directory.Exists(root))
+        {
+            return null;
+        }
+
+        // A save updates both the session timestamp and the manifest. Use metadata to
+        // choose one work without reading the rest of the history on startup.
+        var candidates = new List<(string Directory, DateTime WriteUtc)>();
+        foreach (var directory in Directory.EnumerateDirectories(root))
+        {
+            token.ThrowIfCancellationRequested();
+            if (!IsValidSessionId(Path.GetFileName(directory)))
+            {
+                continue;
+            }
+
+            var manifest = new FileInfo(Path.Combine(directory, SessionFileName));
+            if (!manifest.Exists)
+            {
+                manifest = new FileInfo(Path.Combine(directory, PreviousSessionFileName));
+            }
+
+            if (manifest.Exists)
+            {
+                candidates.Add((directory, manifest.LastWriteTimeUtc));
+            }
+        }
+
+        foreach (var candidate in candidates.OrderByDescending(candidate => candidate.WriteUtc)
+                     .ThenBy(candidate => candidate.Directory, StringComparer.Ordinal))
+        {
+            token.ThrowIfCancellationRequested();
+            if (TryLoadFromDirectory(candidate.Directory) is { } session)
+            {
+                return session;
+            }
+        }
+
+        return null;
+    }
+
     public ResumableScenarioSession? Load(StorageSettings storageSettings, string sessionId)
     {
         if (string.IsNullOrWhiteSpace(sessionId))
@@ -243,11 +288,7 @@ public sealed class ScenarioSessionArchiveService
     private static ResumableScenarioSession? TryLoadFromDirectory(string directory)
     {
         var directorySessionId = Path.GetFileName(directory);
-        try
-        {
-            EnsureValidSessionId(directorySessionId);
-        }
-        catch (InvalidOperationException)
+        if (!IsValidSessionId(directorySessionId))
         {
             return null;
         }
@@ -342,14 +383,15 @@ public sealed class ScenarioSessionArchiveService
 
     private static string EnsureValidSessionId(string sessionId)
     {
-        if (string.IsNullOrWhiteSpace(sessionId)
-            || sessionId is "." or ".."
-            || sessionId.Any(character =>
-                !(char.IsLetterOrDigit(character) || character is '_' or '-')))
+        if (!IsValidSessionId(sessionId))
         {
             throw new InvalidOperationException("The resumable session identifier is invalid.");
         }
 
         return sessionId;
     }
+
+    private static bool IsValidSessionId(string sessionId) =>
+        !string.IsNullOrWhiteSpace(sessionId)
+        && sessionId.All(character => char.IsLetterOrDigit(character) || character is '_' or '-');
 }

@@ -53,6 +53,8 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<ChoiceScenarioOption> _executorClarificationOptions = [];
     private readonly ObservableCollection<ChoiceExecutorCandidateDisplay> _executorCandidateOptions = [];
     private readonly ObservableCollection<ResumableSessionCardViewModel> _previousSessionCards = [];
+    private Task _previousSessionsRefresh = Task.CompletedTask;
+    private bool _previousSessionsFullHistory;
     private readonly ObservableCollection<SessionFileCardViewModel> _sessionFileCards = [];
     private readonly InterfaceLayoutService _interfaceLayoutService = new();
 
@@ -1714,33 +1716,65 @@ public partial class MainWindow : Window
 
     private void PreviousWorkExpander_Expanded(object sender, RoutedEventArgs e)
     {
-        if (_startupArchive is not { IsCompleted: false }) RefreshPreviousSessions();
+        if (!ReferenceEquals(e.OriginalSource, PreviousWorkExpander)) return;
+        RefreshPreviousSessions(onlyIfIdle: true);
         StatusText.Text = L("Status.PreviousWorkExpanded");
     }
 
     private void PreviousWorkExpander_Collapsed(object sender, RoutedEventArgs e)
     {
-        RefreshScenarioNavigationState();
+        if (ReferenceEquals(e.OriginalSource, PreviousWorkExpander)) RefreshScenarioNavigationState();
     }
 
-    private void RefreshPreviousSessions()
+    private bool IsPreviousWorkOpen => !_startupTerminalRunning
+        && WorkStartPage.Visibility == Visibility.Visible
+        && ScenarioNavigationPage.Visibility == Visibility.Visible
+        && ScenarioNavigationPage.IsSandboxLanding && PreviousWorkExpander.IsExpanded;
+
+    private void RefreshPreviousSessions(bool onlyIfIdle = false)
     {
-        _archiveRevision++;
-        IReadOnlyList<ResumableScenarioSession> sessions;
+        if (!IsPreviousWorkOpen || _backgroundLifetime.IsCancellationRequested
+            || (onlyIfIdle && !_previousSessionsRefresh.IsCompleted)) return;
+        _previousSessionsRefresh = RefreshPreviousSessionsAsync(_previousSessionsRefresh, ++_archiveRevision);
+    }
+
+    private async Task RefreshPreviousSessionsAsync(Task previousRefresh, int revision)
+    {
+        var token = _backgroundLifetime.Token;
         try
         {
-            sessions = _sessionArchiveService.LoadAll(_storageSettings);
+            await previousRefresh;
+            if (revision != _archiveRevision || !IsPreviousWorkOpen || token.IsCancellationRequested) return;
+            var settings = new StorageSettings
+            {
+                Models = SnapshotStorageCategory(_storageSettings.Models),
+                Results = SnapshotStorageCategory(_storageSettings.Results)
+            };
+            var (sessions, missingExecutors) = await Task.Run(() =>
+            {
+                var sessions = _sessionArchiveService.LoadAll(settings, token: token);
+                var lookup = new SessionExecutorLookup(() => _choiceModelDiscoveryService.Discover(settings));
+                var missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var session in sessions)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (HasExecutorSelection(session) && lookup.Find(session) is null)
+                        missing.Add(session.SessionId);
+                }
+                return (sessions, missing);
+            }, token);
+            if (revision == _archiveRevision && IsPreviousWorkOpen && !token.IsCancellationRequested)
+                ApplyPreviousSessions(sessions, missingExecutors);
         }
-        catch
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error)
         {
-            sessions = [];
+            OwnedProcessRegistry.Log("archive_refresh_failed", "Archive", detail: error.GetType().Name);
         }
-
-        ApplyPreviousSessions(sessions);
     }
 
     private void ApplyPreviousSessions(IReadOnlyList<ResumableScenarioSession> sessions,
-        IReadOnlySet<string>? missingExecutors = null)
+        IReadOnlySet<string> missingExecutors, bool fullHistory = true)
     {
         var selectedIds = _previousSessionCards
             .Where(card => card.IsSelected)
@@ -1750,12 +1784,10 @@ public partial class MainWindow : Window
         var culture = _appSettings.LanguageCode.StartsWith("ru", StringComparison.OrdinalIgnoreCase)
             ? CultureInfo.GetCultureInfo("ru-RU")
             : CultureInfo.GetCultureInfo("en-US");
-        var executorLookup = new SessionExecutorLookup(() => _choiceModelDiscoveryService.Discover(_storageSettings));
         foreach (var session in sessions)
         {
             var canResume = session.Status != ResumableSessionStatuses.Unavailable;
-            var requiresDownload = missingExecutors?.Contains(session.SessionId)
-                ?? (HasExecutorSelection(session) && executorLookup.Find(session) is null);
+            var requiresDownload = missingExecutors.Contains(session.SessionId);
             _previousSessionCards.Add(new ResumableSessionCardViewModel
             {
                 Session = session,
@@ -1783,11 +1815,20 @@ public partial class MainWindow : Window
             });
         }
 
-        PreviousWorkHeaderText.Text = LF("WorkStart.PreviousWorkCount", sessions.Count);
-        PreviousWorkEmptyText.Visibility = sessions.Count == 0
+        _previousSessionsFullHistory = fullHistory;
+        UpdatePreviousWorkList();
+    }
+
+    private void UpdatePreviousWorkList()
+    {
+        var count = _previousSessionCards.Count;
+        PreviousWorkHeaderText.Text = _previousSessionsFullHistory
+            ? LF("WorkStart.PreviousWorkCount", count)
+            : L("WorkStart.PreviousWork");
+        PreviousWorkEmptyText.Visibility = count == 0
             ? Visibility.Visible
             : Visibility.Collapsed;
-        PreviousWorkScrollViewer.Visibility = sessions.Count == 0
+        PreviousWorkScrollViewer.Visibility = count == 0
             ? Visibility.Collapsed
             : Visibility.Visible;
         UpdatePreviousWorkSelectionPanel();
@@ -1841,26 +1882,24 @@ public partial class MainWindow : Window
 
     private void DeletePreviousWorkSelectionButton_Click(object sender, RoutedEventArgs e)
     {
-        var selected = _previousSessionCards
+        var selectedIds = _previousSessionCards
             .Where(card => card.IsSelected)
-            .ToList();
-        if (selected.Count == 0)
+            .Select(card => card.Session.SessionId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (selectedIds.Count == 0)
         {
             return;
         }
 
         if (_activeResumableSession is { IsRunOpen: true } active
-            && selected.Any(card => string.Equals(
-                card.Session.SessionId,
-                active.SessionId,
-                StringComparison.OrdinalIgnoreCase)))
+            && selectedIds.Contains(active.SessionId))
         {
             StatusText.Text = L("Status.PreviousWorkActiveDeleteBlocked");
             return;
         }
 
         var confirmed = System.Windows.MessageBox.Show(
-            LF("WorkStart.DeleteConfirmation", selected.Count),
+            LF("WorkStart.DeleteConfirmation", selectedIds.Count),
             L("WorkStart.DeleteTitle"),
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning,
@@ -1872,11 +1911,12 @@ public partial class MainWindow : Window
 
         try
         {
-            _sessionArchiveService.Delete(
-                _storageSettings,
-                selected.Select(card => card.Session.SessionId));
+            _sessionArchiveService.Delete(_storageSettings, selectedIds);
+            foreach (var card in _previousSessionCards.Where(card => selectedIds.Contains(card.Session.SessionId)).ToArray())
+                _previousSessionCards.Remove(card);
+            UpdatePreviousWorkList();
             RefreshPreviousSessions();
-            StatusText.Text = LF("Status.PreviousWorkDeleted", selected.Count);
+            StatusText.Text = LF("Status.PreviousWorkDeleted", selectedIds.Count);
         }
         catch (Exception ex)
         {

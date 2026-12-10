@@ -27,6 +27,18 @@ internal sealed class SongClipProject
     public string PendingAttemptId { get; set; } = "";
     public SongClipSettings Settings { get; set; } = new();
     public List<SongClipResult> Results { get; set; } = [];
+
+    internal static SongClipProject CreateDraft() => new()
+    {
+        Model = SongClipVariantCatalog.Default.Model,
+        Settings = DefaultDenoSettings() with { Prompt = "" }
+    };
+
+    internal static SongClipSettings DefaultDenoSettings() => new()
+    {
+        Motion = new() { Mode = SongClipDeno.Mode },
+        Deno = new()
+    };
 }
 internal sealed record SongClipSettings
 {
@@ -169,8 +181,21 @@ internal sealed partial class SongClipStore(string? directory = null, string fam
         || project.References is { Length: > 0 }
         || new[] { project.Name, project.Song, project.Reference, project.Lyrics, project.Timings, project.PendingAttemptId }
             .Any(value => !string.IsNullOrWhiteSpace(value))
-        || project.Model != "glitchframe" || (string.IsNullOrWhiteSpace(project.Settings.Prompt)
-            ? project.Settings with { Prompt = new SongClipSettings().Prompt } : project.Settings) != new SongClipSettings();
+        || HasCustomizedSettings(project);
+
+    private static bool HasCustomizedSettings(SongClipProject project)
+    {
+        var settings = project.Settings;
+        var defaults = new SongClipSettings();
+        if (project.Model == SongClipVariantCatalog.Default.Model && settings.Motion.Mode == SongClipDeno.Mode)
+        {
+            defaults = SongClipProject.DefaultDenoSettings();
+            if (settings.Deno is null) settings = settings with { Deno = defaults.Deno };
+        }
+        else if (project.Model != "glitchframe") return true;
+        if (string.IsNullOrWhiteSpace(settings.Prompt)) settings = settings with { Prompt = defaults.Prompt };
+        return settings != defaults;
+    }
     // Legacy empty documents may be hidden, but any owned attachment or attempt
     // keeps the project visible. Listing never removes history or user material.
     private static bool HasStoredMaterial(string folder) => Directory.Exists(folder)

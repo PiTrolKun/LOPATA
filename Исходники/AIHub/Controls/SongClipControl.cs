@@ -104,6 +104,7 @@ public sealed partial class SongClipControl:UserControl
     }
     private void LoadFields()
     {
+        SongClipAttemptRetirement.ClearRetiredCheckpoint(_store, _project);
         _loading=true;
         try{
             _name.Text=_project.Name;_lyrics.Text=_project.Lyrics;_timings.Text=_project.Timings;_prompt.Text=_project.Settings.Prompt;
@@ -178,7 +179,9 @@ public sealed partial class SongClipControl:UserControl
     private async Task StartAsync(SongClipAttempt? restoredAttempt=null,BackgroundOperationState? restored=null,CancellationToken token=default)
     {
         try{
-            if(SongClipVariantCatalog.IsRetiredModel(restoredAttempt?.Model??_project.Model)) {
+            if (restoredAttempt is null
+                ? !SongClipVariantCatalog.CanGenerateModel(_project.Model, _project.Settings.Motion.Mode)
+                : !SongClipVariantCatalog.CanGenerateModel(restoredAttempt.Model, restoredAttempt.Settings.Motion.Mode)) {
                 _status.Text=_l(SongClipVariantCatalog.RetiredMessageKey);return;
             }
             RecoverInvalidWaitingAttempt();
@@ -200,7 +203,7 @@ public sealed partial class SongClipControl:UserControl
                 requestedCards: attempt.ManagedCodecOpsd ? SongClipAutomaticPreparation.CardsFor(attempt, variant) : null,
                 denoAccelerated: SongClipDeno.Accelerated(attempt)).ShowDialog() == true)) return;
         _cancel=CancellationTokenSource.CreateLinkedTokenSource(token);_busy=true;_stopRequested=false;_deviceSummary="";SetInputs(false);RefreshActions();_started=DateTimeOffset.UtcNow;_fraction=0;_clock.Start();_progressTimer.Start();
-        var preview = SongClipVariantCatalog.CanGenerateModel(attempt.Model) ? BeginLivePreview(SongClipModes.IsDeno(attempt)) : null;
+        var preview = BeginLivePreview(SongClipModes.IsDeno(attempt));
         try{
             var song = _store.Resolve(attempt.ProjectId, attempt.Song);
             var fresh = restoredAttempt is null && attempt.Id != _project.PendingAttemptId;
@@ -263,7 +266,7 @@ public sealed partial class SongClipControl:UserControl
     public async Task ResumeAsync(BackgroundOperationState state,CancellationToken token)
     {
         var attempt=state.Input.Deserialize<SongClipAttempt>()??throw new InvalidDataException("Missing song-clip checkpoint.");
-        if(SongClipVariantCatalog.IsRetiredModel(attempt.Model))throw new InvalidOperationException(_l(SongClipVariantCatalog.RetiredMessageKey));
+        if (SongClipVariantCatalog.IsRetired(attempt)) throw new InvalidOperationException(_l(SongClipVariantCatalog.RetiredMessageKey));
         _project=_store.Load(attempt.ProjectId);LoadFields();if(RecoverInvalidWaitingAttempt())return;await StartAsync(attempt,state,token);
     }
     private void UpdateStatus(){_progress.Value=_fraction*100;if(OwnOperationState is {Phase:BackgroundOperationPhase.Paused}){_status.Text=_l("SongClip.Paused");return;}var elapsed=DateTimeOffset.UtcNow-_started;_status.Text=(_busy&&_deviceSummary.Length>0&&_stage!=_deviceSummary?_deviceSummary+" · ":"")+_stage+(_busy?$" · {elapsed:hh\\:mm\\:ss} · {_fraction:P0}":"");}

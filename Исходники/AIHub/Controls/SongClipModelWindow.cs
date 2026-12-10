@@ -29,7 +29,7 @@ internal sealed partial class SongClipModelWindow : Window
     {
         Owner=owner; _l=localize; _root=root;
         var current=SongClipVariantCatalog.Current(model,mode);
-        _selected=current.Retired?SongClipVariantCatalog.VisibleVariants.First(v=>v.Available).Id:current.Id;
+        _selected=current.Retired?SongClipVariantCatalog.Default.Id:current.Id;
         MusicWishUi.PrepareWindow(this,T("PickerTitle"),"SongClip.Model.Window",1050);
         Height=720; MinWidth=720; MinHeight=420;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;

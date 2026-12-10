@@ -11,6 +11,7 @@ public sealed record ReleaseInputChanges(string[] RestoredPaths, string[] Restor
 public static class ReleaseInputPreparation
 {
     private const long MaximumTextBytes = 32L * 1024 * 1024;
+    private const string RetiredGlitchframeWorker = "app/Tools/song_clip_glitch.py";
 
     public static async Task<ReleaseInputChanges> RestorePreviousAsync(IReadOnlyDictionary<string, string> sourceRoots,
         UpdateManifest previous, string packageDirectory, string preparationDirectory, CancellationToken token = default,
@@ -100,11 +101,14 @@ public static class ReleaseInputPreparation
     public static void EnsurePreviousPaths(UpdateManifest target, UpdateManifest previous)
     {
         var paths = target.Files.Select(file => file.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (paths.Contains(RetiredGlitchframeWorker))
+            throw new InvalidDataException("A retired SongClip worker is still in the release payload.");
         var missing = previous.Files.Where(IsOrdinaryFile).FirstOrDefault(file => !paths.Contains(file.Key));
         if (missing is not null) throw new InvalidDataException("The release would remove a previous file: " + missing.Key);
     }
 
-    private static bool IsOrdinaryFile(UpdateFile file) => !EngineSetTransition.IsLegacy(file) && !EngineSetRetention.IsVersioned(file);
+    private static bool IsOrdinaryFile(UpdateFile file) => !EngineSetTransition.IsLegacy(file) && !EngineSetRetention.IsVersioned(file)
+        && !string.Equals(file.Key, RetiredGlitchframeWorker, StringComparison.OrdinalIgnoreCase);
     private static bool IsTextContract(UpdateFile file) => file.Root == "app"
         && (file.Path.StartsWith("Licenses/", StringComparison.Ordinal)
             || file.Path.StartsWith("Tools/", StringComparison.Ordinal)

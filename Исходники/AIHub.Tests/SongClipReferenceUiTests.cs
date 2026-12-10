@@ -40,7 +40,7 @@ public sealed class SongClipReferenceUiTests
             Assert.IsTrue(string.Equals(language == "en" ? "en-US" : "ru-RU", Find<TextBox>(control, "Prompt").Language.IetfLanguageTag, StringComparison.OrdinalIgnoreCase));
             Assert.IsTrue(control.Checkpoint()); Assert.AreEqual(0, store.List().Count);
             var models = Find<Button>(control, "Model");
-            Assert.IsTrue(control.SelectVariant("motion"));
+            Assert.IsTrue(control.SelectVariant("deno"));
             Find<TextBox>(control, "Prompt").BringIntoView(); Flush(host);
             WriteEvidence(host, control, language, dark, width, height, "none");
 

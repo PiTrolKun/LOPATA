@@ -51,13 +51,13 @@ public sealed class SongClipPickerUiTests
         try {
             picker.Show();Flush(picker);WaitInventory(picker);
             var nodes=ScenarioNavigationTests.LogicalDescendants(picker).ToArray();
-            var radios=nodes.OfType<RadioButton>().ToArray();Assert.AreEqual(6,radios.Length);Assert.IsFalse(radios.Any(r=>AutomationProperties.GetAutomationId(r) is "SongClip.Model.Variant.infinitetalk" or "SongClip.Model.Variant.longcat_avatar_15"));Assert.AreEqual(0,radios.Count(r=>!r.IsEnabled));
+            var radios=nodes.OfType<RadioButton>().ToArray();Assert.AreEqual(2,radios.Length);Assert.IsFalse(radios.Any(r=>AutomationProperties.GetAutomationId(r) is "SongClip.Model.Variant.infinitetalk" or "SongClip.Model.Variant.longcat_avatar_15"));Assert.AreEqual(0,radios.Count(r=>!r.IsEnabled));
             Assert.IsTrue(radios.Any(r=>AutomationProperties.GetAutomationId(r)=="SongClip.Model.Variant."+PiH3Components.VariantId));
             Assert.IsTrue(radios.Any(r=>AutomationProperties.GetAutomationId(r)=="SongClip.Model.Variant."+SongClipDeno.Mode));
             var piH3Hint=nodes.OfType<TextBlock>().Single(t=>t.Text==l.T("SongClip.PickerPiH3"));
             Assert.IsTrue(piH3Hint.IsVisible);
             Assert.AreEqual(TextWrapping.Wrap,piH3Hint.TextWrapping);
-            Assert.IsTrue(radios.Single(r=>AutomationProperties.GetAutomationId(r).EndsWith("montage",StringComparison.Ordinal)).IsChecked);
+            Assert.IsTrue(radios.Single(r=>AutomationProperties.GetAutomationId(r).EndsWith("deno",StringComparison.Ordinal)).IsChecked);
             Assert.AreEqual(dark?Colors.Black:Colors.White,((SolidColorBrush)picker.Background).Color);
             foreach(var radio in radios){
                 Assert.AreEqual(dark?Colors.White:Colors.Black,((SolidColorBrush)radio.Foreground).Color);
@@ -80,11 +80,11 @@ public sealed class SongClipPickerUiTests
             picker.Dispatcher.BeginInvoke(async ()=>{
                 await picker.InventoryReady;
                 var download=ScenarioNavigationTests.LogicalDescendants(picker).OfType<Button>()
-                    .Single(b=>AutomationProperties.GetAutomationId(b)=="SongClip.Model.Download.montage");
+                    .Single(b=>AutomationProperties.GetAutomationId(b)=="SongClip.Model.Download.deno");
                 download.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             },DispatcherPriority.ApplicationIdle);
             Assert.IsTrue(picker.ShowDialog());Assert.IsFalse(picker.IsVisible);Assert.IsTrue(owner.IsVisible);
-            Assert.AreEqual(new SongClipPickerRequest(SongClipPickerAction.Download,"montage"),picker.Request);
+            Assert.AreEqual(new SongClipPickerRequest(SongClipPickerAction.Download,SongClipDeno.Mode),picker.Request);
             Assert.IsFalse(owner.OwnedWindows.Cast<Window>().Any(w=>w is SongClipDownloadWindow));
         }finally{picker.Close();owner.Close();}
     });
@@ -92,18 +92,18 @@ public sealed class SongClipPickerUiTests
     public Task ExternalUseKeepsIndependentModesAndMainButtonStaysLockedDuringWork()=>OnUi(()=>{
         using var files=new VideoPreparationTests.TestFiles();var store=new SongClipStore(files.File("projects"));
         var control=new SongClipControl(key=>key,store);
-        Assert.IsTrue(control.SelectVariant("montage"));
-        Assert.IsTrue(control.SelectVariant("geekatplay"));
-        Assert.IsTrue(control.SelectVariant("motion"));Assert.IsFalse(control.SelectVariant("longcat_avatar_15"));
+        foreach (var legacy in new[] { "glitchframe", "motion", "montage", "geekatplay", "longcat_avatar_15" })
+            Assert.IsFalse(control.SelectVariant(legacy));
+        Assert.IsTrue(control.SelectVariant(PiH3Components.VariantId));
         var button=ScenarioNavigationTests.LogicalDescendants(control).OfType<Button>().Single(b=>AutomationProperties.GetAutomationId(b)=="SongClip.Model");
-        Assert.Contains("Motion Context",((TextBlock)button.Content).Text);
+        Assert.Contains("pi-H3 DWD",((TextBlock)button.Content).Text);
         typeof(SongClipControl).GetField("_busy",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.SetValue(control,true);
-        Assert.IsFalse(control.SelectVariant("glitchframe"));
+        Assert.IsFalse(control.SelectVariant(SongClipDeno.Mode));
     });
     [TestMethod]
     public Task MainSelectionButtonUsesTheExternalWindowAndCommitsOnlyOnUse()=>OnUi(()=>{
         using var files=new VideoPreparationTests.TestFiles();var root=files.File("models");
-        foreach(var file in SongClipVariantCatalog.Files(SongClipVariantCatalog.Cards("motion",root))) {
+        foreach(var file in SongClipVariantCatalog.Files(SongClipVariantCatalog.Cards(PiH3Components.VariantId,root))) {
             Directory.CreateDirectory(Path.GetDirectoryName(file.Path)!);File.WriteAllBytes(file.Path,[1]);
         }
         var previous=ApplicationBackgroundOperations.Current;ApplicationBackgroundOperations.Current=null;
@@ -117,14 +117,14 @@ public sealed class SongClipPickerUiTests
                 var picker=owner.OwnedWindows.OfType<SongClipModelWindow>().Single();opened=picker.IsVisible;
                 await picker.InventoryReady;
                 var nodes=ScenarioNavigationTests.LogicalDescendants(picker).ToArray();
-                nodes.OfType<RadioButton>().Single(b=>AutomationProperties.GetAutomationId(b)=="SongClip.Model.Variant.motion").IsChecked=true;
-                unchanged=((TextBlock)choose.Content).Text.Contains("Glitchframe",StringComparison.Ordinal);
+                nodes.OfType<RadioButton>().Single(b=>AutomationProperties.GetAutomationId(b)=="SongClip.Model.Variant."+PiH3Components.VariantId).IsChecked=true;
+                unchanged=((TextBlock)choose.Content).Text.Contains("Deno RTX",StringComparison.Ordinal);
                 picker.Closed+=(_,_)=>closed=true;
                 nodes.OfType<Button>().Single(b=>AutomationProperties.GetAutomationId(b)=="SongClip.Model.Use").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             },DispatcherPriority.ApplicationIdle);
             choose.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.IsTrue(opened);Assert.IsTrue(unchanged);Assert.IsTrue(closed);
-            Assert.Contains("Motion Context",((TextBlock)choose.Content).Text);
+            Assert.Contains("pi-H3 DWD",((TextBlock)choose.Content).Text);
             Assert.IsFalse(owner.OwnedWindows.Cast<Window>().Any(w=>w.IsVisible));
         }finally{owner.Close();ApplicationBackgroundOperations.Current=previous;}
     });

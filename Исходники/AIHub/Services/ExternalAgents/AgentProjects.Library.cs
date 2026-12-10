@@ -126,7 +126,7 @@ internal static partial class AgentProjects
         public required string Prompt { get; init; }
         public string Lyrics { get; init; } = "";
         public string Timings { get; init; } = "";
-        public string Variant { get; init; } = "glitchframe";
+        public string Variant { get; init; } = SongClipDeno.Mode;
         public int? PiH3Steps { get; init; }
         public DenoProjectOptions? Deno { get; init; }
         public string? ScreenwriterModel { get; init; }

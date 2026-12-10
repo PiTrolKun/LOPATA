@@ -25,10 +25,8 @@ public sealed class SongClipComponentPickerTests
     }
 
     [TestMethod]
-    [DataRow("glitchframe", null, "glitchframe")]
-    [DataRow("h3_music_context", "connected", "motion")]
-    [DataRow("h3_music_context", "montage", "montage")]
-    [DataRow("geekatplay_music_video", null, "geekatplay")]
+    [DataRow(H3MusicRunner.ModelId, SongClipDeno.Mode, SongClipDeno.Mode)]
+    [DataRow(PiH3Components.ModelId, null, PiH3Components.VariantId)]
     public void AutomaticPreparationUsesAttemptModeAndHonorsCancellation(string model, string? mode, string expected)
     {
         using var f = new VideoPreparationTests.TestFiles();
@@ -72,8 +70,10 @@ public sealed class SongClipComponentPickerTests
         Assert.IsEmpty(SongClipVariantCatalog.GroupCards("Wan2.1",root));
         var snapshot=SongClipPickerInventory.Scan(root,CancellationToken.None);
         Assert.IsFalse(snapshot.Variants.ContainsKey(retired.Id));Assert.IsFalse(snapshot.FamilyBytes.ContainsKey("Wan2.1"));
-        foreach(var model in new[]{"glitchframe","h3_music_context",GeekatplayRunner.ModelId})
-            Assert.IsTrue(SongClipVariantCatalog.CanGenerateModel(model));
+        CollectionAssert.AreEqual(new[] { SongClipDeno.Mode, PiH3Components.VariantId },
+            SongClipVariantCatalog.VisibleVariants.Select(v => v.Id).ToArray());
+        Assert.IsTrue(SongClipVariantCatalog.CanGenerateModel(H3MusicRunner.ModelId, SongClipDeno.Mode));
+        Assert.IsTrue(SongClipVariantCatalog.CanGenerateModel(PiH3Components.ModelId));
         Assert.IsFalse(Directory.Exists(root));
     }
     [TestMethod]
@@ -95,10 +95,13 @@ public sealed class SongClipComponentPickerTests
     {
         using var f=new VideoPreparationTests.TestFiles();using var audit=ComponentAudit.UseTestStore(f.File("audit"),false);var root=f.File("models");var store=new ManagedModelLibraryStore(f.File("library"));
         void Install(string id){foreach(var file in SongClipVariantCatalog.Files(SongClipVariantCatalog.Cards(id,root)))Write(file.Path);}
-        Install("glitchframe");Install("geekatplay");
+        Install(PiH3Components.VariantId);
+        Install("geekatplay");
         var plan=SongClipComponentRemoval.Plan(root,["geekatplay"],store);
-        var sdxl=SongClipVariantCatalog.Files(SongClipVariantCatalog.Cards("glitchframe",root)).Where(file=>file.Card.ModelArtifactId=="song-clip-glitch-sdxl").MaxBy(file=>file.File.SizeBytes)!;
+        var sdxl=SongClipVariantCatalog.Files(SongClipVariantCatalog.Cards(PiH3Components.VariantId,root)).Where(file=>file.Card.ModelArtifactId=="song-clip-glitch-sdxl").MaxBy(file=>file.File.SizeBytes)!;
         Assert.IsTrue(plan.Keep.Any(file=>file.Path==sdxl.Path));
+        Assert.IsTrue(plan.Keep.Any(file=>file.Card.ModelArtifactId==GeekatplayComponents.ModelId));
+        plan=SongClipComponentRemoval.Plan(root,[PiH3Components.VariantId],store);
         var fl=plan.Remove.Where(file=>file.Card.ModelArtifactId==GeekatplayComponents.ModelId).MaxBy(file=>file.File.SizeBytes)!;
         Write(fl.Path+".part");Assert.AreEqual(plan.Paths.Length*3L,plan.Bytes);
         var song=f.File("projects/keep.wav");Write(song);
@@ -107,7 +110,7 @@ public sealed class SongClipComponentPickerTests
         var saved=store.Load(fl.Card.ModelArtifactId)!;Assert.IsTrue(saved.IsPinned);Assert.IsFalse(saved.CanRemoveFiles);Assert.IsNull(saved.RuntimeVerifiedAt);
         // A separately registered scenario also protects its SDXL copy even when this window deletes both variants.
         var shared=sdxl.Card;shared.Consumers.Add(new(){Id="image_scenario",DisplayName="Image generation"});store.Upsert(shared);
-        var group=SongClipComponentRemoval.Plan(root,["geekatplay","glitchframe"],store);
+        var group=SongClipComponentRemoval.Plan(root,[PiH3Components.VariantId,SongClipDeno.Mode],store);
         Assert.IsTrue(group.Keep.Any(file=>file.Path==sdxl.Path));Assert.Contains("Image generation",group.ProtectedBy);
     }
     [TestMethod]
@@ -164,11 +167,12 @@ public sealed class SongClipComponentPickerTests
     public void ReadOnlySnapshotCountsPresenceWithoutTreatingItAsAnIntegrityAudit()
     {
         using var f=new VideoPreparationTests.TestFiles();var root=f.File("models");
-        var file=SongClipVariantCatalog.DescribeFiles(SongClipVariantCatalog.Cards("geekatplay",root)).MaxBy(file=>file.File.SizeBytes)!;Write(file.Path);
+        var id = PiH3Components.VariantId;
+        var file=SongClipVariantCatalog.DescribeFiles(SongClipVariantCatalog.Cards(id,root)).MaxBy(file=>file.File.SizeBytes)!;Write(file.Path);
         var snapshot=SongClipPickerInventory.Scan(root,CancellationToken.None);
-        Assert.IsFalse(snapshot.Variants["geekatplay"].Presence.Ready);Assert.IsTrue(snapshot.Variants["geekatplay"].HasArtifacts);
-        Assert.AreEqual(28048539521L,snapshot.Variants["geekatplay"].ExtraBytes);
-        Assert.IsTrue(snapshot.Variants["geekatplay"].Presence.Present>0);
+        Assert.IsFalse(snapshot.Variants[id].Presence.Ready);Assert.IsTrue(snapshot.Variants[id].HasArtifacts);
+        Assert.AreEqual(SongClipVariantCatalog.ExtraBytes(id,root),snapshot.Variants[id].ExtraBytes);
+        Assert.IsTrue(snapshot.Variants[id].Presence.Present>0);
         using var stop=new CancellationTokenSource();stop.Cancel();Assert.Throws<OperationCanceledException>(()=>SongClipPickerInventory.Scan(root,stop.Token));
     }
     private static void Write(string path){Directory.CreateDirectory(Path.GetDirectoryName(path)!);File.WriteAllBytes(path,[1,2,3]);}

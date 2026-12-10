@@ -10,10 +10,16 @@ internal static class SongClipImport
         using var input=File.OpenRead(source);
         var hash=Convert.ToHexStringLower(await SHA256.HashDataAsync(input,token));
         var same=current.Song.Length>0&&Path.GetFileNameWithoutExtension(current.Song)==hash;
-        var next=current.Song.Length==0||same?current:new SongClipProject {
-            Name=Path.GetFileNameWithoutExtension(source),Model=current.Model,
-            Settings=current.Settings with{Prompt=new SongClipSettings().Prompt}
-        };
+        var next = current;
+        if (current.Song.Length > 0 && !same)
+        {
+            next = SongClipProject.CreateDraft();
+            if (SongClipVariantCatalog.CanGenerateModel(current.Model, current.Settings.Motion.Mode))
+            {
+                next.Model = current.Model;
+                next.Settings = current.Settings with { Prompt = new SongClipSettings().Prompt };
+            }
+        }
         var owned=await store.ImportAsync(next.Id,source,token);
         token.ThrowIfCancellationRequested();
         next.Song=owned;

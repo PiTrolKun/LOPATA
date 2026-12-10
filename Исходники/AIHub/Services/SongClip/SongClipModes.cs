@@ -15,5 +15,6 @@ internal static class SongClipModes
     };
     internal static bool IsMontage(string? mode) => Normalize(mode) is Montage or SongClipDeno.Mode;
     internal static bool IsMontage(SongClipAttempt attempt) => IsMontage(attempt.Settings.Motion.Mode);
-    internal static bool IsDeno(SongClipAttempt attempt) => attempt.Settings.Motion.Mode == SongClipDeno.Mode;
+    internal static bool IsDeno(SongClipAttempt attempt) => attempt.Model == H3MusicRunner.ModelId
+        && attempt.Settings.Motion.Mode == SongClipDeno.Mode;
 }

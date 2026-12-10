@@ -66,6 +66,7 @@ internal static partial class AgentProjects
         {
             case ScenarioNavigationCatalog.SongClip:
                 Choices(properties["variant"]!, SongVariants.Select(v => v.Id));
+                properties["variant"]!["default"] = SongClipDeno.Mode;
                 Numbers(properties["piH3Steps"]!, PiH3Components.StepOptions, allowNull: true);
                 properties["piH3Steps"]!["description"] = "Applies only to the pi-h3-dwd variant.";
                 DescribeDeno(properties["deno"]!, "Applies only to the deno variant.");

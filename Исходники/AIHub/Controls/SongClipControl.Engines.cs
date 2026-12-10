@@ -23,7 +23,7 @@ public sealed partial class SongClipControl
     private string _deviceSummary = "";
     private bool IsMotion => _project.Model == "h3_music_context";
     private bool IsDeno => IsMotion && _project.Settings.Motion.Mode == SongClipDeno.Mode;
-    private string ReferenceHintKey => SongClipVariantCatalog.IsRetiredModel(_project.Model)?SongClipVariantCatalog.RetiredMessageKey
+    private string ReferenceHintKey => SongClipVariantCatalog.IsRetiredModel(_project.Model, _project.Settings.Motion.Mode)?SongClipVariantCatalog.RetiredMessageKey
         : IsInfiniteTalk ? "SongClip.InfiniteReferenceHint" : !HasSceneReferences ? "SongClip.ReferenceHint" : IsGeek ? "SongClip.GeekReferenceHint"
         : SongClipModes.IsMontage(_loadedH3Mode) ? "SongClip.MontageReferenceHint" : "SongClip.MotionReferenceHint";
 
@@ -123,10 +123,8 @@ public sealed partial class SongClipControl
     private void RefreshEnginePresentation()
     {
         RefreshModelLabel();
-        _geekOptions.Visibility = IsGeek ? Visibility.Visible : Visibility.Collapsed;
-        _infiniteOptions.Visibility = IsInfiniteTalk&&!SongClipVariantCatalog.IsRetiredModel(_project.Model) ? Visibility.Visible : Visibility.Collapsed;
-        _glitchOptions.Visibility = HasSceneReferences ? Visibility.Collapsed : Visibility.Visible;
-        _motionOptions.Visibility = IsMotion && !IsDeno ? Visibility.Visible : Visibility.Collapsed;
+        _geekOptions.Visibility = _project.Model == PiH3Components.ModelId ? Visibility.Visible : Visibility.Collapsed;
+        _infiniteOptions.Visibility = _glitchOptions.Visibility = _motionOptions.Visibility = Visibility.Collapsed;
         _denoAccelerate.Visibility = _denoTurbo.Visibility = IsDeno ? Visibility.Visible : Visibility.Collapsed;
         if (_denoQuality is { } quality)
         {
@@ -147,7 +145,7 @@ public sealed partial class SongClipControl
         }
         _referenceEmpty.ToolTip = hint;
         if (_promptHeading is not null) _promptHeading.Text = _l(HasSceneReferences ? "SongClip.MotionPrompt" : "SongClip.Prompt");
-        if(SongClipVariantCatalog.IsRetiredModel(_project.Model))_stage=_status.Text=_l(SongClipVariantCatalog.RetiredMessageKey);
+        if(SongClipVariantCatalog.IsRetiredModel(_project.Model, _project.Settings.Motion.Mode))_stage=_status.Text=_l(SongClipVariantCatalog.RetiredMessageKey);
         else if(_stage==_l(SongClipVariantCatalog.RetiredMessageKey)) {
             _stage="";if(_status.Text==_l(SongClipVariantCatalog.RetiredMessageKey))_status.Text="";
         }
@@ -249,10 +247,8 @@ public sealed partial class SongClipControl
         Action<SongClipPreviewFrame>? preview) =>
         attempt.Model switch
         {
-            "glitchframe" => GlitchframeRunner.RunAsync(attempt, _store, progress, token, preview),
-            "h3_music_context" => H3MusicRunner.RunAsync(attempt, _store, progress, token, preview),
-            GeekatplayRunner.ModelId or PiH3Components.ModelId => GeekatplayRunner.RunAsync(attempt, _store, progress, token, preview),
-            InfiniteTalkRunner.ModelId => InfiniteTalkRunner.RunAsync(attempt, _store, progress, token),
+            H3MusicRunner.ModelId when SongClipModes.IsDeno(attempt) => H3MusicRunner.RunAsync(attempt, _store, progress, token, preview),
+            PiH3Components.ModelId => GeekatplayRunner.RunAsync(attempt, _store, progress, token, preview),
             _ => throw new InvalidOperationException(_l("SongClip.Pending"))
         };
 }

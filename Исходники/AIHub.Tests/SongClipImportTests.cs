@@ -34,7 +34,7 @@ public sealed class SongClipImportTests
         var current = new SongClipProject
         {
             Name = "First song",
-            Model = "h3_any_song",
+            Model = H3MusicRunner.ModelId,
             Lyrics = "Old lyrics",
             Timings = "[00:01.00]Old lyrics",
             PendingAttemptId = Guid.NewGuid().ToString("N"),
@@ -42,6 +42,7 @@ public sealed class SongClipImportTests
             {
                 Width = 1920, Height = 1080, Fps = 30, Steps = 40, Interval = 16,
                 Seed = 1257, Shader = "other-shader", Intensity = 1.2, Quality = 70,
+                Motion = new() { Mode = SongClipDeno.Mode },
                 Prompt = "Artwork specifically describing the old song"
             }
         };
