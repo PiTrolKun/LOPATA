@@ -36,6 +36,7 @@ public sealed class MusicOutputPublisher(IMusicAudioEncoder encoder)
     {
         var output = job.Output!;
         var metadata = MusicSongMetadata.Create(job, variant, index);
+        var operation = job.Resing is null ? "music/generate" : MusicResingWork.Kind;
         await Publish(variant.ResultPath, output.Format, output.Bitrate, false);
         if (output.AdditionalFormat is { } extra) await Publish(variant.AdditionalPath!, extra, output.AdditionalBitrate, true);
         return variant;
@@ -45,7 +46,7 @@ public sealed class MusicOutputPublisher(IMusicAudioEncoder encoder)
             if (File.Exists(destination)) {
                 if (knownHash is null) throw new InvalidDataException("An unrelated audio file occupies the result path.");
                 await MatchHashAsync(destination, knownHash, token);
-                CollectionExportJournal.Record(destination, "music/generate");
+                CollectionExportJournal.Record(destination, operation);
                 return;
             }
             await MatchHashAsync(variant.AudioFile!, variant.AudioHash!, token);
@@ -55,7 +56,7 @@ public sealed class MusicOutputPublisher(IMusicAudioEncoder encoder)
                 var hash = await HashAsync(temporary, token);
                 variant = additional ? variant with { AdditionalHash = hash } : variant with { ResultHash = hash };
                 save(variant); token.ThrowIfCancellationRequested(); File.Move(temporary, destination, false);
-                CollectionExportJournal.Record(destination, "music/generate");
+                CollectionExportJournal.Record(destination, operation);
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }

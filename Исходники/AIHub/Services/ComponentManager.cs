@@ -337,7 +337,7 @@ public sealed partial class ComponentManager
                 && string.Equals(await ComputeSha256Async(downloadPath, cancellationToken), entry.Sha256, StringComparison.OrdinalIgnoreCase);
             if (!verifiedCache)
             {
-                await DownloadWithResumeAsync(entry, partialPath, progress, cancellationToken);
+                await DownloadWithResumeAsync(HttpClient, entry, partialPath, progress, cancellationToken);
                 File.Move(partialPath, downloadPath, true);
             }
             var actualSize = new FileInfo(downloadPath).Length;
@@ -466,7 +466,34 @@ public sealed partial class ComponentManager
         }
     }
 
-    private static async Task DownloadWithResumeAsync(
+    internal static async Task DownloadWithResumeAsync(
+        HttpClient client,
+        ComponentCatalogEntry entry,
+        string partialPath,
+        IProgress<ComponentDownloadProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        const int maximumAttempts = 3;
+        for (var attempt = 1; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await DownloadOnceAsync(client, entry, partialPath, progress, cancellationToken);
+                return;
+            }
+            catch (Exception error) when (attempt < maximumAttempts && !cancellationToken.IsCancellationRequested
+                && error is HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError
+                    or HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError or HttpRequestError.ResponseEnded }
+                    or HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded })
+            {
+                await Task.Delay(TimeSpan.FromSeconds(attempt), cancellationToken);
+            }
+        }
+    }
+
+    private static async Task DownloadOnceAsync(
+        HttpClient client,
         ComponentCatalogEntry entry,
         string partialPath,
         IProgress<ComponentDownloadProgress>? progress,
@@ -479,17 +506,20 @@ public sealed partial class ComponentManager
             request.Headers.Range = new RangeHeaderValue(existingLength, null);
         }
 
-        using var response = await HttpClient.SendAsync(
+        using var response = await client.SendAsync(
             request,
             HttpCompletionOption.ResponseHeadersRead,
             cancellationToken);
+        response.EnsureSuccessStatusCode();
+        if (response.StatusCode == HttpStatusCode.PartialContent && response.Content.Headers.ContentRange?.From != existingLength)
+        {
+            throw new InvalidDataException("The component source returned an unexpected continuation range.");
+        }
         if (existingLength > 0 && response.StatusCode == HttpStatusCode.OK)
         {
             File.Delete(partialPath);
             existingLength = 0;
         }
-        response.EnsureSuccessStatusCode();
-
         var responseLength = response.Content.Headers.ContentLength ?? 0;
         var totalLength = existingLength + responseLength;
         await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);

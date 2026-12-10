@@ -65,7 +65,7 @@ public sealed record MusicProjectSnapshot
 
     public static MusicProjectSnapshot FromJob(MusicGenerationJob job) => new() {
         Model = MusicModelVariants.Family(job.Variation),
-        Lyrics = job.Lyrics, Title = job.Title, Artist = job.Artist, Comment = job.Comment, ModelRevision = job.ModelRevision, Variation = job.Variation,
+        Lyrics = job.Lyrics, Title = job.EditorTitle, Artist = job.Artist, Comment = job.Comment, ModelRevision = job.ModelRevision, Variation = job.Variation,
         Variants = job.Variants.Length, DurationSeconds = job.DurationAutomatic ? null : job.DurationSeconds, OutputFolder = job.OutputFolder,
         Expert = job.Expert.Snapshot(), Output = job.Output ?? new() { Format = MusicAudioFormat.Wav }, SeparateTracks = job.SeparateTracks,
         AudioTask = job.AudioTask?.Snapshot() ?? new(),

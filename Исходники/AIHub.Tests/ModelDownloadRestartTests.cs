@@ -88,6 +88,47 @@ public sealed class ModelDownloadRestartTests
         var stages = new List<string>(); await loader.DownloadAsync(card, card.Files[0], target, 0, new Progress(p => stages.Add(p.Stage)), default);
         CollectionAssert.AreEqual(Payload, await File.ReadAllBytesAsync(target + ".part")); Assert.DoesNotContain("restarting", stages); Assert.AreEqual(calls, network.Calls);
     }
+
+    [TestMethod]
+    public async Task SmallComponentRetriesInterruptedConnectionAndResumesItsPrefix()
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var partial = files.File("component.zip.part");
+        await File.WriteAllBytesAsync(partial, Payload[..1024]);
+        var network = new Network("temporary-tls");
+        using var http = new HttpClient(network);
+        await ComponentManager.DownloadWithResumeAsync(http, new ComponentCatalogEntry
+        {
+            Id = "test-component", DownloadUrl = "https://test.invalid/component.zip", DownloadSizeBytes = Payload.Length
+        }, partial, null, default);
+        Assert.AreEqual(2, network.Calls);
+        CollectionAssert.AreEqual(Payload, await File.ReadAllBytesAsync(partial));
+    }
+
+    [TestMethod]
+    public async Task PausedMultiConnectionDownloadCanResumeWithOneConnection()
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var card = Card(files.File("models"));
+        var target = Path.Combine(card.InstallDirectory, "source.zip");
+        Directory.CreateDirectory(card.InstallDirectory);
+        var network = new Network("valid-range");
+        using var http = new HttpClient(network);
+        using var pause = new CancellationTokenSource();
+        var loader = new SegmentedModelFileDownloader(http, 256) { MaximumParallelConnections = 4 };
+        var progress = new Progress(p => { if (p.Stage == "assembling") pause.Cancel(); });
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            loader.DownloadAsync(card, card.Files[0], target, 0, progress, pause.Token));
+        Assert.AreEqual(Payload.Length, SegmentedModelFileDownloader.GetPartialStoredBytes(target, Payload.Length));
+
+        var calls = network.Calls;
+        loader.MaximumParallelConnections = 1;
+        await loader.DownloadAsync(card, card.Files[0], target, 0, null, default);
+        Assert.AreEqual(calls + 1, network.Calls, "Only the server range probe needs a request.");
+        CollectionAssert.AreEqual(Payload, await File.ReadAllBytesAsync(target + ".part"));
+        Assert.IsFalse(File.Exists(target + ".part.segments.json"));
+    }
+
     [TestMethod]
     public void RestartHasAnExplicitStateAndDoesNotCountOldPrefixAsNewlyReceivedBytes()
     {

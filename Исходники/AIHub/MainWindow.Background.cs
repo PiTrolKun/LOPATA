@@ -101,6 +101,8 @@ public partial class MainWindow
         RegisterLyricLibraryBackgroundOperation();
         _backgroundOperations.Register(MusicGenerationRunner.BackgroundKind, (state, token) =>
         { ConfigureMusic(); return MusicPage.ResumeGenerationAsync(state, token); });
+        _backgroundOperations.Register(MusicResingWork.Kind, (state, token) =>
+        { ConfigureMusic(); return MusicPage.ResumeResingAsync(state, token); });
         _backgroundOperations.Register(Services.MusicScore.MusicScorePlanWork.Kind,(state,token)=>
         {ConfigureMusic();return MusicPage.ResumeScoreAsync(state,token);});
         _backgroundOperations.Register(Services.MusicAceIdeas.MusicAceIdeaWork.Kind,(state,token)=>

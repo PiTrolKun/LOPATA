@@ -1,6 +1,7 @@
 using System.Windows.Controls;
 using System.Windows.Automation;
 using System.Text.Json;
+using System.IO.Compression;
 using AIHub.Controls;
 using AIHub.Models;
 using AIHub.Services;
@@ -10,6 +11,31 @@ namespace AIHub.Tests;
 [TestClass, DoNotParallelize]
 public sealed class MusicPreparationTests
 {
+    [TestMethod]
+    [DataRow("cpu", "vcruntime140.dll")]
+    [DataRow("cuda", "cudart64_12.dll")]
+    [DataRow("vulkan", "ggml-vulkan.dll")]
+    public void FtwPreparationRejectsAnArchiveMissingARequiredEngineFile(string backend, string missing)
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var path = files.File("ruach.zip");
+        var prefix = $"Ruach/engine/{backend}/";
+        string[] names = ["yue-synth.exe", "ggml.dll", "ggml-base.dll", "ggml-cpu.dll", "msvcp140.dll",
+            "vcruntime140.dll", "vcruntime140_1.dll", "vcruntime140_threads.dll", "vcomp140.dll",
+            "ggml-cuda.dll", "cublas64_12.dll", "cublasLt64_12.dll", "cudart64_12.dll", "ggml-vulkan.dll"];
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+            foreach (var name in names)
+            {
+                using var content = zip.CreateEntry(prefix + name).Open();
+                content.WriteByte(1);
+            }
+        MusicFtwWorker.VerifyEnginePackage(path, backend, default);
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            zip.GetEntry(prefix + missing)!.Delete();
+        var error = Assert.ThrowsExactly<FileNotFoundException>(() => MusicFtwWorker.VerifyEnginePackage(path, backend, default));
+        Assert.AreEqual($"engine/{backend}/{missing}", error.FileName);
+    }
+
     [TestMethod]
     public Task LegacyNoticePrecedesMandatoryMigrationAndRetriesBeforeOrdinaryCheck() => ScenarioNavigationTests.Sta(() =>
     {

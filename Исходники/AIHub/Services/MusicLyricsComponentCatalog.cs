@@ -12,6 +12,7 @@ public static class MusicLyricsComponentCatalog
     public const string SourceRevision = "e9bbf2e773eedd217c6f0d3b89b9728c41332b7d";
     public const string ModelHash = "dc962fb3c9f975bf3add59820a516256aa6f8dac29d4d2274120f6b2df360464";
     internal const string Checkpoint = "multilingual_v2_rnnt.ckpt";
+    internal static string WorkerPath => Path.Combine(AppContext.BaseDirectory, "Tools", "music_lyrics_gigaam.py");
     private const string Source = "https://github.com/salute-developers/GigaAM/tree/" + SourceRevision;
     private static readonly ModelAsset[] Assets = [
         new(ModelId, Checkpoint, 1574887968, ModelHash),
@@ -49,28 +50,38 @@ public static class MusicLyricsComponentCatalog
 
     public static async Task VerifyAsync(ComponentManager manager, CancellationToken token)
     {
+        VerifyWorkerFile();
         if (!IsAvailable(manager)) throw new IOException("Music.Preparation.Missing");
+        await VerifyPythonAsync(manager, token);
         foreach (var asset in Assets) await VerifyModelAsync(manager, asset, token);
         foreach (var payload in Payloads) await VerifyPayloadAsync(manager, payload, token);
     }
 
     public static async Task PrepareAsync(bool download, IProgress<ComponentDownloadProgress>? progress, CancellationToken token)
     {
+        VerifyWorkerFile();
         var manager = new ComponentManager();
         await ComponentLicenseGate.EnsureAsync(LicenseIds, token);
         if (download)
         {
             await manager.DownloadAndInstallAsync(ModelId, progress, token);
+            try { await VerifyPythonAsync(manager, token); }
+            catch (Exception error) when (error is IOException or InvalidDataException)
+            {
+                await manager.DownloadAndInstallAsync(HardwareRuntimeCatalog.PythonCpuId, progress, token, forceReinstall: true);
+            }
             // A health file alone cannot detect a modified module or DLL. Repair only failed payloads.
             foreach (var payload in Payloads)
             {
                 try { await VerifyPayloadAsync(manager, payload, token); }
-                catch (IOException) { await manager.DownloadAndInstallAsync(payload.Id, progress, token, forceReinstall: true); }
+                catch (Exception error) when (error is IOException or InvalidDataException)
+                { await manager.DownloadAndInstallAsync(payload.Id, progress, token, forceReinstall: true); }
             }
             foreach (var asset in Assets)
             {
                 try { await VerifyModelAsync(manager, asset, token); }
-                catch (IOException) { await manager.DownloadAndInstallAsync(asset.Id, progress, token, forceReinstall: true); }
+                catch (Exception error) when (error is IOException or InvalidDataException)
+                { await manager.DownloadAndInstallAsync(asset.Id, progress, token, forceReinstall: true); }
             }
         }
         await VerifyAsync(manager, token);
@@ -112,6 +123,18 @@ public static class MusicLyricsComponentCatalog
                 HealthCheckRelativePath = asset.File
             });
         return result;
+    }
+
+    private static void VerifyWorkerFile()
+    {
+        if (!File.Exists(WorkerPath)) throw new FileNotFoundException("GigaAM lyrics worker is missing.", WorkerPath);
+    }
+
+    private static Task VerifyPythonAsync(ComponentManager manager, CancellationToken token)
+    {
+        var entry = ComponentCatalog.Find(HardwareRuntimeCatalog.PythonCpuId)
+            ?? throw new InvalidDataException("Music.Preparation.Missing");
+        return PythonRuntimeBundleVerifier.VerifyCpuAsync(manager.GetInstallDirectory(entry), token);
     }
 
     private static Task VerifyModelAsync(ComponentManager manager, ModelAsset asset, CancellationToken token) =>

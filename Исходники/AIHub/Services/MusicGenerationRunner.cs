@@ -57,7 +57,8 @@ public sealed class MusicGenerationRunner(MusicGenerationJobs jobs, IMusicYueWor
                     if (variant.PlanFile is { } savedScore) request = request with { Abc = await File.ReadAllTextAsync(savedScore, token) };
                     await MusicScore.MusicScorePipeline.CheckSchedulingAsync(request,token);
                     var model = Artifact(job.Variation);
-                    var decoder = Artifact(MusicModelVariants.Decoder(job.Variation));
+                    var decoder = job.Expert.Ftw is { } nativeSettings ? MusicFtwDecoders.PathFor(job.ModelsRoot, nativeSettings.Decoder)
+                        : Artifact(MusicModelVariants.Decoder(job.Variation));
                     var requestPath = jobs.StagePath(id, ".json");
                     if (ftw is null) await worker.SynthesizeAsync(model, decoder, request, requestPath, audio, token);
                     else
@@ -113,7 +114,9 @@ public sealed class MusicGenerationRunner(MusicGenerationJobs jobs, IMusicYueWor
                     finally { if (File.Exists(temporary)) File.Delete(temporary); }
                 }
                 variant = variant with { Completed = true }; Save(variant);
-                if (!job.SeparateTracks && job.Output is not null && variant.AudioFile is { } nativeAudio && File.Exists(nativeAudio)) File.Delete(nativeAudio);
+                if (!job.SeparateTracks && !MusicFtwCatalog.IsFtw(job.Variation)
+                    && job.Output is not null && variant.AudioFile is { } nativeAudio && File.Exists(nativeAudio))
+                    File.Delete(nativeAudio);
             }
             job = await MusicOutputPublisher.VerifyCompletedAsync(jobs, id, i, token);
             variant = job.Variants[i];

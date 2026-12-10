@@ -47,6 +47,7 @@ public sealed record MusicGenerationJob(string Id, string ModelsRoot, string Out
     public MusicWishSnapshot? Wishes { get; init; }
     // Absent on older jobs, which used their original style and lyrics directly.
     public MusicFtwPrompt? FtwPrompt { get; init; }
+    public MusicResingProvenance? Resing { get; init; }
     public MusicLora.MusicLoraUse[] Loras { get; init; } = [];
     // Null means the original WAV-only job contract, including recovery of old jobs.
     public MusicOutputSettings? Output { get; init; }
@@ -66,6 +67,10 @@ public sealed record MusicGenerationJob(string Id, string ModelsRoot, string Out
     public string? ProjectId { get; init; }
     public string? ProjectName { get; init; }
     public int? ProjectStep { get; init; }
+
+    internal string EditorTitle => Resing is { TitleSuffix: null }
+        ? MusicResingProvenance.WithoutLegacyTitleSuffix(Title) : Title;
+    internal string ResultTitle => Resing?.TitleSuffix is { Length: > 0 } suffix ? (Title + " " + suffix).TrimStart() : Title;
 }
 
 public sealed class MusicGenerationJobs(string? directory)
@@ -97,7 +102,8 @@ public sealed class MusicGenerationJobs(string? directory)
         MusicGenerationVariant? repeat = null, MusicExpertSettings? expert = null, MusicWishSnapshot? wishes = null,
         MusicOutputSettings? outputSettings = null, string artist = "", string comment = "", bool durationAutomatic = false,
         MusicCoverSelection? cover = null, MusicLora.MusicLoraUse[]? loras = null, bool separateTracks = false,
-        MusicGenerationJob? repeatSource = null)
+        MusicGenerationJob? repeatSource = null, string? requestedJobId = null, MusicResingProvenance? resing = null,
+        MusicFtwPrompt? ftwPrompt = null)
     {
         if (count is < 1 or > 8) throw new ArgumentOutOfRangeException(nameof(count));
         var settings = (expert ?? new()).Snapshot(); settings.Validate();
@@ -123,8 +129,13 @@ public sealed class MusicGenerationJobs(string? directory)
         if (duration < 1 || duration > maximum) throw new InvalidDataException($"Music duration must be between 1 and {maximum} seconds.");
         if (string.IsNullOrWhiteSpace(output)) throw new ArgumentException("Choose an audio output folder.");
         output = Path.GetFullPath(output); Directory.CreateDirectory(output);
-        var now = DateTime.Now; var name = CleanTitle(string.Join(" — ", new[] { artist.Trim(), title.Trim() }.Where(s => s.Length != 0)));
+        var jobId = requestedJobId ?? Guid.NewGuid().ToString("N");
+        if (!Guid.TryParseExact(jobId, "N", out _)) throw new InvalidDataException("Invalid music job identifier.");
+        var now = DateTime.Now;
+        var marker = resing?.TitleSuffix is { Length: > 0 } suffix ? " " + CleanTitle(suffix, 32) : "";
+        var name = CleanTitle(ArtistAndTitle(artist.Trim(), title.Trim()), 100 - marker.Length);
         if (name.Length == 0) name = "Music_" + now.ToString("yyyy-MM-dd_HH-mm-ss");
+        name += marker;
         var variants = Enumerable.Range(0, count).Select(i => new MusicGenerationVariant(
             repeat?.LanguageSeed ?? Seed("lm_seed", i),
             repeat?.SoundSeed ?? Seed("seed", i),
@@ -138,15 +149,15 @@ public sealed class MusicGenerationJobs(string? directory)
             return v with { ResultPath = voice, Stems = new(), AdditionalPath = outputSettings.AdditionalFormat is { } f
                 ? Path.ChangeExtension(voice, MusicOutputSettings.Extension(f)) : null };
         }).ToArray();
-        var job = new MusicGenerationJob(Guid.NewGuid().ToString("N"), Path.GetFullPath(modelsRoot), output,
+        var job = new MusicGenerationJob(jobId, Path.GetFullPath(modelsRoot), output,
             (outputSettings is null || separateTracks) && string.IsNullOrWhiteSpace(title) ? name : title.Trim(), style, lyrics, duration, now, variants)
             { Schema = 2, EngineSetId = engineSetId, Variation = settings.Variation, ModelRevision = MusicModelVariants.Revision(settings.Variation),
-                DecoderRevision = MusicFtwCatalog.IsFtw(settings.Variation) ? MusicFtwCatalog.VaeRevision : MusicHeartMuLaCatalog.IsHeart(settings.Variation) ? MusicHeartMuLaCatalog.CompanionRevision : MusicDiffRhythmCatalog.IsDiff(settings.Variation) ? MusicDiffRhythmCatalog.CompanionRevision : MusicAceCatalog.IsAce(settings.Variation) ? MusicAceCatalog.CompanionRevision : settings.Variation == MusicModelVariants.Bf16 ? MusicModelVariants.VaeRevision : MusicComponentCatalog.Revision,
-                RuntimeRevision = MusicFtwCatalog.IsFtw(settings.Variation) ? MusicFtwCatalog.RuntimeRevision : MusicHeartMuLaCatalog.IsHeart(settings.Variation) ? MusicHeartMuLaCatalog.SourceRevision : MusicDiffRhythmCatalog.IsDiff(settings.Variation) ? MusicDiffRhythmCatalog.SourceRevision : MusicAceCatalog.IsAce(settings.Variation) ? MusicAceCatalog.SourceRevision : studioProfile is not null ? studioProfile.Revision : settings.Variation == MusicModelVariants.Bf16 ? MusicModelVariants.RuntimeRevision : MusicYueRuntime.Revision,
+                DecoderRevision = settings.Ftw is { } ftw ? MusicFtwDecoders.Get(ftw.Decoder).Revision : MusicHeartMuLaCatalog.IsHeart(settings.Variation) ? MusicHeartMuLaCatalog.CompanionRevision : MusicDiffRhythmCatalog.IsDiff(settings.Variation) ? MusicDiffRhythmCatalog.CompanionRevision : MusicAceCatalog.IsAce(settings.Variation) ? MusicAceCatalog.CompanionRevision : settings.Variation == MusicModelVariants.Bf16 ? MusicModelVariants.VaeRevision : MusicComponentCatalog.Revision,
+                RuntimeRevision = MusicFtwCatalog.IsFtw(settings.Variation) ? repeatSource?.RuntimeRevision ?? MusicFtwCatalog.RuntimeRevision : MusicHeartMuLaCatalog.IsHeart(settings.Variation) ? MusicHeartMuLaCatalog.SourceRevision : MusicDiffRhythmCatalog.IsDiff(settings.Variation) ? MusicDiffRhythmCatalog.SourceRevision : MusicAceCatalog.IsAce(settings.Variation) ? MusicAceCatalog.SourceRevision : studioProfile is not null ? studioProfile.Revision : settings.Variation == MusicModelVariants.Bf16 ? MusicModelVariants.RuntimeRevision : MusicYueRuntime.Revision,
                 RuntimePack = MusicFtwCatalog.IsFtw(settings.Variation) ? MusicFtwCatalog.RuntimePack : MusicHeartMuLaCatalog.IsHeart(settings.Variation) ? MusicHeartMuLaCatalog.RuntimeRevision : MusicDiffRhythmCatalog.IsDiff(settings.Variation) ? MusicDiffRhythmCatalog.RuntimeRevision : MusicAceCatalog.IsAce(settings.Variation) ? MusicAceCatalog.RuntimeRevision : studioProfile is not null ? studioProfile.Pack : settings.Variation == MusicModelVariants.Bf16 ? "pytorch-bf16" : Path.GetFileName(MusicYueRuntime.DirectoryPath), Expert = settings, Wishes = wishes?.Snapshot(), DurationAutomatic = durationAutomatic,
-                UseNativeDurationPolicy = useNativeDurationPolicy, Output = outputSettings, Artist = artist.Trim(), Comment = comment, Cover = cover, Loras = loras?.ToArray() ?? [], SeparateTracks = separateTracks };
+                UseNativeDurationPolicy = useNativeDurationPolicy, Output = outputSettings, Artist = artist.Trim(), Comment = comment, Cover = cover, Loras = loras?.ToArray() ?? [], SeparateTracks = separateTracks, Resing = resing };
         if (MusicFtwCatalog.IsFtw(job.Variation))
-            job = job with { FtwPrompt = repeatSource is null ? MusicFtwPrompt.Prepare(style, lyrics, job.Wishes) : repeatSource.FtwPrompt };
+            job = job with { FtwPrompt = ftwPrompt ?? (repeatSource is null ? MusicFtwPrompt.Prepare(style, lyrics, job.Wishes) : repeatSource.FtwPrompt) };
         if (settings.Variation == MusicModelVariants.Bf16 || MusicModelVariants.ExternalPipeline(settings.Variation)) job = job with { Variants = job.Variants.Select(v => v with { LanguageSeed = v.SoundSeed }).ToArray() };
         if (directory is null) _ = ManagedWorkStorage.Current.Job("Music/Jobs", job.Id, outputDirectory: output);
         Save(job); return job;
@@ -190,10 +201,16 @@ public sealed class MusicGenerationJobs(string? directory)
         return job.Variants.Select((v, i) => (v, i)).Where(p => ResultVisible(p.v) && File.Exists(p.v.ResultPath))
             .Select(p => Track(job, p.v, p.i)).ToArray();
     }
-    public static MusicTrack Track(MusicGenerationJob job, MusicGenerationVariant variant, int index) =>
-        new(variant.ResultPath, job.SeparateTracks ? (string.IsNullOrWhiteSpace(job.Title) ? Path.GetFileName(Path.GetDirectoryName(variant.ResultPath))! : job.Title)
-            + (job.Variants.Length > 1 ? " · " + (index + 1) : "")
-            : Path.GetFileName(variant.ResultPath), variant.DurationSeconds is { } seconds ? TimeSpan.FromSeconds(seconds)
+    public static MusicTrack Track(MusicGenerationJob job, MusicGenerationVariant variant, int index)
+    {
+        var title = Path.GetFileName(variant.ResultPath);
+        if (job.SeparateTracks)
+            title = (string.IsNullOrWhiteSpace(job.Title) ? Path.GetFileName(Path.GetDirectoryName(variant.ResultPath))! : job.Title)
+                + (job.Variants.Length > 1 ? " · " + (index + 1) : "");
+        else if (job.Resing is not null)
+            title = string.IsNullOrWhiteSpace(job.Title) ? Path.GetFileNameWithoutExtension(variant.ResultPath)
+                : ArtistAndTitle(job.Artist, job.ResultTitle);
+        return new(variant.ResultPath, title, variant.DurationSeconds is { } seconds ? TimeSpan.FromSeconds(seconds)
             : MusicWaveFile.ReadDuration(variant.ResultPath), job.CreatedAt)
         { JobId = job.Id, Variant = index, AdditionalPath = variant.AdditionalPath, KaraokeReadiness = variant.KaraokeReadiness,
             DurationStopReason = variant.DurationStopReason,
@@ -201,6 +218,7 @@ public sealed class MusicGenerationJobs(string? directory)
             BundleFolder = variant.Stems?.Published == true ? Path.GetDirectoryName(variant.ResultPath) : null,
             MusicPath = variant.Stems?.Published == true ? MusicStemBundle.MusicPath(variant) : null,
             AdditionalMusicPath = variant.Stems?.Published == true && variant.AdditionalPath is not null ? MusicStemBundle.MusicPath(variant, true) : null };
+    }
     private void Validate(MusicGenerationJob job)
     {
         if (job.EngineSetId is not null) EngineSetSelection.ValidateId(job.EngineSetId);
@@ -236,6 +254,13 @@ public sealed class MusicGenerationJobs(string? directory)
         var diff = MusicDiffRhythmCatalog.IsDiff(job.Variation);
         var heart = MusicHeartMuLaCatalog.IsHeart(job.Variation);
         var ftw = MusicFtwCatalog.IsFtw(job.Variation);
+        if (job.Resing is { } edit)
+        {
+            if (!ftw || !Guid.TryParseExact(edit.SourceJobId, "N", out _) || edit.SourceJobId == job.Id || edit.SourceVariant is < 0 or > 7
+                || job.Variants.Length != 1 || job.SeparateTracks || job.Output is null)
+                throw new InvalidDataException("Music.Resing.DraftIncomplete");
+            new MusicResingSpan(edit.Start, edit.End).Validate(MusicFtwCatalog.MaximumSeconds + 0.05);
+        }
         if (job.Melody is { Enabled: true } melody && (job.DurationAutomatic
             || job.DurationSeconds != Math.Max(1, (int)Math.Ceiling(melody.Seconds)) || studio && job.Expert.Cot != "melody"))
             throw new InvalidDataException("Music.Midi.Invalid");
@@ -243,8 +268,8 @@ public sealed class MusicGenerationJobs(string? directory)
             : MusicDurationPolicy.LegacyMaximumSeconds(job.Variation);
         if (job.Schema is not (1 or 2) || job.Schema == 1 && (bf16 || studio || ace || diff || heart || ftw) || !MusicModelVariants.Supported(job.Variation) || job.Expert.Variation != job.Variation
             || job.ModelRevision != MusicModelVariants.Revision(job.Variation)
-            || job.DecoderRevision != (ftw ? MusicFtwCatalog.VaeRevision : heart ? MusicHeartMuLaCatalog.CompanionRevision : diff ? MusicDiffRhythmCatalog.CompanionRevision : ace ? MusicAceCatalog.CompanionRevision : bf16 ? MusicModelVariants.VaeRevision : MusicComponentCatalog.Revision)
-            || (studio ? !MusicStudioRuntime.IsSupported(job.RuntimeRevision, job.RuntimePack) : job.RuntimeRevision != (ftw ? MusicFtwCatalog.RuntimeRevision : heart ? MusicHeartMuLaCatalog.SourceRevision : diff ? MusicDiffRhythmCatalog.SourceRevision : ace ? MusicAceCatalog.SourceRevision : bf16 ? MusicModelVariants.RuntimeRevision : MusicYueRuntime.Revision))
+            || job.DecoderRevision != (ftw ? MusicFtwDecoders.Get(job.Expert.Ftw!.Decoder).Revision : heart ? MusicHeartMuLaCatalog.CompanionRevision : diff ? MusicDiffRhythmCatalog.CompanionRevision : ace ? MusicAceCatalog.CompanionRevision : bf16 ? MusicModelVariants.VaeRevision : MusicComponentCatalog.Revision)
+            || (ftw ? !MusicFtwCatalog.SupportsRuntime(job.RuntimeRevision) : studio ? !MusicStudioRuntime.IsSupported(job.RuntimeRevision, job.RuntimePack) : job.RuntimeRevision != (heart ? MusicHeartMuLaCatalog.SourceRevision : diff ? MusicDiffRhythmCatalog.SourceRevision : ace ? MusicAceCatalog.SourceRevision : bf16 ? MusicModelVariants.RuntimeRevision : MusicYueRuntime.Revision))
             || (ftw ? job.RuntimePack != MusicFtwCatalog.RuntimePack : heart ? job.RuntimePack != MusicHeartMuLaCatalog.RuntimeRevision : diff ? job.RuntimePack != MusicDiffRhythmCatalog.RuntimeRevision : ace ? job.RuntimePack != MusicAceCatalog.RuntimeRevision : studio ? false : bf16 ? job.RuntimePack != "pytorch-bf16" : job.RuntimePack is not (MusicYueRuntime.CpuPack or MusicYueRuntime.CudaPack))
             || job.Variants.Length is < 1 or > 8 || !Path.IsPathFullyQualified(job.ModelsRoot)
             || !Path.IsPathFullyQualified(job.OutputFolder) || job.DurationSeconds < 1 || job.DurationSeconds > maximum)
@@ -291,10 +316,13 @@ public sealed class MusicGenerationJobs(string? directory)
         if (job.Variants.Select(v => v.ResultPath).Distinct(StringComparer.OrdinalIgnoreCase).Count() != job.Variants.Length)
             throw new InvalidDataException("Duplicate music result path.");
     }
-    private static string CleanTitle(string value)
+    private static string ArtistAndTitle(string artist, string title) =>
+        string.Join(" — ", new[] { artist, title }.Where(value => value.Length > 0));
+
+    private static string CleanTitle(string value, int maxLength)
     {
         var invalid = Path.GetInvalidFileNameChars();
-        var name = string.Concat(value.Trim().Take(100).Select(c => invalid.Contains(c) ? '_' : c)).TrimEnd(' ', '.');
+        var name = string.Concat(value.Trim().Take(maxLength).Select(c => invalid.Contains(c) ? '_' : c)).TrimEnd(' ', '.');
         if (name.Length > 0 && new[] { "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9" }
             .Contains(name.Split('.')[0], StringComparer.OrdinalIgnoreCase)) name = "_" + name;
         return name;

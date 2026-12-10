@@ -19,6 +19,7 @@ public sealed class MusicScoreController : IDisposable
     private string _modelsRoot="";
     private Task? _run;
     private bool _disposed;
+    private bool _reviewingIntro;
     private bool _stopAfterCurrent;
     private readonly HashSet<string> _shownErrors=[];
     public event Action? Changed;
@@ -38,12 +39,68 @@ public sealed class MusicScoreController : IDisposable
     public void Open(int? tab=null) {
         if(_disposed)return;
         if(MusicAceCatalog.IsAce(_view.Generation.Variation)){_view.AceIdeas.Open();return;}
+        if(MusicFtwCatalog.IsFtw(_view.Generation.Variation)){_ = OpenFtwIntroAsync();return;}
         if(_window is not null){_window.Activate();if(tab is {} selected)_window.SelectTab(selected);return;}
         _window=new(this,_l){Owner=Window.GetWindow(_view)};
         var window=_window;
         window.Closed+=(_,_)=>{_lastTab=window.SelectedTab;_window=null;};
         window.SelectTab(tab??_lastTab);window.Show();
     }
+
+    private async Task OpenFtwIntroAsync()
+    {
+        if (_reviewingIntro || Busy) return;
+        _reviewingIntro = true;
+        try
+        {
+            if (_view.Player.CurrentTrack is not { JobId: { } jobId } track)
+                throw new InvalidDataException("Music.Ftw.Intro.NoScore");
+            var source = _jobs.Load(jobId);
+            if (track.Variant < 0 || track.Variant >= source.Variants.Length)
+                throw new InvalidDataException("Music.Ftw.Intro.NoScore");
+            var project = _view.Projects.Current.Id;
+            _view.Status.AppendLog(_l("Music.Ftw.Intro.Checking"));
+            var review = await MusicFtwIntro.ReviewAsync(source, source.Variants[track.Variant], ApplicationBackgroundOperations.ExitToken);
+            if (_disposed || _view.Projects.Current.Id != project || !MusicFtwCatalog.IsFtw(_view.Generation.Variation)) return;
+            var state = State;
+            var alreadyApplied = state.Enabled && state.Versions.Any(version =>
+                version.Origin == MusicFtwIntro.Origin && state.Selected.Contains(version.Id));
+            var dialog = new MusicFtwIntroWindow(review, _l, alreadyApplied) { Owner = Window.GetWindow(_view) };
+            if (dialog.ShowDialog() != true) return;
+            if (dialog.UseOriginal)
+            {
+                Update(state with { Enabled = false });
+                return;
+            }
+            if (review.Proposal is not { } proposal) return;
+            var binding = MusicScoreVersion.Bind(source.Style, source.Lyrics, source.Expert.Cot, source.Loras);
+            if (binding != MusicScoreVersion.Bind(Style, Lyrics, Expert.Cot, Loras))
+                throw new InvalidDataException("Music.Score.InputChanged");
+            var hash = MusicScoreVersion.Stamp(proposal);
+            var version = state.Versions.FirstOrDefault(item =>
+                item.Origin == MusicFtwIntro.Origin && item.Hash == hash && item.InputHash == binding);
+            if (version is null)
+            {
+                if (state.Versions.Length >= 128) throw new InvalidDataException("Music.Score.HistoryFull");
+                version = new MusicScoreVersion
+                {
+                    Name = _l("Music.Ftw.Intro.Proposal"), Origin = MusicFtwIntro.Origin, Abc = proposal,
+                    Hash = hash, InputHash = binding, Cot = source.Expert.Cot,
+                    RuntimeRevision = source.RuntimeRevision, RuntimePack = source.RuntimePack,
+                    ModelRevision = source.ModelRevision
+                };
+                state = state with { Versions = [.. state.Versions, version] };
+            }
+            var next = state with { Selected = [version.Id], Enabled = true, Keep = false, FollowSections = false, LyricTiming = false };
+            MusicScorePipeline.Validate(next, _view.Generation.Variation, Expert, _view.Generation.AudioTask, _view.Generation.Melody, Lyrics);
+            Update(next);
+            _view.Status.AppendLog(_l("Music.Ftw.Intro.Applied"));
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { if (!_disposed) Error(ex); }
+        finally { _reviewingIntro = false; }
+    }
+
     public void Update(MusicScoreWorkspace next) {
         if(Busy)throw new InvalidOperationException("Music.Generation.OtherOperation");
         if(next.Enabled&&next.Selected.Length==0)throw new InvalidDataException("Music.Score.NeedSelection");

@@ -73,6 +73,8 @@ public sealed class MusicGenerationControl : UserControl
     public event Action? OptionsChanged;
     public Action? OpenPoetry { get; set; }
     public Action? OpenVideo { get; set; }
+    internal Action? OpenResing { get; set; }
+    internal Button ResingButton { get; }
     public Button LoraButton { get; }
     public Button AudioTaskButton { get; }
     public Button MelodyButton { get; }
@@ -83,9 +85,10 @@ public sealed class MusicGenerationControl : UserControl
     public AIHub.Services.MusicAceIdeas.MusicAceIdeaWorkspace AceIdeas {get=>_aceIdeas.Snapshot();set{value.Validate();_aceIdeas=value.Snapshot();OptionsChanged?.Invoke();}}
     public MusicScoreWorkspace Scores {get=>_scores.Snapshot();set{value.Validate();_scores=value.Snapshot();RefreshScores();OptionsChanged?.Invoke();}}
     private void RefreshScores() {
-        var supported=AIHub.Services.MusicScore.MusicScorePipeline.Supported(Variation)||MusicAceCatalog.IsAce(Variation);
+        var ftw = MusicFtwCatalog.IsFtw(Variation);
+        var supported=ftw||AIHub.Services.MusicScore.MusicScorePipeline.Supported(Variation)||MusicAceCatalog.IsAce(Variation);
         ScorePlansButton.IsEnabled=supported&&!_busy&&!_paused&&!_commandsDisabled;
-        var hint=supported?_l("Music.Score.Plans"):_l("Music.Score.Unsupported");
+        var hint=ftw?_l("Music.Ftw.Intro.Title"):supported?_l("Music.Score.Plans"):_l("Music.Score.Unsupported");
         MusicAudioUi.Label(ScorePlansButton,hint);AutomationProperties.SetHelpText(ScorePlansButton,hint);
         ToolTipService.SetShowOnDisabled(ScorePlansButton,true);
     }
@@ -184,6 +187,10 @@ public sealed class MusicGenerationControl : UserControl
         CharacterButton = MusicAudioUi.IconButton("Characters", "M3,3 H21 V21 H3 Z M12,6 A3,3 0 1 1 12,12 A3,3 0 1 1 12,6 M6,18 Q12,12 18,18", () => { });
         CharacterButton.Width = CharacterButton.Height = 36; leftTools.Children.Add(CharacterButton);
         AutomationProperties.SetAutomationId(CharacterButton, "Music.Characters.Pick");
+        ResingButton = MusicAudioUi.IconButton("Resing", "M9,4 Q9,1 12,1 Q15,1 15,4 V10 Q15,13 12,13 Q9,13 9,10 Z M6,9 V10 A6,6 0 0 0 18,10 M12,16 V22 M8,22 H16 M17,17 H22 L20,15 M22,17 L20,19", () => OpenResing?.Invoke());
+        ResingButton.Width = ResingButton.Height = 36;
+        AutomationProperties.SetAutomationId(ResingButton, "Music.Resing.Open");
+        leftTools.Children.Add(ResingButton);
         _expert = MusicAudioUi.IconButton("Expert", "M12,2 L14,5 L17,5 L19,7 L19,10 L22,12 L19,14 L19,17 L17,19 L14,19 L12,22 L10,19 L7,19 L5,17 L5,14 L2,12 L5,10 L5,7 L7,5 L10,5 Z M16,12 A4,4 0 1 1 8,12 A4,4 0 1 1 16,12", OpenExpert);
         _recipes = MusicAudioUi.IconButton("Recipes", "M3,3 H11 L12,5 L13,3 H21 V20 H13 L12,22 L11,20 H3 Z M12,5 V22 M6,7 H9 M6,11 H9 M15,7 H18 M15,11 H18", Tuning.OpenRecipes);
         _video = MusicAudioUi.IconButton("Video", "M3,4 H21 V20 H3 Z M9,8 L16,12 L9,16 Z M3,8 H6 M3,16 H6 M18,8 H21 M18,16 H21", () => OpenVideo?.Invoke());

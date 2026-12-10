@@ -134,6 +134,9 @@ public sealed partial class MusicLyricsPlaybackController : IDisposable
         _deferred = false; _ = AnalyzeSelectedAsync(track);
     }
 
+    internal Task SynchronizeForResingAsync(MusicTrack track, CancellationToken token) =>
+        AnalyzeSelectedAsync(track, token: token);
+
     private async Task AnalyzeSelectedAsync(MusicTrack track, BackgroundOperationState? restored = null, CancellationToken token = default)
     {
         if (_syncing || track.JobId is null) return;

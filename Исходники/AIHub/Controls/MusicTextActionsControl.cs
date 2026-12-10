@@ -86,7 +86,7 @@ public sealed class MusicTextActionsControl : UserControl
         if (action == "Performer") _brackets = window.SelectedBrackets;
         _editor.ApplyEdit(source, MusicTextEdits.Markers(source, window.AcceptedMarkers));
     }
-    private static UIElement Icon(string action)
+    internal static UIElement Icon(string action)
     {
         // Original vectors; no emoji font or external icon dependency.
         var geometry = action switch

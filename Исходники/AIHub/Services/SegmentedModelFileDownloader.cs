@@ -60,7 +60,8 @@ public sealed class SegmentedModelFileDownloader
         }
 
         var requestedConnections = ResolveConnectionCount(file.SizeBytes - existingBytes);
-        if (requestedConnections <= 1
+        var segmentedResume = File.Exists(GetManifestPath(partialPath));
+        if ((requestedConnections <= 1 && !segmentedResume)
             || !await SupportsRangeRequestsAsync(source, existingBytes, cancellationToken))
         {
             await DownloadSequentialAsync(

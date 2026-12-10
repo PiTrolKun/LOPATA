@@ -68,13 +68,64 @@
     ]
   },
   {
+    "Id": "music-yue2-ftw-vae-v2",
+    "Name": "YuE2 VAE-RS x3 v2 · F32",
+    "Version": "17a032554c7b449c40a5566d1d414eccce884d0a",
+    "Author": "Ruach Studio / goldhub",
+    "License": "CC BY-NC 4.0",
+    "Source": "https://huggingface.co/goldhub/YuE2-VAE-RS-x3/tree/17a032554c7b449c40a5566d1d414eccce884d0a",
+    "Checked": "2026-12-10",
+    "Ru": "Декодер переводит музыкальные латенты в стереозвук. Веса предназначены для некоммерческого использования.",
+    "En": "The decoder turns music latents into stereo audio. The weights are for non-commercial use.",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "71A3AC3704AE2FD384480030874DF8B0A7F11BB9C63C964851264088ADA27FC8",
+    "Texts": [
+      "texts/music-ftw-decoder-LICENSE.txt"
+    ]
+  },
+  {
+    "Id": "music-yue2-ftw-vae-v3-1",
+    "Name": "YuE2 VAE-RS x3 v3.1 · F32",
+    "Version": "17a032554c7b449c40a5566d1d414eccce884d0a",
+    "Author": "Ruach Studio / goldhub",
+    "License": "CC BY-NC 4.0",
+    "Source": "https://huggingface.co/goldhub/YuE2-VAE-RS-x3/tree/17a032554c7b449c40a5566d1d414eccce884d0a",
+    "Checked": "2026-12-10",
+    "Ru": "Декодер переводит музыкальные латенты в стереозвук. Веса предназначены для некоммерческого использования.",
+    "En": "The decoder turns music latents into stereo audio. The weights are for non-commercial use.",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "71A3AC3704AE2FD384480030874DF8B0A7F11BB9C63C964851264088ADA27FC8",
+    "Texts": [
+      "texts/music-ftw-decoder-LICENSE.txt"
+    ]
+  },
+  {
+    "Id": "music-yue2-ftw-vae-v3-2",
+    "Name": "YuE2 VAE-RS x3 v3.2 · F32",
+    "Version": "17a032554c7b449c40a5566d1d414eccce884d0a",
+    "Author": "Ruach Studio / goldhub",
+    "License": "CC BY-NC 4.0",
+    "Source": "https://huggingface.co/goldhub/YuE2-VAE-RS-x3/tree/17a032554c7b449c40a5566d1d414eccce884d0a",
+    "Checked": "2026-12-10",
+    "Ru": "Декодер переводит музыкальные латенты в стереозвук. Веса предназначены для некоммерческого использования.",
+    "En": "The decoder turns music latents into stereo audio. The weights are for non-commercial use.",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "71A3AC3704AE2FD384480030874DF8B0A7F11BB9C63C964851264088ADA27FC8",
+    "Texts": [
+      "texts/music-ftw-decoder-LICENSE.txt"
+    ]
+  },
+  {
     "Id": "runtime-music-yue2-ftw",
-    "Name": "Ruach Studio 2.1.0 · Windows x64",
-    "Version": "v2.1.0",
+    "Name": "Ruach Studio 2.1.2 · Windows x64",
+    "Version": "v2.1.2",
     "Author": "Viktor Zhuromskyy and the yue2.cpp authors",
     "License": "MIT (yue-synth); AGPL-3.0-or-later with additional terms and third-party notices (archive)",
-    "Source": "https://github.com/igrbible/Ruach_Studio/releases/tag/v2.1.0",
-    "Checked": "2026-12-05",
+    "Source": "https://github.com/igrbible/Ruach_Studio/releases/tag/v2.1.2",
+    "Checked": "2026-12-10",
     "Ru": "ЛОПАТА получает официальный архив и использует yue-synth для локальной генерации песен.",
     "En": "LOPATA acquires the official archive and uses yue-synth for local song generation.",
     "Delivery": "download",

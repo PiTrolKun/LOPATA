@@ -21,12 +21,14 @@ public static class MusicSourceLyrics
     public static async Task<string> ReadEmbeddedAsync(string source, CancellationToken token)
     {
         await MusicAudioRuntime.Default.PrepareAsync(token);
-        using var data = JsonDocument.Parse(await MusicAudioRuntime.Default.RunAsync(true, ["-v", "error", "-show_entries", "format_tags", "-of", "json", source], token));
-        if (!data.RootElement.TryGetProperty("format", out var format) || !format.TryGetProperty("tags", out var tags)) return "";
-        foreach (var tag in tags.EnumerateObject())
-            if (tag.Name.Equals("lyrics", StringComparison.OrdinalIgnoreCase) || tag.Name.StartsWith("unsyncedlyrics", StringComparison.OrdinalIgnoreCase))
-                return tag.Value.GetString() ?? "";
-        return "";
+        using var data = JsonDocument.Parse(await MusicAudioRuntime.Default.RunAsync(true,
+            ["-v", "error", "-show_entries", "format=format_name,duration:format_tags", "-of", "json", source], token));
+        if (!data.RootElement.TryGetProperty("format", out var format)) return "";
+        if (format.TryGetProperty("tags", out var tags))
+            foreach (var tag in tags.EnumerateObject())
+                if (tag.Name.Equals("lyrics", StringComparison.OrdinalIgnoreCase) || tag.Name.StartsWith("unsyncedlyrics", StringComparison.OrdinalIgnoreCase))
+                    return tag.Value.GetString() ?? "";
+        return MusicRuachTake.ReadLyrics(source, format);
     }
     public static async Task<string> RecognizeAsync(string source, CancellationToken token, double start = 0, double? end = null)
     {

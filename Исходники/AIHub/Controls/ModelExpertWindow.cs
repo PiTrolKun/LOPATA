@@ -74,6 +74,27 @@ public sealed partial class ModelExpertWindow : Window
     {
         var ftw = _draft.Ftw!;
         _parameters.Children.Add(MusicWishUi.Text(_l("Music.Ftw.ExpertHint")));
+        var decoderLabel = _l("Music.Ftw.Decoder");
+        _parameters.Children.Add(MusicWishUi.Text(decoderLabel));
+        var decoder = new System.Windows.Controls.ComboBox
+        {
+            ItemsSource = MusicFtwDecoders.Profiles,
+            DisplayMemberPath = nameof(MusicFtwDecoderInfo.DisplayName),
+            SelectedItem = MusicFtwDecoders.Get(ftw.Decoder),
+            ToolTip = _l("Music.Ftw.DecoderHint"),
+            MinWidth = 160,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+            Margin = new(0, 0, 0, 6)
+        };
+        AutomationProperties.SetAutomationId(decoder, "Music.Expert.Ftw.Decoder");
+        AutomationProperties.SetName(decoder, decoderLabel);
+        decoder.SelectionChanged += (_, _) =>
+        {
+            if (decoder.SelectedItem is not MusicFtwDecoderInfo choice) return;
+            _draft = _draft with { Ftw = _draft.Ftw! with { Decoder = choice.Kind } };
+            Changed();
+        };
+        _parameters.Children.Add(decoder);
         var separate = MusicWishUi.Check(_l("Music.Ftw.SeparateLyrics"), ftw.SeparateLyricsGuidance, enabled =>
         {
             _draft = _draft with { Ftw = _draft.Ftw! with { SeparateLyricsGuidance = enabled } };

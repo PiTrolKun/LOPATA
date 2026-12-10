@@ -16,7 +16,7 @@ public static class MusicSongMetadata
         var sequenceLimit = variant.EffectiveDurationLimitSeconds is { } limit && !MusicModelVariants.ExternalPipeline(job.Variation)
             ? (int)Math.Round(limit * 25) : job.Expert.SequenceLimit(job.DurationSeconds);
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
-            ["title"] = string.IsNullOrWhiteSpace(job.Title) ? System.IO.Path.GetFileNameWithoutExtension(variant.ResultPath) : job.Title,
+            ["title"] = string.IsNullOrWhiteSpace(job.Title) ? System.IO.Path.GetFileNameWithoutExtension(variant.ResultPath) : job.ResultTitle,
             ["artist"] = job.Artist, ["comment"] = job.Comment,
             ["lyrics"] = job.Lyrics, ["LOPATA_STYLE"] = job.Style,
             ["date"] = job.CreatedAt.ToString("O", culture), ["track"] = (index + 1).ToString(culture),
@@ -39,6 +39,11 @@ public static class MusicSongMetadata
                 "\nsemantic_output_limit=" + sequenceLimit.ToString(culture) +
                 "\neffective_semantic_min_tokens=" + Math.Min(job.Expert.Integer("semantic_sampling.min_tokens"), sequenceLimit).ToString(culture))
         };
+        if (job.Resing is { } resing)
+        {
+            result["LOPATA_OPERATION"] = MusicResingWork.Kind;
+            result["LOPATA_RESING"] = JsonSerializer.Serialize(resing);
+        }
         if (variant.EffectiveDurationLimitSeconds is { } effectiveDuration)
             result["LOPATA_DURATION_EFFECTIVE_LIMIT_SECONDS"] = effectiveDuration.ToString("R", culture);
         if (variant.DurationSeconds is { } actualDuration)
@@ -56,7 +61,7 @@ public static class MusicSongMetadata
             variant.ScoreVersionId, selectedHash = variant.PlanHash, effectiveHash = variant.EffectivePlanHash,
             scores.Keep, scores.FollowSections, scores.LyricTiming,
             source = scores.Versions.FirstOrDefault(v => v.Id == variant.ScoreVersionId)?.Origin,
-            adapter = "Studio ABC; pinned parser c3e214f3; score helper 2"
+            adapter = MusicFtwCatalog.IsFtw(job.Variation) ? "Ruach intro guard; checked ABC" : "Studio ABC; pinned parser c3e214f3; score helper 2"
         });
         if (job.Melody is { Enabled: true } melody) result["LOPATA_MELODY"] = JsonSerializer.Serialize(new {
             adapter = job.Variation == MusicStudioRuntime.Variation ? "bounded ABC; melody score" : "synthesized melody; ACE src_audio cover",
@@ -113,10 +118,11 @@ public static class MusicSongMetadata
         if (job.Expert.Ftw is { } ftw)
         {
             result.Remove("LOPATA_GGML_REVISION");
-            result["LOPATA_ENGINE_REVISION"] = MusicFtwCatalog.RuntimeRevision;
-            result["LOPATA_ADAPTER"] = "Ruach yue-synth; VAE-RS x3 v1";
+            result["LOPATA_ENGINE_REVISION"] = job.RuntimeRevision;
+            result["LOPATA_ADAPTER"] = "Ruach yue-synth; " + MusicFtwDecoders.Get(ftw.Decoder).DisplayName;
             result["LOPATA_PRECISION"] = MusicFtwCatalog.Format(job.Variation);
             result["LOPATA_FTW_SETTINGS"] = JsonSerializer.Serialize(ftw);
+            result[MusicFtwPassport.Tag] = MusicFtwPassport.Create(job, variant);
             result["LOPATA_FTW_SOLVER"] = job.Expert.StudioSolver;
             if (variant.ExecutionReceipt is { } replay && job.Expert.Cot != "off")
             {
@@ -143,6 +149,7 @@ public static class MusicSongMetadata
                 result.Remove("LOPATA_DURATION_EFFECTIVE_LIMIT_SECONDS");
                 result.Remove("LOPATA_DURATION_STOP_REASON");
                 result.Remove("LOPATA_FTW_SETTINGS");
+                result.Remove(MusicFtwPassport.Tag);
                 result.Remove("LOPATA_FTW_SOLVER");
                 result.Remove("LOPATA_SCORE_SEED");
                 result["LOPATA_ADAPTER"] = "LOPATA PCM soft pause gate / peak normalization; no music generation model used; input model history unknown";

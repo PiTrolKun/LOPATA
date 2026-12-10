@@ -29,6 +29,7 @@ public sealed class MusicWorkspaceControl : UserControl, IDisposable
     public MusicMelodyController Melody { get; }
     public MusicScoreController Scores {get;}
     public MusicAceIdeaController AceIdeas {get;}
+    internal MusicResingController Resing { get; }
     private bool _outputConfigured;
     private Func<string, string> _characterLocalize = key => key;
     private readonly Border _statusCard, _generationCard;
@@ -112,6 +113,7 @@ public sealed class MusicWorkspaceControl : UserControl, IDisposable
         Melody = new(this);
         Scores=new(this,jobs??MusicGenerationJobs.Default);
         AceIdeas=new(this,jobs??MusicGenerationJobs.Default);
+        Resing = new(this, grid, jobs ?? MusicGenerationJobs.Default);
         double MaximumWidth() => Math.Max(250, grid.ActualWidth - 140 - 12 - 220 - 330);
         void Add(UIElement element, int column, int row, int rowSpan = 1, int columnSpan = 1)
         { Grid.SetColumn(element, column); Grid.SetRow(element, row + 1); Grid.SetRowSpan(element, rowSpan); Grid.SetColumnSpan(element, columnSpan); grid.Children.Add(element); }
@@ -138,6 +140,7 @@ public sealed class MusicWorkspaceControl : UserControl, IDisposable
         Melody.Localize(localize);
         Scores.Localize(localize);
         AceIdeas.Localize(localize);
+        Resing.Localize(localize);
         var grid = (Grid)Content;
         var divider = (Thumb)grid.Children[1]; divider.ToolTip = localize("Music.Editor.Resize");
         AutomationProperties.SetName(divider, localize("Music.Editor.Resize"));
@@ -161,5 +164,5 @@ public sealed class MusicWorkspaceControl : UserControl, IDisposable
         Tracks.ConfigureFolder(folder, save); Player.ConfigureFolder(folder); Projects.RememberDefaults(); }
     public void ConfigureGeneration(string modelsRoot, Func<string, string> localize)
     { Lora.Configure(modelsRoot); Scores.Configure(modelsRoot); AceIdeas.Configure(modelsRoot); Session.Configure(modelsRoot, localize); LyricsPlayback.Configure(localize); }
-    public void Dispose() { AceIdeas.Dispose(); Scores.Dispose(); Lora.Dispose(); Covers.Dispose(); Rhyme.Dispose(); LyricsPlayback.Dispose(); Session.Dispose(); Editor.Dispose(); Player.Dispose(); Status.Dispose(); }
+    public void Dispose() { Resing.Dispose(); AceIdeas.Dispose(); Scores.Dispose(); Lora.Dispose(); Covers.Dispose(); Rhyme.Dispose(); LyricsPlayback.Dispose(); Session.Dispose(); Editor.Dispose(); Player.Dispose(); Status.Dispose(); }
 }

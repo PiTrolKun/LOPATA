@@ -65,8 +65,7 @@ public sealed class MusicLyricsAlignmentService(ComponentManager? components = n
                 runtime = await ManagedPythonRuntime.ResolveAsync("cpu", token, log: Emit);
             }
             Emit($"[Lyrics hardware] selected={runtime.Device}; profile={runtime.Entry.Id}; reason={runtime.Reason}");
-            var script = Path.Combine(AppContext.BaseDirectory, "Tools", "music_lyrics_gigaam.py");
-            if (!File.Exists(script)) throw new FileNotFoundException("GigaAM lyrics worker is missing.", script);
+            var script = MusicLyricsComponentCatalog.WorkerPath;
             await _audio.PrepareAsync(token);
             using var probe = JsonDocument.Parse(await _audio.RunAsync(true,
                 ["-v", "error", "-show_entries", "format=duration", "-of", "json", audioPath], token));

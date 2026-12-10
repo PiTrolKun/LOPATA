@@ -78,7 +78,7 @@ public sealed class MusicProjectController
             _modelSettings[snapshot.Variation] = snapshot.Expert.Snapshot();
             var active = MusicModelVariants.WorkspaceSettings(snapshot.Expert);
             _view.Generation.ConfigureVariation(active.Variation, active);
-            _view.Generation.SetOptions(new(snapshot.Title, snapshot.Variants, snapshot.DurationSeconds) {
+            _view.Generation.SetOptions(new(EditorTitle(snapshot.Title, lyricsJobId), snapshot.Variants, snapshot.DurationSeconds) {
                 Artist = snapshot.Artist, Comment = snapshot.Comment, Output = snapshot.Output, SeparateTracks = snapshot.SeparateTracks, AudioTask = snapshot.AudioTask, Melody = snapshot.Melody });
             _view.Generation.SetExpertSettings(active, false);
             _view.Generation.Scores=snapshot.Scores;
@@ -88,6 +88,20 @@ public sealed class MusicProjectController
             _view.Session.ModelChanged();
         }
         if (lyrics) { DisplayedLyricsJobId = lyricsJobId; _view.Editor.Lyrics = snapshot.Lyrics; _view.Rhyme.Restore(snapshot.RhymeSteps); LyricsContextChanged?.Invoke(); }
+    }
+    private string EditorTitle(string title, string? jobId)
+    {
+        if (jobId is null || MusicResingProvenance.WithoutLegacyTitleSuffix(title) == title) return title;
+        try
+        {
+            var job = _jobs.Load(jobId);
+            return job.Title == title ? job.EditorTitle : title;
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or System.Text.Json.JsonException or UnauthorizedAccessException)
+        {
+            // The editable snapshot is still usable if its historical output is unavailable.
+            return title;
+        }
     }
     public void Fix()
     {
@@ -153,6 +167,33 @@ public sealed class MusicProjectController
         DisplayedLyricsJobId = job.Id; LyricsContextChanged?.Invoke();
         History.Refresh(); return linked;
     }
+    internal MusicGenerationJob RecordResing(MusicGenerationJob job, string sourceJobId)
+    {
+        if (job.ProjectId is not null) return job;
+        var source = _jobs.Load(sourceJobId);
+        var project = source.ProjectId is { } id && id != Current.Id ? _store.Load(id) : Named();
+        if (!project.Steps.Any(step => step.JobId == job.Id))
+            project = _store.AddRequest(project, job.Id, MusicProjectSnapshot.FromJob(job));
+        var linked = job with { ProjectId = project.Id, ProjectName = Name(project), ProjectStep = project.Steps.Single(step => step.JobId == job.Id).Number };
+        _jobs.Save(linked);
+        if (Current.Id == project.Id)
+        {
+            Current = project;
+            _cursor = Current.Steps.Length - 1;
+            History.Refresh();
+        }
+        return linked;
+    }
+
+    internal void PresentResing(MusicGenerationJob job)
+    {
+        if (job.ProjectId != Current.Id) return;
+        _view.Editor.Lyrics = job.Lyrics;
+        DisplayedLyricsJobId = job.Id;
+        LyricsContextChanged?.Invoke();
+        foreach (var track in _jobs.Tracks(job.Id)) _view.Tracks.AddTrack(track);
+    }
+
     public void SwitchModel(string variation, string? verifiedHardware = null)
     {
         if (!_view.Session.CanChangeModel) {

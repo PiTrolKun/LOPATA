@@ -17,9 +17,13 @@ internal static class SongClipSourceMetadata
     internal static async Task<(string Lyrics, string Timings)> ReadAsync(string source, JsonElement probe, CancellationToken token)
     {
         var verified = await TryReadVerifiedAsync(source, token);
-        return verified is not null
-            ? (verified.PerformedText(), MusicLyricsTimingMetadata.Lrc(verified))
-            : Parse(probe, acceptStructured: false);
+        if (verified is null) return Parse(probe, acceptStructured: false);
+        var tags = AudioConversionMetadata.ProbeTags(probe);
+        // The text of a re-sung version contains the user's edits, including lines awaiting timing review.
+        // Only confirmed timings enter the LRC.
+        var lyrics = tags.GetValueOrDefault("LOPATA_OPERATION") == MusicResingWork.Kind
+            ? verified.SourceLyrics : verified.PerformedText();
+        return (lyrics, MusicLyricsTimingMetadata.Lrc(verified));
     }
 
     internal static async Task<MusicTimedLyrics?> TryReadVerifiedAsync(string source, CancellationToken token)

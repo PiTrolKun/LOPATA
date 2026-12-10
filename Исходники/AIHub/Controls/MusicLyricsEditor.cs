@@ -51,19 +51,25 @@ public sealed partial class MusicLyricsEditor : UserControl, IDisposable
         _playbackHighlight?.SetRange(0, 0); _playbackHighlight?.SetActiveMark(null); _playbackScroll?.Clear();
         _resultHighlight?.SetRange(0, 0); _resultScroll?.Clear();
     }
-    public MusicTextSelection CaptureSelection() => new(_editor.Text, _editor.SelectionStart, _editor.SelectionLength);
-    public bool ApplyEdit(MusicTextSelection source, MusicTextEdit? edit)
+    public MusicTextSelection CaptureSelection() => CaptureSelection(_editor);
+    public bool ApplyEdit(MusicTextSelection source, MusicTextEdit? edit) => !_disposed && ApplyEdit(_editor, source, edit);
+
+    internal static MusicTextSelection CaptureSelection(TextBox editor) =>
+        new(editor.Text, editor.SelectionStart, editor.SelectionLength);
+
+    internal static bool ApplyEdit(TextBox editor, MusicTextSelection source, MusicTextEdit? edit)
     {
-        if (_disposed || edit is null || _editor.Text != source.Text) return false;
-        _editor.BeginChange();
+        if (edit is null || editor.Text != source.Text) return false;
+        editor.BeginChange();
         try
         {
-            _editor.Select(edit.Start, edit.RemoveLength);
-            _editor.SelectedText = edit.Insert;
-            _editor.Select(edit.SelectionStart, edit.SelectionLength);
+            editor.Select(edit.Start, edit.RemoveLength);
+            editor.SelectedText = edit.Insert;
+            editor.Select(edit.SelectionStart, edit.SelectionLength);
         }
-        finally { _editor.EndChange(); }
-        _editor.Focus(); return true;
+        finally { editor.EndChange(); }
+        editor.Focus();
+        return true;
     }
 
     public MusicLyricsEditor() : this((path, token) => Task.Run<IMusicTokenizer>(() => path.EndsWith(".tiktoken", StringComparison.Ordinal)

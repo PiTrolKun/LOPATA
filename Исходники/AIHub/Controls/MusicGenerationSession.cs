@@ -305,7 +305,7 @@ public sealed class MusicGenerationSession : IDisposable
     private bool CanRepeat(MusicTrack track)
     {
         if (track.JobId is null) return false;
-        try { var variation = _jobs.Load(track.JobId).Variation; return MusicModelVariants.WorkspaceVariation(variation) == variation; }
+        try { var job = _jobs.Load(track.JobId); return job.Resing is null && MusicModelVariants.WorkspaceVariation(job.Variation) == job.Variation; }
         catch (Exception error) when (error is IOException or JsonException or UnauthorizedAccessException) { return false; }
     }
     public Task ResumeAsync(BackgroundOperationState state, CancellationToken token)
@@ -332,7 +332,7 @@ public sealed class MusicGenerationSession : IDisposable
         _worker.Log -= NativeLog; if (_worker is MusicYueWorker oldNative) oldNative.HardwareChanged -= HardwareChanged;
         if (_worker is MusicStudioWorker oldStudio) oldStudio.HardwareChanged -= HardwareChanged;
         // Re-evaluate hardware on resume, even for a job originally created on CPU.
-        _worker = MusicFtwCatalog.IsFtw(job.Variation) ? new MusicFtwWorker(job.ModelsRoot, job.Variation) : MusicHeartMuLaCatalog.IsHeart(job.Variation) ? new MusicHeartMuLaWorker() : MusicDiffRhythmCatalog.IsDiff(job.Variation) ? new MusicDiffRhythmWorker() : MusicAceCatalog.IsAce(job.Variation) ? new MusicAceWorker() : job.Variation == MusicStudioRuntime.Variation ? new MusicStudioWorker()
+        _worker = MusicFtwCatalog.IsFtw(job.Variation) ? new MusicFtwWorker(job.ModelsRoot, job.Variation, job.RuntimeRevision, job.Expert.Ftw!.Decoder) : MusicHeartMuLaCatalog.IsHeart(job.Variation) ? new MusicHeartMuLaWorker() : MusicDiffRhythmCatalog.IsDiff(job.Variation) ? new MusicDiffRhythmWorker() : MusicAceCatalog.IsAce(job.Variation) ? new MusicAceWorker() : job.Variation == MusicStudioRuntime.Variation ? new MusicStudioWorker()
             : job.Variation == MusicModelVariants.Bf16 ? new MusicBf16Worker() : new MusicYueWorker(MusicYueRuntime.DirectoryPath);
         _worker.Log += NativeLog; if (_worker is MusicYueWorker native) native.HardwareChanged += HardwareChanged;
         if (_worker is MusicStudioWorker studio) studio.HardwareChanged += HardwareChanged;
@@ -350,6 +350,11 @@ public sealed class MusicGenerationSession : IDisposable
             {
                 _telemetry = _view.Status.Telemetry.Begin(TimeSpan.FromSeconds(_controller?.State?.ElapsedSeconds ?? 0));
                 await ApplicationBackgroundOperations.RetireModelsAsync();
+                if (job.Expert.Ftw is { } ftw && job.Variants.Any(variant => !variant.Completed))
+                {
+                    if (job.Output is not null) await MusicAudioRuntime.Default.PrepareAsync(attempt);
+                    await MusicFtwDecoders.PrepareAsync(job.ModelsRoot, ftw.Decoder, NativeLog, attempt);
+                }
                 await runner.RunAsync(id, attempt);
                 return _jobs.Load(id).Variants.Where(MusicGenerationJobs.ResultVisible)
                     .SelectMany(v => v.AdditionalPath is { } extra ? new[] { v.ResultPath, extra } : [v.ResultPath]).ToArray();

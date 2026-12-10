@@ -1,3 +1,4 @@
+using System.IO;
 using AIHub.Models;
 
 namespace AIHub.Services;
@@ -51,7 +52,8 @@ public sealed class MusicPreparationService : IMusicPreparation
         if (MusicLyricsComponentCatalog.IsAvailable(new ComponentManager()))
         {
             try { await MusicLyricsComponentCatalog.VerifyAsync(new ComponentManager(), token); _lyricsVerified = true; }
-            catch (System.IO.IOException) { /* The preparation page offers a repair download. Execution never bypasses verification. */ }
+            catch (Exception error) when (error is IOException or InvalidDataException)
+            { /* The preparation page offers a repair download. Execution never bypasses verification. */ }
         }
         if (Variation == MusicStudioRuntime.Variation) await MusicStudioRuntime.VerifyAsync(token);
         if (MusicDiffRhythmCatalog.IsDiff(Variation)) await MusicDiffRhythmSource.VerifyAsync(token);
@@ -60,7 +62,7 @@ public sealed class MusicPreparationService : IMusicPreparation
         foreach (var card in Register(root))
         {
             token.ThrowIfCancellationRequested();
-            result.Add(await _downloads.VerifyAsync(card.ModelArtifactId, progress, token));
+            result.Add(await CheckCardAsync(card, false, progress, token));
         }
         return result;
     }
@@ -79,13 +81,38 @@ public sealed class MusicPreparationService : IMusicPreparation
         foreach (var card in cards)
         {
             token.ThrowIfCancellationRequested();
-            var verified = await _downloads.VerifyAsync(card.ModelArtifactId, progress, token);
-            if (verified.Status != ManagedModelStatuses.Installed && download)
-                verified = await _downloads.DownloadAsync(card.ModelArtifactId, progress, token);
-            result.Add(verified);
+            result.Add(await CheckCardAsync(card, download, progress, token));
         }
         token.ThrowIfCancellationRequested();
         return result;
+    }
+
+    private async Task<ManagedModelArtifactCard> CheckCardAsync(ManagedModelArtifactCard card, bool download,
+        IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
+    {
+        var checkedCard = CheckEngine(await _downloads.VerifyAsync(card.ModelArtifactId, progress, token), token);
+        if (download && checkedCard.Status != ManagedModelStatuses.Installed
+            && !(card.ModelArtifactId == MusicFtwCatalog.RuntimeId && checkedCard.Status == ManagedModelStatuses.RuntimeIncompatible))
+            checkedCard = CheckEngine(await _downloads.DownloadAsync(card.ModelArtifactId, progress, token), token);
+        return checkedCard;
+    }
+
+    internal static ManagedModelArtifactCard CheckEngine(ManagedModelArtifactCard card, CancellationToken token)
+    {
+        if (card.ModelArtifactId != MusicFtwCatalog.RuntimeId || card.Status != ManagedModelStatuses.Installed) return card;
+        try { MusicFtwWorker.VerifyEnginePackage(card, token); }
+        catch (PlatformNotSupportedException error)
+        {
+            card.Status = ManagedModelStatuses.RuntimeIncompatible;
+            card.LastError = error.Message;
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            card.Status = ManagedModelStatuses.Corrupted;
+            card.LastError = error.Message;
+            ComponentAudit.Invalidate(card.InstallDirectory);
+        }
+        return card;
     }
 
     private async Task PrepareLyricsAsync(bool download, IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)

@@ -15,7 +15,8 @@ internal static class MusicFtwCatalog
     internal const string RuntimeId = "runtime-music-yue2-ftw";
     internal const string Revision = "32da3a2bec7c6316cdbc43b62129171420be7c43";
     internal const string VaeRevision = "34fffc5d08d7f0595a0ec6b9405b4e1aded70803";
-    internal const string RuntimeRevision = "v2.1.0";
+    internal const string RuntimeRevision = "v2.1.2";
+    internal const string LegacyRuntimeRevision = "v2.1.0";
     internal const string RuntimePack = "ruach-windows-x64-beta";
     internal const int MaximumSeconds = 480;
     internal const string Attribution = "Based on Ruach Studio by Viktor Zhuromskyy · https://github.com/igrbible/Ruach_Studio · GNU AGPL v3 or later";
@@ -23,7 +24,6 @@ internal static class MusicFtwCatalog
     private const string ModelRepo = "goldhub/YuE2-RS-FTW-4.6B";
     private const string VaeRepo = "goldhub/YuE2-VAE-RS-x3";
     private const string RuntimeRepo = "igrbible/Ruach_Studio";
-    private const string Archive = "RuachStudio-2.1.0-windows-x64-beta.zip";
     private const long GiB = 1024L * 1024 * 1024;
     private sealed record Weight(string Id, string Format, long Bytes, string Hash, long GpuBytes);
     // Conservative presets for the author's full-duration, three-stream configuration.
@@ -55,20 +55,31 @@ internal static class MusicFtwCatalog
         catch (Exception ex) when (ex is COMException or DllNotFoundException or PlatformNotSupportedException) { return []; }
     }
 
-    internal static IReadOnlyList<ManagedModelArtifactCard> Cards(string root, string id)
+    internal static bool SupportsRuntime(string revision) => revision is RuntimeRevision or LegacyRuntimeRevision;
+
+    internal static IReadOnlyList<ManagedModelArtifactCard> Cards(string root, string id,
+        string runtimeRevision = RuntimeRevision, MusicFtwDecoder decoder = MusicFtwDecoder.X3V1)
     {
+        if (!SupportsRuntime(runtimeRevision)) throw new InvalidDataException("Music.Ftw.RuntimePackage");
+        var legacy = runtimeRevision == LegacyRuntimeRevision;
+        var runtimeVersion = runtimeRevision[1..];
+        var archive = $"RuachStudio-{runtimeVersion}-windows-x64-beta.zip";
         var weight = Find(id);
+        var vae = MusicFtwDecoders.Get(decoder);
         var file = $"YuE2-RS-FTW-4.6B-{weight.Format}.gguf";
         return [
             Card(id, Family + " · " + weight.Format, ModelRepo, Revision, "GGUF", "CC BY-NC-SA 4.0", "Hugging Face", "https://huggingface.co/" + ModelRepo,
                 file, $"https://huggingface.co/{ModelRepo}/resolve/{Revision}/{file}", weight.Bytes, weight.Hash, weight.Format),
-            Card(DecoderId, "YuE2 VAE-RS x3 v1 · F32", VaeRepo, VaeRevision, "GGUF", "CC BY-NC 4.0", "Hugging Face", "https://huggingface.co/" + VaeRepo,
-                "YuE2-VAE-RS-x3_v1-F32.gguf", $"https://huggingface.co/{VaeRepo}/resolve/{VaeRevision}/VAE-RS/YuE2-VAE-RS-x3_v1-F32.gguf",
-                803_056_768, "368a91278f0b25e67bc14b1a894f9e8c341c5fccb70afa880fbc1de6afdb4959"),
-            Card(RuntimeId, "Ruach Studio 2.1.0 · Windows x64", RuntimeRepo, RuntimeRevision, "ZIP", "AGPL-3.0-or-later with additional terms", "GitHub",
-                $"https://github.com/{RuntimeRepo}/releases/tag/{RuntimeRevision}", Archive,
-                $"https://github.com/{RuntimeRepo}/releases/download/{RuntimeRevision}/{Archive}",
-                1_314_071_613, "56987e63b2fc642066b8fb01b08edccf02837742eeddf895d51255e5ec6071c1")
+            Card(vae.Id, "YuE2 " + vae.DisplayName + " · F32", VaeRepo, vae.Revision, "GGUF", "CC BY-NC 4.0", "Hugging Face",
+                "https://huggingface.co/" + VaeRepo, vae.FileName,
+                $"https://huggingface.co/{VaeRepo}/resolve/{vae.Revision}/VAE-RS/{vae.FileName}", 803_056_768, vae.Hash),
+            Card(RuntimeId, $"Ruach Studio {runtimeVersion} · Windows x64", RuntimeRepo, runtimeRevision, "ZIP",
+                "AGPL-3.0-or-later with additional terms", "GitHub",
+                $"https://github.com/{RuntimeRepo}/releases/tag/{runtimeRevision}", archive,
+                $"https://github.com/{RuntimeRepo}/releases/download/{runtimeRevision}/{archive}",
+                legacy ? 1_314_071_613 : 1_320_020_043,
+                legacy ? "56987e63b2fc642066b8fb01b08edccf02837742eeddf895d51255e5ec6071c1"
+                    : "1fe6da0acc60b77581f5060573e0da99a86d8699e42d26af5ab3399ebd405cea")
         ];
 
         ManagedModelArtifactCard Card(string key, string name, string repo, string revision, string format, string license,
@@ -108,6 +119,7 @@ internal static class MusicFtwCatalog
 
 public sealed record MusicFtwSettings
 {
+    public MusicFtwDecoder Decoder { get; init; }
     public bool SeparateLyricsGuidance { get; init; } = true;
     public double LyricsGuidance { get; init; } = 1.6;
     public int? ScoreSeed { get; init; }
@@ -117,7 +129,7 @@ public sealed record MusicFtwSettings
 
     internal void Validate()
     {
-        if (!double.IsFinite(LyricsGuidance) || LyricsGuidance is < 0 or > 20 || ScoreSeed is < 0 || PlanRetries is < 0 or > 8)
+        if (!Enum.IsDefined(Decoder) || !double.IsFinite(LyricsGuidance) || LyricsGuidance is < 0 or > 20 || ScoreSeed is < 0 || PlanRetries is < 0 or > 8)
             throw new InvalidDataException("Music.Ftw.InvalidSettings");
     }
 }

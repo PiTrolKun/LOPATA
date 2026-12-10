@@ -120,7 +120,7 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
         (ComponentCatalog.ResolveDependencies([MusicLyricsComponentCatalog.ModelId]).Any(entry => entry.Id == id)
             || MusicComponentCatalog.ComponentIds.Contains(id) || MusicModelVariants.Components(MusicModelVariants.Bf16).Contains(id)
             || MusicModelVariants.Components(MusicStudioRuntime.Variation).Contains(id) || MusicAceCatalog.Components.Contains(id) || MusicDiffRhythmCatalog.Components.Contains(id) || MusicHeartMuLaCatalog.Components.Contains(id)
-            || MusicFtwCatalog.IsFtw(id) || id is MusicFtwCatalog.RuntimeId or MusicFtwCatalog.DecoderId);
+            || MusicFtwCatalog.IsFtw(id) || id == MusicFtwCatalog.RuntimeId || MusicFtwDecoders.Profiles.Any(profile => profile.Id == id));
     public Task OpenAsync()
     {
         if (_disposed || IsBusy) return Task.CompletedTask;
@@ -203,6 +203,9 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
         _statusKey = "Music.Error"; ErrorText = error.Message;
         OwnedProcessRegistry.Log("music_ui_preparation_failed", "Music.Preparation", detail: error.ToString());
     }
+    public Task ResumeResingAsync(BackgroundOperationState state, CancellationToken token)
+    { ShowWorkspace(); return _workspace!.Resing.ResumeAsync(state, token); }
+
     public Task ResumeGenerationAsync(BackgroundOperationState state, CancellationToken token)
     { ShowWorkspace(); return _workspace!.Session.ResumeAsync(state, token); }
     public Task ResumeScoreAsync(BackgroundOperationState state,CancellationToken token)
@@ -223,6 +226,7 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
     public bool GoBack()
     {
         if (_embeddedPoetry is not null) { _embeddedPoetry.Close(); return true; }
+        if (_workspace?.Resing.Close() == true) return true;
         if (IsBusy) { _cancel?.Cancel(); return true; }
         if (!IsWorkspace) {
             if (IsModelSelection && !_models.IsExperimental) return false;
@@ -381,8 +385,10 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
         foreach (var card in MusicModelVariants.Cards(_root, _variation))
         {
             var current = _cards.FirstOrDefault(c => c.ModelArtifactId == card.ModelArtifactId);
-            panel.Children.Add(Text(card.DisplayName + " · " + $"{card.TotalBytes / 1e9:0.00} GB" + " — " +
-                _l(current?.Status == ManagedModelStatuses.Installed ? "Music.Available" : "Music.Missing")));
+            var row = Text(card.DisplayName + " · " + $"{card.TotalBytes / 1e9:0.00} GB" + " — " +
+                _l(current?.Status == ManagedModelStatuses.Installed ? "Music.Available" : "Music.Missing"));
+            if (!string.IsNullOrWhiteSpace(current?.LastError)) row.ToolTip = _l(current.LastError);
+            panel.Children.Add(row);
         }
         panel.Children.Add(Text("GigaAM Multilingual v2 · RNN-T · " + _l(_preparation.LyricsComponentsReady ? "Music.Available" : "Music.Missing")));
         panel.Children.Add(Text(_l("Music.Preparation.LicenseHint")));

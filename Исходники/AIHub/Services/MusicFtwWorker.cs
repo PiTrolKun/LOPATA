@@ -10,17 +10,21 @@ using Lopata.Updates;
 
 namespace AIHub.Services;
 
-internal sealed class MusicFtwWorker(string modelsRoot, string variation) : IMusicYueWorker
+internal sealed class MusicFtwWorker(string modelsRoot, string variation,
+    string runtimeRevision = MusicFtwCatalog.RuntimeRevision, MusicFtwDecoder decoderProfile = MusicFtwDecoder.X3V1) : IMusicYueWorker
 {
     public event Action<string>? Log;
     public string? LastHardware { get; private set; }
     public string? LastRuntimePack { get; private set; }
     public string? LastRequestReceipt { get; private set; }
 
-    internal static async Task VerifyAsync(string root, string id, CancellationToken token)
+    internal static async Task VerifyAsync(string root, string id, CancellationToken token,
+        string revision = MusicFtwCatalog.RuntimeRevision, MusicFtwDecoder decoder = MusicFtwDecoder.X3V1)
     {
-        await ComponentLicenseGate.EnsureAsync(MusicModelVariants.GenerationComponents(id), token);
-        foreach (var card in MusicFtwCatalog.Cards(root, id)) await VerifyAsync(card, token);
+        var cards = MusicFtwCatalog.Cards(root, id, revision, decoder);
+        await ComponentLicenseGate.EnsureAsync(cards.Select(card => card.ModelArtifactId).ToArray(), token);
+        foreach (var card in cards) await VerifyAsync(card, token);
+        VerifyEnginePackage(cards.Single(card => card.ModelArtifactId == MusicFtwCatalog.RuntimeId), token);
     }
 
     private static Task VerifyAsync(ManagedModelArtifactCard card, CancellationToken token)
@@ -44,20 +48,34 @@ internal sealed class MusicFtwWorker(string modelsRoot, string variation) : IMus
         request.Validate();
         if (request.EffectiveExpert.Variation != variation || request.EffectiveExpert.Ftw is not { } settings)
             throw new InvalidDataException("Music.Ftw.InvalidSettings");
-        await VerifyAsync(modelsRoot, variation, token);
+        if (settings.Decoder != decoderProfile) throw new InvalidDataException("Music.Ftw.InvalidSettings");
+        await VerifyAsync(modelsRoot, variation, token, runtimeRevision, decoderProfile);
         var tokenizer = await Task.Run(() => new MusicTokenizer(MusicTokenizerMetadata.Read(model, token)), token);
         request.CheckContext(tokenizer, token);
+        var body = (JsonObject)JsonSerializer.SerializeToNode(BuildNativeRequest(request, settings))!;
+        await RenderPreparedAsync(model, decoder, body, requestPath, outputPath, scorePath,
+            settings.SeparateLyricsGuidance, token);
+    }
+
+    // The operation has already audited its exact weight, VAE and runtime package.
+    internal async Task RenderPreparedAsync(string model, string decoder, JsonObject request, string requestPath,
+        string outputPath, string? scorePath, bool forceSeparation, CancellationToken token)
+    {
         var backend = ChooseBackend();
         LastHardware = backend.Device;
         LastRuntimePack = MusicFtwCatalog.RuntimePack + "/" + backend.Folder;
         LastRequestReceipt = null;
-        Log?.Invoke($"[Hardware] FTW · {backend.Device} · {MusicFtwCatalog.Format(variation)} · Ruach {MusicFtwCatalog.RuntimeRevision}");
+        Log?.Invoke($"[Hardware] FTW · {backend.Device} · {MusicFtwCatalog.Format(variation)} · Ruach {runtimeRevision}");
 
-        var archive = MusicFtwCatalog.Cards(modelsRoot, variation).Single(c => c.ModelArtifactId == MusicFtwCatalog.RuntimeId);
+        var archive = MusicFtwCatalog.Cards(modelsRoot, variation, runtimeRevision, decoderProfile).Single(c => c.ModelArtifactId == MusicFtwCatalog.RuntimeId);
         var path = Path.Combine(archive.InstallDirectory, archive.Files.Single().RelativePath);
-        var stage = Path.Combine(Path.GetDirectoryName(outputPath)!, "ftw-" + Guid.NewGuid().ToString("N"));
+        // CUDA DLLs loaded from a deeply nested project directory can cross Win32 path limits.
+        var engineStage = Directory.CreateTempSubdirectory("LOPATA-ftw-");
+        var stage = engineStage.FullName;
+        var tempRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()));
+        if (!string.Equals(engineStage.Parent?.FullName, tempRoot, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Music.Ftw.RuntimePackage");
         SafeUpdatePath.RejectLinks(stage);
-        Directory.CreateDirectory(stage);
         try
         {
             Log?.Invoke("[FTW] Ruach yue-synth · " + backend.Folder);
@@ -65,8 +83,10 @@ internal sealed class MusicFtwWorker(string modelsRoot, string variation) : IMus
             var rawAudio = Path.Combine(stage, "song.wav");
             var rawScore = Path.Combine(stage, "score.abc");
             var receipt = Path.Combine(stage, "song.json");
+            var nativeRequestPath = Path.Combine(stage, "request.json");
             await using (var stream = new FileStream(requestPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                await JsonSerializer.SerializeAsync(stream, BuildNativeRequest(request, settings), cancellationToken: token);
+                await JsonSerializer.SerializeAsync(stream, request, cancellationToken: token);
+            File.Copy(requestPath, nativeRequestPath);
 
             var info = new ProcessStartInfo(Path.Combine(stage, "yue-synth.exe"))
             {
@@ -75,11 +95,11 @@ internal sealed class MusicFtwWorker(string modelsRoot, string variation) : IMus
                 StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
             };
             MusicHardwareProbe.CleanEnvironment(info);
-            foreach (var argument in new[] { "--model", model, "--vae", decoder, "--request", requestPath,
+            foreach (var argument in new[] { "--model", model, "--vae", decoder, "--request", nativeRequestPath,
                 "--device", backend.Device, "--out", rawAudio, "--score", rawScore,
                 "--max-seq", MusicTextBudget.ContextSize.ToString(CultureInfo.InvariantCulture), "--vae-halo", "60" })
                 info.ArgumentList.Add(argument);
-            var actualScoreSeed = await RunAsync(info, backend, settings.SeparateLyricsGuidance, token);
+            var actualScoreSeed = await RunAsync(info, backend, forceSeparation, token);
             token.ThrowIfCancellationRequested();
             _ = MusicWaveFile.ReadDuration(rawAudio);
             if (scorePath is not null && (!File.Exists(rawScore) || new FileInfo(rawScore).Length is <= 0 or > 1_048_576))
@@ -89,14 +109,17 @@ internal sealed class MusicFtwWorker(string modelsRoot, string variation) : IMus
             if (JsonNode.Parse(await File.ReadAllTextAsync(receipt, token)) is not JsonObject replay)
                 throw new InvalidDataException("Music.Ftw.MissingReceipt");
             if (actualScoreSeed is { } seed && scorePath is not null) replay["plan_seed"] = seed;
-            File.Move(receipt, resultReceipt);
+            // Ruach does not include these synthesis options in every replay receipt.
+            foreach (var key in new[] { "steps", "solver", "cot", "score_guard" })
+                if (!replay.ContainsKey(key) && request[key] is { } option) replay[key] = option.DeepClone();
+            await File.WriteAllTextAsync(resultReceipt, replay.ToJsonString(), token);
             if (scorePath is not null) File.Move(rawScore, scorePath);
             File.Move(rawAudio, outputPath);
             LastRequestReceipt = replay.ToJsonString();
         }
         finally
         {
-            try { Directory.Delete(stage, recursive: true); }
+            try { SafeUpdatePath.RejectLinks(stage); engineStage.Delete(recursive: true); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log?.Invoke("[FTW] " + ex.Message); }
         }
     }
@@ -141,22 +164,54 @@ internal sealed class MusicFtwWorker(string modelsRoot, string variation) : IMus
         return new("cpu", "CPU");
     }
 
-    private static async Task UnpackEngineAsync(string path, string destination, string backend, CancellationToken token)
+    internal static void VerifyEnginePackage(ManagedModelArtifactCard card, CancellationToken token) =>
+        VerifyEnginePackage(Path.Combine(card.InstallDirectory, card.Files.Single().RelativePath), ChooseBackend().Folder, token);
+
+    internal static void VerifyEnginePackage(string path, string backend, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         SafeUpdatePath.RejectLinks(path);
         using var zip = ZipFile.OpenRead(path);
+        _ = EngineFiles(zip, backend);
+    }
+
+    private static IReadOnlyDictionary<string, ZipArchiveEntry> EngineFiles(ZipArchive zip, string backend)
+    {
         var executable = zip.Entries.SingleOrDefault(entry =>
             entry.FullName.Replace('\\', '/').EndsWith($"/engine/{backend}/yue-synth.exe", StringComparison.OrdinalIgnoreCase)
             || entry.FullName.Replace('\\', '/').Equals($"engine/{backend}/yue-synth.exe", StringComparison.OrdinalIgnoreCase));
-        if (executable is null) throw new InvalidDataException("Music.Ftw.RuntimePackage");
+        if (executable is null) throw new FileNotFoundException("Music.Ftw.RuntimePackage", $"engine/{backend}/yue-synth.exe");
         var prefix = executable.FullName[..^executable.Name.Length];
+        var files = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in zip.Entries.Where(entry => entry.FullName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
         {
-            token.ThrowIfCancellationRequested();
             var name = entry.FullName[prefix.Length..];
             if (name.Contains('/') || name.Contains('\\') || name.Contains(':')
                 || !name.Equals("yue-synth.exe", StringComparison.OrdinalIgnoreCase)
                 && !name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!files.TryAdd(name, entry)) throw new InvalidDataException("Music.Ftw.RuntimePackage");
+        }
+        string[] required = ["yue-synth.exe", "ggml.dll", "ggml-base.dll", "ggml-cpu.dll",
+            "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcruntime140_threads.dll", "vcomp140.dll"];
+        string[] accelerator = backend switch
+        {
+            "cuda" => ["ggml-cuda.dll", "cublas64_12.dll", "cublasLt64_12.dll", "cudart64_12.dll"],
+            "vulkan" => ["ggml-vulkan.dll"],
+            _ => []
+        };
+        foreach (var name in required.Concat(accelerator))
+            if (!files.TryGetValue(name, out var entry) || entry.Length == 0)
+                throw new FileNotFoundException("Music.Ftw.RuntimePackage", $"engine/{backend}/{name}");
+        return files;
+    }
+
+    private static async Task UnpackEngineAsync(string path, string destination, string backend, CancellationToken token)
+    {
+        SafeUpdatePath.RejectLinks(path);
+        using var zip = ZipFile.OpenRead(path);
+        foreach (var (name, entry) in EngineFiles(zip, backend))
+        {
+            token.ThrowIfCancellationRequested();
             using var input = entry.Open();
             await using var target = new FileStream(Path.Combine(destination, name), FileMode.CreateNew, FileAccess.Write, FileShare.None);
             await input.CopyToAsync(target, token);
@@ -179,7 +234,11 @@ internal sealed class MusicFtwWorker(string modelsRoot, string variation) : IMus
             token.ThrowIfCancellationRequested();
             if (lostSeparation) throw new InvalidOperationException("Music.Ftw.SeparationDoesNotFit");
             if (process.ExitCode != 0)
-                throw new InvalidOperationException("Music.Ftw.RuntimeFailed\n" + string.Join(Environment.NewLine, tail));
+            {
+                var exit = $"[FTW] yue-synth exit 0x{process.ExitCode:X8}.";
+                Log?.Invoke(exit);
+                throw new InvalidOperationException("Music.Ftw.RuntimeFailed\n" + exit + "\n" + string.Join(Environment.NewLine, tail));
+            }
             ApplicationInspector.WorkerFinished(process);
             return scoreSeed;
         }

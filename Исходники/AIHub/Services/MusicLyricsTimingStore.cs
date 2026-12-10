@@ -17,7 +17,11 @@ public sealed class MusicLyricsTimingStore(MusicGenerationJobs jobs)
         => await ReadCoreAsync(job, index, false, token);
     public async Task<MusicTimedLyrics?> ReadAdditionalAsync(MusicGenerationJob job, int index, CancellationToken token)
         => await ReadCoreAsync(job, index, true, token);
-    private async Task<MusicTimedLyrics?> ReadCoreAsync(MusicGenerationJob job, int index, bool additional, CancellationToken token)
+    internal Task<MusicTimedLyrics?> ReadForEditingAsync(MusicGenerationJob job, int index, CancellationToken token) =>
+        ReadCoreAsync(job, index, false, token, repairMetadata: false);
+
+    private async Task<MusicTimedLyrics?> ReadCoreAsync(MusicGenerationJob job, int index, bool additional,
+        CancellationToken token, bool repairMetadata = true)
     {
         if (index < 0 || index >= job.Variants.Length) throw new ArgumentOutOfRangeException(nameof(index));
         var variant = job.Variants[index]; var audioPath = additional ? variant.AdditionalPath : variant.ResultPath;
@@ -38,7 +42,7 @@ public sealed class MusicLyricsTimingStore(MusicGenerationJobs jobs)
         catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or ArgumentException) { return null; }
         // A performance cache may be the reanalysis of an already published file.
         // Keep that file unchanged; new output publication and explicit copy export own portable tags.
-        if (value.Performance is not null) return value;
+        if (value.Performance is not null || !repairMetadata) return value;
         // Recover transactions created by older versions that have no performed-lyrics side cache.
         try {
             var embedded = await MusicLyricsTimingMetadata.ReadAsync(audioPath, token);
