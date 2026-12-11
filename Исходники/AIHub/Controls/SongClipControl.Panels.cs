@@ -128,6 +128,7 @@ public sealed partial class SongClipControl
         controls.Children.Add(Button("Fullscreen", OpenExpandedPreview, "Fullscreen"));
         AutomationProperties.SetAutomationId(_preview, "SongClip.Preview");
         _preview.MediaEnded += (_, _) => { _preview.IsMuted = true; _preview.Pause(); _preview.Position = TimeSpan.Zero; _playing = false; };
+        _preview.MediaFailed += (_, _) => OnIntroMediaFailed();
         var preview = new Border { Background = Brushes.Black, Child = BuildLivePreviewSurface(), Margin = new(0, 0, 0, 4) };
         panel.Children.Add(preview); return WorkspacePanel("Preview", panel);
     }
@@ -144,11 +145,21 @@ public sealed partial class SongClipControl
         _size.Margin = new(6, 0, 3, 0); _size.ToolTip = _l("SongClip.OutputHint");
         AutomationProperties.SetAutomationId(_size, "SongClip.Size"); size.Children.Add(_size);
         var actions = new Grid { Margin = new(0, 4, 0, 4) };
-        actions.ColumnDefinitions.Add(new()); actions.ColumnDefinitions.Add(new());
+        actions.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        actions.ColumnDefinitions.Add(new());
+        actions.ColumnDefinitions.Add(new() { Width = new(1.2, GridUnitType.Star) });
+        actions.Children.Add(BuildIntroToggle());
         _export = Button("Export", Export, "Export");
-        actions.Children.Add(_export);
+        Grid.SetColumn(_export, 1); actions.Children.Add(_export);
         var editor = Button("Editor", SendSelectedResultToEditor, "Editor");
-        Grid.SetColumn(editor, 1); actions.Children.Add(editor); Grid.SetRow(actions, 2); panel.Children.Add(actions);
+        Grid.SetColumn(editor, 2); actions.Children.Add(editor); Grid.SetRow(actions, 2); panel.Children.Add(actions);
+        _export.Padding = editor.Padding = new(7, 7, 7, 7);
+        _export.Content = new TextBlock { Text = (string)_export.Content, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+        editor.Content = new Viewbox
+        {
+            StretchDirection = StretchDirection.DownOnly,
+            Child = new TextBlock { Text = (string)editor.Content, TextWrapping = TextWrapping.NoWrap }
+        };
         var journal = WithHeading("Log", _log); Grid.SetRow(journal, 3); panel.Children.Add(journal);
         AutomationProperties.SetAutomationId(_log, "SongClip.Log");
         _status.Margin = new(3, 5, 3, 5); _status.MaxHeight = 100;

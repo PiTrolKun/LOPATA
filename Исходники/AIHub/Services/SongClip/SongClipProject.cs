@@ -18,6 +18,10 @@ internal sealed class SongClipProject
     public bool Pinned { get; set; }
     public DateTimeOffset UpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
     public string Song { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SongFileName { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IntroEnabled { get; set; }
     public string Reference { get; set; } = "";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SongClipReference[]? References { get; set; }
@@ -177,7 +181,7 @@ internal sealed partial class SongClipStore(string? directory = null, string fam
             .Where(p => HasDraftContent(p) || HasStoredMaterial(Folder(p.Id)))
             .OrderByDescending(p => p.Pinned).ThenByDescending(p => p.UpdatedUtc).ToArray();
     }
-    private static bool HasDraftContent(SongClipProject project) => project.Pinned || project.Results.Count > 0
+    private static bool HasDraftContent(SongClipProject project) => project.Pinned || project.IntroEnabled || project.Results.Count > 0
         || project.References is { Length: > 0 }
         || new[] { project.Name, project.Song, project.Reference, project.Lyrics, project.Timings, project.PendingAttemptId }
             .Any(value => !string.IsNullOrWhiteSpace(value))

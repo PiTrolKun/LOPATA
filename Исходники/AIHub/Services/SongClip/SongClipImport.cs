@@ -23,6 +23,7 @@ internal static class SongClipImport
         var owned=await store.ImportAsync(next.Id,source,token);
         token.ThrowIfCancellationRequested();
         next.Song=owned;
+        next.SongFileName=Path.GetFileName(source);
         if(next.Name.Length==0)next.Name=Path.GetFileNameWithoutExtension(source);
         return next;
     }

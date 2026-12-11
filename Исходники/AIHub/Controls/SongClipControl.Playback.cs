@@ -15,14 +15,19 @@ public sealed partial class SongClipControl
 
     private void ShowResult()
     {
-        SuspendPreview();
+        ReleaseWorkspacePreview();
+        _introRequested = false;
         _selectedPreviewSource = SelectedResult() is { } result
             ? new Uri(_store.Resolve(_project.Id, result.File)) : null;
     }
 
     private void TogglePreviewPlayback()
     {
-        if (_selectedPreviewSource is null) return;
+        if (PreviewSource is not { } source)
+        {
+            if (_introRequested) _ = PrepareIntroPreviewAsync();
+            return;
+        }
         CloseExpandedPreview();
         if (_playing)
         {
@@ -32,8 +37,12 @@ public sealed partial class SongClipControl
             return;
         }
 
-        // Navigation releases the decoder; only an explicit click reopens the selected result.
-        _preview.Source ??= _selectedPreviewSource;
+        PlayPreview(source);
+    }
+
+    private void PlayPreview(Uri source)
+    {
+        _preview.Source ??= source;
         _preview.IsMuted = false;
         VoiceMediaElement.Play(_preview);
         _playing = true;
@@ -46,7 +55,7 @@ public sealed partial class SongClipControl
             existing.Activate();
             return;
         }
-        if (_selectedPreviewSource is not { } source) return;
+        if (PreviewSource is not { } source) return;
 
         ReleasePreviewMedia(_preview);
         _playing = false;

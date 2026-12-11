@@ -86,6 +86,8 @@ internal static partial class AgentProjects
                     "With turbo enabled, chooses turbo for calm scenes and uses ordinary acceleration for fast motion or articulation. Defaults to false, which uses turbo for every scene.";
                 Choices(properties["screenwriterModel"]!, SongClipScreenwriterChoice.All.Select(choice => choice.Id), allowNull: true);
                 properties["screenwriterModel"]!["description"] = "Deno RTX only. The user approves the script in LOPATA before rendering.";
+                properties["introEnabled"]!["default"] = false;
+                properties["introEnabled"]!["description"] = "Adds the two LOPATA opening titles and the modem sound to MP4 exports. The user can preview the intro after attaching a song.";
                 break;
             case ScenarioNavigationCatalog.Shorts:
                 Choices(properties["variant"]!, [Standard, DenoOperation], allowNull: true);

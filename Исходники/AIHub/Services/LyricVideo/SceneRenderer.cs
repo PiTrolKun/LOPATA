@@ -40,7 +40,7 @@ internal sealed class SceneRenderer : IDisposable
         var c = _surface.Canvas;
         var tinted = _palette is not null && time >= _session.CoverDuration;
         if (tinted) c.SaveLayer(_palette);
-        c.Clear(new SKColor(3, 10, 8));
+        c.Clear(ClipTitleCards.Background);
         if (time < _session.CoverDuration && _cover is not null)
         {
             var scale = Math.Min(Width / (float)_cover.Width, Height / (float)_cover.Height);
@@ -64,18 +64,12 @@ internal sealed class SceneRenderer : IDisposable
     private void Brand(SKCanvas c, double t)
     {
         var alpha = (byte)(255 * Math.Clamp(Math.Min(t / .35, (3.5 - t) / .35), 0, 1));
-        _d.Text(c, "A PRODUCTION BY", 960, 443, 26, new SKColor(143, 170, 155, alpha), true);
-        _d.Text(c, "LOPATA", 960, 548, 74, White.WithAlpha(alpha), true);
-        _d.Line(c, 850, 600, 1070, 600, new SKColor(66, 173, 112, alpha), 2);
-        _d.Text(c, "CREATED WITH LOCAL AI", 960, 669, 31, new SKColor(143, 170, 155, alpha), true);
+        ClipTitleCards.Brand(_d, c, alpha);
     }
     private void Title(SKCanvas c, double t)
     {
         _visuals.Rain(c, t, .18f, false);
-        _d.Glow(c, new(960, 580), 480, new(9, 68, 39, 65));
-        _d.Fitted(c, _session.Artist, new(260, 330, 1660, 455), 42, new(133, 183, 151));
-        _d.Fitted(c, _session.Title, new(220, 480, 1700, 720), 74, White);
-        _d.Line(c, 820, 780, 1100, 780, Green.WithAlpha(120), 2);
+        ClipTitleCards.Song(_d, c, _session.Title, _session.Artist);
     }
     private void Credits(SKCanvas c, double t)
     {

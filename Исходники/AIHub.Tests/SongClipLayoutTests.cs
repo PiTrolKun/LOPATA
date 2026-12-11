@@ -106,12 +106,29 @@ public sealed class SongClipLayoutTests
             Assert.AreEqual(TextWrapping.NoWrap, caption.TextWrapping);
             Assert.AreEqual(12 * scale, caption.FontSize, Tolerance);
             AssertContains(new Rect(characterButton.RenderSize), Bounds(caption, characterButton), "The full character label must fit in one line.");
+            var intro = Find<CheckBox>(control, "Intro.Toggle");
+            var export = Find<Button>(control, "Export");
+            var introCaption = VisualDescendants(intro).OfType<TextBlock>().Single();
+            Assert.AreEqual(localizer.T("SongClip.Intro.Toggle"), introCaption.Text);
+            Assert.AreEqual(introCaption.Text, AutomationProperties.GetName(intro));
+            Assert.IsTrue(intro.Focusable);
+            Assert.AreEqual(false, intro.IsChecked);
+            Assert.AreEqual(TextWrapping.NoWrap, introCaption.TextWrapping);
+            AssertContains(new Rect(intro.RenderSize), Bounds(introCaption, intro), "The intro label must fit in one line.");
+            AssertLeftOf(Bounds(intro, control), Bounds(export, control), "The intro switch belongs immediately to the left of MP4 export.");
+            Assert.AreEqual(Bounds(export, control).Top + export.ActualHeight / 2,
+                Bounds(intro, control).Top + intro.ActualHeight / 2, Tolerance, "The intro switch and export must share a row.");
+            var editor = Find<Button>(control, "Editor");
+            var editorCaption = VisualDescendants(editor).OfType<TextBlock>().Single();
+            Assert.AreEqual(TextWrapping.NoWrap, editorCaption.TextWrapping);
+            Assert.IsTrue(Bounds(editorCaption, editor).Height >= 12, "The editor label remains readable in the compact row.");
             WriteEvidence(window, control, scroll, language, width, height, scale, "initial");
 
             if (width > 1280)
             {
                 Assert.IsTrue(scroll.ScrollableWidth <= Tolerance, "The normal workspace must use the available width without horizontal scrolling.");
                 foreach (var action in Actions) AssertActionVisible(Find<Button>(control, action), control);
+                AssertFullyVisible(intro, control);
                 AssertFullyVisible(Find<Button>(control, "Model"), control);
                 AssertFullyVisible(Find<ProgressBar>(control, "Progress"), control);
             }
@@ -125,6 +142,8 @@ public sealed class SongClipLayoutTests
                     button.BringIntoView(); FlushLayout(window);
                     AssertActionVisible(button, control);
                 }
+                intro.BringIntoView(); FlushLayout(window); AssertFullyVisible(intro, control);
+                WriteEvidence(window, control, scroll, language, width, height, scale, "export-actions");
                 var model = Find<Button>(control, "Model");
                 model.BringIntoView(); FlushLayout(window); AssertFullyVisible(model, control);
                 scroll.ScrollToRightEnd(); scroll.ScrollToBottom(); FlushLayout(window);
@@ -244,6 +263,7 @@ public sealed class SongClipLayoutTests
             AssertFullyVisible(text, control);
             AssertContains(new Rect(button.RenderSize), Bounds(text, button), $"The label of {AutomationProperties.GetAutomationId(button)} must fit inside its button.");
             Assert.AreEqual(TextTrimming.None, text.TextTrimming, "Action labels must remain complete.");
+            if (button.Content is Viewbox) continue;
             var (required, available) = MeasureActionLabel(text, button);
             var details = $"Label '{text.Text}' ({AutomationProperties.GetAutomationId(button)}): required {required}; actual {text.RenderSize}; content slot {available}; font {text.FontSize}; language {text.Language}; formatting {TextOptions.GetTextFormattingMode(text)}; DPI {VisualTreeHelper.GetDpi(text).PixelsPerDip}.";
             Assert.IsTrue(required.Width <= available.Width + Tolerance, "Action label width exceeds its content slot. " + details);

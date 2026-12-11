@@ -1,4 +1,5 @@
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.Json;
 using AIHub.Models;
 
@@ -64,5 +65,23 @@ internal static class SongClipKandinskyExport
             File.Move(staging, target, true);
         }
         finally { File.Delete(staging); }
+    }
+
+    internal static async Task<FileStream> OpenVerifiedAsync(Source source, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var input = File.OpenRead(source.File);
+        try
+        {
+            if (input.Length != source.Bytes ||
+                !Convert.ToHexString(await SHA256.HashDataAsync(input, token)).Equals(source.Sha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException(InvalidSource);
+            return input;
+        }
+        catch
+        {
+            input.Dispose();
+            throw;
+        }
     }
 }

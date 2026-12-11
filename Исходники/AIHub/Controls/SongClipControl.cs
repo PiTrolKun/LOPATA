@@ -74,8 +74,8 @@ public sealed partial class SongClipControl:UserControl
         _geekSize.SelectionChanged+=(_,_)=>UpdateFrameSizeHint(_geekSize);
         _h3Mode.SelectionChanged+=(_,_)=>ChangeClipMode();
         _results.SelectionChanged+=(_,_)=>{ShowResult();RefreshExportAction();};
-        IsVisibleChanged+=(_,_)=>{if(!IsVisible)SuspendPreview();};
-        Unloaded+=(_,_)=>{SuspendPreview();Checkpoint();_ = RetireHiddenScreenwriterAsync();LiterarySpellChecking.ReleaseTree(_promptInput);LiterarySpellChecking.ReleaseTree(_referenceMeaningPanel);};
+        IsVisibleChanged+=(_,_)=>{if(!IsVisible)ReleaseWorkspacePreview();};
+        Unloaded+=(_,_)=>{ReleaseWorkspacePreview();Checkpoint();_ = RetireHiddenScreenwriterAsync();LiterarySpellChecking.ReleaseTree(_promptInput);LiterarySpellChecking.ReleaseTree(_referenceMeaningPanel);};
     }
     public void Configure(Func<string,string> l,string root,int connections){
         _l=l;_root=root;_connections=connections;
@@ -120,11 +120,12 @@ public sealed partial class SongClipControl:UserControl
             _results.ItemsSource=_project.Results.Select(r=>new ListBoxItem{Content=ResultLabel(r),Tag=r}).ToArray();
             if(_results.Items.Count>0)_results.SelectedIndex=_results.Items.Count-1;
             ShowResult();
+            LoadIntroSetting();
             RefreshActions();
         }finally{_loading=false;}
     }
     private bool OwnOperation=>OwnOperationState is not null;
-    private void RefreshActions(){RefreshGenerationActions();RefreshExportAction();}
+    private void RefreshActions(){RefreshGenerationActions();RefreshExportAction();RefreshIntroToggle();}
     private Button Button(string key,Action action,string id="")
     {
         var b=new Button{Content=_l("SongClip."+key),Margin=new(3),Padding=new(10,7,10,7),VerticalAlignment=VerticalAlignment.Center};

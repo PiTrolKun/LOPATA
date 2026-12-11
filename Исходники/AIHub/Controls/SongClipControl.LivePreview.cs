@@ -46,7 +46,9 @@ public sealed partial class SongClipControl
 
     private Action<SongClipPreviewFrame> BeginLivePreview(bool deno)
     {
-        if (deno) SuspendPreviewPlayback();
+        if (deno || _introRequested) SuspendPreviewPlayback();
+        DiscardIntroPreview();
+        _introRequested = false;
         var slot = _livePreview = new();
         return slot.Publish;
     }

@@ -130,6 +130,7 @@ internal static partial class AgentProjects
         public int? PiH3Steps { get; init; }
         public SongClipDenoProjectOptions? Deno { get; init; }
         public string? ScreenwriterModel { get; init; }
+        public bool IntroEnabled { get; init; }
         public CharacterDraft[] Characters { get; init; } = [];
         internal override object Create(Scenario scenario)
         {
@@ -147,7 +148,7 @@ internal static partial class AgentProjects
             if (Variant == PiH3Components.VariantId) settings.Geek = new() { PiH3Steps = PiH3Steps ?? PiH3Components.DefaultSteps };
             if (Variant == SongClipDeno.Mode) settings.Deno = (Deno ?? new()).Resolve();
             var project = new SongClipProject { ExternalAgentProject = true, Name = Title, Lyrics = Lyrics, Timings = Timings,
-                Model = variant.Model, Settings = settings, ScreenwriterModel = ScreenwriterModel };
+                Model = variant.Model, Settings = settings, ScreenwriterModel = ScreenwriterModel, IntroEnabled = IntroEnabled };
             var store = new SongClipStore(DestinationDirectory);
             foreach (var character in Characters)
             {

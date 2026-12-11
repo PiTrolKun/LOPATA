@@ -62,7 +62,12 @@ public sealed partial class SongClipControl
     {
         var dialog = ExportDialog();
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
-        try { File.Copy(_store.Resolve(_project.Id, result.File), dialog.FileName, true); _status.Text = _l("SongClip.Saved"); }
+        try
+        {
+            var input = _store.Resolve(_project.Id, result.File);
+            if (_project.IntroEnabled) ExportWithIntro(input, dialog.FileName);
+            else { File.Copy(input, dialog.FileName, true); _status.Text = _l("SongClip.Saved"); }
+        }
         catch (Exception error) { _status.Text = error.Message; }
     }
 
@@ -73,9 +78,74 @@ public sealed partial class SongClipControl
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
         try
         {
-            await SongClipKandinskyExport.SaveAsync(source, dialog.FileName, ApplicationBackgroundOperations.ExitToken);
-            _status.Text = _l("SongClip.Saved");
+            if (_project.IntroEnabled) ExportWithIntro(source.File, dialog.FileName, source);
+            else
+            {
+                await SongClipKandinskyExport.SaveAsync(source, dialog.FileName, ApplicationBackgroundOperations.ExitToken);
+                _status.Text = _l("SongClip.Saved");
+            }
         }
         catch (Exception error) { _status.Text = FormatEngineFailure(error); }
+    }
+
+    private void ExportWithIntro(string input, string target, SongClipKandinskyExport.Source? intermediate = null)
+    {
+        if (Window.GetWindow(this) is not { } owner) return;
+        if (_project.Song.Length == 0)
+        {
+            _status.Text = _l("SongClip.Intro.NoSong");
+            return;
+        }
+        var song = _store.Resolve(_project.Id, _project.Song);
+        var fallbackTitle = IntroSongTitle(_project, song);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ApplicationBackgroundOperations.ExitToken);
+        var dialog = new Window { ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize, SizeToContent = SizeToContent.Height };
+        PromptDialogUi.Configure(dialog, owner, _l("SongClip.Export"));
+        dialog.Width = 440; dialog.MinWidth = 350; dialog.MinHeight = 0;
+        AutomationProperties.SetAutomationId(dialog, "SongClip.Intro.ExportWindow");
+        var panel = new StackPanel { Margin = new(16) };
+        var message = new TextBlock { Text = _l("SongClip.Intro.Exporting"), TextWrapping = TextWrapping.Wrap };
+        panel.Children.Add(message);
+        var progressBar = new System.Windows.Controls.ProgressBar { IsIndeterminate = true, Height = 6, Margin = new(0, 12, 0, 12) };
+        AutomationProperties.SetAutomationId(progressBar, "SongClip.Intro.ExportProgress");
+        panel.Children.Add(progressBar);
+        var abort = PromptDialogUi.Button(_l("Common.Cancel"), dialog.Close);
+        abort.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
+        panel.Children.Add(abort);
+        dialog.Content = panel;
+        bool finished = false;
+        var progress = new Progress<SongClipIntro.ExportProgress>(update =>
+        {
+            if (finished || cancel.IsCancellationRequested) return;
+            message.Text = update.Fraction is { } fraction ? string.Format(_l(update.Stage), fraction) : _l(update.Stage);
+            progressBar.IsIndeterminate = !update.Fraction.HasValue;
+            if (update.Fraction is { } value) progressBar.Value = value * 100;
+        });
+        dialog.Closing += (_, e) =>
+        {
+            if (finished) return;
+            e.Cancel = true;
+            abort.IsEnabled = false;
+            message.Text = _l("SongClip.Intro.Canceling");
+            cancel.Cancel();
+        };
+        dialog.Loaded += async (_, _) =>
+        {
+            try
+            {
+                await using var read = intermediate is not null
+                    ? await SongClipKandinskyExport.OpenVerifiedAsync(intermediate, cancel.Token)
+                    : File.OpenRead(input);
+                await SongClipIntro.ExportAsync(input, song, fallbackTitle, target, cancel.Token, progress);
+                _status.Text = _l("SongClip.Intro.Exported");
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+            {
+                _status.Text = _l("SongClip.Intro.ExportCanceled");
+            }
+            catch (Exception error) { _status.Text = IntroError("SongClip.Intro.ExportFailed", error); }
+            finally { finished = true; dialog.Close(); }
+        };
+        dialog.ShowDialog();
     }
 }
