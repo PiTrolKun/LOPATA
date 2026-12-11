@@ -2,6 +2,9 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using System.Text.Json;
+using AIHub.Models;
+using AIHub.Services;
 using AIHub.Services.SongClip;
 using Button = System.Windows.Controls.Button;
 
@@ -9,11 +12,18 @@ namespace AIHub.Controls;
 
 internal sealed partial class SongClipScreenwriterControl
 {
+    private sealed class SceneTranslationFailure(int scene, string? operationId, Exception cause) : Exception(cause.Message, cause)
+    {
+        internal int Scene { get; } = scene;
+        internal string? OperationId { get; } = operationId;
+    }
+
     private readonly Func<bool> _useRussianInterface;
     private bool RussianInterface => _useRussianInterface();
     private readonly HashSet<(string Version, int Scene)> _russianEditors = [];
     private readonly List<SongClipScriptJob> _translationQueue = [];
     private bool _think, _showRussian, _translationScheduled;
+    private int _translationOffers;
     private Button _languageButton = null!, _thinkButton = null!;
 
     private WrapPanel BuildEditorCommands()
@@ -25,6 +35,7 @@ internal sealed partial class SongClipScreenwriterControl
         commands.Children.Add(_languageButton);
         _thinkButton = ButtonFor("Thinking", () => { _think = !_think; Refresh(); }, "🧠");
         commands.Children.Add(_thinkButton);
+        AddMarkdownCommands(commands);
         return commands;
     }
 
@@ -98,12 +109,13 @@ internal sealed partial class SongClipScreenwriterControl
 
     private void ScheduleTranslation()
     {
-        if (!RussianInterface || _busy || Operation is not null || _translationScheduled || _translationQueue.Count == 0) return;
+        if (!RussianInterface || _busy || Operation is not null || _translationScheduled
+            || _translationOffers > 0 || _translationQueue.Count == 0) return;
         _translationScheduled = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(async () =>
         {
             _translationScheduled = false;
-            if (!IsLoaded || !RussianInterface || _busy || Operation is not null || _translationQueue.Count == 0) return;
+            if (!IsLoaded || !RussianInterface || _busy || Operation is not null || _translationOffers > 0 || _translationQueue.Count == 0) return;
             var job = _translationQueue[0];
             _translationQueue.RemoveAt(0);
             await ExecuteAsync(job);
@@ -126,11 +138,10 @@ internal sealed partial class SongClipScreenwriterControl
 
     private async Task RunTranslationAsync(SongClipScriptVersion version, SongClipScriptJob job, CancellationToken token)
     {
-        if (!RussianInterface) return;
         if (job.Purpose == SongClipScriptPurpose.TranslateView)
         {
             await TranslateVersionAsync(version, token);
-            _showRussian = true;
+            _showRussian = RussianInterface;
             return;
         }
         Range(job.Scene, 1);
@@ -142,7 +153,7 @@ internal sealed partial class SongClipScreenwriterControl
         }
         if (version.Scenes[job.Scene - 1].PendingRussian is not { } draft) return;
         Append(_modelLog, $"{T("Translating")} {T("ToEnglish")} · {T("Scene")} {job.Scene}");
-        var revision = await _model.TranslateAsync(draft, toRussian: false, token);
+        var revision = await TranslateDescriptionAsync(draft, toRussian: false, job.Scene, token);
         token.ThrowIfCancellationRequested();
         var plan = version.BasePlan!;
         SongClipMontageProtocol.ValidateEditedShot(plan.Shots[job.Scene - 1] with { Prompt = revision.Text }, plan.ReferenceRoles);
@@ -165,20 +176,67 @@ internal sealed partial class SongClipScreenwriterControl
         var scene = version.Scenes[index - 1];
         var position = scene.Position;
         var revision = scene.Current;
-        if (!RussianInterface || revision.RussianText is not null) return;
-        string? text;
+        if (!string.IsNullOrWhiteSpace(revision.RussianText)) return;
+        SongClipSceneRevision translated;
         if (!SongClipScreenwriterTranslation.IsEnglish(revision.Text)
             && revision.Text.Any(c => c is >= '\u0400' and <= '\u052F'))
-            text = revision.Text; // Older projects could store the original Russian edit as the prompt.
+            translated = revision with { RussianText = revision.Text }; // Older projects could store the Russian edit as the prompt.
         else
         {
             Append(_modelLog, $"{T("Translating")} {T("ToRussian")} · {T("Scene")} {index}");
-            text = (await _model.TranslateAsync(revision.Text, toRussian: true, token)).RussianText;
+            var answer = await TranslateDescriptionAsync(revision.Text, toRussian: true, index, token);
+            translated = revision with { RussianText = answer.RussianText, RussianModel = answer.RussianModel };
         }
         token.ThrowIfCancellationRequested();
-        scene.Revisions[position] = revision with { RussianText = text };
+        scene.Revisions[position] = translated;
         try { _script.Save(); }
         catch { scene.Revisions[position] = revision; throw; }
         Refresh();
+    }
+
+    private async Task<SongClipSceneRevision> TranslateDescriptionAsync(string source, bool toRussian, int scene,
+        CancellationToken token)
+    {
+        try { return await _model.TranslateAsync(source, toRussian, token); }
+        catch (Exception error) when (!token.IsCancellationRequested && SongClipScreenwriterTranslation.ErrorCode(error) is { } reason)
+        { throw TranslationFailure(scene, reason, error); }
+    }
+
+    private BackgroundOperationFailedException TranslationFailure(int scene, string reason, Exception error)
+    {
+        OwnedProcessRegistry.Log("scene_translation_failed", SongClipScreenwriter.Kind,
+            detail: $"scene={scene};model={_model.Id};reason={reason}");
+        var failure = new SceneTranslationFailure(scene, ApplicationBackgroundOperations.Current?.State?.Id, error);
+        return new BackgroundOperationFailedException(error.Message, failure);
+    }
+
+    private async Task OfferTranslationModelAsync(SongClipScriptJob job, SceneTranslationFailure failure)
+    {
+        if (_busy || !IsVisible || Window.GetWindow(this) is not { IsVisible: true } owner
+            || ApplicationBackgroundOperations.ExitToken.IsCancellationRequested
+            || _script.State?.Selected?.Id != job.Version || Operation is not null) return;
+        try
+        {
+            var name = SongClipScreenwriterChoice.For(job.Model).Name;
+            var message = string.Format(T("TranslationRetryMessage"), failure.Scene, name);
+            var choice = SongClipScreenwriterUi.PickModel(owner, T, RussianInterface, message,
+                T("TranslationChooseModel"), T("TranslationDismiss"), exclude: job.Model);
+            if (choice is null || !IsLoaded || _script.State?.Selected?.Id != job.Version) return;
+            await ChangeModelAsync(choice);
+            if (_selectedModel != choice.Id || !IsLoaded || _script.State?.Selected?.Id != job.Version) return;
+
+            var retry = job with { Model = choice.Id };
+            if (job.Purpose == SongClipScriptPurpose.Generate)
+                retry = retry with { Scene = job.Scene == 0 ? 0 : failure.Scene,
+                    Purpose = job.Scene == 0 ? SongClipScriptPurpose.TranslateView : SongClipScriptPurpose.TranslateEditor };
+            // The result archive only contains completed jobs. Keep the failed job's translation checkpoint.
+            var previous = failure.OperationId is { } id ? ApplicationBackgroundOperations.Current?.FindIslandOperation(id) : null;
+            if (previous is { Phase: BackgroundOperationPhase.Failed, Kind: SongClipScreenwriter.Kind }
+                && previous.Project == job.Attempt.ProjectId)
+                previous = previous with { Input = JsonSerializer.SerializeToElement(retry) };
+            else previous = null;
+            await ExecuteAsync(retry, previous);
+        }
+        catch (Exception error) when (error is not OperationCanceledException) { ShowError(error); }
     }
 }

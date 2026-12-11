@@ -55,45 +55,9 @@ public sealed partial class SongClipControl
         finally { _openingScreenwriter = false; RefreshScreenwriter(); }
     }
 
-    private SongClipScreenwriterChoice? PickScreenwriterModel()
-    {
-        var owner = Window.GetWindow(this);
-        var window = SongClipScreenwriterUi.Dialog(owner, ScreenwriterText("Title"), 690);
-        window.Resources.MergedDictionaries.Add(SongClipScreenwriterUi.ChoiceResources());
-        var panel = new StackPanel { Margin = new(20) };
-        panel.Children.Add(new TextBlock { Text = ScreenwriterText("Choose"), TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 14) });
-        var caption = new TextBlock { Text = ScreenwriterText("Benchmark"), FontSize = 12, Margin = new(0, 0, 0, 5) };
-        caption.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush"); panel.Children.Add(caption);
-        var russian = Language.IetfLanguageTag.StartsWith("ru", StringComparison.OrdinalIgnoreCase);
-        var group = Guid.NewGuid().ToString("N");
-        var selected = SongClipScreenwriterChoice.All[0];
-        foreach (var choice in SongClipScreenwriterChoice.All)
-        {
-            var item = new StackPanel();
-            var title = choice.Name + (choice == SongClipScreenwriterChoice.All[0] ? " · " + ScreenwriterText("Default") : "");
-            item.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold });
-            item.Children.Add(new TextBlock
-            {
-                Text = (russian ? choice.TimeRu : choice.TimeEn) + " · " + (russian ? choice.FindingRu : choice.FindingEn),
-                TextWrapping = TextWrapping.Wrap
-            });
-            var option = new RadioButton { Content = item, GroupName = group, IsChecked = choice == selected, Margin = new(0, 6, 0, 6) };
-            SongClipScreenwriterUi.ThemeChoice(option);
-            AutomationProperties.SetName(option, title);
-            option.Checked += (_, _) => selected = choice;
-            panel.Children.Add(option);
-        }
-        var actions = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new(0, 10, 0, 0) };
-        var ok = PromptDialogUi.Button(ScreenwriterText("Enable"), () => window.DialogResult = true, primary: true);
-        ok.IsDefault = true;
-        actions.Children.Add(ok);
-        var cancel = PromptDialogUi.Button(ScreenwriterText("Cancel"), () => window.DialogResult = false);
-        cancel.IsCancel = true;
-        actions.Children.Add(cancel);
-        panel.Children.Add(actions);
-        window.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        return window.ShowDialog() == true ? selected : null;
-    }
+    private SongClipScreenwriterChoice? PickScreenwriterModel() => SongClipScreenwriterUi.PickModel(
+        Window.GetWindow(this), ScreenwriterText, Language.IetfLanguageTag.StartsWith("ru", StringComparison.OrdinalIgnoreCase),
+        ScreenwriterText("Choose"), ScreenwriterText("Enable"), ScreenwriterText("Cancel"));
 
     private async Task<bool> EnsureScreenwriterModelAsync(SongClipScreenwriterChoice choice, SongClipAttempt attempt)
     {

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AIHub.Services.VideoEditor;
 using AIHub.Services.VideoPreparation;
 
@@ -149,10 +150,24 @@ internal static class SongClipMontagePlanning
     private static SongClipMontagePlan Freeze(List<SongClipMontagePlan> previous, SongClipMontagePlan next)
     {
         if (previous.Count == 0) return next;
-        static string Apostrophes(string text) => text.Replace('\u2018', '\'').Replace('\u2019', '\'');
-        if (Apostrophes(previous[0].GlobalStyle) != Apostrophes(next.GlobalStyle)
-            || !previous[0].Assistants.SequenceEqual(next.Assistants)) throw new InvalidDataException(SongClipMontageProtocol.InvalidReply);
-        return next with { GlobalStyle = previous[0].GlobalStyle };
+        var first = previous[0];
+        if (!first.Assistants.SequenceEqual(next.Assistants)) throw new InvalidDataException(SongClipMontageProtocol.InvalidReply);
+        if (ComparableStyle(first.GlobalStyle) != ComparableStyle(next.GlobalStyle))
+        {
+            var error = new InvalidDataException(SongClipMontageProtocol.InvalidReply);
+            error.Data[SongClipPlannerRecovery.RepairInstruction] =
+                "Copy acceptedGlobalStyle exactly. Put additional visual details only in the individual shot prompts.";
+            throw error;
+        }
+        return next with { GlobalStyle = first.GlobalStyle };
+    }
+
+    private static string ComparableStyle(string text)
+    {
+        var punctuation = text.Replace('\u2018', '\'').Replace('\u2019', '\'');
+        // CRT repeats a property already stated when the light comes from that TV set.
+        return Regex.Replace(punctuation, @"(\bcathode-ray light of (?:an?|the) (?:[A-Za-z-]+ )*)CRT (?=TV set\b)",
+            "$1", RegexOptions.CultureInvariant);
     }
 
     private static async Task<SongClipMontagePlan?> ReadAsync(SongClipAttempt attempt, string job,

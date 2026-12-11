@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using AIHub.Services.SongClip;
 using RadioButton = System.Windows.Controls.RadioButton;
 using TreeView = System.Windows.Controls.TreeView;
 
@@ -66,5 +67,49 @@ internal static class SongClipScreenwriterUi
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         window.Content = panel;
         return window;
+    }
+
+    internal static SongClipScreenwriterChoice? PickModel(Window owner, Func<string, string> text, bool russian,
+        string message, string confirm, string cancel, string? exclude = null)
+    {
+        var choices = SongClipScreenwriterChoice.All.Where(choice => choice.Id != exclude).ToArray();
+        if (choices.Length == 0) return null;
+        var window = Dialog(owner, text("Title"), 690);
+        AutomationProperties.SetAutomationId(window, "SongClip.Screenwriter.ModelChoice");
+        window.Resources.MergedDictionaries.Add(ChoiceResources());
+        var panel = new StackPanel { Margin = new(20) };
+        panel.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 14) });
+        var caption = new TextBlock { Text = text("Benchmark"), FontSize = 12, Margin = new(0, 0, 0, 5) };
+        caption.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+        panel.Children.Add(caption);
+        var group = Guid.NewGuid().ToString("N");
+        var selected = choices[0];
+        foreach (var choice in choices)
+        {
+            var item = new StackPanel();
+            var title = choice.Name + (exclude is null && choice == choices[0] ? " · " + text("Default") : "");
+            item.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold });
+            item.Children.Add(new TextBlock
+            {
+                Text = (russian ? choice.TimeRu : choice.TimeEn) + " · " + (russian ? choice.FindingRu : choice.FindingEn),
+                TextWrapping = TextWrapping.Wrap
+            });
+            var option = new RadioButton { Content = item, GroupName = group, IsChecked = choice == selected, Margin = new(0, 6, 0, 6) };
+            ThemeChoice(option);
+            AutomationProperties.SetName(option, title);
+            option.Checked += (_, _) => selected = choice;
+            panel.Children.Add(option);
+        }
+        var actions = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new(0, 10, 0, 0) };
+        var ok = PromptDialogUi.Button(confirm, () => window.DialogResult = true, primary: true);
+        ok.IsDefault = true;
+        AutomationProperties.SetAutomationId(ok, "SongClip.Screenwriter.ConfirmModel");
+        actions.Children.Add(ok);
+        var dismiss = PromptDialogUi.Button(cancel, () => window.DialogResult = false);
+        dismiss.IsCancel = true;
+        actions.Children.Add(dismiss);
+        panel.Children.Add(actions);
+        window.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        return window.ShowDialog() == true ? selected : null;
     }
 }

@@ -24,16 +24,16 @@ using Color = System.Windows.Media.Color;
 
 namespace AIHub.Controls;
 
-internal enum SongClipScriptPurpose { Generate, TranslateView, TranslateEditor, TranslateManualEdit }
+internal enum SongClipScriptPurpose { Generate, TranslateView, TranslateEditor, TranslateManualEdit, ImportMarkdown }
 
 internal sealed record SongClipScriptJob(SongClipAttempt Attempt, string Version, string Model, int Scene = 0, string Wishes = "",
     SongClipScriptPurpose Purpose = SongClipScriptPurpose.Generate, bool Reasoning = false, bool RussianView = false,
-    string? RequestId = null);
+    string? RequestId = null, SongClipMarkdownImport? Import = null);
 
 internal sealed partial class SongClipScreenwriterControl : UserControl
 {
     private sealed record SceneRow(FrameworkElement Panel, TextBox Editor, Button Save, Button Discard, Button Regenerate,
-        Button Back, Button Forward, CheckBox? Turbo);
+        Button Back, Button Forward, CheckBox? Turbo, SceneTimingRow Timing);
     private sealed record SceneDraft(string Text, bool Russian);
     private readonly SongClipScreenwriter _script;
     private readonly SongClipScreenwriterModel _model = new();
@@ -89,7 +89,9 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
         commands.Children.Add(_regenerate);
         _back = ButtonFor("Back", () => SelectVersion(-1));
         _forward = ButtonFor("Forward", () => SelectVersion(1));
-        commands.Children.Add(BuildEditorCommands());
+        var editorCommands = BuildEditorCommands();
+        AddTimingUndo(editorCommands);
+        commands.Children.Add(editorCommands);
         Place(top, commands, 1);
         Place(top, Section(T("ModelLog"), _modelLog, alignTop: true), 2);
 
@@ -143,6 +145,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
         footer.Children.Add(_status);
         Grid.SetRow(footer, 2); root.Children.Add(footer);
         _model.Reasoning = text => Dispatcher.BeginInvoke(() => Append(_modelLog, text, line: false), DispatcherPriority.Background);
+        InitializeSceneTiming();
         Refresh();
     }
 
@@ -190,21 +193,29 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
         if (_busy || restored is null && Operation is not null) return;
         _whole = job.Purpose == SongClipScriptPurpose.Generate && job.Scene == 0;
         _buildingVersion = job.Version;
+        if (job.Purpose == SongClipScriptPurpose.TranslateView)
+            _viewTranslation = new(TaskCreationOptions.RunContinuationsAsynchronously);
         SetBusy(true);
         _status.Text = "";
-        var operation = job.Purpose != SongClipScriptPurpose.Generate ? T("Translating")
-            : _whole ? T("Preparing") : $"{T("RegenerateScene")} {job.Scene}";
+        var operation = job.Purpose switch
+        {
+            SongClipScriptPurpose.ImportMarkdown => T("MarkdownImport"),
+            SongClipScriptPurpose.Generate => _whole ? T("Preparing") : $"{T("RegenerateScene")} {job.Scene}",
+            _ => T("Translating")
+        };
         Append(_userLog, operation);
+        SceneTranslationFailure? translationFailure = null;
         try
         {
             var choice = SongClipScreenwriterChoice.For(job.Model);
             if (restored is null && !await _ensureComponents(choice)) return;
-            await ApplicationBackgroundOperations.RunAsync(SongClipScreenwriter.Kind,
+            var completed = await ApplicationBackgroundOperations.RunAsync(SongClipScreenwriter.Kind,
                 operation, job.Attempt.ProjectId, job,
                 async ct =>
                 {
                     if (!OperatingOnUi()) throw new InvalidOperationException();
-                    if (!RussianInterface && job.Purpose != SongClipScriptPurpose.Generate) return false;
+                    if (!RussianInterface && job.Purpose is SongClipScriptPurpose.TranslateEditor or SongClipScriptPurpose.TranslateManualEdit)
+                        return false;
                     await _script.PrepareAsync(Report, ct);
                     var state = _script.State!;
                     var version = state.Versions.SingleOrDefault(version => version.Id == job.Version);
@@ -220,7 +231,12 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                         throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
                     Append(_modelLog, T("Warming") + " " + choice.Name);
                     await _model.WarmAsync(job.Attempt, job.Model, ct);
-                    if (job.Purpose != SongClipScriptPurpose.Generate)
+                    if (job.Purpose == SongClipScriptPurpose.ImportMarkdown)
+                    {
+                        try { await RunMarkdownImportAsync(state, version, job, ct); }
+                        catch (SongClipMarkdownException error) { throw new BackgroundOperationFailedException(error.Message, error); }
+                    }
+                    else if (job.Purpose != SongClipScriptPurpose.Generate)
                         await RunTranslationAsync(version, job, ct);
                     else if (_whole)
                     {
@@ -249,7 +265,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                         var scene = version.Scenes[job.Scene - 1];
                         if (job.RequestId is null || scene.Current.RequestId != job.RequestId)
                         {
-                            var revision = await _script.EditAsync(version.CurrentPlan(), job.Scene, job.Wishes, _model, ct,
+                            var revision = await _script.EditAsync(_script.CurrentPlan(version), job.Scene, job.Wishes, _model, ct,
                                 job.Reasoning);
                             ct.ThrowIfCancellationRequested();
                             AddRevision(version, job.Scene, revision with { RequestId = job.RequestId });
@@ -258,18 +274,36 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                     }
                     return true;
                 }, token, restored, releaseModels: ReleaseAsync, notifyOnCompletion: _whole);
-            _status.Text = _whole ? T("Complete") : job.Purpose == SongClipScriptPurpose.Generate ? T("SceneReady")
-                : RussianInterface ? T("TranslationReady") : "";
+            if (completed && job.Purpose != SongClipScriptPurpose.ImportMarkdown)
+                _status.Text = _whole ? T("Complete") : job.Purpose == SongClipScriptPurpose.Generate ? T("SceneReady")
+                    : T("TranslationReady");
         }
         catch (OperationCanceledException) { _status.Text = _l("SongClip.Canceled"); }
+        catch (BackgroundOperationFailedException error) when (error.InnerException is SceneTranslationFailure failure)
+        {
+            translationFailure = failure;
+            _translationOffers++;
+            ShowError(failure.InnerException ?? error);
+        }
+        catch (BackgroundOperationFailedException error) when (error.InnerException is SongClipMarkdownException invalid)
+        { ShowError(invalid); }
         catch (Exception error) { ShowError(error); }
         finally
         {
+            var viewTranslation = _viewTranslation;
+            _viewTranslation = null;
             _workingStart = _workingCount = 0;
             _buildingVersion = null;
             SetBusy(false);
+            viewTranslation?.TrySetResult();
             ScheduleTranslation();
         }
+        if (translationFailure is { } rejected)
+            _ = Dispatcher.InvokeAsync(async () =>
+            {
+                try { await OfferTranslationModelAsync(job, rejected); }
+                finally { _translationOffers--; ScheduleTranslation(); }
+            }, DispatcherPriority.ContextIdle);
     }
 
     private bool OperatingOnUi() => Dispatcher.CheckAccess();
@@ -368,6 +402,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
         {
             var approved = _script.Approve(version);
             Append(_userLog, T("Start"));
+            if (_scenePlayback.Range is not null) _scenePlayback.Stop();
             await ReleaseAsync();
             await _submit(approved);
         }
@@ -384,7 +419,9 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
         Refresh();
     }
 
-    private void Refresh()
+    private void Refresh() => Refresh(preserveScenePlayback: false);
+
+    private void Refresh(bool preserveScenePlayback)
     {
         if (_refreshing) return;
         _refreshing = true;
@@ -397,6 +434,8 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
             var history = state is not null && !HasUnsaved && (!_busy || _whole);
             _active.Text = T("Active") + " " + SongClipScreenwriterChoice.For(_selectedModel).Name;
             RefreshLanguageControls(version, idle);
+            RefreshMarkdownControls(version, idle);
+            RefreshTimingUndo(version, idle);
             _back.IsEnabled = history && state!.Selection > 0;
             _forward.IsEnabled = history && state!.Selection + 1 < state.Versions.Count;
             _regenerate.IsEnabled = idle && !HasUnsaved;
@@ -410,6 +449,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
             foreach (var (id, radio) in _choices) { radio.IsEnabled = idle; radio.IsChecked = id == _selectedModel; }
             if (_shownVersion != version?.Id)
             {
+                if (!preserveScenePlayback && _scenePlayback.Range is not null) _scenePlayback.Stop();
                 _shownVersion = version?.Id;
                 _scenes.Children.Clear(); _tree.Items.Clear(); _rows.Clear();
                 _scroll.ScrollToTop();
@@ -418,12 +458,13 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                 ? SongClipScreenwriter.VisibleCount(version.Scenes.Count, state!.Analysis.Slots.Length)
                 : version.Scenes.Count;
             _loading.Visibility = _busy && visible == 0 ? Visibility.Visible : Visibility.Collapsed;
+            var slots = version is null ? [] : version.Slots(state!.Analysis);
             for (var index = 1; index <= visible; index++)
             {
                 var scene = version!.Scenes[index - 1];
                 if (!_rows.TryGetValue(index, out var row))
                 {
-                    row = BuildScene(version, state!.Analysis.Slots[index - 1]);
+                    row = BuildScene(version, index);
                     _rows.Add(index, row); _scenes.Children.Add(row.Panel);
                     _tree.Items.Add(new TreeViewItem { Header = $"{T("Scene")} {index}", Tag = index });
                 }
@@ -460,14 +501,14 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                 row.Back.IsEnabled = idle && !pending && scene.Position > 0;
                 row.Forward.IsEnabled = idle && !pending && scene.Position + 1 < scene.Revisions.Count;
                 row.Regenerate.IsEnabled = idle && !pending;
+                RefreshTimingRow(row.Timing, version, slots[index - 1], state!.Analysis.DurationSeconds, idle);
             }
         }
         finally { _refreshing = false; }
     }
 
-    private SceneRow BuildScene(SongClipScriptVersion version, SongClipMontageSlot slot)
+    private SceneRow BuildScene(SongClipScriptVersion version, int index)
     {
-        var index = slot.Index;
         var editor = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 75,
             MaxHeight = 235, MaxLength = 6000, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         AutomationProperties.SetAutomationId(editor, $"SongClip.Screenwriter.Scene.{index}");
@@ -498,8 +539,17 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                 await ExecuteAsync(new(_script.Attempt, version.Id, _selectedModel, index, wishes,
                     Reasoning: _think, RequestId: Guid.NewGuid().ToString("N")));
         });
-        var heading = new DockPanel { Margin = new(0, 0, 0, 4) };
-        var actions = Row(undo, redo, save, discard, regen);
+        var heading = new Grid { Margin = new(0, 0, 0, 4) };
+        heading.ColumnDefinitions.Add(new());
+        heading.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        heading.ColumnDefinitions.Add(new());
+        var actions = new WrapPanel
+        {
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        foreach (var action in new[] { undo, redo, save, discard, regen })
+            actions.Children.Add(action);
         CheckBox? turbo = null;
         if (SongClipDeno.IsSituational(_script.Attempt))
         {
@@ -518,15 +568,13 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                 Refresh();
             }
         }
-        DockPanel.SetDock(actions, Dock.Right); heading.Children.Add(actions);
-        heading.Children.Add(new TextBlock
-        {
-            Text = $"{T("Scene")} {index}  ·  {TimeSpan.FromSeconds(slot.StartSeconds).ToString(@"h\:mm\:ss\.ff")}–{TimeSpan.FromSeconds(slot.EndSeconds).ToString(@"h\:mm\:ss\.ff")}",
-            FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center
-        });
+        var timing = BuildTimingRow(version, index);
+        Place(heading, timing.Heading, 0);
+        Place(heading, timing.Merge, 1);
+        Place(heading, actions, 2);
         var panel = new StackPanel { Margin = new(0, 0, 8, 8) };
-        panel.Children.Add(heading); panel.Children.Add(editor);
-        return new(panel, editor, save, discard, regen, undo, redo, turbo);
+        panel.Children.Add(heading); panel.Children.Add(timing.Lyrics); panel.Children.Add(editor);
+        return new(panel, editor, save, discard, regen, undo, redo, turbo, timing);
     }
 
     private void SaveEdit(SongClipScriptVersion version, int index)
@@ -559,24 +607,8 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
         Refresh();
     }
 
-    private void AddRevision(SongClipScriptVersion version, int index, SongClipSceneRevision revision)
-    {
-        var history = version.Scenes[index - 1];
-        var old = history.Revisions.ToArray();
-        var position = history.Position;
-        var pending = history.PendingRussian;
-        history.Add(revision);
-        history.PendingRussian = null;
-        try { _script.Save(); }
-        catch
-        {
-            history.Revisions.Clear();
-            history.Revisions.AddRange(old);
-            history.Position = position;
-            history.PendingRussian = pending;
-            throw;
-        }
-    }
+    private void AddRevision(SongClipScriptVersion version, int index, SongClipSceneRevision revision) =>
+        _script.SaveRevisions(version, [(index, revision)]);
 
     private void MoveScene(SongClipScriptVersion version, int index, int delta)
     {
@@ -681,6 +713,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
     {
         _status.Text = error.Message.StartsWith("SongClip.", StringComparison.Ordinal)
             || error.Message.StartsWith("VideoPrep.", StringComparison.Ordinal) ? _l(error.Message) : error.Message;
+        if (error is SongClipMarkdownException { Scene: { } scene }) _status.Text = string.Format(_status.Text, scene);
         Append(_modelLog, _status.Text);
     }
 }

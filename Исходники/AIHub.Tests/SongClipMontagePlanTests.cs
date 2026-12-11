@@ -156,6 +156,27 @@ public sealed class SongClipMontagePlanTests
             (_, _, _, _, _) => Answer(russian), CancellationToken.None));
     }
 
+    [TestMethod]
+    public async Task ScreenwriterTranslationDoesNotSuggestAddingReferencesToAnUnreferencedScene()
+    {
+        const string english = "Close-up of a bird lying on dry leaves.";
+        const string russian = "Крупный план птицы, лежащей на сухих листьях.";
+        var prompt = "";
+        var translated = await SongClipScreenwriterTranslation.TranslateAsync(english, true, (instructions, _, _, _, _) =>
+        {
+            prompt = instructions;
+            return Task.FromResult(new VideoStructuredAnswer(JsonSerializer.Serialize(new { text = russian }), Assistant));
+        }, CancellationToken.None);
+        Assert.DoesNotContain("<Subject", prompt);
+        Assert.AreEqual(russian, translated.RussianText);
+
+        const string inventedReference = """{"text":"Крупный план птицы <Subject 1>."}""";
+        var rejected = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+            SongClipScreenwriterTranslation.TranslateAsync(english, true, (_, _, _, _, _) =>
+                Task.FromResult(new VideoStructuredAnswer(inventedReference, Assistant)), CancellationToken.None));
+        Assert.AreEqual("reference_markers_changed", SongClipScreenwriterTranslation.ErrorCode(rejected));
+    }
+
     [TestMethod, TestCategory("InstalledRuntime"), DoNotParallelize]
     public Task ScreenwriterNativeGemmaTranslatesAndStreamsReasoning() => CheckNativeScreenwriterAsync("gemma");
 
@@ -484,16 +505,51 @@ public sealed class SongClipMontagePlanTests
     }
 
     [TestMethod]
+    public async Task ResumedMontageKeepsTheOriginalStyleWhenCathodeRayIsRepeated()
+    {
+        using var fixture = new Fixture(35);
+        const string style = "The room is lit by the flickering cathode-ray light of an old boxy TV set.";
+        static VideoStructuredAnswer WithStyle(string body, string value)
+        {
+            var reply = Reply(body);
+            var formatted = JsonNode.Parse(reply.Text)!;
+            formatted["globalStyle"] = value;
+            return reply with { Text = formatted.ToJsonString() };
+        }
+
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => fixture.Run((_, body, _, _) => First(body) == 1
+            ? Task.FromResult(WithStyle(body, style)) : throw new OperationCanceledException()));
+        var accepted = JsonNode.Parse(await File.ReadAllTextAsync(fixture.Progress))!["Batches"]![0];
+
+        var plan = await fixture.Run((_, body, _, _) => {
+            Assert.AreEqual(7, First(body));
+            Assert.AreEqual(style, JsonNode.Parse(body)!["acceptedGlobalStyle"]!.GetValue<string>());
+            return Task.FromResult(WithStyle(body, style.Replace("TV set", "CRT TV set", StringComparison.Ordinal)));
+        });
+
+        Assert.HasCount(7, plan.Shots);
+        Assert.AreEqual(style, plan.GlobalStyle);
+        var progress = JsonNode.Parse(await File.ReadAllTextAsync(fixture.Progress))!["Batches"]!;
+        Assert.IsTrue(JsonNode.DeepEquals(accepted, progress[0]));
+        Assert.AreEqual(style, progress[1]!["globalStyle"]!.GetValue<string>());
+    }
+
+    [TestMethod]
     [DataRow("style")]
     [DataRow("model")]
+    [DataRow("crt-without-expansion")]
     public async Task LaterBatchesCannotChangeAcceptedTreatmentOrActualModel(string issue)
     {
         using var fixture = new Fixture(71); var calls = 0;
         await Assert.ThrowsExactlyAsync<InvalidDataException>(() => fixture.Run((_, body, _, _) => {
             calls++; var response = Reply(body);
-            if (First(body) == 1) return Task.FromResult(response);
-            if (issue == "model") return Task.FromResult(response with { Model = Assistant with { Revision = "changed-revision" } });
-            var node = JsonNode.Parse(response.Text)!; node["globalStyle"] = "A different room with cold blue light and a contrasting cinematic treatment.";
+            var opening = First(body) == 1;
+            if (issue == "model") return Task.FromResult(opening ? response : response with { Model = Assistant with { Revision = "changed-revision" } });
+            var node = JsonNode.Parse(response.Text)!;
+            if (issue == "crt-without-expansion")
+                node["globalStyle"] = opening ? "The room is lit by the warm light of an old boxy TV set."
+                    : "The room is lit by the warm light of an old boxy CRT TV set.";
+            else if (!opening) node["globalStyle"] = "A different room with cold blue light and a contrasting cinematic treatment.";
             return Task.FromResult(response with { Text = node.ToJsonString() });
         }));
         Assert.AreEqual(7, calls); Assert.IsFalse(File.Exists(fixture.Plan));

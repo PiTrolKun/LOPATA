@@ -260,6 +260,18 @@ internal static class SongClipMontageProtocol
         if (Regex.IsMatch(shot.Prompt, @"\b(?:subject_definitions|retention_analysis|detailed_description|overall_soundscape|non_diegetic_music)\s*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
             throw new InvalidDataException(InvalidReply);
     }
+    internal static SongClipMontagePlan RefreshTimedAnchors(SongClipMontagePlan plan, SongClipLyricSource source,
+        SongClipMontageSlot[] slots)
+    {
+        if (source.Timings.Length == 0) return plan;
+        var timed = source.Timings.Select(cue => cue.Text).ToHashSet(StringComparer.Ordinal);
+        return plan with { Shots = plan.Shots.Select((shot, index) => shot with
+        {
+            LyricAnchors = Anchors(source, slots[index]).Concat(shot.LyricAnchors.Where(anchor => !timed.Contains(anchor)))
+                .Distinct(StringComparer.Ordinal).ToArray()
+        }).ToArray() };
+    }
+
     private static string[] Anchors(SongClipLyricSource source, SongClipMontageSlot slot) =>
         SongClipVisualProtocol.TimingSlice(source.Timings, slot.StartSeconds, slot.EndSeconds)
         .Select(cue => cue.Text).Distinct(StringComparer.Ordinal).ToArray();

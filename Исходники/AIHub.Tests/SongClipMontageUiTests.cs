@@ -17,7 +17,7 @@ using AIHub.Services.SongClip;
 namespace AIHub.Tests;
 
 [TestClass, DoNotParallelize]
-public sealed class SongClipMontageUiTests
+public sealed partial class SongClipMontageUiTests
 {
     [TestMethod]
     [DataRow(860d)]
@@ -62,7 +62,19 @@ public sealed class SongClipMontageUiTests
             host.Show();
             Flush(host);
             Assert.AreEqual(russian ? Visibility.Visible : Visibility.Collapsed, Find<Button>(editor, "Screenwriter.Language").Visibility);
-            Assert.AreEqual(fixture.Localize.T("SongClip.Screenwriter.ThinkingOff"), Find<Button>(editor, "Screenwriter.Thinking").ToolTip);
+            var thinking = Find<Button>(editor, "Screenwriter.Thinking");
+            Assert.AreEqual(fixture.Localize.T("SongClip.Screenwriter.ThinkingOff"), thinking.ToolTip);
+            var export = Find<Button>(editor, "Screenwriter.MarkdownExport");
+            var import = Find<Button>(editor, "Screenwriter.MarkdownImport");
+            var commands = (WrapPanel)LogicalTreeHelper.GetParent(thinking);
+            Assert.AreSame(export, commands.Children[commands.Children.IndexOf(thinking) + 1]);
+            Assert.AreSame(import, commands.Children[commands.Children.IndexOf(thinking) + 2]);
+            Assert.AreEqual("↑", export.Content);
+            Assert.AreEqual("↓", import.Content);
+            Assert.AreEqual(fixture.Localize.T("SongClip.Screenwriter.MarkdownExport"), AutomationProperties.GetName(export));
+            Assert.AreEqual(fixture.Localize.T("SongClip.Screenwriter.MarkdownImport"), AutomationProperties.GetName(import));
+            Assert.IsFalse(export.IsEnabled);
+            Assert.IsFalse(import.IsEnabled);
             var tree = Find<TreeView>(editor, "Screenwriter.Tree");
             Assert.AreEqual(((SolidColorBrush)host.Resources["PanelBrush"]).Color, ((SolidColorBrush)tree.Background).Color);
             var active = Find<TextBlock>(editor, "Screenwriter.ActiveModel");
@@ -76,6 +88,196 @@ public sealed class SongClipMontageUiTests
             var notice = SongClipScreenwriterUi.Notice(host, "Title", fixture.Localize.T("SongClip.Screenwriter.Notice"), "Continue");
             var text = Find<TextBlock>(notice, "Screenwriter.NoticeText");
             Assert.AreEqual(TextWrapping.WrapWithOverflow, text.TextWrapping);
+        }
+        finally { host.Close(); }
+    });
+
+    [TestMethod]
+    public Task ScreenwriterTranslationRetryOffersTheOtherModels() => OnUi(() =>
+    {
+        using var fixture = new Fixture("ru");
+        var host = Host(new Grid(), dark: true, 860, 760);
+        host.Show();
+        try
+        {
+            string T(string key) => fixture.Localize.T("SongClip.Screenwriter." + key);
+            var failed = SongClipScreenwriterChoice.All[0];
+            var names = Array.Empty<string>();
+            var retryText = "";
+            Exception? observed = null;
+            _ = host.Dispatcher.InvokeAsync(() =>
+            {
+                var dialog = host.OwnedWindows.OfType<Window>().Single();
+                try
+                {
+                    names = ScenarioNavigationTests.LogicalDescendants(dialog).OfType<RadioButton>().Select(AutomationProperties.GetName).ToArray();
+                    retryText = Find<Button>(dialog, "Screenwriter.ConfirmModel").Content.ToString()!;
+                    dialog.DialogResult = true;
+                }
+                catch (Exception error) { observed = error; dialog.Close(); }
+            }, DispatcherPriority.ApplicationIdle);
+
+            var choice = SongClipScreenwriterUi.PickModel(host, T, true,
+                string.Format(T("TranslationRetryMessage"), 10, failed.Name), T("TranslationChooseModel"),
+                T("TranslationDismiss"), exclude: failed.Id);
+            Assert.IsNull(observed);
+            CollectionAssert.AreEqual(SongClipScreenwriterChoice.All.Skip(1).Select(model => model.Name).ToArray(), names);
+            Assert.AreEqual(T("TranslationChooseModel"), retryText);
+            Assert.AreEqual(SongClipScreenwriterChoice.All[1], choice);
+        }
+        finally { host.Close(); }
+    });
+
+    [TestMethod]
+    public Task ScreenwriterOffersEnglishExportWhileRussianTranslationIsRunning() => OnUi(async () =>
+    {
+        using var fixture = new Fixture("ru");
+        var attempt = fixture.Control(fixture.Project()).SelectStartAttempt();
+        var analysis = new SongClipMontageAnalysis { Slots = [new(1, 0, 3)] };
+        var version = new SongClipScriptVersion { Model = "executor", Complete = true };
+        version.AcceptPrefix(new SongClipMontagePlan
+        {
+            Assistants = [new("executor", "Executor", "test-pin", "script planning")],
+            Shots = [new(1, 0, 3, "The camera follows a cat across the workshop.", [], "fresh", false, [], "wide", "eye_level")]
+        });
+        var script = new SongClipScreenwriter(attempt, fixture.Store);
+        typeof(SongClipScreenwriter).GetProperty(nameof(SongClipScreenwriter.State), BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(script, new SongClipScreenwriterState { Analysis = analysis, SourceBinding = "test-binding", Versions = [version] });
+        var components = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var editor = new SongClipScreenwriterControl(script, "executor", fixture.Localize.T,
+            _ => components.Task, _ => Task.CompletedTask, () => true);
+        var host = Host(editor, dark: true, 860, 760);
+        host.Show();
+        var execute = typeof(SongClipScreenwriterControl).GetMethod("ExecuteAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var translation = (Task)execute.Invoke(editor,
+            [new SongClipScriptJob(attempt, version.Id, "executor", Purpose: SongClipScriptPurpose.TranslateView), null, CancellationToken.None])!;
+        try
+        {
+            Assert.IsTrue(Find<Button>(editor, "Screenwriter.MarkdownExport").IsEnabled);
+            Assert.IsFalse(Find<Button>(editor, "Screenwriter.MarkdownImport").IsEnabled);
+            string T(string key) => fixture.Localize.T("SongClip.Screenwriter." + key);
+            string? message = null;
+            string[] labels = [];
+            Exception? dialogIssue = null;
+            _ = host.Dispatcher.InvokeAsync(() =>
+            {
+                var picker = host.OwnedWindows.OfType<Window>().Single(window => window.IsVisible);
+                try
+                {
+                    var russian = ScenarioNavigationTests.LogicalDescendants(picker).OfType<Button>()
+                        .Single(button => Equals(button.Content, T("MarkdownRussian")));
+                    _ = host.Dispatcher.InvokeAsync(() =>
+                    {
+                        var missing = host.OwnedWindows.OfType<Window>().Single(window => window.IsVisible);
+                        try
+                        {
+                            var parts = ScenarioNavigationTests.LogicalDescendants(missing).ToArray();
+                            message = parts.OfType<TextBlock>().First().Text;
+                            labels = parts.OfType<Button>().Select(button => button.Content.ToString()!).ToArray();
+                        }
+                        catch (Exception error) { dialogIssue = error; }
+                        finally { missing.Close(); }
+                    }, DispatcherPriority.ApplicationIdle);
+                    russian.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                catch (Exception error) { dialogIssue = error; picker.Close(); }
+            }, DispatcherPriority.ApplicationIdle);
+            var export = typeof(SongClipScreenwriterControl).GetMethod("ExportMarkdownAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            await (Task)export.Invoke(editor, null)!;
+            Assert.IsNull(dialogIssue);
+            Assert.AreEqual(string.Format(T("MarkdownTranslationMissing"), 0, 1), message);
+            CollectionAssert.Contains(labels, T("MarkdownWaitForTranslation"));
+            CollectionAssert.Contains(labels, T("MarkdownEnglish"));
+        }
+        finally
+        {
+            components.TrySetResult(false);
+            await translation;
+            host.Close();
+        }
+    });
+
+    [TestMethod]
+    public Task TimingDialogShowsImpactAndReviewNeverBlocksStart() => OnUi(() =>
+    {
+        using var fixture = new Fixture("ru");
+        var attempt = fixture.Control(fixture.Project()).SelectStartAttempt() with { Timings = "[00:04.25]Слова на стыке" };
+        var analysis = new SongClipMontageAnalysis
+        {
+            DurationSeconds = 12, AnalyzerRevision = SongClipMontageProtocol.UpstreamRevision,
+            Slots = [new(1, 0, 4), new(2, 4, 8), new(3, 8, 12)]
+        };
+        var version = new SongClipScriptVersion { Model = "executor", Complete = true };
+        version.AcceptPrefix(new SongClipMontagePlan
+        {
+            Assistants = [new("executor", "Executor", "test-pin", "script planning")],
+            Shots = analysis.Slots.Select(slot => new SongClipMontageShot(slot.Index, slot.StartSeconds, slot.DurationSeconds,
+                "A cat watches the moon from the window.", [], "fresh", false, [], "wide", "eye_level")).ToArray()
+        });
+        var script = new SongClipScreenwriter(attempt, fixture.Store);
+        typeof(SongClipScreenwriter).GetProperty(nameof(SongClipScreenwriter.State), BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(script, new SongClipScreenwriterState { Analysis = analysis, SourceBinding = "test-binding", Versions = [version] });
+        var editor = new SongClipScreenwriterControl(script, "executor", fixture.Localize.T,
+            _ => Task.FromResult(false), _ => Task.CompletedTask, () => true);
+        var host = Host(editor, dark: true, 860, 760);
+        host.Show();
+        try
+        {
+            Flush(host);
+            var duration = Find<TextBlock>(editor, "Screenwriter.TimingDuration.1");
+            Assert.AreEqual("4 с", duration.Text);
+            Assert.AreEqual("", Find<TextBlock>(editor, "Screenwriter.TimingLyrics.1").Text);
+            Assert.AreEqual("Слова на стыке", Find<TextBlock>(editor, "Screenwriter.TimingLyrics.2").Text);
+            var expansion = EditTiming("Screenwriter.TimingEnd.1");
+            Assert.Contains("Сцен в каскаде — 2", expansion);
+            Assert.Contains("Строки песни изменятся в сценах 1, 2", expansion);
+            Assert.AreEqual("Слова на стыке", Find<TextBlock>(editor, "Screenwriter.TimingLyrics.1").Text);
+            Assert.AreEqual(Brushes.LightCoral.Color, ((SolidColorBrush)Find<Button>(editor, "Screenwriter.TimingStart.2").Foreground).Color);
+            Assert.IsTrue(Find<Button>(editor, "Screenwriter.Start").IsEnabled);
+            Assert.IsTrue(Find<Button>(editor, "Screenwriter.MarkdownExport").IsEnabled);
+            Find<Button>(editor, "Screenwriter.TimingReviewed.2").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.AreEqual(Visibility.Collapsed, Find<Button>(editor, "Screenwriter.TimingReviewed.2").Visibility);
+            Assert.AreEqual(Visibility.Visible, Find<Button>(editor, "Screenwriter.TimingReviewed.3").Visibility);
+            Assert.AreEqual(4.5, version.Slots(analysis)[0].EndSeconds);
+            Assert.AreEqual("4,5 с", duration.Text);
+            Assert.AreEqual("3,5 с", Find<TextBlock>(editor, "Screenwriter.TimingDuration.3").Text);
+            Find<Button>(editor, "Screenwriter.TimingUndo").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.AreSame(analysis.Slots, version.Slots(analysis));
+            Assert.AreEqual("4 с", duration.Text);
+            Assert.AreEqual("4 с", Find<TextBlock>(editor, "Screenwriter.TimingDuration.3").Text);
+            Assert.AreEqual(Visibility.Collapsed, Find<Button>(editor, "Screenwriter.TimingReviewed.3").Visibility);
+
+            var trim = EditTiming("Screenwriter.TimingStart.2");
+            Assert.Contains("Сцен в каскаде — 0", trim);
+            Assert.Contains("Границы изменятся в сценах 1, 2", trim);
+            Assert.AreEqual("Слова на стыке", Find<TextBlock>(editor, "Screenwriter.TimingLyrics.1").Text);
+            CollectionAssert.AreEqual(new SongClipMontageSlot[] { new(1, 0, 4.5), new(2, 4.5, 8), new(3, 8, 12) },
+                version.Slots(analysis));
+            Assert.AreEqual("3,5 с", Find<TextBlock>(editor, "Screenwriter.TimingDuration.2").Text);
+            Assert.AreEqual(Visibility.Collapsed, Find<Button>(editor, "Screenwriter.TimingReviewed.2").Visibility);
+
+            string EditTiming(string buttonId)
+            {
+                var button = Find<Button>(editor, buttonId);
+                string? impact = null;
+                Exception? dialogIssue = null;
+                _ = host.Dispatcher.InvokeAsync(() =>
+                {
+                    var dialog = host.OwnedWindows.OfType<Window>().Single(window => window.IsVisible);
+                    try
+                    {
+                        Find<TextBox>(dialog, "Screenwriter.TimingInput").Text = "0:00:04.500";
+                        impact = Find<TextBlock>(dialog, "Screenwriter.TimingPreview").Text;
+                        var apply = Find<Button>(dialog, "Screenwriter.TimingApply");
+                        Assert.IsTrue(apply.IsEnabled);
+                        apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    }
+                    catch (Exception error) { dialogIssue = error; dialog.Close(); }
+                }, DispatcherPriority.ApplicationIdle);
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.IsNull(dialogIssue);
+                return impact!;
+            }
         }
         finally { host.Close(); }
     });
