@@ -94,7 +94,7 @@ internal static class SongClipMontageProtocol
         var generation = deno ? SongClipDeno.Generation(attempt.Settings) : attempt.Settings.Montage ?? new();
         var output = deno ? SongClipDeno.Output(attempt.Settings) : new(attempt.Settings.Width, attempt.Settings.Height);
         if (deno)
-            direction = (direction + " For shots showing a singing performer, keep their mouth visible and in focus. Preserve the clothing in the character reference unless the brief requests a change.").Trim();
+            direction = (direction + " Preserve the clothing in the character reference unless the brief requests a change.").Trim();
         // Keep the whole song for meaning, but send timed cues only for this batch.
         // All other cues remain in the immutable source and are bound to their own slots by the host.
         var cues = slots.SelectMany(slot => SongClipVisualProtocol.TimingSlice(source.Timings, slot.StartSeconds, slot.EndSeconds)).Distinct().ToArray();
@@ -107,7 +107,10 @@ internal static class SongClipMontageProtocol
                 : "known markers for current slots only; other source timings are retained by the host; coverage may be partial",
             creativeDirection = direction, semanticAnchor, references = roles ?? [], acceptedGlobalStyle = acceptedStyle,
             acceptedPreviousShots = previous.TakeLast(2).ToArray(),
-            slots = slots.Select(slot => new { slot.Index, slot.StartSeconds, slot.DurationSeconds, lyricAnchors = Anchors(source, slot) })
+            slots = slots.Select(slot => deno
+                ? (object)new { slot.Index, slot.StartSeconds, slot.DurationSeconds, lyricAnchors = Anchors(source, slot),
+                    vocalDirection = SongClipVocalDirection.For(source, slot).Instruction }
+                : new { slot.Index, slot.StartSeconds, slot.DurationSeconds, lyricAnchors = Anchors(source, slot) })
         }, Json);
     }
 
@@ -136,7 +139,7 @@ internal static class SongClipMontageProtocol
     internal static SongClipMontagePlan Parse(string raw, SongClipAttempt attempt, SongClipMontageAnalysis analysis,
         IReadOnlyList<SongClipMontageSlot> slots, OutputModelUse model, SongClipReferenceRole[]? roles,
         SongClipMontageShot? previous = null, bool committedStyle = false, bool supplyTimedAnchors = false,
-        bool repairTransitions = false, bool allowEditedPrompts = false, bool englishPrompts = false)
+        bool repairingReply = false, bool allowEditedPrompts = false, bool englishPrompts = false)
     {
         ValidateInput(attempt, analysis); SongClipReferenceBrief.Validate(roles, attempt);
         if (!KnownModel(model) || slots.Count < 1 || raw is null)
@@ -183,7 +186,7 @@ internal static class SongClipMontageProtocol
                 if (shot.Transition != "fresh" && (prior is null || prior.Index != shot.Index - 1
                     || prior.PerformerVisible != shot.PerformerVisible || !prior.ReferenceIndices.SequenceEqual(shot.ReferenceIndices)))
                 {
-                    if (repairTransitions) shot = shot with { Transition = "fresh" };
+                    if (repairingReply) shot = shot with { Transition = "fresh" };
                     else
                     {
                         var error = new InvalidDataException(InvalidReply);
@@ -193,6 +196,11 @@ internal static class SongClipMontageProtocol
                     }
                 }
                 ValidateReferences(shot, roles);
+                if (supplyTimedAnchors && !committedStyle && !allowEditedPrompts && shot.PerformerVisible && SongClipModes.IsDeno(attempt))
+                {
+                    var direction = SongClipVocalDirection.For(source, slot);
+                    shot = shot with { Prompt = direction.CheckDraft(shot.Index, shot.Prompt, retry: repairingReply) };
+                }
                 shots.Add(shot);
             }
             if (expected[0].Index == 1 && roles?.Any(role => role.Kind == "performer") == true && !shots.Any(shot => shot.PerformerVisible)

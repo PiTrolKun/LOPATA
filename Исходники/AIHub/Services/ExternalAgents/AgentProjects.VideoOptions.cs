@@ -62,12 +62,21 @@ internal static partial class AgentProjects
     private sealed class SongClipDenoProjectOptions : DenoProjectOptions
     {
         public bool SituationalTurbo { get; init; }
+        public string? LipSync { get; init; }
 
         internal override SongClipDenoSettings Resolve()
         {
             if (SituationalTurbo && !Turbo)
                 throw new InvalidDataException("deno.situationalTurbo requires deno.turbo.");
-            return base.Resolve() with { SituationalTurbo = SituationalTurbo };
+            SongClipLipSync? lipSync = LipSync switch
+            {
+                null => null,
+                "gentle" => SongClipLipSync.Gentle,
+                "enhanced" => SongClipLipSync.Enhanced,
+                "maximum" => SongClipLipSync.Maximum,
+                _ => throw new InvalidDataException("deno.lipSync must be gentle, enhanced or maximum.")
+            };
+            return base.Resolve() with { SituationalTurbo = SituationalTurbo, LipSync = lipSync };
         }
     }
 
@@ -84,6 +93,10 @@ internal static partial class AgentProjects
                 DescribeDeno(properties["deno"]!, "Applies only to the deno variant.");
                 properties["deno"]!["properties"]!["situationalTurbo"]!["description"] =
                     "With turbo enabled, chooses turbo for calm scenes and uses ordinary acceleration for fast motion or articulation. Defaults to false, which uses turbo for every scene.";
+                var lipSync = properties["deno"]!["properties"]!["lipSync"]!;
+                Choices(lipSync, Enum.GetValues<SongClipLipSync>().Select(SongClipDeno.LipSyncId), allowNull: true);
+                lipSync["default"] = "gentle";
+                lipSync["description"] = "Aligns the singer during Deno generation. Enhanced and maximum can change the shot or the cut. Defaults to gentle.";
                 Choices(properties["screenwriterModel"]!, SongClipScreenwriterChoice.All.Select(choice => choice.Id), allowNull: true);
                 properties["screenwriterModel"]!["description"] = "Deno RTX only. The user approves the script in LOPATA before rendering.";
                 properties["introEnabled"]!["default"] = false;

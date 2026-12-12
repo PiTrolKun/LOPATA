@@ -16,7 +16,11 @@ internal static class H3MontageBinding
         ("song_clip_motion_state.py", "AIHub.SongClip.MotionState"), ("h3_memory.py", "AIHub.H3Memory")];
     private sealed record Binding(int Schema, string Mode, string Hash);
     private static readonly (string File, string Resource)[] DenoScripts = [
-        (SongClipDeno.Worker, "AIHub.SongClip.DenoWorker"), (SongClipDeno.FinishWorker, "AIHub.SongClip.DenoFinishWorker")];
+        (SongClipDeno.Worker, "AIHub.SongClip.DenoWorker"), (SongClipDeno.FinishWorker, "AIHub.SongClip.DenoFinishWorker"),
+        (SongClipDeno.LipSyncWorker, "AIHub.SongClip.DenoLipSyncWorker")];
+    private static readonly PinnedTreeFile[] PreLipSyncAdapters = [
+        new(SongClipDeno.Worker, 6759, "FAFD0DD7C9B731323D3F864F87365FD7F0DA528E169F4D1CACC169ADD7715C29"),
+        new(SongClipDeno.TurboWorker, 4468, "95F45A5278C05FCB6A01301FFCB9236582718CF0197FD21056A993FB85EF58AF")];
     internal static readonly PinnedTreeFile PriorMedia = new("song_clip_montage_media.py", 3741,
         "4132875023B58DDEB1EE5A8DF1775129964BEBBEAF193F92E6F2225EDEAE815A");
     internal const string PriorWorkerSha = "925C49C1E5DBD34DC4C77B642EBF1E8181E5DAD8DFC85B651D63D449B0987F1C";
@@ -52,14 +56,25 @@ internal static class H3MontageBinding
         }).ToArray();
     }
 
+    // Historical snapshots still execute the untouched sampling path. Keep their saved
+    // request identity while the actual installed files go through RuntimeFileAudit.
+    internal static PinnedTreeFile[] IdentityAdapters(SongClipAttempt attempt)
+    {
+        var deno = SongClipModes.IsDeno(attempt);
+        var adapters = AdapterFiles(deno, SongClipDeno.Accelerated(attempt), SongClipDeno.IsTurbo(attempt),
+            SongClipDenoCodecOpsd.IsSelected(attempt), SongClipDeno.IsSituational(attempt));
+        return deno && attempt.Settings.Deno?.LipSync is null
+            ? WithAdapters(adapters.Where(file => file.Path != SongClipDeno.LipSyncWorker).ToArray(), PreLipSyncAdapters)
+            : adapters;
+    }
+
     internal static async Task EnsureAsync(SongClipAttempt attempt, SongClipStore store, string job,
         IReadOnlyList<ManagedModelArtifactCard> cards, CancellationToken token)
     {
         var song = await HashAsync(store.Resolve(attempt.ProjectId, attempt.Song), token);
         var references = await SongClipReferences.HashAsync(attempt, store, token);
         var deno = SongClipModes.IsDeno(attempt);
-        var adapters = AdapterFiles(deno, SongClipDeno.Accelerated(attempt), SongClipDeno.IsTurbo(attempt),
-            SongClipDenoCodecOpsd.IsSelected(attempt), SongClipDeno.IsSituational(attempt));
+        var adapters = IdentityAdapters(attempt);
         Binding Identity(PinnedTreeFile[] scripts) => new(1, deno ? SongClipDeno.Mode : SongClipModes.Montage,
             Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {
             attempt, song, references, adapters = scripts,

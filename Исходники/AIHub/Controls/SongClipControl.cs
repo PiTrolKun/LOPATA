@@ -96,7 +96,8 @@ public sealed partial class SongClipControl:UserControl
             if(IsDeno) _project.Settings.Deno = new(size.Width, size.Height)
                 { Accelerate = _denoManualAcceleration, Turbo = _denoTurbo.IsChecked == true,
                   SituationalTurbo = _denoTurbo.IsChecked == true && _denoSituationalTurbo,
-                  Quality = _project.Settings.Deno?.Quality ?? DenoQuality.None };
+                  Quality = _project.Settings.Deno?.Quality ?? DenoQuality.None,
+                  LipSync = _project.Settings.Deno?.LipSync };
             else { _project.Settings.Width=size.Width; _project.Settings.Height=size.Height; }
         }
         if(_steps.SelectedItem is int steps)_project.Settings.Steps=steps;

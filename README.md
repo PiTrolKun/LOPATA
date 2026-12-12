@@ -9,7 +9,7 @@
 > [!WARNING]
 > **LOPATA находится в активной разработке.**
 >
-> Публичные бета-версии доступны в [GitHub Releases](https://github.com/PiTrolKun/LOPATA/releases), рабочая версия — **0.10.86-dev**. В файловое обновление входит настольный остров NabyScape — LOPATA Edition. Модели могут ошибаться, а качество и скорость зависят от задания и оборудования.
+> Публичные бета-версии доступны в [GitHub Releases](https://github.com/PiTrolKun/LOPATA/releases), рабочая версия — **0.10.89-dev**. В файловое обновление входит настольный остров NabyScape — LOPATA Edition. Модели могут ошибаться, а качество и скорость зависят от задания и оборудования.
 
 В «Эксперименты → Тесты → Нейроконструктор» можно собрать небольшие модели в один файл. Доступны режимы «Авто» и «Про». [Модели ЛОПАТЫ](https://huggingface.co/LOPATA-AI-Hub) · [Результаты исследования](https://huggingface.co/spaces/LOPATA-AI-Hub/neuroconstructor-study)
 

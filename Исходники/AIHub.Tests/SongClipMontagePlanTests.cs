@@ -8,7 +8,7 @@ using AIHub.Services.VideoPreparation;
 namespace AIHub.Tests;
 
 [TestClass]
-public sealed class SongClipMontagePlanTests
+public sealed partial class SongClipMontagePlanTests
 {
     private const string Style = "The warm window light and subdued amber palette maintain a cinematic treatment across the montage.";
     private static readonly OutputModelUse Assistant = new("test-qwen", "Test Qwen", "revision-a", "song-to-clip semantic planning");

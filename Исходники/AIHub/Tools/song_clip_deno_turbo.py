@@ -8,13 +8,13 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from song_clip_deno import LATENT_MODEL, SAGE_KERNEL, pass_sigmas
+from song_clip_deno import LATENT_MODEL, SAGE_KERNEL, pass_sigmas, sample_deno_pass
+from song_clip_deno_lipsync import DenoLipSync
 from song_clip_deno_sol import AcceleratedDeno, montage
 
 
 class TurboDeno(AcceleratedDeno):
     def generate_shot(self, shot, audio, images, prompt, seed):
-        # Keep the stock workers byte-for-byte compatible with their saved attempt pins.
         from comfy_extras.nodes_lt import LTXVConcatAVLatent, LTXVSeparateAVLatent
 
         frame_plan = montage.shot_frames(shot)
@@ -32,11 +32,14 @@ class TurboDeno(AcceleratedDeno):
                 ref_images={f"ref_image_{index}": image for index, image in enumerate(images)},
                 ref_audios={"ref_audio_0": audio},
             ))
+            lipsync = DenoLipSync.for_shot(self.request, shot, audio, latent, self.audio_vae, turbo=True)
             self.clip = None
             self.memory.unload_all_models()
             gc.collect()
             self.memory.soft_empty_cache()
             self.model = self.shift.execute(self.nodes.UNETLoader().load_unet(self.request["model"], "default")[0], 12.0, 3.0)[0]
+            if lipsync is not None:
+                self.model = lipsync.attach(self.model)
             sage_before = self.sage_calls
             sparse_before = self.sparse_calls
             if self.sage_patch is not None:
@@ -59,7 +62,7 @@ class TurboDeno(AcceleratedDeno):
                     latent = LTXVConcatAVLatent.execute(video, sound)[0]
                 segment = pass_sigmas(sigmas, start, steps, self.request["deno"].get("primary", False))
                 montage.emit("deno-pass", index=shot["index"], offset=start, steps=len(segment) - 1, width=width, height=height)
-                latent = self.sampler.sample(noise, guider, sampler, segment, latent)[1]
+                latent = sample_deno_pass(self, lipsync, noise, guider, sampler, segment, latent, shot, start)
                 start += steps
             if self.sage_patch is not None and self.sage_calls == sage_before:
                 raise RuntimeError("SageAttention did not run during H3 sampling.")

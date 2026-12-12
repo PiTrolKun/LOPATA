@@ -1,0 +1,102 @@
+using System.IO;
+using System.Text.RegularExpressions;
+
+namespace AIHub.Services.SongClip;
+
+/// <summary>Shot-local vocal cues for the writer. Lyric anchors mark starts only and cannot establish silence.</summary>
+internal sealed record SongClipVocalDirection(string Instruction, bool Instrumental = false)
+{
+    internal const string Rules = """
+        performerVisible describes who is in frame. A performer can be silent, even in the opening close-up.
+        Follow each vocalDirection over general performance wishes, the singer's role and adjacent shots.
+        During instrumental passages describe silent acting with gently closed lips, eyes, hands or movement.
+        Never direct singing, speech, mouthing or a lip close-up there. During actual vocals, keep a singing
+        performer's mouth visible and in focus. Respect sustained sounds across cuts. For a partial phrase
+        describe the change of action in order, without printing timecodes. Keep cutaways performer-free.
+        """;
+
+    private const string SilentAction = "Instrumental throughout. From the first frame to the last the performer listens in silence, lips gently closed and still. Expression comes through the eyes, posture and gestures.";
+    private const double Epsilon = .000001;
+    private static readonly SongClipVocalDirection Silent = new(SilentAction, true);
+    private static readonly SongClipVocalDirection Unknown = new(
+        "Vocal timing uncertain. Do not prescribe continuous singing. Follow only audible vocals, otherwise use silent acting.");
+    private static readonly SongClipVocalDirection Vocal = new(
+        "Vocal throughout. If the performer is singing on screen, follow the audible phrase including held notes.");
+
+    internal static SongClipVocalDirection For(SongClipLyricSource source, SongClipMontageSlot slot)
+    {
+        if (source.Timings.Length == 0) return Unknown;
+        var ranges = new List<(double Start, double End)>();
+        foreach (var cue in source.Timings)
+        {
+            if (cue.StartSeconds >= slot.EndSeconds - Epsilon) break;
+            // Start-only LRC does not establish when the voice stops.
+            if (cue.EndSeconds is not { } end)
+            {
+                if (cue.StartSeconds <= slot.StartSeconds + Epsilon || ranges.Count != 0) return Unknown;
+                var entry = Seconds(cue.StartSeconds - slot.StartSeconds);
+                return new($"First vocal cue at {entry}s into the shot. Lips gently closed until then. Follow the audible voice thereafter.");
+            }
+            if (end <= slot.StartSeconds + Epsilon) continue;
+            var start = Math.Max(0, cue.StartSeconds - slot.StartSeconds);
+            var stop = Math.Min(end, slot.EndSeconds) - slot.StartSeconds;
+            if (ranges.Count > 0 && start <= ranges[^1].End + Epsilon)
+                ranges[^1] = (ranges[^1].Start, Math.Max(stop, ranges[^1].End));
+            else ranges.Add((start, stop));
+        }
+        if (ranges.Count == 0) return Silent;
+        if (ranges.Count == 1 && ranges[0].Start <= Epsilon && ranges[0].End >= slot.DurationSeconds - Epsilon)
+            return Vocal;
+
+        var intervals = string.Join(", ", ranges.Select(r => $"{Seconds(r.Start)}-{Seconds(r.End)}s"));
+        return new($"Vocal only at {intervals} from the start of this shot. Follow the audible voice there. Lips gently closed outside these intervals.");
+    }
+
+    private static string Seconds(double value) => FormattableString.Invariant($"{value:0.###}");
+
+    // Ask the writer to restage a conflicting shot before accepting it. Never re-run this check
+    // when validating a saved script, a user's manual revision, or a suspended job.
+    internal string CheckDraft(int index, string prompt, bool retry)
+    {
+        if (!Instrumental || !Singing.IsMatch(prompt)) return prompt;
+        if (retry) return QuietAction(prompt);
+        var error = new InvalidDataException(SongClipMontageProtocol.InvalidReply);
+        error.Data[SongClipPlannerRecovery.RepairInstruction] =
+            $"Shot {index} is instrumental throughout. Replace vocal actions with silent acting, lips gently closed. Preserve the subject and setting.";
+        throw error;
+    }
+
+    // Narrow fallback for explicit English performance verbs. A singer's identity, playing an
+    // instrument, negative directions and a naturally closed mouth are all legitimate here.
+    private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    private const string Phrase = @"\s+(?:(?:a|the|her|his|their)\s+)?(?:(?:opening|closing|first|last|final|next)\s+)?(?:verse|chorus|lyrics|song|words|line|phrase|note)";
+    private static readonly Regex Singing = new(
+        @"(?<!\b(?:no|not|never|without|avoid|avoids|stops?|stopped|doesn't|don't|isn't|refrains from)\s)" +
+        @"\b(?:(?<verb>sing(?:s|ing)?|lip[- ]?sync(?:s|ing)?)(?!\s+birds?\b)(?:" + Phrase + @")?" +
+        @"|(?<verb>perform(?:s|ing)?|mouth(?:s|ing)?|articulat(?:e|es|ing)|deliver(?:s|ing)?)" + Phrase +
+        @"|(?<verb>lets?)" + Phrase + @"\s+trail off)\b(?<direct>\s+directly\b)?", Options, TimeSpan.FromMilliseconds(100));
+    private static readonly Regex LipFocus = new(
+        @"\b(?:mouth|lips)(?=\s+(?:(?:clearly |fully )?visible|centered|in (?:sharp )?focus)\b)" +
+        @"|(?<=\btowards? (?:her|his|their) )lips\b", Options, TimeSpan.FromMilliseconds(100));
+
+    private static string QuietAction(string prompt)
+    {
+        var text = Singing.Replace(prompt, match =>
+        {
+            var verb = match.Groups["verb"].Value;
+            var ending = verb.EndsWith("ing", StringComparison.OrdinalIgnoreCase) && !verb.Equals("sing", StringComparison.OrdinalIgnoreCase) ? "ing"
+                : verb.EndsWith("s", StringComparison.OrdinalIgnoreCase) ? "s" : "";
+            return match.Groups["direct"].Success ? $"look{ending} directly" : $"listen{ending} quietly";
+        });
+        return text == prompt ? text : LipFocus.Replace(text, "eyes");
+    }
+
+    // Derive the working copy from the final cut. A merge or a timing edit can change the vocal windows.
+    internal static SongClipMontageShot ForRender(SongClipLyricSource source, SongClipMontageShot shot)
+    {
+        if (!shot.PerformerVisible) return shot;
+        var direction = For(source, new(shot.Index, shot.StartSeconds, shot.StartSeconds + shot.DurationSeconds));
+        // Time windows guide planning only. H3 receives the source audio and natural stage directions.
+        return direction.Instrumental ? shot with { Prompt = SilentAction + " " + QuietAction(shot.Prompt) } : shot;
+    }
+}

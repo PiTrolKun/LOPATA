@@ -114,7 +114,9 @@ internal static class SongClipMontagePlanning
                 async (length, pass, guidance) => {
                     workingRange?.Invoke(offset + 1, length);
                     var expected = analysis.Slots.AsSpan(offset, length).ToArray();
-                    var system = SongClipMontageProtocol.System + (guidance is null ? "" : "\n" + guidance)
+                    var system = SongClipMontageProtocol.System
+                        + (SongClipModes.IsDeno(attempt) ? "\n" + SongClipVocalDirection.Rules : "")
+                        + (guidance is null ? "" : "\n" + guidance)
                         + (offset == 0 && length == 1 ? "\nWhen a performer reference is provided, the opening shot must show that performer." : "");
                     var response = await generate(system, SongClipMontageProtocol.Input(attempt, analysis, expected,
                         batches.FirstOrDefault()?.GlobalStyle, batches.SelectMany(batch => batch.Shots).TakeLast(2).ToArray(), story?.Anchor ?? "", reference.Roles),
@@ -124,7 +126,7 @@ internal static class SongClipMontagePlanning
                     return SongClipPlannerRecovery.PreserveValidPrefix(response.Text, "shots", length, (text, available) =>
                         Freeze(batches, SongClipMontageProtocol.Parse(text, attempt, analysis, expected[..available], response.Model,
                             reference.Roles, batches.LastOrDefault()?.Shots.LastOrDefault(), supplyTimedAnchors: true,
-                            repairTransitions: guidance is not null, englishPrompts: englishPrompts)), response.IsPartial);
+                            repairingReply: guidance is not null, englishPrompts: englishPrompts)), response.IsPartial);
                 }, report, token, plan => plan.Shots.Length);
             batches.Add(accepted);
             offset += count;

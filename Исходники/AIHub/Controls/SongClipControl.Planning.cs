@@ -27,13 +27,16 @@ public sealed partial class SongClipControl
         {
             var previous = JsonSerializer.Deserialize<SongClipAttempt>(File.ReadAllText(
                 _store.Resolve(_project.Id, "attempts/" + _project.PendingAttemptId + "/snapshot.json")));
+            var comparable = _project.Settings;
+            if (previous?.Settings.Deno?.LipSync == SongClipLipSync.Gentle && comparable.Deno is { LipSync: null } deno)
+                comparable = comparable with { Deno = deno with { LipSync = SongClipLipSync.Gentle } };
             if (previous is { ApprovedScript: null } && !SongClipVariantCatalog.IsRetired(previous)
                 && previous.Model == _project.Model
                 && previous.Song == _project.Song && previous.Reference == _project.Reference
                 && previous.Name == _project.Name && previous.Lyrics == _project.Lyrics
                 && previous.Timings == _project.Timings
                 && SongClipReferences.Same(previous.References, _project.References)
-                && previous.Settings with { Seed = _project.Settings.Seed } == _project.Settings)
+                && previous.Settings with { Seed = comparable.Seed } == comparable)
                 return previous;
         }
         // Canonicalize only new work. Old matching null-reference snapshots above
@@ -50,10 +53,13 @@ public sealed partial class SongClipControl
         _project.References = references; _project.Reference = references.FirstOrDefault()?.File ?? "";
         if (_project.Settings.Motion.Mode == SongClipModes.Montage && _project.Settings.Montage is null)
             _project.Settings = _project.Settings with { Montage = new SongClipMontageSettings() };
+        var settings = _project.Settings with { Seed = _project.Settings.Seed < 0
+            ? Random.Shared.NextInt64(0, int.MaxValue) : _project.Settings.Seed };
+        if (IsDeno && settings.Deno?.LipSync is null)
+            settings.Deno = (settings.Deno ?? new()) with { LipSync = SongClipLipSync.Gentle };
         var attempt = new SongClipAttempt(Guid.NewGuid().ToString("N"), _project.Id,
             _project.Song, _project.Reference, _project.Name, _project.Lyrics, _project.Timings,
-            _project.Settings with { Seed = _project.Settings.Seed < 0
-                ? Random.Shared.NextInt64(0, int.MaxValue) : _project.Settings.Seed }, _root, _connections)
+            settings, _root, _connections)
         {
             Model = _project.Model, PlanningVersion = 1, TimingVersion = 1,
             References = references.ToArray(),

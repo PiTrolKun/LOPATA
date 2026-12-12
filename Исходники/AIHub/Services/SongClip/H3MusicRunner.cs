@@ -193,22 +193,42 @@ internal static class H3MusicRunner
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException) { previewArguments = null; }
         }
         if (previewArguments is null) preview = null;
+        var launchArguments = previewArguments;
+        if (render && action is null && H3DenoMemory.IsRenderer(worker))
+            launchArguments = await H3DenoMemory.LaunchAsync(tools,
+                previewArguments ?? [Path.Combine(tools, script), request], token);
         try
         {
             await RunWorkerOnceAsync(python, request, job, progress, token, montage, analyze, verify, worker, action,
-                previewArguments, preview, preferOffload: false);
+                launchArguments, preview, preferOffload: false);
         }
         catch (WorkerFailure failure) when (render && failure.CanRetry)
         {
             token.ThrowIfCancellationRequested();
             progress(0, "SongClip.RenderRetrying");
-            await RunWorkerOnceAsync(python, request, job, progress, token, montage, analyze, verify, worker, action, previewArguments, preview,
-                preferOffload: failure.PreferOffload);
+            try
+            {
+                await RunWorkerOnceAsync(python, request, job, progress, token, montage, analyze, verify, worker, action,
+                    launchArguments, preview, preferOffload: failure.PreferOffload);
+            }
+            catch (WorkerFailure retry) when (retry.CudaOutOfMemory)
+            {
+                throw new IOException("SongClip.CudaOutOfMemoryError", retry);
+            }
         }
+    }
+
+    internal static void RequireWorkerResult(string job, string? worker, bool analyze)
+    {
+        if (worker is not null && !H3DenoMemory.IsRenderer(worker)) return;
+        if (!File.Exists(Path.Combine(job, analyze ? "montage-analysis.json" : "worker-result.json")))
+            throw new InvalidDataException("H3 music worker did not commit its result.");
     }
 
     private sealed class WorkerFailure(int code, string? kind, bool started, string? workerError, string detail) : IOException(detail)
     {
+        internal bool CudaOutOfMemory => kind == "OutOfMemoryError"
+            && workerError?.Contains("CUDA out of memory", StringComparison.OrdinalIgnoreCase) == true;
         internal bool PreferOffload => kind == "OutOfMemoryError"
             || started && kind == "AcceleratorError" && workerError?.StartsWith("CUDA error: unknown error", StringComparison.Ordinal) == true;
 
@@ -217,7 +237,7 @@ internal static class H3MusicRunner
 
     private static async Task RunWorkerOnceAsync(string python, string request, string job,
         Action<double, string> progress, CancellationToken token, bool montage, bool analyze, bool verify, string? worker, string? action,
-        string[]? previewArguments, Action<SongClipPreviewFrame>? preview, bool preferOffload)
+        string[]? launchArguments, Action<SongClipPreviewFrame>? preview, bool preferOffload)
     {
         token.ThrowIfCancellationRequested();
         var info = new ProcessStartInfo(python)
@@ -226,19 +246,17 @@ internal static class H3MusicRunner
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
         var script = Path.Combine(AppContext.BaseDirectory, "Tools", worker ?? (montage ? "song_clip_montage.py" : "song_clip_motion.py"));
-        var usesH3Runtime = worker is null or SongClipDeno.Worker or SongClipDeno.AcceleratedWorker or SongClipDeno.TurboWorker
-            or SongClipDeno.SceneTurboWorker or SongClipDenoCodecOpsd.Worker or "song_clip_geek.py";
+        var usesH3Runtime = worker is null or "song_clip_geek.py" || H3DenoMemory.IsRenderer(worker);
         string[] arguments = action is not null ? [script, action, request] : analyze ? [script, "--analyze", request]
             : verify ? [script, "--verify", request] : [script, request];
-        ManagedPythonLaunch.ScriptArguments(info, previewArguments ?? arguments,
+        ManagedPythonLaunch.ScriptArguments(info, launchArguments ?? arguments,
             extendedImportRoot: usesH3Runtime ? VideoH3Runtime.RuntimeRoot : null);
         info.Environment["LOPATA_H3_RETRY_OFFLOAD"] = preferOffload ? "1" : "0";
         var geek = worker == "song_clip_geek.py";
         var glitch = worker == "song_clip_glitch.py";
         if (geek)
             info.Environment["LOPATA_GEEK_PROGRAM_VERSION"] = ApplicationBuildVersion.Value;
-        var label = geek ? "SongClip.Geekatplay" : glitch ? "SongClip.Glitchframe" : worker is SongClipDeno.Worker or SongClipDeno.AcceleratedWorker or SongClipDeno.TurboWorker
-            or SongClipDeno.SceneTurboWorker or SongClipDenoCodecOpsd.Worker or SongClipDeno.FinishWorker
+        var label = geek ? "SongClip.Geekatplay" : glitch ? "SongClip.Glitchframe" : H3DenoMemory.IsRenderer(worker) || worker == SongClipDeno.FinishWorker
             ? "SongClip.Deno" : montage ? "SongClip.H3Montage" : "SongClip.H3Motion";
         using var process = await ApplicationInspector.StartWorkerAsync(info, label, token,
             backend: "python", inspect: !verify && !analyze);
@@ -268,10 +286,9 @@ internal static class H3MusicRunner
                 diagnostics.AppendLine(line); if (diagnostics.Length > 20000) diagnostics.Remove(0, 12000);
             }
         });
-        string? workerError = null;
+        var trace = new H3WorkerTrace();
         try
         {
-            string? failureType = null;
             var started = false;
             var log = true;
             while (await process.StandardOutput.ReadLineAsync() is { } line)
@@ -292,11 +309,7 @@ internal static class H3MusicRunner
                     ? eventKind.GetString() : null;
                 if (glitch && kind is null) { progress(0, line); continue; }
                 started |= kind is "stage" or "chunk-start" or "card-start" or "background" or "render";
-                if (kind == "error")
-                {
-                    workerError = value.TryGetProperty("message", out var detail) ? detail.GetString() : null;
-                    failureType = value.TryGetProperty("type", out var category) ? category.GetString() : null;
-                }
+                trace.Observe(kind, value);
                 var fraction = value.TryGetProperty("fraction", out var f) ? f.GetDouble() : 0;
                 if (!double.IsFinite(fraction)) throw new InvalidDataException("Invalid H3 music progress.");
                 if (worker is (SongClipDeno.TurboWorker or SongClipDenoCodecOpsd.Worker) && kind is ("chunk-start" or "cached"))
@@ -313,8 +326,13 @@ internal static class H3MusicRunner
                 progress(Math.Clamp(fraction, 0, .98), glitch ? value.GetProperty("message").GetString() ?? "" : value.GetRawText());
             }
             await process.WaitForExitAsync(CancellationToken.None); await stderr; token.ThrowIfCancellationRequested();
-            if (process.ExitCode != 0)
+            if (trace.ErrorType is not null || process.ExitCode != 0)
             {
+                var failureType = trace.ErrorType;
+                var workerError = trace.ErrorMessage;
+                var exit = trace.Failure(process.Id, process.ExitCode, preferOffload);
+                await AppendDiagnosticAsync("progress.jsonl", "@motion " + exit);
+                VideoFailureReport.Record(exit);
                 if (failureType == "DiskSpaceError")
                 {
                     var error = new IOException("SongClip.MuxDiskSpace");
@@ -322,18 +340,19 @@ internal static class H3MusicRunner
                     throw error;
                 }
                 if (workerError is "SongClip.DenoGpuRequired" or "SongClip.DenoAccelerateUnavailable") throw new IOException(workerError);
-                var detail = $"{label} (0x{process.ExitCode:X8}) {workerError ?? diagnostics.ToString()}".TrimEnd();
-                if (process.ExitCode == VideoGenerationWorkerCrashException.AccessViolation && VideoGenerationWorkerCrashException.UsesDurableRetry)
+                var detail = $"{label} (0x{process.ExitCode:X8}) {failureType} {workerError ?? diagnostics.ToString()}".TrimEnd();
+                if (failureType is null && process.ExitCode == VideoGenerationWorkerCrashException.AccessViolation && VideoGenerationWorkerCrashException.UsesDurableRetry)
                     throw new VideoGenerationWorkerCrashException(detail);
                 throw new WorkerFailure(process.ExitCode, failureType, started, workerError, detail);
             }
-            if (worker is null && !File.Exists(Path.Combine(job, analyze ? "montage-analysis.json" : "worker-result.json"))) throw new InvalidDataException("H3 music worker did not commit its result.");
+            RequireWorkerResult(job, worker, analyze);
             ApplicationInspector.WorkerFinished(process);
         }
         catch (Exception error)
         {
             await ApplicationInspector.WorkerFailedAsync(process, error, token,
-                stderr.IsCompletedSuccessfully ? workerError + Environment.NewLine + diagnostics : workerError);
+                stderr.IsCompletedSuccessfully ? trace.ErrorMessage + Environment.NewLine + diagnostics : trace.ErrorMessage,
+                confirmed: error is WorkerFailure { CudaOutOfMemory: true } ? Lopata.Inspector.InspectorOutcome.OutOfVideoMemory : null);
             throw;
         }
         finally

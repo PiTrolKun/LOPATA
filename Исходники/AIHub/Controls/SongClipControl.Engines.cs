@@ -55,9 +55,12 @@ public sealed partial class SongClipControl
     private FrameworkElement BuildDenoOptions()
     {
         var host = new DockPanel();
+        var right = new StackPanel { HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
         _denoQuality = new(key => _l(key), "SongClip.DenoQuality", ChangeDenoQuality);
-        DockPanel.SetDock(_denoQuality, Dock.Right);
-        host.Children.Add(_denoQuality);
+        right.Children.Add(_denoQuality);
+        right.Children.Add(BuildDenoLipSync());
+        DockPanel.SetDock(right, Dock.Right);
+        host.Children.Add(right);
         var row = new WrapPanel();
         foreach (var (option, id) in new[] { (_denoAccelerate, "DenoAccelerate"), (_denoTurbo, "DenoTurbo") })
         {
@@ -162,6 +165,7 @@ public sealed partial class SongClipControl
             quality.Visibility = IsDeno ? Visibility.Visible : Visibility.Collapsed;
             quality.Refresh(_project.Settings.Deno?.Quality ?? DenoQuality.None);
         }
+        RefreshDenoLipSync();
         RefreshModePresentation();
         var hint = _l(ReferenceHintKey);
         if (_referenceHeading is not null)
@@ -244,6 +248,8 @@ public sealed partial class SongClipControl
                     : Format("MotionCached", Number("index"), Number("total")),
                 "complete" => _l("SongClip.MotionVerify"),
                 "deno-pass" => Format("DenoPass", Number("index"), Number("width"), Number("height"), Number("steps")),
+                "deno-lip-sync" => Format("LipSyncApplied", Number("index"),
+                    _l("SongClip.LipSync." + Text("mode")), Number("step")),
                 "deno-scene-acceleration" => Format("DenoSceneRoute", Number("index"),
                     _l(value.TryGetProperty("turbo", out var turbo) && turbo.ValueKind == JsonValueKind.True
                         ? "SongClip.SceneTurbo" : "SongClip.DenoSceneAccelerated"),
@@ -252,6 +258,8 @@ public sealed partial class SongClipControl
                 "deno-accelerated" when Number("calls") > 0 => Format("DenoAcceleratedShot", Number("index")),
                 "deno-finish-progress" => Format("DenoFinishProgress", Number("index"), Number("total")),
                 "deno-finish-complete" => _l("SongClip.Finalizing"),
+                "error" when Text("type") == "OutOfMemoryError" && Text("message").Contains("CUDA out of memory", StringComparison.OrdinalIgnoreCase)
+                    => _l("SongClip.CudaMemoryLow"),
                 "error" => value.TryGetProperty("message", out var error) ? error.GetString() ?? message : message,
                 "stage" => value.TryGetProperty("stage", out var stage) ? stage.GetString() switch
                 {
@@ -268,6 +276,8 @@ public sealed partial class SongClipControl
                     "montage-analysis" => _l("SongClip.MontageAnalysis"),
                     "montage-assembly" => _l("SongClip.MontageAssembly"),
                     "deno-finish" => _l("SongClip.DenoFinishing"),
+                    "deno-int8-blocks" => _l("SongClip.DenoMemoryBlocks"),
+                    "retry-offload" => _l("SongClip.RetryOffload"),
                     "deno-acceleration" => _l("SongClip.DenoAccelerationPreparing"),
                     "deno-attention" => value.TryGetProperty("message", out var attention) ? attention.GetString() ?? SongClipDeno.Title : SongClipDeno.Title,
                     _ => _l("SongClip.Preparing")

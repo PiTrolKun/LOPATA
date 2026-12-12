@@ -46,6 +46,7 @@ public sealed partial class SongClipControl
         _model.IsEnabled = !_busy && own is null;
         _denoTurbo.IsEnabled = !_busy && own is null;
         if (_denoQuality is not null) _denoQuality.IsEnabled = _denoTurbo.IsEnabled;
+        _denoLipSync.IsEnabled = IsDeno && _denoTurbo.IsEnabled;
         _denoAccelerate.IsEnabled = _denoTurbo.IsEnabled && _denoTurbo.IsChecked != true;
         // A parked operation resumes its immutable input, rather than the draft.
         // Keep its visible H3 contract fixed until it is finished or stopped.

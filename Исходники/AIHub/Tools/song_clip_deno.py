@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import song_clip_montage as montage
+from song_clip_deno_lipsync import DenoLipSync
 from song_clip_motion import load_package
 
 
@@ -85,11 +86,14 @@ class DenoMontage(montage.NativeMontage):
                 ref_images={f"ref_image_{index}": image for index, image in enumerate(images)},
                 ref_audios={"ref_audio_0": audio},
             ))
+            lipsync = DenoLipSync.for_shot(self.request, shot, audio, latent, self.audio_vae, turbo=False)
             self.clip = None
             self.memory.unload_all_models()
             gc.collect()
             self.memory.soft_empty_cache()
             self.model = self.shift.execute(self.nodes.UNETLoader().load_unet(self.request["model"], "default")[0], 12.0, 3.0)[0]
+            if lipsync is not None:
+                self.model = lipsync.attach(self.model)
             before = self.sage_calls
             if self.sage_patch is not None:
                 self.model = self.sage_patch.patch(self.model, SAGE_KERNEL, False)[0]
@@ -111,11 +115,20 @@ class DenoMontage(montage.NativeMontage):
                     latent = LTXVConcatAVLatent.execute(video, sound)[0]
                 segment = pass_sigmas(sigmas, start, steps, self.request["deno"].get("primary", False))
                 montage.emit("deno-pass", index=shot["index"], offset=start, steps=len(segment) - 1, width=width, height=height)
-                latent = self.sampler.sample(noise, guider, sampler, segment, latent)[1]
+                latent = sample_deno_pass(self, lipsync, noise, guider, sampler, segment, latent, shot, start)
                 start += steps
             if self.sage_patch is not None and self.sage_calls == before:
                 raise RuntimeError("SageAttention did not run during H3 sampling.")
             return self.tensors(latent)["video"]
+
+
+def sample_deno_pass(worker, lipsync, noise, guider, sampler, segment, latent, shot, offset):
+    if lipsync is None:
+        return worker.sampler.sample(noise, guider, sampler, segment, latent)[1]
+    result = lipsync.sample(worker.sampler, noise, guider, sampler, segment, latent, first_pass=offset == 0)
+    if offset == 0:
+        montage.emit("deno-lip-sync", index=shot["index"], mode=lipsync.mode, step=lipsync.step)
+    return result
 
 
 if __name__ == "__main__":

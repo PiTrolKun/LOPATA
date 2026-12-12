@@ -113,7 +113,8 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
                     Width = Width, Height = Height, Fps = Fps,
                     Prompt = "Create a vertical music video for this excerpt. Cut to the rhythm. Each supplied image represents the named song performer.",
                     Motion = new() { Mode = SongClipDeno.Mode },
-                    Deno = new(Width, Height) { Accelerate = true, Turbo = profile.Turbo, Quality = draft.DenoQuality }
+                    Deno = new(Width, Height) { Accelerate = true, Turbo = profile.Turbo, Quality = draft.DenoQuality,
+                        LipSync = SongClipLipSync.Gentle }
                 }, modelsRoot, connections)
             { Model = H3MusicRunner.ModelId, PlanningVersion = SongClipVisualProtocol.Version,
                 TimingVersion = 1, ConfirmedTiming = confirmed, References = [.. owned], MaintenanceComfy = profile.MaintenanceComfy };

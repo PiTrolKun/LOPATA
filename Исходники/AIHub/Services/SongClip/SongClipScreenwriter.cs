@@ -224,17 +224,20 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         var target = plan.Shots[offset];
         var source = Lyrics;
         var slot = new SongClipMontageSlot(index, target.StartSeconds, target.StartSeconds + target.DurationSeconds);
+        var direction = SongClipVocalDirection.For(source, slot);
         var relevantLyrics = SongClipSceneTiming.Lines(source, slot).Concat(target.LyricAnchors).Distinct().ToArray();
         string Context(bool full) => JsonSerializer.Serialize(new
         {
-            target, wishes, plan.GlobalStyle, plan.ReferenceRoles, lyrics = full ? source.Lines : relevantLyrics,
+            target, wishes, vocalDirection = direction.Instruction, plan.GlobalStyle, plan.ReferenceRoles,
+            lyrics = full ? source.Lines : relevantLyrics,
             context = full ? plan.Shots : plan.Shots.Where(shot => Math.Abs(shot.Index - index) == 1).ToArray()
         });
         const int replyBudget = 1600;
+        var system = EditSystem + "\n" + SongClipVocalDirection.Rules;
         VideoStructuredAnswer answer;
-        try { answer = await model.GenerateAsync(EditSystem, Context(true), EditSchema, replyBudget, token, reasoning); }
+        try { answer = await model.GenerateAsync(system, Context(true), EditSchema, replyBudget, token, reasoning); }
         catch (VideoStructuredContextException)
-        { answer = await model.GenerateAsync(EditSystem, Context(false), EditSchema, replyBudget, token, reasoning); }
+        { answer = await model.GenerateAsync(system, Context(false), EditSchema, replyBudget, token, reasoning); }
         using var json = JsonDocument.Parse(answer.Text);
         var value = json.RootElement;
         if (answer.IsPartial || value.ValueKind != JsonValueKind.Object || value.EnumerateObject().Count() != 2
@@ -242,6 +245,7 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
             || !value.TryGetProperty("prompt", out var prompt) || prompt.ValueKind != JsonValueKind.String)
             throw new InvalidDataException(SongClipMontageProtocol.InvalidReply);
         var text = prompt.GetString()!.Trim();
+        if (target.PerformerVisible) text = direction.CheckDraft(index, text, retry: true);
         SongClipMontageProtocol.ValidateEditedShot(target with { Prompt = text }, plan.ReferenceRoles);
         SongClipScreenwriterTranslation.RequireEnglish(text);
         return new(text, answer.Model);

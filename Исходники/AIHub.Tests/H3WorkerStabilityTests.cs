@@ -1,0 +1,167 @@
+using System.IO;
+using System.Text.Json;
+using AIHub.Models;
+using AIHub.Services;
+using AIHub.Services.SongClip;
+
+namespace AIHub.Tests;
+
+[TestClass, DoNotParallelize]
+public sealed class H3WorkerStabilityTests
+{
+    [TestMethod, TestCategory("InstalledRuntime")]
+    [DataRow(0)]
+    [DataRow(1)]
+    public async Task OutOfMemoryRestartsOnlyTheWorkerWithOffload(int exitCode)
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var messages = new List<string>();
+        await Run(Python(), files, "recover", messages.Add, exitCode);
+        Assert.AreEqual(1, messages.Count(message => message == "SongClip.RenderRetrying"));
+        Assert.AreEqual("01", File.ReadAllText(files.File("calls")));
+        Assert.AreEqual("done", File.ReadAllText(files.File("worker-result.json")));
+        var line = File.ReadLines(files.File("progress.jsonl")).Single(l => l.Contains("worker-failure", StringComparison.Ordinal));
+        using var entry = JsonDocument.Parse(line["@motion ".Length..]);
+        var failure = entry.RootElement;
+        Assert.AreEqual(exitCode, failure.GetProperty("exitCode").GetInt32());
+        Assert.AreEqual(exitCode == 0 ? 8 : 20, failure.GetProperty("scene").GetInt32());
+        Assert.AreEqual(12, failure.GetProperty("offset").GetInt32());
+        Assert.AreEqual(1, failure.GetProperty("step").GetInt32());
+        Assert.AreEqual(3, failure.GetProperty("steps").GetInt32());
+        Assert.AreEqual("OutOfMemoryError", failure.GetProperty("failureType").GetString());
+    }
+
+    [TestMethod, TestCategory("InstalledRuntime")]
+    public async Task RepeatedOutOfMemoryFailsEvenWithAnOldReceiptAndZeroExit()
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        File.WriteAllText(files.File("worker-result.json"), "old");
+        var python = Python();
+        var error = await Assert.ThrowsAsync<IOException>(() => Run(python, files, "oom"));
+        Assert.AreEqual("SongClip.CudaOutOfMemoryError", error.Message);
+        StringAssert.Contains(error.InnerException!.Message, "CUDA out of memory.");
+        Assert.AreEqual("01", File.ReadAllText(files.File("calls")));
+        Assert.AreEqual("old", File.ReadAllText(files.File("worker-result.json")));
+    }
+
+    [TestMethod, TestCategory("InstalledRuntime")]
+    [DataRow("verify")]
+    [DataRow("analyze")]
+    [DataRow("finish")]
+    [DataRow("other")]
+    [DataRow("empty")]
+    public async Task NonRenderingOrUnclassifiedErrorDoesNotRetry(string mode)
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var python = Python();
+        await Assert.ThrowsAsync<IOException>(() => Run(python, files, mode));
+        Assert.AreEqual("0", File.ReadAllText(files.File("calls")));
+    }
+
+    [TestMethod, TestCategory("InstalledRuntime")]
+    public async Task CancellationBetweenFailureAndRetryPreventsAnotherProcess()
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        using var cancel = new CancellationTokenSource();
+        var python = Python();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Run(python, files, "oom", message =>
+        {
+            if (message == "SongClip.RenderRetrying") cancel.Cancel();
+        }, token: cancel.Token));
+        Assert.AreEqual("0", File.ReadAllText(files.File("calls")));
+    }
+
+    [TestMethod]
+    [DataRow((string?)null)]
+    [DataRow(SongClipDeno.Worker)]
+    [DataRow(SongClipDeno.AcceleratedWorker)]
+    [DataRow(SongClipDeno.TurboWorker)]
+    [DataRow(SongClipDeno.SceneTurboWorker)]
+    [DataRow(SongClipDenoCodecOpsd.Worker)]
+    public void SuccessfulRenderRequiresItsOwnReceipt(string? worker)
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        File.WriteAllText(files.File("montage-analysis.json"), "{}");
+        Assert.Throws<InvalidDataException>(() => H3MusicRunner.RequireWorkerResult(files.Root, worker, false));
+        File.WriteAllText(files.File("worker-result.json"), "{}");
+        H3MusicRunner.RequireWorkerResult(files.Root, worker, false);
+    }
+
+    [TestMethod]
+    public void AnalysisRequiresItsOwnReceipt()
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        File.WriteAllText(files.File("worker-result.json"), "{}");
+        Assert.Throws<InvalidDataException>(() => H3MusicRunner.RequireWorkerResult(files.Root, null, true));
+        File.WriteAllText(files.File("montage-analysis.json"), "{}");
+        H3MusicRunner.RequireWorkerResult(files.Root, null, true);
+    }
+
+    [TestMethod, TestCategory("InstalledRuntime")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ShippedLauncherReachesRealDenoValidationBeforeAnyGpuWork(bool preview)
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        using var policy = ComponentAudit.UseTestStore(files.File("audit"), true);
+        using var storage = ManagedWorkStorage.Use(new(files.Root, () => new()));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var request = files.File("проба H3.json");
+        File.WriteAllText(request, "{}");
+        var python = Python();
+        var error = await Assert.ThrowsAsync<IOException>(() => H3MusicRunner.RunWorkerAsync(
+            python, request, files.Root, (_, _) => { }, deadline.Token,
+            montage: true, worker: SongClipDeno.Worker, preview: preview ? _ => { } : null));
+        StringAssert.Contains(error.Message, "montage mode or audited source revision");
+        var trace = File.ReadAllText(files.File("stderr.log"));
+        StringAssert.Contains(trace, preview ? "song_clip_deno_preview.py" : SongClipDeno.Worker);
+    }
+
+    private static string Python()
+    {
+        var manager = new ComponentManager();
+        var python = new[] { HardwareRuntimeCatalog.PythonCpuId, HardwareRuntimeCatalog.PythonCudaId,
+                HardwareRuntimeCatalog.PythonCuda128Id, HardwareRuntimeCatalog.PythonXpuId, HardwareRuntimeCatalog.PythonRocmId }
+            .Select(ComponentCatalog.Find).OfType<ComponentCatalogEntry>()
+            .Select(component => Path.Combine(manager.GetInstallDirectory(component), "python.exe"))
+            .FirstOrDefault(File.Exists);
+        if (python is null) Assert.Inconclusive("Requires any installed LOPATA Python runtime.");
+        return python;
+    }
+
+    // Keep the real process launch, stdout protocol and retry boundary. No H3 import or GPU access.
+    private static async Task Run(string python, VideoPreparationTests.TestFiles files, string mode, Action<string>? report = null,
+        int exitCode = 0, CancellationToken token = default)
+    {
+        using var storage = ManagedWorkStorage.Use(new(files.Root, () => new()));
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        var worker = files.File("stub.py");
+        File.WriteAllText(worker, """
+            import os, sys
+            from pathlib import Path
+            directory = Path(__file__).parent
+            mode, code = sys.argv[-1].split(':')
+            offload = os.environ['LOPATA_H3_RETRY_OFFLOAD']
+            with (directory / 'calls').open('a') as log:
+                log.write(offload)
+            scene = 8 if code == '0' else 20
+            print('@motion {"kind":"chunk-start","index":%d}' % scene)
+            print('@motion {"kind":"deno-pass","index":%d,"offset":12,"steps":3,"width":1024,"height":576}' % scene)
+            print('@motion {"kind":"progress","index":%d,"total":48,"step":1,"steps":3}' % scene)
+            if mode == 'recover' and offload == '1':
+                (directory / 'worker-result.json').write_text('done')
+                sys.exit(0)
+            if mode == 'other':
+                print('@motion {"kind":"error","type":"ValueError","message":"Bad request"}')
+            elif mode == 'empty':
+                print('@motion {"kind":"error"}')
+            else:
+                print('@motion {"kind":"error","type":"OutOfMemoryError","message":"CUDA out of memory."}')
+            sys.exit(int(code))
+            """);
+        await H3MusicRunner.RunWorkerAsync(python, $"{mode}:{exitCode}", files.Root, (_, message) => report?.Invoke(message),
+            deadline.Token, montage: true, analyze: mode == "analyze", verify: mode == "verify", worker: worker,
+            action: mode == "finish" ? "--finish" : null);
+    }
+}
