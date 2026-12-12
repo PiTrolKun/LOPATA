@@ -17,8 +17,15 @@ internal static partial class AgentProjects
     internal const string DenoOperation = "deno";
     internal const string AcceleratedDenoOperation = "deno-accelerated";
     internal const string TurboDenoOperation = "deno-turbo";
-    private static DenoQuality QualityOptions(bool primary, bool kandinsky) =>
-        (primary ? DenoQuality.Primary : DenoQuality.None) | (kandinsky ? DenoQuality.Kandinsky : DenoQuality.None);
+    private const string TurboDescription = "Enables SOL with 8 + 3 steps. First-pass refinement adds one step. Fast motion may look worse.";
+    private static DenoQuality QualityOptions(bool primary, bool kandinsky, bool motion, bool background, bool denseFinish, bool lightDetail)
+    {
+        if (lightDetail && background)
+            throw new InvalidDataException("Select either light performer detail or background detail.");
+        return (primary ? DenoQuality.Primary : DenoQuality.None) | (kandinsky ? DenoQuality.Kandinsky : DenoQuality.None)
+            | (motion ? DenoQuality.Motion : DenoQuality.None) | (background ? DenoQuality.Background : DenoQuality.None)
+            | (denseFinish ? DenoQuality.DenseFinish : DenoQuality.None) | (lightDetail ? DenoQuality.LightDetail : DenoQuality.None);
+    }
     internal static readonly IReadOnlyDictionary<string, ShortsGenerationProfile> ShortsOperations =
         new Dictionary<string, ShortsGenerationProfile>(StringComparer.Ordinal)
         {
@@ -48,12 +55,17 @@ internal static partial class AgentProjects
         public bool Turbo { get; init; }
         public bool Primary { get; init; }
         public bool Kandinsky { get; init; }
+        public bool Motion { get; init; }
+        public bool Background { get; init; }
+        public bool DenseFinish { get; init; }
 
-        internal virtual SongClipDenoSettings Resolve()
+        internal virtual SongClipDenoSettings Resolve() => ResolveQuality(false);
+
+        protected SongClipDenoSettings ResolveQuality(bool lightDetail)
         {
             if (!Orientations.Contains(Orientation) || !DenoResolutions.Contains(Resolution))
                 throw new InvalidDataException("deno requires a supported resolution and orientation. Read project_instructions.");
-            var quality = QualityOptions(Primary, Kandinsky);
+            var quality = QualityOptions(Primary, Kandinsky, Motion, Background, DenseFinish, lightDetail);
             return SongClipDeno.Sizes.Single(size => Math.Min(size.Width, size.Height) == (quality == DenoQuality.None ? Resolution : 2160)
                 && (size.Width < size.Height) == (Orientation == "portrait")) with { Accelerate = Accelerate, Turbo = Turbo, Quality = quality };
         }
@@ -63,6 +75,7 @@ internal static partial class AgentProjects
     {
         public bool SituationalTurbo { get; init; }
         public string? LipSync { get; init; }
+        public bool LightDetail { get; init; }
 
         internal override SongClipDenoSettings Resolve()
         {
@@ -76,7 +89,7 @@ internal static partial class AgentProjects
                 "maximum" => SongClipLipSync.Maximum,
                 _ => throw new InvalidDataException("deno.lipSync must be gentle, enhanced or maximum.")
             };
-            return base.Resolve() with { SituationalTurbo = SituationalTurbo, LipSync = lipSync };
+            return ResolveQuality(LightDetail) with { SituationalTurbo = SituationalTurbo, LipSync = lipSync };
         }
     }
 
@@ -106,8 +119,9 @@ internal static partial class AgentProjects
                 Choices(properties["variant"]!, [Standard, DenoOperation], allowNull: true);
                 properties["fromSong"]!["description"] = "The user selects source audio in LOPATA. Song shorts use Deno with acceleration.";
                 properties["accelerate"]!["description"] = "For Deno. The default is on for song shorts and off for a description.";
-                properties["turbo"]!["description"] = "For Deno. Enables SOL and 12 refinement steps. Fast motion may look worse.";
-                DescribeQuality(properties["denoPrimary"]!, properties["denoKandinsky"]!);
+                properties["turbo"]!["description"] = "For Deno. " + TurboDescription;
+                DescribeQuality(properties["denoPrimary"]!, properties["denoKandinsky"]!, properties["denoMotion"]!,
+                    properties["denoBackground"]!, properties["denoDenseFinish"]!, properties["denoLightDetail"]!);
                 break;
             case ScenarioNavigationCatalog.VideoGeneration:
                 Choices(properties["model"]!, VideoGeneratorPlan.AvailableCandidates.Select(c => c.Id), allowNull: true);
@@ -158,13 +172,27 @@ internal static partial class AgentProjects
             Numbers(nested["resolution"]!, DenoResolutions);
             Choices(nested["orientation"]!, Orientations);
             nested["accelerate"]!["description"] = "Optional speed-up. Lip movement may shift by one or two frames.";
-            nested["turbo"]!["description"] = "Enables SOL and 12 refinement steps. Fast motion may look worse. The accelerate field is the preference used when turbo is off.";
-            DescribeQuality(nested["primary"]!, nested["kandinsky"]!);
+            nested["turbo"]!["description"] = TurboDescription + " The accelerate field is the preference used when turbo is off.";
+            DescribeQuality(nested["primary"]!, nested["kandinsky"]!, nested["motion"]!,
+                nested["background"]!, nested["denseFinish"]!, nested["lightDetail"]);
         }
-        static void DescribeQuality(JsonNode primary, JsonNode kandinsky)
+        static void DescribeQuality(JsonNode primary, JsonNode kandinsky, JsonNode motion,
+            JsonNode background, JsonNode denseFinish, JsonNode? lightDetail)
         {
             primary["description"] = "Deno only. Adds one first-pass H3 step and sets the output to 4K. May roughly double generation time.";
             kandinsky["description"] = "Deno only. Runs Kandinsky before RTX finishing and sets the output to 4K. The finishing stage checks intermediate FFV1 files and can automatically recover them from verified data. Can be combined with first-pass refinement.";
+            motion["default"] = false;
+            motion["description"] = "Experimental Deno motion restoration. Sets 4K without enabling acceleration. In SOL shots including Turbo, clear background sliding can trigger one retry without SOL. Only measured improvements are kept. Test time on an RTX 4090 rose 7.14% over three shots and 24% for the retried shot.";
+            background["default"] = false;
+            background["description"] = "Experimental Deno background detail. Sets 4K without enabling acceleration. Increases resolution on all passes for standard SOL shots only. More GPU memory, possible composition changes. Test time on an RTX 4090 rose 68–71%." +
+                (lightDetail is null ? "" : " Incompatible with light performer detail.");
+            denseFinish["default"] = false;
+            denseFinish["description"] = "Experimental Deno final pass without SOL. Sets 4K without enabling acceleration. Standard SOL shots only. Skips the motion retry on these shots. Slowdown varies by shot and has yet to be measured separately.";
+            if (lightDetail is not null)
+            {
+                lightDetail["default"] = false;
+                lightDetail["description"] = "Experimental Deno performer detail for song clips and shorts from songs only. Sets 4K without enabling acceleration. Increases final resolution only for standard SOL shots with a performer. Test time on an RTX 4090 rose 6%. Incompatible with background detail.";
+            }
         }
     }
 }

@@ -48,6 +48,7 @@ public sealed class AboutWindow : Window
             Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0, 119, 255))
         };
         AddIconLink("About.VkCommunity", vkIcon, "https://vk.ru/lopata_ai_localhub");
+        AddIconLink("About.TelegramGroup", CommunityLinks.TelegramIcon(), CommunityLinks.Telegram);
         // YouTube geometry from the same Simple Icons revision (CC0).
         var youtubeIcon = new Canvas { Width = 24, Height = 24 };
         youtubeIcon.Children.Add(new System.Windows.Shapes.Path

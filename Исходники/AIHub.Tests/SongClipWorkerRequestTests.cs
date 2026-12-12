@@ -96,6 +96,37 @@ public sealed class SongClipWorkerRequestTests
         Assert.IsTrue(request["deno"]!["primary"]!.GetValue<bool>());
         Assert.AreEqual(request["width"]!.GetValue<int>(), request["outputWidth"]!.GetValue<int>());
         Assert.AreEqual(request["height"]!.GetValue<int>(), request["outputHeight"]!.GetValue<int>());
+
+        settings.Deno = settings.Deno with { Quality = DenoQuality.None, LipSync = SongClipLipSync.Gentle };
+        var old = H3MontageRunner.Request(attempt, store, files.Root, montage, deno);
+        Assert.AreEqual("73C27E88BB701AF986BD9C6C5F56D19DB9F360DA8C75466614A7E8424F513BE3",
+            old["pins"]!["lopata-deno-adapter"]!.GetValue<string>());
+        Assert.AreEqual(turbo ? 12 : 30, old["steps"]!.GetValue<int>());
+        var fresh = SongClipDeno.ForNewAttempt(attempt, managed: false);
+        Assert.AreEqual(1, fresh.DenoRevision);
+        var current = H3MontageRunner.Request(fresh, store, files.Root, montage, deno);
+        Assert.AreEqual(turbo ? 11 : 30, current["steps"]!.GetValue<int>());
+        Assert.IsNull(current["pins"]!["lopata-deno-options"]);
+        Assert.AreNotEqual(old["pins"]!["lopata-deno-adapter"]!.GetValue<string>(),
+            current["pins"]!["lopata-deno-adapter"]!.GetValue<string>());
+
+        settings.Deno = settings.Deno with { Quality = DenoQuality.Motion | DenoQuality.Background | DenoQuality.DenseFinish };
+        var detailed = H3MontageRunner.Request(fresh, store, files.Root, montage, deno);
+        foreach (var flag in new[] { "motion", "background", "denseFinish" })
+            Assert.IsTrue(detailed["deno"]![flag]!.GetValue<bool>());
+        Assert.IsNull(detailed["deno"]!["lightDetail"]);
+        Assert.IsNotNull(detailed["pins"]!["lopata-deno-options"]);
+        Assert.AreEqual(64, detailed["pins"]!["lopata-deno_motion.py"]!.GetValue<string>().Length);
+        Assert.AreEqual(64, detailed["pins"]!["lopata-deno_motion_signal.py"]!.GetValue<string>().Length);
+        var wide = manual && !turbo;
+        Assert.AreEqual(width < height ? (wide ? 864 : 576) : (wide ? 1536 : 1024), detailed["width"]!.GetValue<int>());
+        Assert.AreEqual(accelerated ? "torch" : null, detailed["deno"]!["torch"]?.GetValue<string>());
+        settings.Deno = settings.Deno with { Quality = DenoQuality.LightDetail };
+        var light = H3MontageRunner.Request(fresh, store, files.Root, montage, deno);
+        Assert.IsTrue(light["deno"]!["lightDetail"]!.GetValue<bool>());
+        Assert.IsNull(light["deno"]!["background"]);
+        Assert.AreNotEqual(detailed["pins"]!["lopata-deno-options"]!.GetValue<string>(),
+            light["pins"]!["lopata-deno-options"]!.GetValue<string>());
     }
 
     [TestMethod]

@@ -17,8 +17,14 @@ internal static class H3MontageRunner
         SongClipReferences.ValidateNewAttempt(attempt);
         var s = attempt.Settings;
         var deno = SongClipModes.IsDeno(attempt);
-        var m = deno ? SongClipDeno.Generation(s) : s.Montage ?? new();
+        var m = deno ? SongClipDeno.Generation(s, attempt.DenoRevision) : s.Montage ?? new();
         var output = deno ? SongClipDeno.Output(s) : null;
+        if (output is not null && (attempt.DenoRevision is not (0 or 1)
+            || (attempt.DenoRevision == 1 && output.LipSync is null)
+            || (attempt.DenoRevision == 0 && (output.Quality & SongClipDeno.Experimental) != 0)
+            || (output.Quality & ~(SongClipDeno.Experimental | DenoQuality.Primary | DenoQuality.Kandinsky)) != 0
+            || output.Quality.HasFlag(DenoQuality.Background | DenoQuality.LightDetail)))
+            throw new InvalidDataException("SongClip.InvalidSettings");
         var validSize = output is not null ? SongClipDeno.Sizes.Any(size => size.Width == output.Width && size.Height == output.Height)
             : s.Width is >= 256 and <= 3840 && s.Height is >= 256 and <= 2160 && s.Width % 2 == 0 && s.Height % 2 == 0;
         if (!SongClipModes.IsMontage(attempt) || attempt.Model != H3MusicRunner.ModelId || attempt.PlanningVersion != 1
@@ -68,7 +74,8 @@ internal static class H3MontageRunner
         var turbo = SongClipDeno.IsTurbo(attempt);
         var situational = SongClipDeno.IsSituational(attempt);
         var codecOpsd = SongClipDenoCodecOpsd.IsSelected(attempt);
-        if (turbo) Log(situational ? "SongClip.DenoSituationalActive" : "SongClip.DenoTurboActive");
+        if (turbo) Log(situational ? "SongClip.DenoSituationalActive"
+            : attempt.DenoRevision == 0 ? "SongClip.DenoTurboLegacyActive" : "SongClip.DenoTurboActive");
         var quality = SongClipModes.IsDeno(attempt) ? SongClipDeno.Output(attempt.Settings).Quality : DenoQuality.None;
         var kandinsky = await KandinskyVsr.ForDenoAsync(quality, attempt.ModelsRoot, Log, token);
         var deno = SongClipModes.IsDeno(attempt)
@@ -76,7 +83,8 @@ internal static class H3MontageRunner
         var environment = deno?.Montage
             ?? await H3MontageComponents.PrepareAsync(attempt.ModelsRoot, attempt.Connections, token, Log, maintenanceComfy: attempt.MaintenanceComfy);
         await RuntimeFileAudit.VerifyAsync(deno is null ? "SongClip.H3Montage.Adapter" : "SongClip.Deno.Adapter", Path.Combine(AppContext.BaseDirectory, "Tools"),
-            ApplicationBuildVersion.Value, H3MontageBinding.AdapterFiles(deno is not null, accelerated, turbo, codecOpsd, situational), token);
+            ApplicationBuildVersion.Value, [.. H3MontageBinding.AdapterFiles(deno is not null, accelerated, turbo, codecOpsd, situational),
+                .. H3MontageBinding.QualityAdapters(quality)], token);
         if (codecOpsd && !situational)
             await SongClipDenoCodecOpsd.VerifyAsync(attempt, token, Log);
         var payload = Request(attempt, store, job, environment, deno);
@@ -86,7 +94,7 @@ internal static class H3MontageRunner
         if (plan is null || plan.Assistants is not { Length: > 0 }) throw new InvalidDataException(SongClipMontageProtocol.InvalidReply);
         var request = Path.Combine(job, "request.json");
         plan = await PrepareWorkerRequestAsync(job, payload, plan, attempt.ApprovedScript?.Analysis,
-            deno is not null && quality == DenoQuality.None, turbo, token,
+            deno is not null && attempt.DenoRevision == 0 && quality == DenoQuality.None, turbo, token,
             deno is null ? null : SongClipVisualProtocol.Source(attempt));
         if (situational && codecOpsd && plan.Shots.Any(shot => shot.SceneAcceleration?.Turbo == true && shot.ReferenceIndices.Length >= 3))
             await SongClipDenoCodecOpsd.VerifyAsync(attempt, token, Log);
@@ -152,9 +160,13 @@ internal static class H3MontageRunner
             GenerationSeconds = GenerationHistory.MeasurePublication(H3MusicRunner.Kind) ?? elapsed(),
             ModelHistory = situational
                 ? $"recorded-inference; deno; situational turbo; {plan.Shots.Count(shot => shot.SceneAcceleration!.Turbo)}/{plan.Shots.Length} turbo scenes"
-                : turbo ? "recorded-inference; deno; turbo; 12 steps" : accelerated ? "recorded-inference; deno; acceleration enabled"
+                : turbo ? "recorded-inference; deno; turbo" : accelerated ? "recorded-inference; deno; acceleration enabled"
                 : deno is null ? "recorded-inference; montage" : "recorded-inference; deno", Models = expectedModels
         };
+        if (turbo)
+            facts = facts with { ModelHistory = facts.ModelHistory + (attempt.DenoRevision == 0
+                ? "; turbo schedule 8+2+2 (12 steps)" : "; turbo schedule 8+3 (11 steps, s9 omitted)") };
+        facts = facts with { ModelHistory = facts.ModelHistory + SongClipDeno.QualityHistory(quality) };
         if (quality.HasFlag(DenoQuality.Primary))
             facts = facts with { ModelHistory = facts.ModelHistory + "; additional first-pass step" };
         var staging = Path.Combine(job, "clip.installing.mp4"); progress(.99, "SongClip.Finalizing");
@@ -358,7 +370,7 @@ internal static class H3MontageRunner
         SongClipDenoEnvironment? deno)
     {
         var h3 = environment.Motion.H3; var settings = attempt.Settings;
-        var montage = deno is null ? settings.Montage ?? new() : SongClipDeno.Generation(settings);
+        var montage = deno is null ? settings.Montage ?? new() : SongClipDeno.Generation(settings, attempt.DenoRevision);
         var quality = deno is null ? DenoQuality.None : SongClipDeno.Output(settings).Quality;
         var intermediate = deno is null ? new(settings.Width, settings.Height) : quality.HasFlag(DenoQuality.Kandinsky)
             ? new(montage.Width, montage.Height) : SongClipDeno.Intermediate(settings);
@@ -372,6 +384,12 @@ internal static class H3MontageRunner
         {
             var adapters = H3MontageBinding.IdentityAdapters(attempt);
             pins.Add("lopata-deno-adapter", adapters.Single(file => file.Path == SongClipDeno.Worker).Sha256);
+            if ((quality & SongClipDeno.Experimental) != 0)
+            {
+                pins.Add("lopata-deno-options", (quality & SongClipDeno.Experimental).ToString());
+                foreach (var adapter in H3MontageBinding.QualityAdapters(quality))
+                    pins.Add("lopata-" + adapter.Path, adapter.Sha256);
+            }
             if (settings.Deno?.LipSync is not null)
                 pins.Add("lopata-deno-lipsync-adapter", adapters.Single(file => file.Path == SongClipDeno.LipSyncWorker).Sha256);
             if (accelerated)
@@ -411,6 +429,10 @@ internal static class H3MontageRunner
             });
             if (quality.HasFlag(DenoQuality.Primary))
                 request["deno"]!["primary"] = true;
+            if (quality.HasFlag(DenoQuality.Motion)) request["deno"]!["motion"] = true;
+            if (quality.HasFlag(DenoQuality.Background)) request["deno"]!["background"] = true;
+            if (quality.HasFlag(DenoQuality.DenseFinish)) request["deno"]!["denseFinish"] = true;
+            if (quality.HasFlag(DenoQuality.LightDetail)) request["deno"]!["lightDetail"] = true;
             if (output.LipSync is { } lipSync)
                 request["deno"]!["lipSync"] = SongClipDeno.LipSyncId(lipSync);
             if (situational)

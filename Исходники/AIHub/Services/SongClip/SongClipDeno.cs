@@ -58,11 +58,31 @@ internal static class SongClipDeno
     internal static SongClipDenoSettings Intermediate(SongClipSettings settings) =>
         Output(settings) is { Width: var width, Height: var height } && width < height ? new(1080, 1920) : new();
 
-    internal static SongClipMontageSettings Generation(SongClipSettings settings)
+    internal const DenoQuality Experimental = DenoQuality.Motion | DenoQuality.Background
+        | DenoQuality.LightDetail | DenoQuality.DenseFinish;
+
+    internal static string QualityHistory(DenoQuality quality)
     {
-        var steps = Output(settings).Turbo ? 12 : 30;
+        var options = quality & Experimental;
+        return options == DenoQuality.None ? "" : $"; requested Deno options: {options}";
+    }
+
+    internal static SongClipAttempt ForNewAttempt(SongClipAttempt attempt, bool? managed = null)
+    {
+        if (!SongClipModes.IsDeno(attempt)) return attempt;
+        return SongClipDenoCodecOpsd.SelectForNewAttempt(attempt with { DenoRevision = 1 }, managed);
+    }
+
+    internal static SongClipMontageSettings Generation(SongClipSettings settings, int revision = 1)
+    {
+        var deno = Output(settings);
+        var steps = deno.Turbo ? (revision == 0 ? 12 : 11) : 30;
+        // A montage needs a uniform canvas, including scenes that keep their original grid.
+        var larger = deno.UsesAcceleration && (!deno.Turbo || deno.SituationalTurbo)
+            && (deno.Quality & (DenoQuality.Background | DenoQuality.LightDetail)) != 0;
+        var (w, h) = larger ? (1536, 864) : (1024, 576);
         return Intermediate(settings).Width == 1080
-            ? new() { Width = 576, Height = 1024, Steps = steps }
-            : new() { Width = 1024, Height = 576, Steps = steps };
+            ? new() { Width = h, Height = w, Steps = steps }
+            : new() { Width = w, Height = h, Steps = steps };
     }
 }

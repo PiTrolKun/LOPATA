@@ -63,10 +63,11 @@ internal sealed class ThrowingGameStartMenu : UserControl
         _start.IsDefault = !editing;
         Add("Ranking", 350, 384, 260, 42, () => RankingRequested?.Invoke(), 17);
         Add("About", 311, 438, 338, 48, () => AboutRequested?.Invoke(), 17);
-        AddOfficialLink("VK", "About.VkCommunity", "https://vk.ru/lopata_ai_localhub", 24, 45);
-        AddOfficialLink("YouTube", "About.YouTubeChannel", "https://youtube.com/@lopata_ai_hub", 73, 72);
-        AddOfficialLink("GitHub", "About.Repository", "https://github.com/PiTrolKun/LOPATA/releases", 149, 64);
-        AddOfficialLink("Hugging Face", "About.HuggingFaceModels", "https://huggingface.co/LOPATA-AI-Hub", 217, 101);
+        AddOfficialLink("VK", "About.VkCommunity", "https://vk.ru/lopata_ai_localhub", 24, 36);
+        AddOfficialLink("Telegram", "About.TelegramGroup", CommunityLinks.Telegram, 64, 36, CommunityLinks.TelegramIcon());
+        AddOfficialLink("YouTube", "About.YouTubeChannel", "https://youtube.com/@lopata_ai_hub", 104, 66);
+        AddOfficialLink("GitHub", "About.Repository", "https://github.com/PiTrolKun/LOPATA/releases", 174, 60);
+        AddOfficialLink("Hugging Face", "About.HuggingFaceModels", "https://huggingface.co/LOPATA-AI-Hub", 238, 96);
         _sound = Add("SoundOn", 820, 576, 115, 40, ToggleSound, 14);
         Configure(localize);
     }
@@ -121,13 +122,16 @@ internal sealed class ThrowingGameStartMenu : UserControl
         return button;
     }
 
-    private void AddOfficialLink(string label, string description, string url, double x, double width)
+    private void AddOfficialLink(string label, string description, string url, double x, double width, UIElement? icon = null)
     {
         var uri = new Uri(url);
         var button = CreateButton(Prefix + "Link." + label.Replace(" ", ""), label, () => OpenLink(uri), 13, _editing);
         button.Width = width;
         button.Height = 36;
+        button.Padding = new Thickness(3);
+        if (icon is not null) button.Content = icon;
         button.ToolTip = _localize(description);
+        AutomationProperties.SetHelpText(button, url);
         Put(button, x, 578);
     }
 

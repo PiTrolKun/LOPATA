@@ -65,6 +65,6 @@ public sealed partial class SongClipControl
             References = references.ToArray(),
             MaintenanceComfy = _project.Model == H3MusicRunner.ModelId && AIHub.Services.VideoPreparation.VideoH3RuntimeCatalog.UsesMaintenanceComfy
         };
-        return SongClipDenoCodecOpsd.SelectForNewAttempt(attempt);
+        return SongClipDeno.ForNewAttempt(attempt);
     }
 }

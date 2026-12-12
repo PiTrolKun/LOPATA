@@ -270,6 +270,7 @@ public partial class MainWindow
         var recoveryKey = state switch
         {
             { Phase: BackgroundOperationPhase.Running, Detail: "VideoGeneration.AutoContinuing" } => state.Detail,
+            { Phase: BackgroundOperationPhase.Waiting, Detail: SongClipMontageProtocol.InvalidReply } => state.Detail,
             { Phase: BackgroundOperationPhase.Waiting, Detail: { } detail } when VideoGenerationWorkerCrashException.IsWaitingStatus(detail) => detail,
             { Phase: BackgroundOperationPhase.Waiting, Detail: { } detail } when WorkspaceCapacityException.IsStatusKey(detail) => detail,
             _ => null
@@ -280,7 +281,7 @@ public partial class MainWindow
             if (StatusText.Text == shown) StatusText.Text = "";
             _videoRecoveryStatus = null;
         }
-        if (IsActive && state is { Phase: BackgroundOperationPhase.Waiting or BackgroundOperationPhase.Paused or BackgroundOperationPhase.Failed,
+        if (IsActive && recoveryKey is null && state is { Phase: BackgroundOperationPhase.Waiting or BackgroundOperationPhase.Paused or BackgroundOperationPhase.Failed,
                 LastInspectorFailure: { } issue } && !VideoGenerationWorkerCrashException.IsWaitingStatus(state.Detail)
                 && !WorkspaceCapacityException.IsStatusKey(state.Detail) && issue.Id != _shownBackgroundDiagnosis &&
             (ImageGenerationNativeFiles.IsFileFailure(state.Detail) ? L(state.Detail!) : ApplicationInspector.Explain(issue)) is { } reason)
@@ -379,7 +380,8 @@ public partial class MainWindow
         if (error is InspectorDeferredException deferred) { StatusText.Text = deferred.Warning; return; }
         if (WorkspaceCapacityException.Find(error) is { } capacity)
         { StatusText.Text = capacity.Localize(L); return; }
-        if (ImageGenerationNativeFiles.IsFileFailure(error.Message))
+        if (error is System.IO.InvalidDataException { Message: SongClipMontageProtocol.InvalidReply }
+            || ImageGenerationNativeFiles.IsFileFailure(error.Message))
         { StatusText.Text = L(error.Message); return; }
         if (error is BackgroundOperationFailedException { Message: ProfessionalImageJoyType.Filtered })
         { StatusText.Text = L(ProfessionalImageJoyType.Filtered); return; }

@@ -66,6 +66,45 @@ public sealed class ExternalAgentVideoOptionsTests
     }
 
     [TestMethod]
+    public void ExperimentalDenoOptionsRoundTripWithoutEnablingAcceleration()
+    {
+        var song = Description(ScenarioNavigationCatalog.SongClip).GetProperty("dataSchema").GetProperty("properties")
+            .GetProperty("deno").GetProperty("properties");
+        var shorts = Description(ScenarioNavigationCatalog.Shorts).GetProperty("dataSchema").GetProperty("properties");
+        var video = Description(ScenarioNavigationCatalog.VideoGeneration).GetProperty("dataSchema").GetProperty("properties")
+            .GetProperty("deno").GetProperty("properties");
+        foreach (var name in new[] { "motion", "background", "denseFinish", "lightDetail" })
+        {
+            Assert.IsFalse(song.GetProperty(name).GetProperty("default").GetBoolean());
+            Assert.IsFalse(shorts.GetProperty("deno" + char.ToUpperInvariant(name[0]) + name[1..]).GetProperty("default").GetBoolean());
+            Assert.AreEqual(name != "lightDetail", video.TryGetProperty(name, out _));
+        }
+        using var folder = new ProjectFolder();
+        var clip = Save(ScenarioNavigationCatalog.SongClip,
+            """{"title":"SOL","prompt":"A singer","deno":{"orientation":"portrait","motion":true,"lightDetail":true,"denseFinish":true,"primary":true}}""", folder.Path);
+        var settings = new SongClipStore(folder.Path).Load(Text(clip, "projectId")).Settings.Deno!;
+        Assert.AreEqual(DenoQuality.Motion | DenoQuality.DenseFinish | DenoQuality.LightDetail | DenoQuality.Primary, settings.Quality);
+        Assert.AreEqual((2160, 3840), (settings.Width, settings.Height));
+        Assert.IsFalse(settings.UsesAcceleration);
+        var fromSong = Save(ScenarioNavigationCatalog.Shorts,
+            """{"title":"Song","prompt":"A singer","fromSong":true,"denoLightDetail":true,"denoMotion":true}""", folder.Path);
+        var store = new ShortsProjects(folder.Path);
+        Assert.AreEqual(DenoQuality.Motion | DenoQuality.LightDetail, store.Load(Text(fromSong, "projectId")).Workspace.DenoQuality);
+        var description = Save(ScenarioNavigationCatalog.Shorts,
+            """{"title":"Description","prompt":"A forest","variant":"deno","denoBackground":true,"denoDenseFinish":true}""", folder.Path);
+        var draft = store.Load(Text(description, "projectId")).Workspace;
+        Assert.AreEqual(DenoQuality.Background | DenoQuality.DenseFinish, draft.DenoQuality);
+        Assert.IsFalse(draft.AccelerateDeno);
+        var workspace = Save(ScenarioNavigationCatalog.VideoGeneration,
+            """{"title":"Video","idea":"A forest","deno":{"background":true,"motion":true,"denseFinish":true,"kandinsky":true}}""", folder.Path);
+        var project = VideoPreparationArchive.Load(Text(workspace, "path"), Path.Combine(folder.Path, "video"));
+        var profile = VideoH3WorkspaceState.Get(project, VideoH3Catalog.ModelId)!.Settings;
+        Assert.AreEqual(DenoQuality.Background | DenoQuality.Motion | DenoQuality.DenseFinish | DenoQuality.Kandinsky, profile.DenoQuality);
+        Assert.AreEqual(2160, profile.DenoOutput);
+        Assert.IsFalse(profile.DenoAccelerate);
+    }
+
+    [TestMethod]
     public void ShortsSaveTheSameProfileAsTheDesktop()
     {
         using var folder = new ProjectFolder();
@@ -128,6 +167,10 @@ public sealed class ExternalAgentVideoOptionsTests
     [DataRow("shorts", "\"variant\":\"standard\",\"accelerate\":true")]
     [DataRow("shorts", "\"variant\":\"standard\",\"turbo\":true")]
     [DataRow("shorts", "\"fromSong\":true,\"accelerate\":false")]
+    [DataRow("song_clip", "\"deno\":{\"lightDetail\":true,\"background\":true}")]
+    [DataRow("shorts", "\"fromSong\":true,\"denoLightDetail\":true,\"denoBackground\":true")]
+    [DataRow("shorts", "\"variant\":\"deno\",\"denoLightDetail\":true")]
+    [DataRow("shorts", "\"variant\":\"standard\",\"denoMotion\":true")]
     public void UnsupportedCombinationsAreRejectedBeforeSaving(string scenario, string options)
     {
         using var folder = new ProjectFolder();

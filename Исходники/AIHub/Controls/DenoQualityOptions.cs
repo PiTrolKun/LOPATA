@@ -1,11 +1,8 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using AIHub.Models;
 using CheckBox = System.Windows.Controls.CheckBox;
-using ContextMenu = System.Windows.Controls.ContextMenu;
-using MenuItem = System.Windows.Controls.MenuItem;
 
 namespace AIHub.Controls;
 
@@ -16,6 +13,7 @@ internal sealed class DenoQualityOptions : DockPanel
     private readonly Func<string, string> _localize;
     private readonly Action<DenoQuality> _changed;
     private DenoQuality _value;
+    private bool _supportsPerformer;
 
     internal DenoQualityOptions(Func<string, string> localize, string id, Action<DenoQuality> changed)
     {
@@ -30,9 +28,10 @@ internal sealed class DenoQualityOptions : DockPanel
         Refresh(DenoQuality.None);
     }
 
-    internal void Refresh(DenoQuality value)
+    internal void Refresh(DenoQuality value, bool supportsPerformer = true)
     {
         _value = value;
+        _supportsPerformer = supportsPerformer;
         _toggle.IsChecked = value != DenoQuality.None;
         _label.Text = _localize("DenoQuality.Title");
         ToolTip = _localize("DenoQuality.Hint");
@@ -43,24 +42,10 @@ internal sealed class DenoQualityOptions : DockPanel
     private void OpenOptions(string id)
     {
         _toggle.IsChecked = _value != DenoQuality.None;
-        var menu = new ContextMenu { PlacementTarget = _toggle, Placement = PlacementMode.Bottom };
-        Add(DenoQuality.Primary, "Primary");
-        Add(DenoQuality.Kandinsky, "Kandinsky");
-        _toggle.ContextMenu = menu;
-        menu.IsOpen = true;
-
-        void Add(DenoQuality option, string key)
-        {
-            var item = new MenuItem { Header = _localize("DenoQuality." + key), IsCheckable = true,
-                IsChecked = _value.HasFlag(option), StaysOpenOnClick = true };
-            AutomationProperties.SetAutomationId(item, id + "." + key);
-            item.Click += (_, _) =>
-            {
-                var next = item.IsChecked ? _value | option : _value & ~option;
-                Refresh(next);
-                _changed(next);
-            };
-            menu.Items.Add(item);
-        }
+        if (Window.GetWindow(this) is not { } owner) return;
+        var dialog = new DenoQualityWindow(_localize, id, _value, _supportsPerformer) { Owner = owner };
+        if (dialog.ShowDialog() != true || dialog.Value == _value) return;
+        Refresh(dialog.Value, _supportsPerformer);
+        _changed(dialog.Value);
     }
 }

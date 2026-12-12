@@ -14,13 +14,41 @@ SAGE_KERNEL = "sageattn_qk_int8_pv_fp16_cuda"
 PASSES = ((20, 288, 512), (5, 448, 768), (5, 576, 1024))
 
 
+def _align_guide_grid(conditioning):
+    # H3 pads the target and its mask to 2x2 patches, but patchifies the guide
+    # directly. Adjust only this pass's keyframes, leaving the pin recipe intact.
+    for _, metadata in conditioning:
+        for keyframe in metadata.get("minimax_keyframes", ()):
+            video = keyframe.get("latent")
+            if video is not None:
+                height, width = video.shape[-2:]
+                if height % 2 or width % 2:
+                    from torch.nn.functional import pad
+                    keyframe["latent"] = pad(video, (0, width % 2, 0, height % 2, 0, 0), mode="replicate")
+
+
+def _turbo_progress(emit):
+    """Keep the per-segment counter continuous across the single upscale."""
+    offset = total = 0
+
+    def report(kind, **data):
+        nonlocal offset, total
+        if kind == "stage":
+            offset, total = data.get("offset", 0), data.get("steps", 0)
+        elif kind == "progress" and total:
+            data.update(value=offset + data["value"], total=total)
+        emit(kind, **data)
+
+    return report
+
+
 class ProgressiveH3(NativeH3):
     def __init__(self, request, emit):
         config = request["Deno"]
         overlay = Path(config["torch"]).resolve() if config["torch"] else None
         if overlay is not None:
             sys.path.insert(0, str(overlay))
-        super().__init__(request, emit)
+        super().__init__(request, _turbo_progress(emit) if config.get("directTurbo") else emit)
         from comfy.model_management import get_torch_device
 
         self.device = get_torch_device()
@@ -93,9 +121,25 @@ class ProgressiveH3(NativeH3):
         settings = self.settings
         noise = sampler_nodes.RandomNoise().get_noise(item["Seed"])[0]
         sampler = sampler_nodes.KSamplerSelect().get_sampler(settings["Sampler"])[0]
-        sigmas = sampler_nodes.BasicScheduler().get_sigmas(self.model, settings["Scheduler"], settings["Steps"], 1.0)[0]
+        config = self.request["Deno"]
+        direct = config.get("directTurbo", False)
+        quality = None
+        if any(config.get(k) for k in ("motion", "background", "denseFinish", "lightDetail")):
+            from deno_motion import ShotQuality
+            quality = ShotQuality.workshop(self, item, parent)
+        passes = [(p["Steps"], p["Width"], p["Height"]) for p in config["passes"]] if "passes" in config else PASSES
+        if direct and (not self.sparse or settings["Steps"] != 11 or [p[0] for p in passes] != [8, 3]):
+            raise ValueError("Invalid Deno RTX direct turbo profile.")
+        sigmas = sampler_nodes.BasicScheduler().get_sigmas(
+            self.model, settings["Scheduler"], 12 if direct else settings["Steps"], 1.0,
+        )[0]
+        if direct:
+            # Keep s0..s8 from the original grid, then jump to s10 at the final size.
+            if len(sigmas) != 13:
+                raise ValueError("Deno RTX turbo requires the original 12-step schedule.")
+            sigmas = self.torch.cat((sigmas[:9], sigmas[10:]))
         offset, before = 0, self.calls
-        passes = [(p["Steps"], p["Width"], p["Height"]) for p in self.request["Deno"]["passes"]] if "passes" in self.request["Deno"] else PASSES
+        primary = bool(config.get("primary"))
         for steps, width, height in passes:
             if offset:
                 video, audio = self.separate.execute(latent)
@@ -109,17 +153,28 @@ class ProgressiveH3(NativeH3):
                 audio.pop("noise_mask", None)
                 latent = self.concat.execute(video, audio)[0]
             stage_condition, latent, pins = self.apply_pins(item, parent, copy.deepcopy(conditioning), latent)
-            self.emit("stage", text="sampling")
+            if parent is not None and quality is not None and quality.background:
+                _align_guide_grid(stage_condition)
+            if direct:
+                self.emit("stage", text="sampling", offset=offset + int(primary and offset > 0),
+                          steps=settings["Steps"] + int(primary))
+            else:
+                self.emit("stage", text="sampling")
             segment = sigmas[offset:offset + steps + 1]
-            if offset == 0 and self.request["Deno"].get("primary"):
+            if offset == 0 and primary:
                 index = int((segment[:-1] - segment[1:]).argmax().item()) + 1
                 midpoint = (segment[index - 1:index] + segment[index:index + 1]) / 2
                 segment = self.torch.cat((segment[:index], midpoint, segment[index:]))
             self.emit("deno-pass", offset=offset, steps=len(segment) - 1, width=width, height=height)
             guider = sampler_nodes.BasicGuider().get_guider(self.model, stage_condition)[0]
-            latent = sampler_nodes.SamplerCustomAdvanced().sample(
-                noise, guider, sampler, segment, latent,
-            )[1]
+
+            def sample_pass():
+                return sampler_nodes.SamplerCustomAdvanced().sample(
+                    noise, guider, sampler, segment, latent,
+                )[1]
+
+            latent = sample_pass() if quality is None else quality.sample(
+                sample_pass, latent, last=offset + steps == len(sigmas) - 1)
             offset += steps
         if self.sparse:
             self.emit("deno-accelerated", calls=self.calls - before)

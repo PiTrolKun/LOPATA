@@ -161,6 +161,9 @@
     <EmbeddedResource Include="Tools\song_clip_codecopsd_manifest.json" LogicalName="AIHub.SongClip.CodecOpsdManifest" />
     <EmbeddedResource Include="Tools\song_clip_deno_preview.py" LogicalName="AIHub.SongClip.DenoPreviewWorker" />
     <EmbeddedResource Include="Tools\song_clip_deno_memory.py" LogicalName="AIHub.SongClip.DenoMemory" />
+    <EmbeddedResource Include="Tools\deno_motion.py" LogicalName="AIHub.Deno.Motion" />
+    <EmbeddedResource Include="Tools\deno_motion_signal.py" LogicalName="AIHub.Deno.MotionSignal" />
+    <Content Include="Tools\deno_motion.py;Tools\deno_motion_signal.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Tools\song_clip_live_preview.py" LogicalName="AIHub.SongClip.LivePreviewWorker" />
     <EmbeddedResource Include="Tools\song-clip-deno-trees.json.gz" LogicalName="AIHub.SongClip.DenoTrees" />
     <EmbeddedResource Include="Tools\song-clip-deno-sol-trees.json.gz" LogicalName="AIHub.SongClip.DenoSolTrees" />

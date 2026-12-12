@@ -232,6 +232,7 @@ internal sealed partial class ShortsControl : UserControl
         Edit(_draft with
         {
             FromSong = _mode.SelectedIndex == 1,
+            DenoQuality = _mode.SelectedIndex == 1 ? _draft.DenoQuality : _draft.DenoQuality & ~DenoQuality.LightDetail,
             Seconds = duration,
             ExcerptFrames = duration == _draft.Seconds ? _draft.ExcerptFrames : null
         });

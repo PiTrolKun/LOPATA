@@ -168,11 +168,22 @@ internal static class SongClipMontageProtocol
                     || Math.Abs(shot.StartSeconds - slot.StartSeconds) > .000001 || Math.Abs(shot.DurationSeconds - slot.DurationSeconds) > .000001
                     || shot.Transition is not ("fresh" or "match" or "continue") || !ShotSizes.Contains(shot.ShotSize) || !CameraAngles.Contains(shot.CameraAngle))
                     throw new InvalidDataException(InvalidReply);
+                var required = Anchors(source, slot);
+                if (englishPrompts && !string.IsNullOrWhiteSpace(shot.Prompt) && !SongClipScreenwriterTranslation.IsEnglish(shot.Prompt))
+                {
+                    if (allowEditedPrompts) throw new InvalidDataException("SongClip.Screenwriter.EnglishRequired");
+                    if (supplyTimedAnchors && !committedStyle)
+                        shot = shot with { Prompt = SeparateQuotedLyrics(shot.Prompt, required) };
+                    if (!SongClipScreenwriterTranslation.IsEnglish(shot.Prompt))
+                    {
+                        var error = new InvalidDataException(InvalidReply);
+                        error.Data[SongClipPlannerRecovery.RepairInstruction] =
+                            $"Shot {slot.Index}: rewrite the prompt in English only. Keep original song lines exclusively in lyricAnchors. Describe the action without quoting lyrics.";
+                        throw error;
+                    }
+                }
                 if (allowEditedPrompts) ValidateEditedPrompt(shot.Prompt);
                 else English(shot.Prompt);
-                if (englishPrompts && !SongClipScreenwriterTranslation.IsEnglish(shot.Prompt))
-                    throw new InvalidDataException(allowEditedPrompts ? "SongClip.Screenwriter.EnglishRequired" : InvalidReply);
-                var required = Anchors(source, slot);
                 if (supplyTimedAnchors && shot.LyricAnchors is not null && source.Timings.Length > 0)
                     shot = shot with { LyricAnchors = required.Concat(shot.LyricAnchors.Where(anchor => anchor is not null && allowed.Contains(anchor) && !timed.Contains(anchor)))
                         .Distinct(StringComparer.Ordinal).ToArray() };
@@ -280,7 +291,28 @@ internal static class SongClipMontageProtocol
         }).ToArray() };
     }
 
-    private static string[] Anchors(SongClipLyricSource source, SongClipMontageSlot slot) =>
+    // Only the source timing can identify a verbatim lyric. A model-provided anchor alone is not proof.
+    internal static string SeparateQuotedLyrics(string prompt, IReadOnlyList<string> timedLines)
+    {
+        if (timedLines.Count == 0) return prompt;
+        const string marker = "\0"; // Cannot occur in a validated prompt.
+        var result = prompt;
+        foreach (var line in timedLines)
+        {
+            if (string.IsNullOrWhiteSpace(line) || SongClipScreenwriterTranslation.IsEnglish(line)
+                || !line.Any(char.IsLetter) || !result.Contains(line, StringComparison.Ordinal)) continue;
+            foreach (var pair in new[] { "''", "\"\"", "‘’", "“”", "«»" })
+                result = result.Replace($"{pair[0]}{line}{pair[1]}", marker, StringComparison.Ordinal);
+        }
+        // A partial match is still a language error. Let the planner request a targeted rewrite.
+        if (result == prompt || !SongClipScreenwriterTranslation.IsEnglish(result)) return prompt;
+        // The replacement itself must not make an otherwise empty or unsafe description pass.
+        ValidateEditedPrompt(prompt);
+        English(result.Replace(marker, "", StringComparison.Ordinal));
+        return Regex.Replace(result, @"(?:the (?:lyrics|lines) )?\x00(?: and \x00)*", "the current vocal phrase");
+    }
+
+    internal static string[] Anchors(SongClipLyricSource source, SongClipMontageSlot slot) =>
         SongClipVisualProtocol.TimingSlice(source.Timings, slot.StartSeconds, slot.EndSeconds)
         .Select(cue => cue.Text).Distinct(StringComparer.Ordinal).ToArray();
     internal static bool KnownModel(OutputModelUse? model) => model is not null

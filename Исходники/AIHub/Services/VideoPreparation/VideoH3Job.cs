@@ -3,6 +3,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AIHub.Models;
+using AIHub.Services.SongClip;
 
 namespace AIHub.Services.VideoPreparation;
 
@@ -58,8 +60,16 @@ internal sealed record VideoH3Job(string ProjectId, string ArchivePath, string M
         bool maintenanceComfy = false)
     {
         var state = VideoH3WorkspaceState.Ensure(project, modelId);
+        // Shorts validate their public 9:16 preset first. Only the applied worker
+        // settings use the 16-pixel grid of the higher-resolution first pass.
+        if (deno is { Output: 0 })
+        {
+            var start = deno.Passes(settings)[0];
+            settings.Width = start.Width;
+            settings.Height = start.Height;
+        }
         var hashSettings = VideoShots.Copy(settings); hashSettings.ExportName = ""; hashSettings.RetryCount = 3;
-        var hashInput = new StringBuilder(JsonSerializer.Serialize(hashSettings));
+        var hashInput = new StringBuilder();
         if (modelId == VideoH3LiteCatalog.ModelId)
         {
             hashInput.Append(modelId);
@@ -72,7 +82,12 @@ internal sealed record VideoH3Job(string ProjectId, string ArchivePath, string M
             hashInput.Append(Convert.ToHexString(SHA256.HashData(source)));
         }
         if (deno is not null)
-            hashInput.Append(JsonSerializer.Serialize(deno)).Append(VideoH3DenoProfile.Pin().Sha256);
+        {
+            hashInput.Append(JsonSerializer.Serialize(deno));
+            foreach (var adapter in H3MontageBinding.QualityAdapters(deno.Quality)) hashInput.Append(adapter.Sha256);
+        }
+        var components = hashInput.ToString();
+        hashInput.Clear();
         if (maintenanceComfy)
         {
             using var source = typeof(VideoH3Job).Assembly.GetManifestResourceStream(VideoH3RuntimeCatalog.MaintenanceResource)!;
@@ -83,20 +98,32 @@ internal sealed record VideoH3Job(string ProjectId, string ArchivePath, string M
             hashInput.Append(JsonSerializer.Serialize(item with { Images = [] }));
             foreach (var image in item.Images) { using var input = File.OpenRead(image); hashInput.Append(Convert.ToHexString(SHA256.HashData(input))); }
         }
-        var binding = hashInput.ToString();
-        var hash = InputHash(binding);
+        var inputs = hashInput.ToString();
+        var hash = InputHash(deno is null ? null : VideoH3DenoProfile.Pin().Sha256);
         var run = state.Runs.LastOrDefault(r => r.InputHash == hash && !r.Complete);
-        if (run is null && deno is { Quality: AIHub.Models.DenoQuality.None })
+        if (run is null && deno is not null
+            && (deno.Quality & ~(DenoQuality.Primary | DenoQuality.Kandinsky)) == 0)
         {
-            // A saved stock run can continue because the original passes are unchanged.
-            var previous = InputHash(binding.Replace(VideoH3DenoProfile.Pin().Sha256,
-                "5830C2968186FAE717ACF647FD6CD1BD5FA200CEB0B885480AD4D91AE168C40E", StringComparison.Ordinal));
-            run = state.Runs.LastOrDefault(r => r.InputHash == previous && !r.Complete);
+            // Only a complete match to the historical inputs may resume 8+2+2.
+            // The installed worker is always audited against the current assembly.
+            if (deno.Turbo) hashSettings.Steps = VideoH3DenoProfile.LegacyTurboSteps;
+            var beforeDirect = InputHash("92AB2DF083CBB0B482B91F210760D8E805B1C4BB2015E52FDA3837F1C6B54D7A");
+            run = state.Runs.LastOrDefault(r => r.InputHash == beforeDirect && !r.Complete);
+            if (run is null && deno.Quality == DenoQuality.None)
+            {
+                var beforeQuality = InputHash("5830C2968186FAE717ACF647FD6CD1BD5FA200CEB0B885480AD4D91AE168C40E");
+                run = state.Runs.LastOrDefault(r => r.InputHash == beforeQuality && !r.Complete);
+            }
+            if (run is not null) settings.Steps = hashSettings.Steps;
         }
         if (run is null) { run = new() { InputHash = hash, GenerationSeconds = 0 }; state.Runs.Add(run); }
         return new(project.Id, archive, root, connections, settings, items, run)
         { ModelId = modelId, Deno = deno, MaintenanceComfy = maintenanceComfy };
 
-        static string InputHash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+        string InputHash(string? adapter)
+        {
+            var binding = JsonSerializer.Serialize(hashSettings) + components + adapter + inputs;
+            return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(binding)));
+        }
     }
 }

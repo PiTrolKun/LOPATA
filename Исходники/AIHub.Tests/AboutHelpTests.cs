@@ -36,6 +36,16 @@ public sealed class AboutHelpTests
                     Assert.AreEqual(modelsUrl, AutomationProperties.GetHelpText(models));
                     Assert.AreEqual(label + "\n" + modelsUrl, models.ToolTip);
                     Assert.IsTrue(models.Content is Image { Source: BitmapSource { PixelWidth: > 0, PixelHeight: > 0 } });
+                    const string telegramKey = "About.TelegramGroup";
+                    const string telegramUrl = "https://t.me/LOPATA_AI_Hub";
+                    var telegram = Descendants(help).OfType<Button>().Single(b => AutomationProperties.GetAutomationId(b) == telegramKey);
+                    var group = localizer.T(telegramKey);
+                    StringAssert.Contains(group, "Telegram");
+                    Assert.AreEqual(group, AutomationProperties.GetName(telegram));
+                    Assert.AreEqual(telegramUrl, AutomationProperties.GetHelpText(telegram));
+                    Assert.AreEqual(group + "\n" + telegramUrl, telegram.ToolTip);
+                    Assert.AreSame(models.Parent, telegram.Parent);
+                    Assert.IsTrue(telegram.Content is Canvas { Width: 24, Height: 24, Children.Count: 2 });
                     var sections = Descendants(help).OfType<Expander>().ToArray();
                     foreach (var key in new[]
                              {

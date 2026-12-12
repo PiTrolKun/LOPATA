@@ -1,6 +1,10 @@
 using System.IO;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using AIHub.Models;
 using AIHub.Services;
+using AIHub.Services.SongClip;
 using AIHub.Services.VideoPreparation;
 
 namespace AIHub.Tests;
@@ -46,6 +50,141 @@ public sealed class VideoH3GenerationTests
         p.Generator!.H3!.Settings.Steps++; var second = Job(p); Assert.AreNotEqual(first.Run.Id, second.Run.Id);
         second.Run.Complete = true; Assert.AreNotEqual(second.Run.Id, Job(p).Run.Id);
         Assert.IsTrue(p.Generator.H3.Runs.All(r => r.Results.Count == 0));
+    }
+
+    [TestMethod, DataRow("16:9"), DataRow("9:16"), DataRow("1:1"), DataRow("4:3"), DataRow("3:4"), DataRow("21:9")]
+    public void DirectTurboKeepsBothEndSizesAndDoesNotAffectCustomSolSteps(string aspect)
+    {
+        var turbo = new VideoH3DenoProfile(false) { Turbo = true };
+        var settings = new VideoH3Settings { Aspect = aspect, DenoSteps = 24 };
+        turbo.Apply(settings);
+        Assert.AreEqual(11, settings.Steps);
+        Assert.IsTrue(turbo.UsesAcceleration && turbo.DirectTurbo(settings));
+        var passes = turbo.Passes(settings);
+        var sol = new VideoH3DenoProfile(true);
+        var normal = sol.Passes(new() { Aspect = aspect, Steps = 30 });
+        CollectionAssert.AreEqual(new[] { normal[0] with { Steps = 8 }, normal[2] with { Steps = 3 } }, passes);
+        Assert.AreEqual((passes[0].Width, passes[0].Height), (settings.Width, settings.Height));
+        Assert.IsFalse(sol.DirectTurbo(settings));
+        CollectionAssert.AreEqual(new[] { 7, 3, 1 }, sol.Passes(settings).Select(p => p.Steps).ToArray());
+        settings.Steps = 12;
+        Assert.IsFalse(turbo.DirectTurbo(settings));
+        CollectionAssert.AreEqual(new[] { 8, 2, 2 }, turbo.Passes(settings).Select(p => p.Steps).ToArray());
+    }
+
+    [TestMethod, DataRow(true, DenoQuality.Primary), DataRow(true, DenoQuality.None), DataRow(false, DenoQuality.None)]
+    public void PreviousDenoJobResumesOnlyItsOriginalSchedule(bool turbo, DenoQuality quality)
+    {
+        var project = Project();
+        var state = project.Generator!.H3!;
+        state.Settings.DenoOutput = 2160;
+        state.Settings.DenoQuality = quality;
+        state.Settings.DenoAccelerate = true;
+        state.Settings.DenoTurbo = turbo;
+        var current = Job(project);
+        var currentHash = current.Run.InputHash;
+        // Recreate the saved identity from the previous release, independently of
+        // the production fallback. Project() explicitly omits image references.
+        var old = VideoShots.Copy(current.Settings);
+        old.ExportName = "";
+        old.RetryCount = 3;
+        if (turbo) old.Steps = 12;
+        var before = new StringBuilder(JsonSerializer.Serialize(old));
+        void AppendResource(string name)
+        {
+            using var stream = typeof(VideoH3Job).Assembly.GetManifestResourceStream(name)!;
+            before.Append(Convert.ToHexString(SHA256.HashData(stream)));
+        }
+        foreach (var name in new[] { "AIHub.VideoH3Manifest", "AIHub.VideoH3RuntimeManifest", "AIHub.H3Worker",
+                     "AIHub.H3Native", "AIHub.H3Memory", "AIHub.H3Assemble", "AIHub.H3RefinementCache" })
+            AppendResource(name);
+        before.Append(JsonSerializer.Serialize(current.Deno))
+            .Append("92AB2DF083CBB0B482B91F210760D8E805B1C4BB2015E52FDA3837F1C6B54D7A");
+        if (current.MaintenanceComfy) AppendResource(VideoH3RuntimeCatalog.MaintenanceResource);
+        foreach (var item in current.Items) before.Append(JsonSerializer.Serialize(item));
+        current.Run.InputHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(before.ToString())));
+        Assert.AreNotEqual(currentHash, current.Run.InputHash);
+        var resumed = Job(project);
+        Assert.AreSame(current.Run, resumed.Run);
+        Assert.IsFalse(resumed.Deno!.DirectTurbo(resumed.Settings));
+        Assert.AreEqual(old.Steps, resumed.Settings.Steps);
+        Assert.AreEqual(3, resumed.Deno.Passes(resumed.Settings).Length);
+        resumed.Run.Complete = true;
+        var fresh = Job(project);
+        Assert.AreNotSame(resumed.Run, fresh.Run);
+        Assert.AreEqual(currentHash, fresh.Run.InputHash);
+        Assert.AreEqual(turbo ? 11 : 30, fresh.Settings.Steps);
+    }
+
+    [TestMethod, DataRow("16:9"), DataRow("9:16"), DataRow("1:1"), DataRow("4:3"), DataRow("3:4"), DataRow("21:9")]
+    public void BackgroundRaisesOnlyRegularSolPassSizesAndPreservesCustomCount(string aspect)
+    {
+        var settings = new VideoH3Settings { Aspect = aspect, DenoSteps = 24 };
+        var sol = new VideoH3DenoProfile(true) { Quality = DenoQuality.Background | DenoQuality.Motion };
+        sol.Apply(settings);
+        var raised = sol.Passes(settings);
+        Assert.AreEqual((raised[0].Width, raised[0].Height), (settings.Width, settings.Height));
+        CollectionAssert.AreEqual(new[] { 16, 4, 4 }, raised.Select(pass => pass.Steps).ToArray());
+        if (aspect is "16:9" or "9:16")
+        {
+            var sizes = raised.Select(p => aspect == "16:9" ? (p.Width, p.Height) : (p.Height, p.Width)).ToArray();
+            CollectionAssert.AreEqual(new[] { (768, 432), (1024, 576), (1536, 864) }, sizes);
+        }
+        else Assert.IsTrue(raised.All(p => p.Width % 32 == 0 && p.Height % 32 == 0));
+        var dense = sol with { Accelerate = false };
+        dense.Apply(settings);
+        var baseline = dense.Passes(settings);
+        Assert.IsTrue(raised.Zip(baseline).All(pair => pair.First.Width > pair.Second.Width && pair.First.Height > pair.Second.Height));
+        var turbo = sol with { Turbo = true };
+        turbo.Apply(settings);
+        CollectionAssert.AreEqual(new[] { baseline[0] with { Steps = 8 }, baseline[2] with { Steps = 3 } }, turbo.Passes(settings));
+    }
+
+    [TestMethod]
+    public void QualitySelectionIsBoundToTheJobAndForwardedToTheWorker()
+    {
+        var project = Project();
+        var settings = project.Generator!.H3!.Settings;
+        settings.DenoOutput = 1080;
+        settings.DenoAccelerate = true;
+        var baseline = Job(project);
+        var hashes = new HashSet<string> { baseline.Run.InputHash };
+        var runtime = new SongClipDenoRuntime("vfx", "attention", "torch", []);
+        var options = new[] { (DenoQuality.Motion, "motion"), (DenoQuality.Background, "background"),
+            (DenoQuality.DenseFinish, "denseFinish"), (DenoQuality.LightDetail, "lightDetail") };
+        foreach (var (flag, name) in options)
+        {
+            settings.DenoQuality = flag;
+            var selected = Job(project);
+            Assert.IsTrue(hashes.Add(selected.Run.InputHash));
+            Assert.AreSame(selected.Run, Job(project).Run);
+            Assert.AreEqual(2160, selected.Deno!.Output);
+            var request = JsonSerializer.SerializeToElement(selected.Deno.WorkerOptions(selected.Settings, runtime, null));
+            foreach (var (_, key) in options) Assert.AreEqual(key == name, request.GetProperty(key).GetBoolean());
+            Assert.IsFalse(request.GetProperty("turbo").GetBoolean());
+            Assert.IsFalse(request.GetProperty("directTurbo").GetBoolean());
+            Assert.IsFalse(request.GetProperty("primary").GetBoolean());
+            Assert.AreEqual(3, request.GetProperty("passes").GetArrayLength());
+        }
+        settings.DenoQuality = DenoQuality.Background | DenoQuality.LightDetail;
+        Assert.ThrowsExactly<InvalidDataException>(() => Job(project));
+        settings.DenoQuality = DenoQuality.None;
+        Assert.AreSame(baseline.Run, Job(project).Run);
+    }
+
+    [TestMethod]
+    public void DescriptionShortUsesTheVerticalWorkerGridAfterPresetValidation()
+    {
+        var project = Project();
+        var deno = new VideoH3DenoProfile(true) { Quality = DenoQuality.Background };
+        var settings = new VideoH3Settings { Aspect = "9:16", Width = deno.Width, Height = deno.Height, Steps = deno.Steps };
+        VideoH3WorkspaceState.Validate(new() { Settings = settings });
+        var job = VideoH3Job.CreateForItems(project, "job", "models", 4, VideoH3Catalog.ModelId,
+            settings, [new("short", "short", "A clock", 5, 5, [], [], [], "extend")], deno);
+        var restored = JsonSerializer.Deserialize<VideoH3Job>(JsonSerializer.Serialize(job))!;
+        Assert.AreEqual((432, 768), (restored.Settings.Width, restored.Settings.Height));
+        CollectionAssert.AreEqual(new VideoH3DenoPass[] { new(20, 432, 768), new(5, 576, 1024), new(5, 864, 1536) },
+            restored.Deno!.Passes(restored.Settings));
     }
     [TestMethod, DataRow("sage"), DataRow("spectrum"), DataRow("turbo"), DataRow("bridge"), DataRow("short")]
     public void UnimplementedOptionsAreRejectedBeforeStartingAProcess(string option)

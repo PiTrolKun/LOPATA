@@ -73,13 +73,13 @@ public sealed class VideoH3WorkspaceUiTests
         Assert.AreEqual(24, Saved().DenoSteps);
         Assert.IsFalse(Find<System.Windows.Controls.CheckBox>(page, "H3DenoAccelerate").IsEnabled);
         var turboSteps = Find<ComboBox>(page, "H3Steps");
-        Assert.AreEqual("12", turboSteps.SelectedItem!.ToString());
+        Assert.AreEqual("11", turboSteps.SelectedItem!.ToString());
         Assert.IsFalse(turboSteps.IsEnabled);
         var turboJob = VideoH3Job.Create(project, "test", Path.GetTempPath(), 4, model);
         Assert.AreNotEqual(job.Run.InputHash, turboJob.Run.InputHash);
-        Assert.AreEqual(12, turboJob.Settings.Steps);
+        Assert.AreEqual(11, turboJob.Settings.Steps);
         Assert.IsTrue(turboJob.Deno!.UsesAcceleration);
-        CollectionAssert.AreEqual(new[] { 8, 2, 2 }, turboJob.Deno.Passes(turboJob.Settings).Select(p => p.Steps).ToArray());
+        CollectionAssert.AreEqual(new[] { 8, 3 }, turboJob.Deno.Passes(turboJob.Settings).Select(p => p.Steps).ToArray());
         page = new VideoH3WorkspaceControl(language.T, project, modelId: model);
         Assert.IsTrue(Find<System.Windows.Controls.CheckBox>(page, "H3DenoTurbo").IsChecked);
         Find<System.Windows.Controls.CheckBox>(page, "H3DenoTurbo").IsChecked = false;

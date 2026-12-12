@@ -132,6 +132,9 @@ internal sealed record SongClipAttempt(string Id, string ProjectId, string Song,
     public bool CodecOpsd { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ManagedCodecOpsd { get; init; }
+    // Missing in snapshots made before the 8+3 and optional SOL profiles.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int DenoRevision { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool MaintenanceComfy { get; init; }
 }

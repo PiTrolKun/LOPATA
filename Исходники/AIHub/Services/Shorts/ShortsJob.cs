@@ -118,7 +118,7 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
                 }, modelsRoot, connections)
             { Model = H3MusicRunner.ModelId, PlanningVersion = SongClipVisualProtocol.Version,
                 TimingVersion = 1, ConfirmedTiming = confirmed, References = [.. owned], MaintenanceComfy = profile.MaintenanceComfy };
-            song = SongClipDenoCodecOpsd.SelectForNewAttempt(song, managedCodecOpsd ?? profile.ManagedCodecOpsd);
+            song = SongClipDeno.ForNewAttempt(song, managedCodecOpsd ?? profile.ManagedCodecOpsd);
             Assets.EnsureAttemptSnapshot(song);
         }
         else

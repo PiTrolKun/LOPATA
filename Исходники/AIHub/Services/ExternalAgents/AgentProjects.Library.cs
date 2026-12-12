@@ -172,13 +172,19 @@ internal static partial class AgentProjects
         public bool Turbo { get; init; }
         public bool DenoPrimary { get; init; }
         public bool DenoKandinsky { get; init; }
+        public bool DenoMotion { get; init; }
+        public bool DenoBackground { get; init; }
+        public bool DenoDenseFinish { get; init; }
+        public bool DenoLightDetail { get; init; }
         public CharacterDraft[] Characters { get; init; } = [];
         internal override object Create(Scenario scenario)
         {
             RequireText(Prompt, "prompt");
             if (Seconds is < 1 or > ShortsJob.MaximumSeconds) throw new InvalidDataException("seconds must be 1–179.");
             var profile = ShortsProfile(FromSong, Variant, Accelerate, Turbo);
-            var quality = QualityOptions(DenoPrimary, DenoKandinsky);
+            if (DenoLightDetail && !FromSong)
+                throw new InvalidDataException("denoLightDetail requires fromSong.");
+            var quality = QualityOptions(DenoPrimary, DenoKandinsky, DenoMotion, DenoBackground, DenoDenseFinish, DenoLightDetail);
             if (!profile.Deno && quality != DenoQuality.None) throw new InvalidDataException("Quality processing requires the deno variant.");
             var store = DestinationDirectory is { } directory ? new ShortsProjects(directory) : ShortsProjects.Default;
             var content = new ShortsDraft(FromSong: FromSong, Seconds: Seconds, Prompt: Prompt)

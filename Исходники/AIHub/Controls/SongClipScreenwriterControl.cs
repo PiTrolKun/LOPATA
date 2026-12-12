@@ -343,9 +343,19 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
             {
                 using var json = JsonDocument.Parse(message);
                 var data = json.RootElement;
-                if (data.TryGetProperty("stage", out var stage) && stage.GetString() is { } stageKey
+                if (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("stage", out var stage)
+                    && stage.ValueKind == JsonValueKind.String && stage.GetString() is { } stageKey
                     && data.TryGetProperty("current", out var from) && data.TryGetProperty("total", out var total))
-                    message = $"{_l(stageKey)} · {from}/{total}";
+                {
+                    if (stageKey == "SongClip.PlanningBatch")
+                    {
+                        var id = data.TryGetProperty("model", out var planner) && planner.ValueKind == JsonValueKind.String
+                            ? planner.GetString() : _selectedModel;
+                        var name = SongClipScreenwriterChoice.All.FirstOrDefault(choice => choice.Id == id)?.Name ?? id;
+                        message = string.Format(_l(stageKey), from, total, name);
+                    }
+                    else message = $"{_l(stageKey)} · {from}/{total}";
+                }
             }
             catch (JsonException) { }
         }

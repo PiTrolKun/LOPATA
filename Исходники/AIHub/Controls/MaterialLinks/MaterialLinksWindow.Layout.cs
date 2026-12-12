@@ -42,6 +42,7 @@ internal sealed partial class MaterialLinksWindow
         root.Children.Add(footer);
         var feedback = PublisherUi.Buttons();
         feedback.Children.Add(ActionButton("Vk", () => PublisherUi.OpenLink("https://vk.ru/topic-242163015_67675517?offset=0")));
+        feedback.Children.Add(ActionButton("Telegram", () => PublisherUi.OpenLink(CommunityLinks.Telegram)));
         feedback.Children.Add(ActionButton("GitHub", () => PublisherUi.OpenLink("https://github.com/PiTrolKun/LOPATA/issues")));
         _report = ActionButton("Report", CopyReport);
         feedback.Children.Add(_report);

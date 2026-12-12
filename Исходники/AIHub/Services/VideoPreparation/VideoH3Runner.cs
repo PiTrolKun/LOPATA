@@ -3,7 +3,6 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using AIHub.Models;
 using AIHub.Services.SongClip;
 using AIHub.Services.VideoEditor;
 using AIHub.Services.VideoUpscale;
@@ -32,7 +31,11 @@ internal static class VideoH3Runner
             using var input = typeof(VideoH3Runner).Assembly.GetManifestResourceStream(resource)!;
             var size = input.Length; files.Add(new(name, size, Convert.ToHexString(SHA256.HashData(input))));
         }
-        if (job.Deno is not null) files.Add(VideoH3DenoProfile.Pin());
+        if (job.Deno is not null)
+        {
+            files.Add(VideoH3DenoProfile.Pin());
+            files.AddRange(H3MontageBinding.QualityAdapters(job.Deno.Quality));
+        }
         await RuntimeFileAudit.VerifyAsync("Video.H3.Adapter", Path.Combine(AppContext.BaseDirectory, "Tools"), ApplicationBuildVersion.Value, files, token, log);
         var lite = job.ModelId == VideoH3LiteCatalog.ModelId;
         _ = VideoH3WorkspaceState.Get(project, job.ModelId);
@@ -41,7 +44,8 @@ internal static class VideoH3Runner
         var profile = job.Deno;
         var kandinsky = profile is { Output: > 0 } && !probeOnly && job.Settings.RunMode != "review"
             ? await KandinskyVsr.ForDenoAsync(profile.Quality, job.ModelsRoot, log, token) : null;
-        if (profile?.Turbo == true) log("VideoPrep.H3DenoTurboActive");
+        var directTurbo = profile?.DirectTurbo(job.Settings) == true;
+        if (profile?.Turbo == true) log(directTurbo ? "VideoPrep.H3DenoTurboActive" : "VideoPrep.H3DenoTurboLegacyActive");
         var deno = profile is not null
             ? await SongClipDenoComponents.PrepareRuntimeAsync(job.ModelsRoot, job.Connections, environment.Python, profile.UsesAcceleration, log, token)
             : null;
@@ -61,11 +65,15 @@ internal static class VideoH3Runner
         var facts = new OutputProvenance { Scenario = "video-generation/minimax-h3", Models = models,
             ModelHistory = profile switch
             {
-                { Turbo: true } => "recorded-inference; deno; turbo (SOL, 12 steps)",
+                { Turbo: true } => directTurbo ? "recorded-inference; deno; turbo (SOL, 8+3 steps)"
+                    : "recorded-inference; deno; turbo (SOL, 12 steps)",
                 { Accelerate: true } => "recorded-inference; deno; acceleration enabled",
                 not null => "recorded-inference; deno",
                 _ => "recorded-inference"
             } };
+
+        if (profile is not null)
+            facts = facts with { ModelHistory = facts.ModelHistory + SongClipDeno.QualityHistory(profile.Quality) };
 
         var payload = new
         {
@@ -76,13 +84,7 @@ internal static class VideoH3Runner
             Ffmpeg = Path.Combine(VideoRuntime.DirectoryPath, "ffmpeg.exe"), Provenance = facts,
             UpscaleProvenance = facts with { Models = lite ? models : Models(environment, true) },
             Environment = new { environment.Libraries, environment.Comfy, environment.Timeline, environment.Upscaler, environment.Spectrum, environment.Turbo, environment.ClipProj, environment.Python.Device },
-            Deno = deno is null ? null : new
-            {
-                torch = deno.AcceleratedTorch, kjNodes = environment.KjNodes,
-                libraries = deno.Attention.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries),
-                passes = job.Deno!.Passes(job.Settings),
-                primary = job.Deno.Quality.HasFlag(DenoQuality.Primary)
-            },
+            Deno = deno is null ? null : job.Deno!.WorkerOptions(job.Settings, deno, environment.KjNodes),
             ModelFolders = VideoH3Profile.Folders(environment, lite, deno is not null),
             Models = VideoH3Profile.Models(lite)
         };
@@ -135,6 +137,10 @@ internal static class VideoH3Runner
                 await File.AppendAllTextAsync(Path.Combine(directory, "events.jsonl"),
                     JsonSerializer.Serialize(new { utc = DateTimeOffset.UtcNow, message }) + "\n", CancellationToken.None);
                 if (kind == "error") workerError = message.GetProperty("error").GetString();
+                else if (kind == "deno-quality" && message.TryGetProperty("key", out var status)
+                    && status.ValueKind == JsonValueKind.String && status.GetString() is { } key
+                    && key.StartsWith("DenoQuality.", StringComparison.Ordinal))
+                    log(key);
                 else if (kind == "memory") log("[H3] memory-" + message.GetProperty("loader").GetString());
                 else if (kind == "stage") log("[H3] " + message.GetProperty("text").GetString());
                 else if (kind == "progress") log($"[H3] {message.GetProperty("value")}/{message.GetProperty("total")}");

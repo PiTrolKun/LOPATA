@@ -76,6 +76,11 @@ class DenoMontage(montage.NativeMontage):
         frame_plan = montage.shot_frames(shot)
         profiles = [(20, 512, 288), (5, 768, 448), (5, 1024, 576)] if shot["performerVisible"] else [
             (12, 512, 288), (3, 1024, 576)]
+        quality = None
+        if any(self.request["deno"].get(k) for k in ("motion", "background", "denseFinish", "lightDetail")):
+            from deno_motion import ShotQuality
+            quality = ShotQuality.song(self, shot, False, montage.emit, has_images=bool(images))
+            profiles = quality.profiles(profiles)
         if self.request["width"] < self.request["height"]:
             profiles = [(steps, height, width) for steps, width, height in profiles]
         _, width, height = profiles[0]
@@ -115,7 +120,12 @@ class DenoMontage(montage.NativeMontage):
                     latent = LTXVConcatAVLatent.execute(video, sound)[0]
                 segment = pass_sigmas(sigmas, start, steps, self.request["deno"].get("primary", False))
                 montage.emit("deno-pass", index=shot["index"], offset=start, steps=len(segment) - 1, width=width, height=height)
-                latent = sample_deno_pass(self, lipsync, noise, guider, sampler, segment, latent, shot, start)
+                if quality is None:
+                    latent = sample_deno_pass(self, lipsync, noise, guider, sampler, segment, latent, shot, start)
+                else:
+                    def sample():
+                        return sample_deno_pass(self, lipsync, noise, guider, sampler, segment, latent, shot, start)
+                    latent = quality.sample(sample, latent, last=start + steps == len(sigmas) - 1)
                 start += steps
             if self.sage_patch is not None and self.sage_calls == before:
                 raise RuntimeError("SageAttention did not run during H3 sampling.")

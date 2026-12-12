@@ -6,10 +6,12 @@
 
 **Windows 11 local AI platform for home and gaming PCs:** local LLMs, AI models and tools, hardware-aware model selection, managed backends, local-first workflows and minimal manual setup.
 
+[Скачать для Windows](https://github.com/PiTrolKun/LOPATA/releases/download/installer/LOPATA_Setup.exe) · [Руководство](Документы_проекта/РУКОВОДСТВО.md) · [Telegram](https://t.me/LOPATA_AI_Hub) · [ВК](https://vk.ru/lopata_ai_localhub) · [YouTube](https://youtube.com/@lopata_ai_hub)
+
 > [!WARNING]
 > **LOPATA находится в активной разработке.**
 >
-> Публичные бета-версии доступны в [GitHub Releases](https://github.com/PiTrolKun/LOPATA/releases), рабочая версия — **0.10.89-dev**. В файловое обновление входит настольный остров NabyScape — LOPATA Edition. Модели могут ошибаться, а качество и скорость зависят от задания и оборудования.
+> Публичные бета-версии доступны в [GitHub Releases](https://github.com/PiTrolKun/LOPATA/releases). Версия этой сборки — **0.10.92-beta**. В файловое обновление входит настольный остров NabyScape — LOPATA Edition. Модели могут ошибаться, а качество и скорость зависят от задания и оборудования.
 
 В «Эксперименты → Тесты → Нейроконструктор» можно собрать небольшие модели в один файл. Доступны режимы «Авто» и «Про». [Модели ЛОПАТЫ](https://huggingface.co/LOPATA-AI-Hub) · [Результаты исследования](https://huggingface.co/spaces/LOPATA-AI-Hub/neuroconstructor-study)
 
@@ -384,7 +386,9 @@ AI развивается слишком быстро, чтобы строить
 
 В «Песня → клип» доступны Deno RTX по умолчанию и pi-H3 DWD. В Видеомастерской Deno RTX доступен с выводом 1080p и 4K. В отдельном «Апскейле видео» Deno RTX применяет мягкое шумоподавление и масштабирование. [Графы для ComfyUI](https://github.com/PiTrolKun/MiniMax-H3-Speed-x6-LOPATA-Edition/releases/tag/lopata-v0.1.0)
 
-В версии 0.10.5 для Deno RTX доступен отдельный тумблер «Турбо-ускорение». Он сокращает дорисовку до 12 шагов. В музыкальных сценариях ЛОПАТА предлагает скачать CodecOPSD через штатное окно при включённом «Турбо» и трёх или более добавленных референсах. [Комплект для Windows](https://github.com/PiTrolKun/LOPATA/releases/tag/codecopsd-windows-1)
+В Deno RTX новые сцены «Турбо» используют 8 основных шагов и 3 шага дорисовки. Начатые ранее задания сохраняют схему 8+2+2. В окне «Доп. обработка качества» можно включить восстановление движения, а для обычного ускорения SOL — ещё и финальную дорисовку без SOL или один из двух вариантов детализации. [Как выбрать улучшение и сколько времени оно займёт](Документы_проекта/РУКОВОДСТВО.md#deno-rtx)
+
+В музыкальных сценариях ЛОПАТА предлагает скачать CodecOPSD через штатное окно при включённом «Турбо» и трёх или более добавленных референсах. [Комплект для Windows](https://github.com/PiTrolKun/LOPATA/releases/tag/codecopsd-windows-1)
 
 При добавлении внешней песни ЛОПАТА анализирует запись с готовым текстом или распознаёт её по аудио. В «Создании музыки» можно переключать караоке между авторским текстом и исполнением выбранного дубля. [Исследование разметки песен](Документы_проекта/Исследования/2026-11-29_Акустическая_разметка_песен/README.md)
 
@@ -565,9 +569,11 @@ LOPATA управляет моделями и runtime-компонентами �
 
 ## Сообщество
 
-[Сообщество ВК](https://vk.ru/lopata_ai_localhub) · [YouTube](https://youtube.com/@lopata_ai_hub)
+[Сообщество ВК](https://vk.ru/lopata_ai_localhub) · [Группа ЛОПАТЫ в Telegram](https://t.me/LOPATA_AI_Hub) · [YouTube](https://youtube.com/@lopata_ai_hub)
 
-Ссылки также доступны в окне «О программе».
+На главной странице нажмите «?» → «Группа ЛОПАТЫ в Telegram». Об ошибках можно сообщить в [GitHub Issues](https://github.com/PiTrolKun/LOPATA/issues).
+
+In the English interface, select **? → LOPATA group on Telegram** on the home page.
 
 ---
 
@@ -727,6 +733,10 @@ Experiments, bug reports, careful improvements and attempts to continue the proj
 ---
 
 ## История публикаций
+
+### 13.12.2026 — 0.10.92-beta
+
+Обновлено «Турбо» Deno RTX, добавлены четыре настройки качества и ссылка на Telegram. Исправлена остановка сценариста при цитировании слов песни в ответе Gemma. [Изменения версии](Документы_проекта/Релизы/0.10.92-beta.md)
 
 ### 12.12.2026 — 0.10.89-beta
 

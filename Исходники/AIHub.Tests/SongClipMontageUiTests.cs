@@ -62,6 +62,12 @@ public sealed partial class SongClipMontageUiTests
             host.Show();
             Flush(host);
             Assert.AreEqual(russian ? Visibility.Visible : Visibility.Collapsed, Find<Button>(editor, "Screenwriter.Language").Visibility);
+            var planner = SongClipScreenwriterChoice.All[0];
+            var batch = JsonSerializer.Serialize(new { kind = "planner", stage = "SongClip.PlanningBatch", current = 6, total = 21, model = planner.Id });
+            typeof(SongClipScreenwriterControl).GetMethod("Report", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(editor, [0d, batch]);
+            var modelLog = Find<TextBox>(editor, "Screenwriter.ModelLog").Text;
+            Assert.AreEqual(string.Format(fixture.Localize.T("SongClip.PlanningBatch"), 6, 21, planner.Name), modelLog.Trim());
             var thinking = Find<Button>(editor, "Screenwriter.Thinking");
             Assert.AreEqual(fixture.Localize.T("SongClip.Screenwriter.ThinkingOff"), thinking.ToolTip);
             var export = Find<Button>(editor, "Screenwriter.MarkdownExport");
@@ -623,6 +629,8 @@ public sealed partial class SongClipMontageUiTests
         var attempt = reopened.SelectStartAttempt();
         H3MontageRunner.ValidateSettings(attempt);
         Assert.IsTrue(SongClipDeno.IsTurbo(attempt));
+        Assert.AreEqual(1, attempt.DenoRevision);
+        Assert.AreEqual(11, SongClipDeno.Generation(attempt.Settings, attempt.DenoRevision).Steps);
         Assert.IsTrue(SongClipDeno.Accelerated(attempt));
         Assert.AreEqual(situational, SongClipDeno.IsSituational(attempt));
 

@@ -88,7 +88,7 @@ internal sealed partial class VideoH3WorkspaceControl
                 {
                     _stage = text.GetString() ?? "";
                     if (_stage is "assembling" or "upscaling" or "refinement-sampling" or "refinement-rendering" or "scaling-output") _finalizing = true;
-                    if (_stage == "sampling") { _step = 0; _steps = S.Steps; _lastStepAt = 0; }
+                    if (_stage == "sampling") { _step = Number("offset", 0); _steps = Number("steps", S.Steps); _lastStepAt = 0; }
                     else if (_stage == "refinement-sampling") { _refinementStep = 0; _refinementSteps = S.RefineSteps; }
                 }
                 else if (kind == "refinement-segments")
@@ -132,7 +132,9 @@ internal sealed partial class VideoH3WorkspaceControl
             }
             else if (!detail.Contains('/')) Notify(T("H3Generating") + " · " + detail);
         }
-        else if (line == "VideoPrep.H3DenoTurboActive") Notify(_l(line));
+        else if (line is "VideoPrep.H3DenoTurboActive" or "VideoPrep.H3DenoTurboLegacyActive") Notify(_l(line));
+        else if (line.StartsWith("DenoQuality.", StringComparison.Ordinal) || line.StartsWith("Kandinsky · ", StringComparison.Ordinal))
+            Notify(_l(line));
         else if (line.StartsWith("[Prepare]", StringComparison.Ordinal) || line.StartsWith("[Download]", StringComparison.Ordinal)) Notify(T("H3PreparingRuntime"));
     }
     private double Elapsed => _elapsedBefore + _activeClock.Elapsed.TotalSeconds;

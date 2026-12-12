@@ -49,6 +49,10 @@ public sealed class ThrowingGameStartScreenTests
         Assert.AreEqual(1d, visuals.Logo!.Width / visuals.Logo.Height, .01);
         var menu = new ThrowingGameStartMenu(key => key, visuals.Background);
         menu.Update(visuals.Settings, visuals.Logo);
+        var telegram = Find<Button>(menu, "Link.Telegram")!;
+        Assert.AreEqual("https://t.me/LOPATA_AI_Hub", System.Windows.Automation.AutomationProperties.GetHelpText(telegram));
+        Assert.AreEqual("About.TelegramGroup", telegram.ToolTip);
+        Assert.IsInstanceOfType<Canvas>(telegram.Content);
         Assert.IsNull(Find<Button>(menu, "AuthorLink.1"));
         Assert.IsNotNull(Find<Button>(menu, "AuthorLink.2"));
         Assert.IsNull(Find<Button>(menu, "AuthorLink.3"));

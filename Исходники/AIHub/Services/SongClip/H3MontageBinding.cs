@@ -21,6 +21,9 @@ internal static class H3MontageBinding
     private static readonly PinnedTreeFile[] PreLipSyncAdapters = [
         new(SongClipDeno.Worker, 6759, "FAFD0DD7C9B731323D3F864F87365FD7F0DA528E169F4D1CACC169ADD7715C29"),
         new(SongClipDeno.TurboWorker, 4468, "95F45A5278C05FCB6A01301FFCB9236582718CF0197FD21056A993FB85EF58AF")];
+    private static readonly PinnedTreeFile[] BeforeDirectTurbo = [
+        new(SongClipDeno.Worker, 7472, "73C27E88BB701AF986BD9C6C5F56D19DB9F360DA8C75466614A7E8424F513BE3"),
+        new(SongClipDeno.TurboWorker, 4664, "7104E38CC27D600429F6F5D978F4D283EB110F9C9C9A396C5C48B9FD000BF61C")];
     internal static readonly PinnedTreeFile PriorMedia = new("song_clip_montage_media.py", 3741,
         "4132875023B58DDEB1EE5A8DF1775129964BEBBEAF193F92E6F2225EDEAE815A");
     internal const string PriorWorkerSha = "925C49C1E5DBD34DC4C77B642EBF1E8181E5DAD8DFC85B651D63D449B0987F1C";
@@ -49,6 +52,15 @@ internal static class H3MontageBinding
             scripts = scripts.Append((SongClipDenoCodecOpsd.Worker, "AIHub.SongClip.DenoCodecOpsdWorker"));
         if (deno && situational)
             scripts = scripts.Append((SongClipDeno.SceneTurboWorker, "AIHub.SongClip.DenoSceneTurboWorker"));
+        return Pin(scripts);
+    }
+
+    internal static PinnedTreeFile[] QualityAdapters(DenoQuality quality) =>
+        (quality & SongClipDeno.Experimental) == 0 ? [] : Pin([
+            ("deno_motion.py", "AIHub.Deno.Motion"), ("deno_motion_signal.py", "AIHub.Deno.MotionSignal")]);
+
+    private static PinnedTreeFile[] Pin(IEnumerable<(string File, string Resource)> scripts)
+    {
         return scripts.Select(item => {
             using var source = typeof(H3MontageBinding).Assembly.GetManifestResourceStream(item.Resource)
                 ?? throw new InvalidDataException("Missing H3 montage adapter.");
@@ -63,9 +75,11 @@ internal static class H3MontageBinding
         var deno = SongClipModes.IsDeno(attempt);
         var adapters = AdapterFiles(deno, SongClipDeno.Accelerated(attempt), SongClipDeno.IsTurbo(attempt),
             SongClipDenoCodecOpsd.IsSelected(attempt), SongClipDeno.IsSituational(attempt));
-        return deno && attempt.Settings.Deno?.LipSync is null
-            ? WithAdapters(adapters.Where(file => file.Path != SongClipDeno.LipSyncWorker).ToArray(), PreLipSyncAdapters)
-            : adapters;
+        if (!deno) return adapters;
+        if (attempt.Settings.Deno?.LipSync is null)
+            return WithAdapters(adapters.Where(file => file.Path != SongClipDeno.LipSyncWorker).ToArray(), PreLipSyncAdapters);
+        if (attempt.DenoRevision == 0) return WithAdapters(adapters, BeforeDirectTurbo);
+        return [.. adapters, .. QualityAdapters(attempt.Settings.Deno.Quality)];
     }
 
     internal static async Task EnsureAsync(SongClipAttempt attempt, SongClipStore store, string job,

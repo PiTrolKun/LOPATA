@@ -125,7 +125,7 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         visual continuity, framing, viewpoint and referenced characters or objects of the target scene.
         Other scenes are context and must never be returned or modified. Keep existing <Subject N> identifiers
         when referring to the corresponding reference. Write a concrete, cinematic prompt in English for video
-        generation. Do not add subtitles, on-screen lyrics or meta commentary. Return only index and prompt.
+        generation. Do not quote the lyrics or add subtitles, on-screen lyrics or meta commentary. Return only index and prompt.
         """;
     private static readonly object EditSchema = new
     {
@@ -245,6 +245,7 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
             || !value.TryGetProperty("prompt", out var prompt) || prompt.ValueKind != JsonValueKind.String)
             throw new InvalidDataException(SongClipMontageProtocol.InvalidReply);
         var text = prompt.GetString()!.Trim();
+        text = SongClipMontageProtocol.SeparateQuotedLyrics(text, SongClipMontageProtocol.Anchors(source, slot));
         if (target.PerformerVisible) text = direction.CheckDraft(index, text, retry: true);
         SongClipMontageProtocol.ValidateEditedShot(target with { Prompt = text }, plan.ReferenceRoles);
         SongClipScreenwriterTranslation.RequireEnglish(text);

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using AIHub.Models;
 using AIHub.Services.VideoPreparation;
 
 namespace AIHub.Controls;
@@ -25,10 +26,11 @@ internal sealed partial class VideoH3WorkspaceControl
         var native = new VideoH3Settings { Aspect = S.Aspect }; VideoH3WorkspaceState.Resolution(native, .98);
         var resolutions = new[] { (draft.Width, draft.Height), (native.Width, native.Height), (S.Width, S.Height) }.Distinct().ToArray();
         _resolution = Pick(basic, "H3Resolution", ResolutionChoice,
-            resolutions.Select(r => r.Item1 + " × " + r.Item2).Concat(["deno-1080", "deno-2160"]), v =>
+            resolutions.Select(r => r.Item1 + " × " + r.Item2)
+                .Concat(S.DenoQuality == DenoQuality.None || !UsesDeno ? ["deno-1080", "deno-2160"] : new[] { "deno-2160" }), v =>
         {
             if (v.StartsWith("deno-", StringComparison.Ordinal))
-                S.OutputHeight = S.DenoOutput = int.Parse(v.AsSpan(5), CultureInfo.InvariantCulture);
+                S.OutputHeight = S.DenoOutput = S.DenoQuality == DenoQuality.None ? int.Parse(v.AsSpan(5), CultureInfo.InvariantCulture) : 2160;
             else
             {
                 if (UsesDeno) S.OutputHeight = 0;
@@ -44,8 +46,9 @@ internal sealed partial class VideoH3WorkspaceControl
             var caption = id + (r == (draft.Width, draft.Height) ? " · " + T("H3DraftResolution") : r == (native.Width, native.Height) ? " · " + T("H3NativeResolution") : "");
             _resolution.Items[i] = new Choice(id, caption);
         }
-        _resolution.Items[resolutions.Length] = new Choice("deno-1080", "Deno RTX · 1080p");
-        _resolution.Items[resolutions.Length + 1] = new Choice("deno-2160", "Deno RTX · 4K");
+        if (_resolution.Items.Count == resolutions.Length + 2)
+            _resolution.Items[resolutions.Length] = new Choice("deno-1080", "Deno RTX · 1080p");
+        _resolution.Items[_resolution.Items.Count - 1] = new Choice("deno-2160", "Deno RTX · 4K");
         _resolution.SelectedItem = _resolution.Items.OfType<Choice>().Single(c => c.Id == ResolutionChoice);
         Hint(basic, "H3FpsHint");
         if (UsesDeno)
@@ -58,6 +61,21 @@ internal sealed partial class VideoH3WorkspaceControl
                 v => S.DenoAccelerate = v, enabled: !S.DenoTurbo, hint: _l(accelerationHint));
             Check(basic, "H3DenoTurbo", S.DenoTurbo, v => { S.DenoTurbo = v; BuildSettings(); },
                 hint: T("H3DenoTurboHint"));
+            var quality = new DenoQualityOptions(key => _l(key), "VideoPrep.H3DenoQuality", value =>
+            {
+                S.DenoQuality = value;
+                if (value != DenoQuality.None)
+                {
+                    S.DenoOutput = S.OutputHeight = 2160;
+                    _building = true;
+                    try { _resolution.SelectedItem = _resolution.Items.OfType<Choice>().Single(choice => choice.Id == ResolutionChoice); }
+                    finally { _building = false; }
+                }
+                BuildFiles();
+                Changed();
+            });
+            quality.Refresh(S.DenoQuality, supportsPerformer: false);
+            basic.Children.Add(quality);
         }
         else
             Preset(basic, "H3Steps", S.Steps, [8, 12, 16, 20, 24, 32, 40, 50], v => S.Steps = (int)v);
@@ -124,7 +142,8 @@ internal sealed partial class VideoH3WorkspaceControl
         _files.Children.Add(Label(_project.Title)); Hint(_files, "H3ProjectFormat");
         TextField(_files, "H3ExportName", S.ExportName, v => S.ExportName = v);
         QualityChoice(_files);
-        Preset(_files, "H3OutputHeight", S.OutputHeight, [0, 720, 1080, 2160], v => SetOutputHeight((int)v), "H3AsVideo");
+        Preset(_files, "H3OutputHeight", S.OutputHeight, UsesDeno && S.DenoQuality != DenoQuality.None
+            ? [720, 2160] : [0, 720, 1080, 2160], v => SetOutputHeight((int)v), "H3AsVideo");
         Hint(_files, UsesDeno ? "H3DenoSizeHint" : "H3ScaleHint");
         Hint(_files, "H3FutureFile");
         _files.Children.Add(ActionButton("Save", "Save", () => Request(SaveRequested)));
@@ -143,7 +162,7 @@ internal sealed partial class VideoH3WorkspaceControl
         var previous = S.DenoOutput;
         if (height == 720) S.DenoOutput = 0;
         else if (height is 1080 or 2160 && (UsesDeno || AskDenoSwitch(height)))
-            S.DenoOutput = height;
+            S.OutputHeight = S.DenoOutput = S.DenoQuality == DenoQuality.None ? height : 2160;
         if (previous != S.DenoOutput) { BuildSettings(); BuildFiles(); }
     }
 

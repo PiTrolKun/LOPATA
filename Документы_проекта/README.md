@@ -1,3 +1,9 @@
+## 13.12.2026 — ЛОПАТА 0.10.92-beta
+
+[Выбор улучшений Deno RTX и время обработки](РУКОВОДСТВО.md#deno-rtx) · [Результаты исследования движения](https://huggingface.co/LOPATA-AI-Hub/datasets/minimax-h3-motion-study) · [Изменения версии](Релизы/0.10.92-beta.md)
+
+На главной странице нажмите «?» → «Группа ЛОПАТЫ в Telegram». Для обсуждения доступны [Telegram](https://t.me/LOPATA_AI_Hub) и [ВК](https://vk.ru/lopata_ai_localhub). [YouTube](https://youtube.com/@lopata_ai_hub) · [Модели и исследования](https://huggingface.co/LOPATA-AI-Hub) · [Сообщить о проблеме на GitHub](https://github.com/PiTrolKun/LOPATA/issues)
+
 ## 03.12.2026 — Закрыты ТЗ по движкам и продолжению видео, 0.10.9-beta
 
 Приняты ТЗ по набору 003 и автоматическому продолжению видеогенерации. Подписанный [выпуск 0.10.9-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.9-beta) проверен. [Проверки выпуска](Релизы/0.10.9-beta_проверки.md).

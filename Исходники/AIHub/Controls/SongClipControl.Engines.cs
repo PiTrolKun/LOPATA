@@ -248,6 +248,7 @@ public sealed partial class SongClipControl
                     : Format("MotionCached", Number("index"), Number("total")),
                 "complete" => _l("SongClip.MotionVerify"),
                 "deno-pass" => Format("DenoPass", Number("index"), Number("width"), Number("height"), Number("steps")),
+                "deno-quality" when Text("key").StartsWith("DenoQuality.", StringComparison.Ordinal) => _l(Text("key")),
                 "deno-lip-sync" => Format("LipSyncApplied", Number("index"),
                     _l("SongClip.LipSync." + Text("mode")), Number("step")),
                 "deno-scene-acceleration" => Format("DenoSceneRoute", Number("index"),

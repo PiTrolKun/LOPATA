@@ -13,13 +13,17 @@ internal sealed record ShortsProgress(ShortsStage Stage = ShortsStage.Prepare, s
         if (message == "Shorts.Preparing") return new();
         if (message == "DenoQuality.Preparing" || message.StartsWith("Kandinsky · ", StringComparison.Ordinal))
             return new(ShortsStage.Prepare, message);
+        if (message.StartsWith("DenoQuality.", StringComparison.Ordinal) &&
+            (message.EndsWith("Skipped", StringComparison.Ordinal) || message.EndsWith("Active", StringComparison.Ordinal)
+                || message is "DenoQuality.MotionKept" or "DenoQuality.MotionAccepted")) return this with { Detail = message };
         if (message.StartsWith("DenoQuality.", StringComparison.Ordinal)) return new(ShortsStage.Upscale, message);
         if (KandinskyFrameProgress.TryRead(message, out var frames))
             return new(ShortsStage.Upscale, "DenoQuality.Frames", Step: frames.Processed, Steps: frames.Total);
         if (message is "Shorts.Upscaling" or "Shorts.Dlss" or "Shorts.SoftwareScale")
             return new(ShortsStage.Upscale, message);
         if (message == "Shorts.Exporting") return new(ShortsStage.Save, message);
-        if (message is "VideoPrep.H3DenoTurboActive" or "SongClip.DenoTurboActive") return this with { Detail = message };
+        if (message is "VideoPrep.H3DenoTurboActive" or "SongClip.DenoTurboActive"
+            or "VideoPrep.H3DenoTurboLegacyActive" or "SongClip.DenoTurboLegacyActive") return this with { Detail = message };
         if (message == "SongClip.DenoFinishing") return new(ShortsStage.Upscale, message);
         if (message == "SongClip.PlanReady") return new(ShortsStage.Prepare, message);
         if (message == "SongClip.Finalizing") return new(ShortsStage.Generate, "SongClip.MotionVerify");
@@ -38,6 +42,8 @@ internal sealed record ShortsProgress(ShortsStage Stage = ShortsStage.Prepare, s
             var total = Number("total");
             return String("kind") switch
             {
+                "deno-quality" when String("key") is { } key && key.StartsWith("DenoQuality.", StringComparison.Ordinal) =>
+                    this with { Detail = key },
                 "pass" or "chunk-start" when index > 0 =>
                     new(ShortsStage.Generate, "Shorts.Generating", index, total, EstimatedTotal: h3),
                 "progress" when h3 && Detail == "Shorts.Generating" && Fragment > 0 && Number("total") > 0 =>

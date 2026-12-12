@@ -115,6 +115,7 @@ internal static class SongClipMontagePlanning
                     workingRange?.Invoke(offset + 1, length);
                     var expected = analysis.Slots.AsSpan(offset, length).ToArray();
                     var system = SongClipMontageProtocol.System
+                        + (englishPrompts ? "\nKeep original lyrics only in lyricAnchors. Never quote them in prompt. Describe the action in English." : "")
                         + (SongClipModes.IsDeno(attempt) ? "\n" + SongClipVocalDirection.Rules : "")
                         + (guidance is null ? "" : "\n" + guidance)
                         + (offset == 0 && length == 1 ? "\nWhen a performer reference is provided, the opening shot must show that performer." : "");

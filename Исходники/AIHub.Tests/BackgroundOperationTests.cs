@@ -62,6 +62,21 @@ public sealed class BackgroundOperationTests
     { Kind = "test.queue", Title = "Queue", Input = JsonSerializer.SerializeToElement(new[] { "first", "second" }), ElapsedSeconds = elapsed };
 
     [TestMethod]
+    [DataRow("SongClip.VisualPlanInvalid", "SongClip.VisualPlanInvalid")]
+    [DataRow("private content", "InvalidDataException")]
+    public async Task ScreenwriterFailureKeepsOnlyKnownPlanErrorWhileWaiting(string message, string expected)
+    {
+        var controller = new BackgroundOperationController(Store);
+        var input = Input() with { Kind = "song.clip.screenwriter" };
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => controller.RunAsync<string>(input,
+            _ => Task.FromException<string>(new InvalidDataException(message)), () => Task.CompletedTask, CancellationToken.None));
+        var state = controller.State!;
+        Assert.AreEqual(BackgroundOperationPhase.Waiting, state.Phase);
+        Assert.IsTrue(state.RequiresDecision);
+        Assert.AreEqual(expected, state.Detail);
+    }
+
+    [TestMethod]
     public async Task BusyNoticeNamesTheBlockingTaskAndDistinguishesRunningFromWaitingForAChoice()
     {
         var controller = new BackgroundOperationController(Store);

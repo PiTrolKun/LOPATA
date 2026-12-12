@@ -1,4 +1,4 @@
-"""Opt-in 12-step SOL profile for the SongClip Deno RTX worker."""
+"""SOL Turbo on a fixed 12-interval grid. Historical jobs retain all intervals."""
 
 import faulthandler
 import gc
@@ -18,12 +18,21 @@ class TurboDeno(AcceleratedDeno):
         from comfy_extras.nodes_lt import LTXVConcatAVLatent, LTXVSeparateAVLatent
 
         frame_plan = montage.shot_frames(shot)
-        profiles = [(8, 512, 288), (2, 768, 448), (2, 1024, 576)]
+        # A pass spans scheduler intervals. Direct Turbo skips s9 inside the final span.
+        direct = self.request["steps"] == 11
+        if direct:
+            profiles = [(8, 512, 288), (4, 1024, 576)]
+        elif self.request["steps"] == 12:
+            profiles = [(8, 512, 288), (2, 768, 448), (2, 1024, 576)]
+        else:
+            raise ValueError("Invalid Deno RTX turbo step count.")
+        quality = None
+        if any(self.request["deno"].get(k) for k in ("motion", "background", "denseFinish", "lightDetail")):
+            from deno_motion import ShotQuality
+            quality = ShotQuality.song(self, shot, True, montage.emit, has_images=bool(images))
         if self.request["width"] < self.request["height"]:
             profiles = [(steps, height, width) for steps, width, height in profiles]
         total_steps = sum(steps for steps, _, _ in profiles)
-        if self.request["steps"] != total_steps:
-            raise ValueError("Invalid Deno RTX turbo step count.")
         _, width, height = profiles[0]
         with self.torch.cuda.device(self.device), self.torch.no_grad():
             self.clip = self.nodes.CLIPLoader().load_clip(self.request["encoder"], "minimax", "default")[0]
@@ -61,8 +70,15 @@ class TurboDeno(AcceleratedDeno):
                         raise RuntimeError("H3 latent upscaler returned unexpected dimensions.")
                     latent = LTXVConcatAVLatent.execute(video, sound)[0]
                 segment = pass_sigmas(sigmas, start, steps, self.request["deno"].get("primary", False))
+                if direct and start == 8:
+                    segment = segment[[0, 2, 3, 4]]  # s8 -> s10 -> s11 -> s12
                 montage.emit("deno-pass", index=shot["index"], offset=start, steps=len(segment) - 1, width=width, height=height)
-                latent = sample_deno_pass(self, lipsync, noise, guider, sampler, segment, latent, shot, start)
+                if quality is None:
+                    latent = sample_deno_pass(self, lipsync, noise, guider, sampler, segment, latent, shot, start)
+                else:
+                    def sample():
+                        return sample_deno_pass(self, lipsync, noise, guider, sampler, segment, latent, shot, start)
+                    latent = quality.sample(sample, latent, last=start + steps == len(sigmas) - 1)
                 start += steps
             if self.sage_patch is not None and self.sage_calls == sage_before:
                 raise RuntimeError("SageAttention did not run during H3 sampling.")

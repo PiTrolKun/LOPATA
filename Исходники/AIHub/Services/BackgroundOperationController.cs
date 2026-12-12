@@ -356,6 +356,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
         error switch
         {
             VideoGenerationWorkerCrashException crash => crash.StatusKey,
+            System.IO.InvalidDataException { Message: SongClip.SongClipMontageProtocol.InvalidReply } => error.Message,
             BackgroundOperationWaitingException or BackgroundOperationFailedException => error.Message,
             _ => error.GetType().Name
         };
