@@ -11,7 +11,7 @@
 > [!WARNING]
 > **LOPATA находится в активной разработке.**
 >
-> Публичные бета-версии доступны в [GitHub Releases](https://github.com/PiTrolKun/LOPATA/releases). Опубликована [версия 0.10.92-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.92-beta). В файловое обновление входит настольный остров NabyScape — LOPATA Edition. Модели могут ошибаться, а качество и скорость зависят от задания и оборудования.
+> Публичные бета-версии доступны в [GitHub Releases](https://github.com/PiTrolKun/LOPATA/releases). Опубликована [версия 0.10.93-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.93-beta). В файловое обновление входит настольный остров NabyScape — LOPATA Edition. Модели могут ошибаться, а качество и скорость зависят от задания и оборудования.
 
 В «Эксперименты → Тесты → Нейроконструктор» можно собрать небольшие модели в один файл. Доступны режимы «Авто» и «Про». [Модели ЛОПАТЫ](https://huggingface.co/LOPATA-AI-Hub) · [Результаты исследования](https://huggingface.co/spaces/LOPATA-AI-Hub/neuroconstructor-study)
 
@@ -733,6 +733,8 @@ Experiments, bug reports, careful improvements and attempts to continue the proj
 ---
 
 ## История публикаций
+
+- 13.12.2026. Опубликовано [Обновление 0.10.93-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.93-beta) с «Живым простым диктором». [Проверки выпуска](Документы_проекта/Релизы/0.10.93-beta.md#проверки-выпуска).
 
 ### 13.12.2026 — 0.10.92-beta
 
