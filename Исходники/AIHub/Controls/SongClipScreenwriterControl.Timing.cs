@@ -95,7 +95,7 @@ internal sealed partial class SongClipScreenwriterControl
         RefreshListen(row.Listen, slot.Index);
         row.Review.Visibility = marked ? Visibility.Visible : Visibility.Collapsed;
         row.Lyrics.Foreground = dark ? Brushes.LightGreen : Brushes.DarkGreen;
-        var lyrics = string.Join('\n', SongClipSceneTiming.Lines(_script.Lyrics, slot));
+        var lyrics = CaptionText(version, slot);
         if (row.Lyrics.Text != lyrics) row.Lyrics.Text = lyrics;
         row.Lyrics.Visibility = lyrics.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 

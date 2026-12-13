@@ -30,6 +30,8 @@ internal sealed record SongClipApprovedScript(SongClipMontageAnalysis Analysis, 
 internal sealed record SongClipSceneRevision(string Text, OutputModelUse? Model)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ChineseText { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? RussianText { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public OutputModelUse? RussianModel { get; init; }
@@ -89,9 +91,9 @@ internal sealed class SongClipScriptVersion
     {
         // A replay of persisted groups may arrive after a manual edit. Keep the revision history.
         foreach (var shot in plan.Shots.Skip(Scenes.Count))
-            Scenes.Add(new() { Revisions = [new(shot.Prompt, plan.Assistants[0])] });
+            Scenes.Add(new() { Revisions = [plan.TranslatedScenes?.GetValueOrDefault(shot.Index) ?? new(shot.Prompt, plan.Assistants[0])] });
         if (BasePlan is null || BasePlan.Shots.Length <= plan.Shots.Length)
-            BasePlan = plan;
+            BasePlan = plan.TranslatedScenes is null ? plan : plan with { TranslatedScenes = null };
     }
 
     internal SongClipMontagePlan CurrentPlan()
@@ -214,7 +216,8 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         await SongClipMontagePlanning.EnsureCoreAsync(input, job, state.Analysis, binding,
             (system, body, schema, ct) => model.GenerateAsync(system, body, schema, SongClipPlannerRecovery.Reserve(body), ct, version.Reasoning),
             progress, token, prepareStory: true, growBatches: true, acceptedPrefix: accepted, workingRange: working,
-            plannerId: version.Model, englishPrompts: true);
+            plannerId: version.Model, englishPrompts: true,
+            translate: (system, body, schema, reserve, ct) => model.GenerateAsync(system, body, schema, reserve, ct));
     }
 
     internal async Task<SongClipSceneRevision> EditAsync(SongClipMontagePlan plan, int index, string wishes,
@@ -238,6 +241,16 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         try { answer = await model.GenerateAsync(system, Context(true), EditSchema, replyBudget, token, reasoning); }
         catch (VideoStructuredContextException)
         { answer = await model.GenerateAsync(system, Context(false), EditSchema, replyBudget, token, reasoning); }
+        return await ReadEditAsync(answer, target, plan.ReferenceRoles, source,
+            (instructions, body, schema, reserve, ct) => model.GenerateAsync(instructions, body, schema, reserve, ct), token);
+    }
+
+    internal static async Task<SongClipSceneRevision> ReadEditAsync(VideoStructuredAnswer answer, SongClipMontageShot target,
+        SongClipReferenceRole[]? roles, SongClipLyricSource source,
+        Func<string, string, object, int, CancellationToken, Task<VideoStructuredAnswer>> generate, CancellationToken token)
+    {
+        var index = target.Index;
+        var slot = new SongClipMontageSlot(index, target.StartSeconds, target.StartSeconds + target.DurationSeconds);
         using var json = JsonDocument.Parse(answer.Text);
         var value = json.RootElement;
         if (answer.IsPartial || value.ValueKind != JsonValueKind.Object || value.EnumerateObject().Count() != 2
@@ -246,10 +259,13 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
             throw new InvalidDataException(SongClipMontageProtocol.InvalidReply);
         var text = prompt.GetString()!.Trim();
         text = SongClipMontageProtocol.SeparateQuotedLyrics(text, SongClipMontageProtocol.Anchors(source, slot));
-        if (target.PerformerVisible) text = direction.CheckDraft(index, text, retry: true);
-        SongClipMontageProtocol.ValidateEditedShot(target with { Prompt = text }, plan.ReferenceRoles);
+        var translated = await SongClipScenePromptTranslation.TranslateAsync(target with { Prompt = text }, roles, source,
+            answer.Model, generate, token);
+        text = translated?.Text ?? text;
+        if (target.PerformerVisible) text = SongClipVocalDirection.For(source, slot).CheckDraft(index, text, retry: true);
+        SongClipMontageProtocol.ValidateEditedShot(target with { Prompt = text }, roles);
         SongClipScreenwriterTranslation.RequireEnglish(text);
-        return new(text, answer.Model);
+        return translated is null ? new(text, answer.Model) : translated with { Text = text };
     }
 
     internal static int VisibleCount(int accepted, int total)

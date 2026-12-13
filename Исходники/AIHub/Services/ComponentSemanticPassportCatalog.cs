@@ -142,7 +142,7 @@ public static class ComponentSemanticPassportCatalog
     public static ComponentSemanticPassport Get(ComponentCatalogEntry entry) =>
         Passports.TryGetValue(entry.Id, out var passport)
             ? passport
-            : Dictation.DictationComponents.Passport(entry.Id) ?? MusicLyricsComponentCatalog.Passport(entry.Id) ?? new ComponentSemanticPassport(entry.Description, entry.Description);
+            : Dictation.DictationComponents.Passport(entry.Id) ?? MusicLyricsComponentCatalog.Passport(entry.Id) ?? QwenSongComponents.Passport(entry.Id) ?? new ComponentSemanticPassport(entry.Description, entry.Description);
 
     public static string GetDescription(ComponentCatalogEntry entry, string languageCode)
     {
@@ -153,7 +153,7 @@ public static class ComponentSemanticPassportCatalog
     }
 
     public static bool HasPassport(string componentId) =>
-        Passports.ContainsKey(componentId) || Dictation.DictationComponents.Passport(componentId) is not null || MusicLyricsComponentCatalog.Passport(componentId) is not null;
+        Passports.ContainsKey(componentId) || Dictation.DictationComponents.Passport(componentId) is not null || MusicLyricsComponentCatalog.Passport(componentId) is not null || QwenSongComponents.Passport(componentId) is not null;
 }
 
 public sealed record ComponentSemanticPassport(string Ru, string En);

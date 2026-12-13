@@ -46,6 +46,16 @@ public sealed class AboutHelpTests
                     Assert.AreEqual(group + "\n" + telegramUrl, telegram.ToolTip);
                     Assert.AreSame(models.Parent, telegram.Parent);
                     Assert.IsTrue(telegram.Content is Canvas { Width: 24, Height: 24, Children.Count: 2 });
+                    const string bilibiliUrl = "https://space.bilibili.com/3744986772278590";
+                    var links = ((WrapPanel)models.Parent).Children;
+                    var bilibili = links.OfType<Button>().Single(b => AutomationProperties.GetAutomationId(b) == "About.BilibiliChannel");
+                    var channel = language == "ru" ? "Канал ЛОПАТА на Bilibili" : "LOPATA channel on Bilibili";
+                    Assert.AreEqual(channel, AutomationProperties.GetName(bilibili));
+                    Assert.AreEqual(bilibiliUrl, AutomationProperties.GetHelpText(bilibili));
+                    Assert.AreEqual(channel + "\n" + bilibiliUrl, bilibili.ToolTip);
+                    Assert.IsTrue(bilibili.Content is System.Windows.Shapes.Path { Width: 24, Height: 24, Data: not null });
+                    Assert.AreEqual("About.YouTubeChannel", AutomationProperties.GetAutomationId(links[links.IndexOf(bilibili) - 1]));
+                    Assert.AreEqual(links.IndexOf(models) - 1, links.IndexOf(bilibili));
                     var sections = Descendants(help).OfType<Expander>().ToArray();
                     foreach (var key in new[]
                              {

@@ -114,7 +114,8 @@ internal sealed partial class SongClipScreenwriterControl
             var import = SongClipScreenwriterMarkdown.Read(document, _script.Attempt, state, version);
             var edits = SongClipScreenwriterMarkdown.EditsToApply(import, _script.Attempt, state, version);
             if (edits.Length == 0) ReportMarkdownImport(edits);
-            else if (import.Language == SongClipScriptLanguage.English)
+            else if (import.Language == SongClipScriptLanguage.English &&
+                !edits.Any(edit => SongClipScreenwriterTranslation.HasHan(edit.Text)))
                 CommitMarkdownImport(state, version, import, new(), token);
             else background = import with { Edits = edits };
         }
@@ -131,7 +132,7 @@ internal sealed partial class SongClipScreenwriterControl
     private async Task RunMarkdownImportAsync(SongClipScreenwriterState state, SongClipScriptVersion version, SongClipScriptJob job,
         CancellationToken token)
     {
-        if (state.Selected != version || job.Import is not { Language: SongClipScriptLanguage.Russian } import)
+        if (state.Selected != version || job.Import is not { } import)
             throw new SongClipMarkdownException("MarkdownFileMismatch");
         var edits = SongClipScreenwriterMarkdown.EditsToApply(import, _script.Attempt, state, version);
         var controller = ApplicationBackgroundOperations.Current;
@@ -140,7 +141,8 @@ internal sealed partial class SongClipScreenwriterControl
         var translated = saved?.Binding == binding ? saved.Translated : new Dictionary<int, SongClipSceneRevision>();
         foreach (var edit in edits)
         {
-            if (translated.ContainsKey(edit.Scene)) continue;
+            if (translated.ContainsKey(edit.Scene) || (import.Language == SongClipScriptLanguage.English &&
+                !SongClipScreenwriterTranslation.HasHan(edit.Text))) continue;
             Range(edit.Scene, 1);
             Append(_modelLog, $"{T("Translating")} {T("ToEnglish")} · {T("Scene")} {edit.Scene}");
             var revision = await TranslateDescriptionAsync(edit.Text, toRussian: false, edit.Scene, token);
@@ -162,9 +164,9 @@ internal sealed partial class SongClipScreenwriterControl
         foreach (var edit in edits)
         {
             SongClipSceneRevision revision;
-            if (import.Language == SongClipScriptLanguage.English)
+            if (import.Language == SongClipScriptLanguage.English && !SongClipScreenwriterTranslation.HasHan(edit.Text))
                 revision = new(edit.Text, null);
-            else if (!translated.TryGetValue(edit.Scene, out revision!) || revision.RussianText != edit.Text)
+            else if (!translated.TryGetValue(edit.Scene, out revision!) || (revision.ChineseText ?? revision.RussianText) != edit.Text)
                 throw new SongClipMarkdownException("MarkdownSceneInvalid", edit.Scene);
             SongClipScreenwriterMarkdown.ValidateEdit(version, edit.Scene, revision.Text, SongClipScriptLanguage.English);
             revisions.Add((edit.Scene, revision));

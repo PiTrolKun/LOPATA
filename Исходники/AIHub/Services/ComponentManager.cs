@@ -388,7 +388,10 @@ public sealed partial class ComponentManager
             Directory.CreateDirectory(temporaryDirectory);
             if (entry.DeliveryKind == ComponentDeliveryKinds.File)
             {
-                File.Copy(downloadPath, Path.Combine(temporaryDirectory, entry.FileName), true);
+                var name = entry.InstalledFileName ?? entry.FileName;
+                if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                    throw new InvalidDataException("Invalid component file name.");
+                File.Copy(downloadPath, Path.Combine(temporaryDirectory, name), true);
             }
             else
             {

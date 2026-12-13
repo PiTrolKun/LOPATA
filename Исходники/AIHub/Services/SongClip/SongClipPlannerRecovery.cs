@@ -64,14 +64,7 @@ internal static class SongClipPlannerRecovery
 
     internal static T PreserveValidPrefix<T>(string raw, string field, int expected, Func<string, int, T> validate, bool incomplete = false)
     {
-        if (incomplete)
-        {
-            var partial = ReadInterruptedRows(raw, field);
-            if (partial?[field] is not JsonArray { Count: > 0 } rows || rows.Count > expected)
-                throw new InvalidDataException("VideoPrep.AiIncomplete");
-            expected = rows.Count;
-            raw = partial.ToJsonString();
-        }
+        if (incomplete) (raw, expected) = InterruptedPrefix(raw, field, expected);
         try { return validate(raw, expected); }
         catch (InvalidDataException invalid) when (expected > 1 && IsRecoverableReply(invalid))
         {
@@ -89,6 +82,14 @@ internal static class SongClipPlannerRecovery
             }
             throw;
         }
+    }
+
+    internal static (string Raw, int Length) InterruptedPrefix(string raw, string field, int expected)
+    {
+        var partial = ReadInterruptedRows(raw, field);
+        if (partial?[field] is not JsonArray { Count: > 0 } rows || rows.Count > expected)
+            throw new InvalidDataException("VideoPrep.AiIncomplete");
+        return (partial.ToJsonString(), rows.Count);
     }
 
     private static JsonObject? ReadInterruptedRows(string text, string field)

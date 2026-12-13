@@ -1,3 +1,9 @@
+## 2026-12-13 — Chinese song lyrics in Song to Clip
+
+LOPATA downloads [Qwen3-ASR-1.7B-hf](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf/blob/bcd2b5b7f32b480ab5790554cfa8347f246a14f3/README.md) for transcription and [Qwen3-ForcedAligner-0.6B-hf](https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B-hf/blob/c07281df297b9905d24a508279258cccf987a064/README.md) for alignment on demand from the Qwen Team’s repositories. Both pinned model cards declare [Apache-2.0](Исходники/AIHub/Licenses/texts/Apache-2.0.txt). Neither revision lists a separate NOTICE file. Rights to recordings and lyrics remain separate.
+
+The local worker uses the original [Hugging Face Transformers 5.15.1 wheel](https://pypi.org/project/transformers/5.15.1/) from PyPI. The [license from the wheel](Исходники/AIHub/Licenses/texts/transformers-LICENSE.txt) is Apache-2.0. The optional model files and wheel are downloaded separately from the application. Existing Python and PyTorch notices still apply.
+
 ## 2026-12-10 — Living Arcade / GameDojo-4B
 
 Living Arcade uses LOPATA's existing local llama.cpp runtime for tactical decisions. LOPATA downloads the pinned GGUF and vision projector directly from Hugging Face at the user's request and verifies their sizes and SHA-256 digests. The upstream model card leaves the weight license unspecified. The separate benchmark code has a non-commercial research license and is not included. Installers, engine sets and file updates do not contain the model weights or projector.
@@ -1019,6 +1025,10 @@ The local DOCX editor uses EigenPal Core 2.35.0 (Apache-2.0), bundled font subst
 ## Prepared voice notification recordings
 
 RU recordings were generated with Silero v5.6 RU (xenia), EN with KittenTTS 2 (Iris). Model weights are not included in these notification archives. Powered by KittenML. Attribution, original model licence references and provenance are provided in `Исходники/AIHub/Licenses/texts/VoiceNotificationRecordings-NOTICE.txt` and the existing model licence files. These data notices do not replace the project source-code licence.
+
+The Bilibili channel button uses the [Bilibili icon geometry](https://github.com/simple-icons/simple-icons/blob/a844e581a1874bcb2729cef99ab10b36b24fe9ca/icons/bilibili.svg) from the same Simple Icons revision.
+The [CC0-1.0 license](https://github.com/simple-icons/simple-icons/blob/a844e581a1874bcb2729cef99ab10b36b24fe9ca/LICENSE.md) is bundled as `Licenses/texts/simple-icons-CC0.txt`.
+The icon identifies the channel. The Bilibili trademark belongs to its respective owner.
 
 ## Hugging Face icon
 

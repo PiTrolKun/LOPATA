@@ -1,3 +1,4 @@
+using System.Text;
 using SkiaSharp;
 
 namespace AIHub.Services.LyricVideo;
@@ -8,6 +9,7 @@ internal sealed class SceneDrawing : IDisposable
     private readonly SKTypeface _mono = SKTypeface.FromFamilyName("Consolas", SKFontStyle.Normal);
     private readonly SKPaint _paint = new() { IsAntialias = true };
     private readonly SKFont _font;
+    private readonly List<SKFont> _fallbacks = [];
     private readonly SKFont _small;
     private readonly SKTextBlob[] _glyphs;
     public SceneDrawing()
@@ -46,8 +48,57 @@ internal sealed class SceneDrawing : IDisposable
     public void Text(SKCanvas c, string text, float x, float y, float size, SKColor color, bool centred = false)
     {
         _font.Size = size; _paint.Style = SKPaintStyle.Fill; _paint.Color = color; _paint.Shader = null;
+        if (!_font.ContainsGlyphs(text))
+        {
+            if (centred) x -= LayoutRuns(text) / 2;
+            LayoutRuns(text, c, x, y);
+            return;
+        }
         c.DrawText(text, x, y, centred ? SKTextAlign.Center : SKTextAlign.Left, _font, _paint);
     }
+
+    private SKFont FontFor(Rune rune)
+    {
+        if (_font.ContainsGlyph(rune.Value)) return _font;
+        foreach (var font in _fallbacks)
+            if (font.ContainsGlyph(rune.Value)) return font;
+
+        // Prefer a consistent CJK face for Han instead of mixing regional shapes in a single title.
+        var han = rune.Value is >= 0x3400 and <= 0x9fff or >= 0xf900 and <= 0xfaff or >= 0x20000 and <= 0x323af;
+        var manager = SKFontManager.Default;
+        using var face = (han ? manager.MatchCharacter(Face.FamilyName, SKFontStyle.Normal, ["zh-Hans"], rune.Value) : null)
+            ?? manager.MatchCharacter(rune.Value);
+        if (face is null) return _font;
+        var fallback = new SKFont(face, _font.Size);
+        _fallbacks.Add(fallback);
+        return fallback;
+    }
+
+    // Measure and draw the same runs, including their actual widths when fitting and centering.
+    private float LayoutRuns(string text, SKCanvas? canvas = null, float x = 0, float y = 0)
+    {
+        var width = 0f;
+        int start = 0, offset = 0;
+        var font = _font;
+        void Flush()
+        {
+            if (offset == start) return;
+            font.Size = _font.Size;
+            canvas?.DrawText(text[start..offset], x + width, y, SKTextAlign.Left, font, _paint);
+            width += font.MeasureText(text.AsSpan(start, offset - start));
+            start = offset;
+        }
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var next = FontFor(rune);
+            if (font != next) { Flush(); font = next; }
+            offset += rune.Utf16SequenceLength;
+        }
+        Flush();
+        return width;
+    }
+
+    private float Measure(string text) => _font.ContainsGlyphs(text) ? _font.MeasureText(text) : LayoutRuns(text);
     public void Glyph(SKCanvas c, int value, float x, float y, SKColor color)
     {
         _paint.Style = SKPaintStyle.Fill; _paint.Shader = null; _paint.Color = color;
@@ -59,13 +110,14 @@ internal sealed class SceneDrawing : IDisposable
         foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             var candidate = current.Length == 0 ? word : current + " " + word;
-            if (_font.MeasureText(candidate) <= width) { current = candidate; continue; }
+            if (Measure(candidate) <= width) { current = candidate; continue; }
             if (current.Length > 0) result.Add(current);
             current = "";
-            foreach (var ch in word)
+            foreach (var rune in word.EnumerateRunes())
             {
-                if (_font.MeasureText(current + ch) > width && current.Length > 0) { result.Add(current); current = ""; }
-                current += ch;
+                var glyph = rune.ToString();
+                if (current.Length > 0 && Measure(current + glyph) > width) { result.Add(current); current = ""; }
+                current += glyph;
             }
         }
         if (current.Length > 0) result.Add(current);
@@ -99,6 +151,7 @@ internal sealed class SceneDrawing : IDisposable
     public void Dispose()
     {
         foreach (var glyph in _glyphs) glyph.Dispose(); _small.Dispose(); _font.Dispose();
+        foreach (var font in _fallbacks) font.Dispose();
         _paint.Dispose(); Face.Dispose(); _mono.Dispose();
     }
 }

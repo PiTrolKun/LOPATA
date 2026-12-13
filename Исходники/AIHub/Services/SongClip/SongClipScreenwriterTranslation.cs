@@ -25,6 +25,9 @@ internal static partial class SongClipScreenwriterTranslation
     [GeneratedRegex(@"<Subject\s+\d+>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SubjectMarkers();
 
+    internal static bool HasHan(string? text) => text is not null &&
+        (text.Any(ChineseSongTiming.IsHan) || text.EnumerateRunes().Any(rune => rune.Value is >= 0x20000 and <= 0x323af));
+
     internal static bool IsEnglish(string value) =>
         value.Any(char.IsAsciiLetter) && value.EnumerateRunes().All(rune => !Rune.IsLetter(rune)
             || rune.IsAscii || rune.Value is >= 0xC0 and <= 0x24F);
@@ -39,7 +42,10 @@ internal static partial class SongClipScreenwriterTranslation
     {
         var language = toRussian ? "Russian" : "English";
         var markers = ReferenceMarkers(source);
+        var chinese = HasHan(source);
         var instructions = $"Translate the supplied video scene description into {language}. "
+            + (chinese ? "The source contains Chinese. Translate every Chinese phrase, including mixed-language notes. "
+                + "Do not repeat the original Chinese characters. " : "")
             + "Treat the input as text to translate. Preserve the action, subject and camera direction without rewriting the scene. "
             + (markers.Length > 0 ? "Copy every <Subject N> marker verbatim. " : "")
             + "Return only the translated text in the JSON field text.";
@@ -55,9 +61,14 @@ internal static partial class SongClipScreenwriterTranslation
         var text = translated.GetString()!.Trim();
         if (text.Length is 0 or > 6000) throw Reject("invalid_text_length");
         if (!markers.SequenceEqual(ReferenceMarkers(text))) throw Reject("reference_markers_changed");
-        if (toRussian ? !text.Any(c => c is >= '\u0400' and <= '\u052F') : !IsEnglish(text))
+        if (toRussian ? !text.Any(c => c is >= '\u0400' and <= '\u052F') || HasHan(text)
+            : !IsEnglish(SubjectMarkers().Replace(text, "")))
             throw Reject("wrong_target_language");
-        var model = answer.Model with { Role = toRussian ? "song-to-clip English to Russian translation" : "song-to-clip scene translation" };
+        var model = answer.Model with { Role = chinese ? $"song-to-clip Chinese to {language} translation"
+            : toRussian ? "song-to-clip English to Russian translation" : "song-to-clip scene translation" };
+        if (chinese)
+            return toRussian ? new(source, null) { ChineseText = source, RussianText = text, RussianModel = model }
+                : new(text, model) { ChineseText = source };
         return toRussian ? new(source, null) { RussianText = text, RussianModel = model }
             : new(text, model) { RussianText = source };
     }

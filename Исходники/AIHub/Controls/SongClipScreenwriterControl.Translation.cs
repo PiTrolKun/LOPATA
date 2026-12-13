@@ -22,6 +22,9 @@ internal sealed partial class SongClipScreenwriterControl
     private bool RussianInterface => _useRussianInterface();
     private readonly HashSet<(string Version, int Scene)> _russianEditors = [];
     private readonly List<SongClipScriptJob> _translationQueue = [];
+    private readonly Dictionary<string, string> _chineseToRussian = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _chineseToEnglish = new(StringComparer.Ordinal);
+    private bool _showEnglishTranslation;
     private bool _think, _showRussian, _translationScheduled;
     private int _translationOffers;
     private Button _languageButton = null!, _thinkButton = null!;
@@ -41,9 +44,13 @@ internal sealed partial class SongClipScreenwriterControl
 
     private void RefreshLanguageControls(SongClipScriptVersion? version, bool idle)
     {
-        _languageButton.Visibility = RussianInterface ? Visibility.Visible : Visibility.Collapsed;
+        var chinese = version is not null && HasChineseContent(version);
+        _languageButton.Visibility = RussianInterface || chinese ? Visibility.Visible : Visibility.Collapsed;
         _languageButton.IsEnabled = idle && !HasUnsaved && version?.Scenes.Count > 0;
-        _languageButton.ToolTip = T(_showRussian ? "ShowEnglish" : "ShowRussian");
+        _languageButton.Content = chinese ? (RussianInterface ? "中文/RU" : "中文/EN") : "EN/RU";
+        _languageButton.ToolTip = chinese
+            ? T(TranslatedView ? "ShowOriginal" : "ShowTranslation")
+            : T(_showRussian ? "ShowEnglish" : "ShowRussian");
         AutomationProperties.SetName(_languageButton, (string)_languageButton.ToolTip);
         _thinkButton.IsEnabled = idle;
         _thinkButton.SetResourceReference(StyleProperty, _think ? "PrimaryButtonStyle" : "SecondaryButtonStyle");
@@ -51,23 +58,62 @@ internal sealed partial class SongClipScreenwriterControl
         AutomationProperties.SetName(_thinkButton, (string)_thinkButton.ToolTip);
     }
 
+    private bool TranslatedView => RussianInterface ? _showRussian : _showEnglishTranslation;
+    private static bool ChineseDraft(SongClipSceneHistory scene) =>
+        SongClipScreenwriterTranslation.HasHan(scene.PendingRussian);
+
+    private static string? ChineseOriginal(SongClipSceneRevision revision) =>
+        revision.ChineseText ?? (SongClipScreenwriterTranslation.HasHan(revision.Text) ? revision.Text : null);
+
+    private string OriginalOrEnglish(SongClipSceneRevision revision) =>
+        TranslatedView ? revision.Text : ChineseOriginal(revision) ?? revision.Text;
+
+    private bool HasChineseContent(SongClipScriptVersion version) =>
+        version.Scenes.Any(scene => ChineseOriginal(scene.Current) is not null || ChineseDraft(scene)) ||
+        _script.Lyrics.Timings.Any(cue => !cue.IsVocalEvent && SongClipScreenwriterTranslation.HasHan(cue.Text)) ||
+        version.BasePlan?.Shots.Any(shot => shot.LyricAnchors.Any(SongClipScreenwriterTranslation.HasHan)) == true;
+
+    private string[] CaptionLines(SongClipScriptVersion version, SongClipMontageSlot slot)
+    {
+        var lines = SongClipSceneTiming.Lines(_script.Lyrics, slot);
+        if (lines.Length > 0 || _script.Lyrics.Timings.Length != 0 || version.BasePlan is not { } plan) return lines;
+        return plan.Shots[slot.Index - 1].LyricAnchors.Where(SongClipScreenwriterTranslation.HasHan).ToArray();
+    }
+
+    private string CaptionText(SongClipScriptVersion version, SongClipMontageSlot slot)
+    {
+        var cache = RussianInterface ? _chineseToRussian : _chineseToEnglish;
+        return string.Join('\n', CaptionLines(version, slot).Select(line =>
+            TranslatedView && cache.TryGetValue(line, out var translated) ? translated : line));
+    }
+
+    private string[] ChineseCaptions(SongClipScriptVersion version) => version.Slots(_script.State!.Analysis)
+        .Take(version.Scenes.Count).SelectMany(slot => CaptionLines(version, slot))
+        .Where(SongClipScreenwriterTranslation.HasHan).Distinct(StringComparer.Ordinal).ToArray();
+
     private async Task SwitchLanguageAsync()
     {
-        if (!RussianInterface || _busy || HasUnsaved || _script.State?.Selected is not { } version) return;
-        if (_showRussian)
+        if (_busy || HasUnsaved || _script.State?.Selected is not { } version) return;
+        if (!RussianInterface && !HasChineseContent(version)) return;
+        if (TranslatedView)
         {
-            _showRussian = false;
+            if (RussianInterface) _showRussian = false;
+            else _showEnglishTranslation = false;
             _russianEditors.Clear();
             Refresh();
             return;
         }
-        if (version.Scenes.All(scene => scene.Current.RussianText is not null))
+        var cache = RussianInterface ? _chineseToRussian : _chineseToEnglish;
+        if (version.Scenes.All(scene => !SongClipScreenwriterTranslation.HasHan(scene.Current.Text)
+            && (!RussianInterface || scene.Current.RussianText is not null)) && ChineseCaptions(version).All(cache.ContainsKey))
         {
-            _showRussian = true;
+            if (RussianInterface) _showRussian = true;
+            else _showEnglishTranslation = true;
             Refresh();
             return;
         }
-        await ExecuteAsync(new(_script.Attempt, version.Id, _selectedModel, Purpose: SongClipScriptPurpose.TranslateView));
+        await ExecuteAsync(new(_script.Attempt, version.Id, _selectedModel, Purpose: RussianInterface
+            ? SongClipScriptPurpose.TranslateView : SongClipScriptPurpose.TranslateChineseView));
     }
 
     private bool ShowsRussian(SongClipScriptVersion version, int scene) => RussianInterface
@@ -109,13 +155,13 @@ internal sealed partial class SongClipScreenwriterControl
 
     private void ScheduleTranslation()
     {
-        if (!RussianInterface || _busy || Operation is not null || _translationScheduled
+        if (_busy || Operation is not null || _translationScheduled
             || _translationOffers > 0 || _translationQueue.Count == 0) return;
         _translationScheduled = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(async () =>
         {
             _translationScheduled = false;
-            if (!IsLoaded || !RussianInterface || _busy || Operation is not null || _translationOffers > 0 || _translationQueue.Count == 0) return;
+            if (!IsLoaded || _busy || Operation is not null || _translationOffers > 0 || _translationQueue.Count == 0) return;
             var job = _translationQueue[0];
             _translationQueue.RemoveAt(0);
             await ExecuteAsync(job);
@@ -138,10 +184,25 @@ internal sealed partial class SongClipScreenwriterControl
 
     private async Task RunTranslationAsync(SongClipScriptVersion version, SongClipScriptJob job, CancellationToken token)
     {
-        if (job.Purpose == SongClipScriptPurpose.TranslateView)
+        if (job.Purpose is SongClipScriptPurpose.TranslateView or SongClipScriptPurpose.TranslateChineseView)
         {
-            await TranslateVersionAsync(version, token);
-            _showRussian = RussianInterface;
+            var russian = job.Purpose == SongClipScriptPurpose.TranslateView;
+            if (russian) await TranslateVersionAsync(version, token);
+            else
+                for (var index = 1; index <= version.Scenes.Count; ++index)
+                    await EnsureEnglishSceneAsync(version, index, token);
+            if (russian == RussianInterface)
+            {
+                if (russian) _showRussian = true;
+                else _showEnglishTranslation = true;
+                var lines = ChineseCaptions(version);
+                if (lines.Length > 0)
+                {
+                    Append(_modelLog, T("TranslatingLyrics"));
+                    await SongClipChineseLyricsView.TranslateAsync(lines, russian, russian ? _chineseToRussian : _chineseToEnglish,
+                        (system, body, schema, reserve, ct) => _model.GenerateAsync(system, body, schema, reserve, ct), token);
+                }
+            }
             return;
         }
         Range(job.Scene, 1);
@@ -157,7 +218,16 @@ internal sealed partial class SongClipScreenwriterControl
         token.ThrowIfCancellationRequested();
         var plan = version.BasePlan!;
         SongClipMontageProtocol.ValidateEditedShot(plan.Shots[job.Scene - 1] with { Prompt = revision.Text }, plan.ReferenceRoles);
+        if (revision.ChineseText is not null && RussianInterface)
+        {
+            // Commit both translations together. Failed Russian translation must keep the original draft retryable.
+            Append(_modelLog, $"{T("Translating")} {T("ToRussian")} · {T("Scene")} {job.Scene}");
+            var display = await TranslateDescriptionAsync(draft, toRussian: true, job.Scene, token);
+            token.ThrowIfCancellationRequested();
+            revision = revision with { RussianText = display.RussianText, RussianModel = display.RussianModel };
+        }
         AddRevision(version, job.Scene, revision);
+        if (revision.ChineseText is not null && !RussianInterface) _showEnglishTranslation = true;
         Append(_userLog, $"{T("SaveScene")} {job.Scene}");
     }
 
@@ -173,6 +243,7 @@ internal sealed partial class SongClipScreenwriterControl
 
     private async Task TranslateSceneAsync(SongClipScriptVersion version, int index, CancellationToken token)
     {
+        await EnsureEnglishSceneAsync(version, index, token);
         var scene = version.Scenes[index - 1];
         var position = scene.Position;
         var revision = scene.Current;
@@ -184,7 +255,7 @@ internal sealed partial class SongClipScreenwriterControl
         else
         {
             Append(_modelLog, $"{T("Translating")} {T("ToRussian")} · {T("Scene")} {index}");
-            var answer = await TranslateDescriptionAsync(revision.Text, toRussian: true, index, token);
+            var answer = await TranslateDescriptionAsync(revision.ChineseText ?? revision.Text, toRussian: true, index, token);
             translated = revision with { RussianText = answer.RussianText, RussianModel = answer.RussianModel };
         }
         token.ThrowIfCancellationRequested();
@@ -192,6 +263,23 @@ internal sealed partial class SongClipScreenwriterControl
         try { _script.Save(); }
         catch { scene.Revisions[position] = revision; throw; }
         Refresh();
+    }
+
+    private async Task EnsureEnglishSceneAsync(SongClipScriptVersion version, int index, CancellationToken token)
+    {
+        var history = version.Scenes[index - 1];
+        var revision = history.Current;
+        if (!SongClipScreenwriterTranslation.HasHan(revision.Text)) return;
+        Range(index, 1);
+        Append(_modelLog, $"{T("Translating")} {T("ToEnglish")} · {T("Scene")} {index}");
+        var english = await TranslateDescriptionAsync(revision.Text, false, index, token);
+        token.ThrowIfCancellationRequested();
+        var plan = version.BasePlan!;
+        SongClipMontageProtocol.ValidateEditedShot(plan.Shots[index - 1] with { Prompt = english.Text }, plan.ReferenceRoles);
+        history.Revisions[history.Position] = revision with { Text = english.Text, ChineseText = revision.Text,
+            Model = english.Model, RelatedModels = revision.EnglishModels.ToArray() };
+        try { _script.Save(); }
+        catch { history.Revisions[history.Position] = revision; throw; }
     }
 
     private async Task<SongClipSceneRevision> TranslateDescriptionAsync(string source, bool toRussian, int scene,

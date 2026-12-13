@@ -285,6 +285,7 @@
     </Content>
     <Content Include="Tools\giga-manifest.json"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
     <Content Include="Tools\music-lyrics-components.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Tools\music-lyrics-qwen-runtime.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Tools\music-loras.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Resource Include="Assets\music-lora-header.png" />
     <Content Include="Tools\yue2-bf16-models.json"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>

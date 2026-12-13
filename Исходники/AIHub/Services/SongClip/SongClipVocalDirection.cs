@@ -33,7 +33,7 @@ internal sealed record SongClipVocalDirection(string Instruction, bool Instrumen
             // Start-only LRC does not establish when the voice stops.
             if (cue.EndSeconds is not { } end)
             {
-                if (cue.StartSeconds <= slot.StartSeconds + Epsilon || ranges.Count != 0) return Unknown;
+                if (source.PartialLyricTiming || cue.StartSeconds <= slot.StartSeconds + Epsilon || ranges.Count != 0) return Unknown;
                 var entry = Seconds(cue.StartSeconds - slot.StartSeconds);
                 return new($"First vocal cue at {entry}s into the shot. Lips gently closed until then. Follow the audible voice thereafter.");
             }
@@ -44,11 +44,13 @@ internal sealed record SongClipVocalDirection(string Instruction, bool Instrumen
                 ranges[^1] = (ranges[^1].Start, Math.Max(stop, ranges[^1].End));
             else ranges.Add((start, stop));
         }
-        if (ranges.Count == 0) return Silent;
+        if (ranges.Count == 0) return source.PartialLyricTiming ? Unknown : Silent;
         if (ranges.Count == 1 && ranges[0].Start <= Epsilon && ranges[0].End >= slot.DurationSeconds - Epsilon)
             return Vocal;
 
         var intervals = string.Join(", ", ranges.Select(r => $"{Seconds(r.Start)}-{Seconds(r.End)}s"));
+        if (source.PartialLyricTiming)
+            return new($"Known vocals at {intervals} from the start of this shot. Other vocals may be unmarked. Follow the audible voice throughout the shot.");
         return new($"Vocal only at {intervals} from the start of this shot. Follow the audible voice there. Lips gently closed outside these intervals.");
     }
 

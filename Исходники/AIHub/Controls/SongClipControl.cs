@@ -261,11 +261,8 @@ public sealed partial class SongClipControl:UserControl
 
     private static async Task<SongClipAttempt> ConfirmStartTimingAsync(SongClipAttempt attempt, string song, CancellationToken token)
     {
-        if (await SongClipSourceMetadata.TryReadVerifiedAsync(song, token) is { } timing
-            && MusicTimedLyrics.Normalize(attempt.Lyrics).TrimEnd() == timing.PerformedText().TrimEnd()
-            && MusicTimedLyrics.Normalize(attempt.Timings).TrimEnd() == MusicLyricsTimingMetadata.Lrc(timing).TrimEnd())
-            return attempt with { ConfirmedTiming = SongClipSourceMetadata.ConfirmedLines(timing), ConfirmedAudioHash = timing.AudioPayloadHash };
-        return attempt;
+        var timing = await SongClipSourceMetadata.TryReadVerifiedAsync(song, token);
+        return timing is null ? attempt : attempt.WithVerifiedTiming(timing);
     }
     public async Task ResumeAsync(BackgroundOperationState state,CancellationToken token)
     {

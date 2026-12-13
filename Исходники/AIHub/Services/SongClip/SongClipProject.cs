@@ -123,6 +123,8 @@ internal sealed record SongClipAttempt(string Id, string ProjectId, string Song,
     public int TimingVersion { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MusicPerformedLine[]? ConfirmedTiming { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PartialLyricTiming { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ConfirmedAudioHash { get; init; }
     // Null denotes the exact historical single-reference contract.
@@ -137,6 +139,23 @@ internal sealed record SongClipAttempt(string Id, string ProjectId, string Song,
     public int DenoRevision { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool MaintenanceComfy { get; init; }
+
+    internal SongClipAttempt WithVerifiedTiming(MusicTimedLyrics timing)
+    {
+        var chinese = ChineseSongTiming.IsChineseProvider(timing.Provider);
+        if (chinese && !timing.HasPlaybackTiming) return this;
+        var imported = chinese ? timing.SourceLyrics : timing.PerformedText();
+        if (MusicTimedLyrics.Normalize(Lyrics).TrimEnd() != imported.TrimEnd()
+            || MusicTimedLyrics.Normalize(Timings).TrimEnd() != MusicLyricsTimingMetadata.Lrc(timing).TrimEnd())
+            return this;
+
+        var confirmed = SongClipSourceMetadata.ConfirmedLines(timing);
+        // A transcription without supplied lyrics cannot establish complete coverage either.
+        var partial = chinese && (confirmed.Any(line => line.Kind == MusicPerformedLine.Addition)
+            || !MusicLyricsCtcProtocol.SourceRows(imported).Select(row => row.Text)
+                .SequenceEqual(confirmed.Where(line => line.IsSpoken).Select(line => line.Text), StringComparer.Ordinal));
+        return this with { ConfirmedTiming = confirmed, ConfirmedAudioHash = timing.AudioPayloadHash, PartialLyricTiming = partial };
+    }
 }
 
 /// <summary>Small atomic workspace documents, immutable per-attempt inputs and owned binary attachments.</summary>

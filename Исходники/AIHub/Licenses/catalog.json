@@ -6897,5 +6897,56 @@
     "Name": "PawnIO Official Setup",
     "License": "Official binary edition; redistribution of the unmodified installer is permitted",
     "Terms": "C537A6880EDFC3DAA9E80AEA24281997865E9F078D81D86CD71EF40A94F3E78B"
+  },
+  {
+    "Id": "model.qwen3-asr.1.7b-hf",
+    "Name": "Qwen3-ASR-1.7B-hf",
+    "Version": "bcd2b5b7f32b480ab5790554cfa8347f246a14f3",
+    "Author": "Qwen Team",
+    "License": "Apache-2.0",
+    "Source": "https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf/blob/bcd2b5b7f32b480ab5790554cfa8347f246a14f3/README.md",
+    "Checked": "2026-12-13",
+    "Ru": "Распознаёт текст китайской песни на компьютере. Модель и её файлы загружаются по требованию. В карточке модели указана Apache-2.0. При распространении приложите лицензию, сохраните применимые уведомления и отметьте изменения. Права на запись и текст песни определяются отдельно.",
+    "En": "Transcribes Chinese lyrics locally. The model and its files are downloaded on demand. The model card declares Apache-2.0. When redistributing, include the license, retain applicable notices and identify modified files. Rights to recordings and lyrics are separate.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "EE990CDE2B6096780E9637F28C04D3338CC5D710252A95734E4D7871E9580A65",
+    "Texts": [
+      "texts/Apache-2.0.txt"
+    ]
+  },
+  {
+    "Id": "model.qwen3-forcedaligner.0.6b-hf",
+    "Name": "Qwen3-ForcedAligner-0.6B-hf",
+    "Version": "c07281df297b9905d24a508279258cccf987a064",
+    "Author": "Qwen Team",
+    "License": "Apache-2.0",
+    "Source": "https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B-hf/blob/c07281df297b9905d24a508279258cccf987a064/README.md",
+    "Checked": "2026-12-13",
+    "Ru": "Сопоставляет текст китайской песни с записью на компьютере. Модель и её файлы загружаются по требованию. В карточке модели указана Apache-2.0. При распространении приложите лицензию, сохраните применимые уведомления и отметьте изменения. Права на запись и текст песни определяются отдельно.",
+    "En": "Aligns Chinese lyrics with the recording locally. The model and its files are downloaded on demand. The model card declares Apache-2.0. When redistributing, include the license, retain applicable notices and identify modified files. Rights to recordings and lyrics are separate.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "65DF37F204EF399531F47DB8560C1E1BA43647D0CD8DFE9FB0450063CE284A92",
+    "Texts": [
+      "texts/Apache-2.0.txt"
+    ]
+  },
+  {
+    "Id": "runtime.music-lyrics-qwen.transformers",
+    "Name": "Hugging Face Transformers",
+    "Version": "5.15.1",
+    "Author": "Hugging Face team and contributors",
+    "License": "Apache-2.0",
+    "Source": "https://pypi.org/project/transformers/5.15.1/",
+    "Checked": "2026-12-13",
+    "Ru": "Библиотека для локального запуска моделей Qwen3-ASR и Qwen3-ForcedAligner. Загружается по требованию из PyPI. Оригинальная лицензия из пакета приведена ниже. При распространении приложите лицензию, сохраните применимые уведомления и отметьте изменения.",
+    "En": "Runs Qwen3-ASR and Qwen3-ForcedAligner locally. Downloaded on demand from PyPI. The original license from the wheel is provided below. When redistributing, include the license, retain applicable notices and identify modified files.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "1B0C55B4C15424CBA22827417464DEA16D89DE562A9F6EDCED133FC2B3795C0A",
+    "Texts": [
+      "texts/transformers-LICENSE.txt"
+    ]
   }
 ]

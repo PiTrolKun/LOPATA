@@ -104,7 +104,9 @@ internal sealed partial class SongClipScreenwriter
         var english = Join(first.Text, second.Text, "Then the action continues.");
         var russian = first.RussianText is { Length: > 0 } a && second.RussianText is { Length: > 0 } b
             ? Join(a, b, "Затем действие продолжается.") : null;
-        if (english.Length > 6000 || russian?.Length > 6000)
+        var chinese = first.ChineseText is { Length: > 0 } c && second.ChineseText is { Length: > 0 } d
+            ? Join(c, d, "随后，动作继续。") : null;
+        if (english.Length > 6000 || russian?.Length > 6000 || chinese?.Length > 6000)
             throw new InvalidDataException("SongClip.Screenwriter.MergeDescriptionLimit");
 
         var models = first.EnglishModels.Union(second.EnglishModels).ToArray();
@@ -114,6 +116,7 @@ internal sealed partial class SongClipScreenwriter
             ? first.RussianModels.Union(second.RussianModels).Where(model => model != russianModel).ToArray() : [];
         return new(english, models.FirstOrDefault())
         {
+            ChineseText = chinese,
             RussianText = russian,
             RussianModel = russianModel,
             RelatedModels = models.Length > 1 ? models[1..] : null,

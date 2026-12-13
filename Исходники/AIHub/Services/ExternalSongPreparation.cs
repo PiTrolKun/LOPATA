@@ -10,12 +10,19 @@ namespace AIHub.Services;
 
 internal sealed record ExternalSongRequest(string Source, string SourceHash, string Lyrics)
 {
+    public bool ChineseAudio { get; init; }
+    internal bool UsesQwen => Lyrics.Length == 0 ? ChineseAudio : ExternalSongRecognition.WhisperLanguage(this) == "zh";
     public string Id => MusicTimedLyrics.HashLyrics(string.Join('\n', SourceHash, Path.GetFileName(Source),
         MusicTimedLyrics.HashLyrics(Lyrics), MusicLyricsAlignmentService.ProviderVersion,
-        MusicLyricsAlignmentService.MatcherVersion, "external-song-1"))[..32].ToLowerInvariant();
+        MusicLyricsAlignmentService.MatcherVersion, UsesQwen ? QwenSongTiming.Version(Lyrics.Length == 0)
+        : ExternalSongRecognition.WhisperLanguage(this) is { } mode
+            ? $"external-song-1/{mode}/{ChineseSongTiming.Version}" : "external-song-1"))[..32].ToLowerInvariant();
 }
 
-internal sealed record PreparedExternalSong(string Path, MusicTimedLyrics Timing);
+internal sealed record PreparedExternalSong(string Path, MusicTimedLyrics Timing)
+{
+    public string? Notice { get; init; }
+}
 
 internal static class ExternalSongPreparation
 {
@@ -44,11 +51,12 @@ internal static class ExternalSongPreparation
     }
 
     internal static Task<PreparedExternalSong> RunAsync(ExternalSongRequest request, string title, IProgress<string>? progress,
-        CancellationToken token, BackgroundOperationState? restored = null) =>
+        CancellationToken token, BackgroundOperationState? restored = null,
+        Func<long, CancellationToken, Task>? confirmDownload = null) =>
         ApplicationBackgroundOperations.RunAsync(Kind, title, null, request,
             async ct =>
             {
-                try { return await PrepareAsync(request, progress, ct); }
+                try { return await PrepareAsync(request, progress, ct, confirmDownload); }
                 catch (VideoGenerationWorkerCrashException) { throw; }
                 catch (Exception error) when (error is IOException or InvalidDataException or
                     JsonException or InvalidOperationException or UnauthorizedAccessException)
@@ -65,7 +73,7 @@ internal static class ExternalSongPreparation
     }
 
     private static async Task<PreparedExternalSong> PrepareAsync(ExternalSongRequest request, IProgress<string>? progress,
-        CancellationToken token)
+        CancellationToken token, Func<long, CancellationToken, Task>? confirmDownload)
     {
         using var source = File.OpenRead(request.Source);
         var hash = Convert.ToHexString(await SHA256.HashDataAsync(source, token));
@@ -77,7 +85,8 @@ internal static class ExternalSongPreparation
 
         var embedded = await SongClipSourceMetadata.TryReadVerifiedAsync(request.Source, token);
         var useEmbedded = embedded is { HasPlaybackTiming: true } &&
-            (request.Lyrics.Length == 0 || embedded.SourceLyrics.Trim() == request.Lyrics);
+            (request.Lyrics.Length == 0 || embedded.SourceLyrics.Trim() == request.Lyrics)
+            && (!request.UsesQwen || QwenSongTiming.CanReuse(embedded, request));
         var nonce = Guid.NewGuid().ToString("N");
         var targetFolder = Path.Combine(folder, nonce);
         Directory.CreateDirectory(targetFolder);
@@ -86,6 +95,7 @@ internal static class ExternalSongPreparation
         var output = Path.Combine(targetFolder, Path.GetFileNameWithoutExtension(request.Source) +
             (useEmbedded ? Path.GetExtension(request.Source) : ".wav"));
         var committed = false;
+        string? notice = null;
         try
         {
             if (useEmbedded)
@@ -108,8 +118,8 @@ internal static class ExternalSongPreparation
                 await VideoRuntime.RunAsync(false, ["-nostdin", "-v", "error", "-n", "-i", request.Source,
                     "-map", "0:a:0", "-vn", "-map_metadata", "0", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", stagedWave], token);
                 await ApplicationBackgroundOperations.RetireModelsAsync();
-                var result = await new MusicLyricsAlignmentService().AlignExternalAsync(stagedWave, request.Lyrics,
-                    folder, progress, token);
+                var result = await ExternalSongRecognition.AnalyzeAsync(request, stagedWave, folder, seconds, progress, token, confirmDownload);
+                if (result.Provider == QwenSongTiming.Provider) notice = QwenSongTiming.Notice(result);
                 var timing = CreateTiming(request, result, await MusicLyricsTimingMetadata.AudioPayloadHashAsync(stagedWave, token));
                 await MusicLyricsTimingMetadata.WriteCopyAsync(stagedWave, output, timing, token);
             }
@@ -122,7 +132,7 @@ internal static class ExternalSongPreparation
             token.ThrowIfCancellationRequested();
             File.Move(stagingReceipt, receipt, true);
             committed = true;
-            return new(output, portable);
+            return new(output, portable) { Notice = notice };
         }
         finally
         {
@@ -175,7 +185,9 @@ internal static class ExternalSongPreparation
             if (!path.StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
                 !File.Exists(path) || saved.FileHash != await HashAsync(path, token)) return null;
             var timing = await MusicLyricsTimingMetadata.ReadVerifiedAsync(path, token);
-            return timing is null ? null : new(path, timing);
+            // A previous recognizer may have completed with zero words. Such a receipt
+            // must not suppress a new attempt after a component or language change.
+            return timing is { HasPlaybackTiming: true } ? new(path, timing) : null;
         }
         catch (Exception error) when (error is IOException or JsonException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
         { return null; }

@@ -21,9 +21,10 @@ internal static class SongClipSourceMetadata
         var tags = AudioConversionMetadata.ProbeTags(probe);
         // The text of a re-sung version contains the user's edits, including lines awaiting timing review.
         // Only confirmed timings enter the LRC.
-        var lyrics = tags.GetValueOrDefault("LOPATA_OPERATION") == MusicResingWork.Kind
+        var lyrics = tags.GetValueOrDefault("LOPATA_OPERATION") == MusicResingWork.Kind ||
+            ChineseSongTiming.IsChineseProvider(verified.Provider)
             ? verified.SourceLyrics : verified.PerformedText();
-        return (lyrics, MusicLyricsTimingMetadata.Lrc(verified));
+        return (lyrics, verified.HasPlaybackTiming ? MusicLyricsTimingMetadata.Lrc(verified) : "");
     }
 
     internal static async Task<MusicTimedLyrics?> TryReadVerifiedAsync(string source, CancellationToken token)

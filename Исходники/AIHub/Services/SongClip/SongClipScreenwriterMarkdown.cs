@@ -136,13 +136,14 @@ internal static class SongClipScreenwriterMarkdown
             if (Description(history.Current, import.Language) == edit.Text) continue;
             if (Revision(history, import.Language) != edit.BaseRevision || history.PendingRussian is not null)
                 throw new SongClipMarkdownException("MarkdownSceneConflict", edit.Scene);
-            ValidateEdit(version, edit.Scene, edit.Text, import.Language);
+            ValidateEdit(version, edit.Scene, edit.Text, import.Language, allowChineseSource: true);
             edits.Add(edit);
         }
         return edits.ToArray();
     }
 
-    internal static void ValidateEdit(SongClipScriptVersion version, int scene, string text, SongClipScriptLanguage language)
+    internal static void ValidateEdit(SongClipScriptVersion version, int scene, string text, SongClipScriptLanguage language,
+        bool allowChineseSource = false)
     {
         var plan = version.BasePlan!;
         var shot = plan.Shots[scene - 1];
@@ -152,8 +153,11 @@ internal static class SongClipScreenwriterMarkdown
         try
         {
             if (!expected.SequenceEqual(actual)) throw new InvalidDataException();
-            if (language == SongClipScriptLanguage.English) SongClipScreenwriterTranslation.RequireEnglish(text);
-            else if (!text.Any(c => c is >= '\u0400' and <= '\u052F')) throw new InvalidDataException();
+            if (!allowChineseSource || !SongClipScreenwriterTranslation.HasHan(text))
+            {
+                if (language == SongClipScriptLanguage.English) SongClipScreenwriterTranslation.RequireEnglish(text);
+                else if (!text.Any(c => c is >= '\u0400' and <= '\u052F')) throw new InvalidDataException();
+            }
             SongClipMontageProtocol.ValidateEditedShot(shot with { Prompt = text }, plan.ReferenceRoles);
         }
         catch (InvalidDataException error) { throw new SongClipMarkdownException("MarkdownSceneInvalid", scene, error); }

@@ -24,7 +24,7 @@ using Color = System.Windows.Media.Color;
 
 namespace AIHub.Controls;
 
-internal enum SongClipScriptPurpose { Generate, TranslateView, TranslateEditor, TranslateManualEdit, ImportMarkdown }
+internal enum SongClipScriptPurpose { Generate, TranslateView, TranslateEditor, TranslateManualEdit, ImportMarkdown, TranslateChineseView }
 
 internal sealed record SongClipScriptJob(SongClipAttempt Attempt, string Version, string Model, int Scene = 0, string Wishes = "",
     SongClipScriptPurpose Purpose = SongClipScriptPurpose.Generate, bool Reasoning = false, bool RussianView = false,
@@ -214,7 +214,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                 async ct =>
                 {
                     if (!OperatingOnUi()) throw new InvalidOperationException();
-                    if (!RussianInterface && job.Purpose is SongClipScriptPurpose.TranslateEditor or SongClipScriptPurpose.TranslateManualEdit)
+                    if (!RussianInterface && job.Purpose == SongClipScriptPurpose.TranslateEditor)
                         return false;
                     await _script.PrepareAsync(Report, ct);
                     var state = _script.State!;
@@ -229,6 +229,9 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                     }
                     if (_whole && (version.Model != job.Model || version.Reasoning != job.Reasoning))
                         throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+                    if (!RussianInterface && job.Purpose == SongClipScriptPurpose.TranslateManualEdit &&
+                        (job.Scene < 1 || job.Scene > version.Scenes.Count || !ChineseDraft(version.Scenes[job.Scene - 1])))
+                        return false;
                     Append(_modelLog, T("Warming") + " " + choice.Name);
                     await _model.WarmAsync(job.Attempt, job.Model, ct);
                     if (job.Purpose == SongClipScriptPurpose.ImportMarkdown)
@@ -481,8 +484,10 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                 var pending = _drafts.TryGetValue((version.Id, index), out var draft) || scene.PendingRussian is not null;
                 var russianText = ShowsRussian(version, index);
                 var foreignDraft = draft is not null && draft.Russian != RussianInterface;
+                var foreignPending = !RussianInterface && scene.PendingRussian is not null && !ChineseDraft(scene);
                 var value = (foreignDraft ? null : draft?.Text)
-                    ?? (russianText ? scene.PendingRussian ?? scene.Current.RussianText : null) ?? scene.Current.Text;
+                    ?? (foreignPending ? null : scene.PendingRussian)
+                    ?? (russianText ? scene.Current.RussianText : null) ?? OriginalOrEnglish(scene.Current);
                 if (row.Editor.Text != value) row.Editor.Text = value;
                 var locked = Locked(version, index);
                 if (row.Turbo is { } turbo)
@@ -497,13 +502,13 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                     turbo.ToolTip = reason;
                     AutomationProperties.SetHelpText(turbo, reason);
                 }
-                row.Editor.IsReadOnly = locked || foreignDraft || !RussianInterface && scene.PendingRussian is not null
+                row.Editor.IsReadOnly = locked || foreignDraft || foreignPending
                     || RussianInterface && (!russianText || scene.Current.RussianText is null && scene.PendingRussian is null);
-                row.Editor.ToolTip = foreignDraft || !RussianInterface && scene.PendingRussian is not null
+                row.Editor.ToolTip = foreignDraft || foreignPending
                     ? T("EditLanguageChanged") : row.Editor.IsReadOnly && RussianInterface && !locked ? T("EditRussian") : null;
                 var legacyRussian = russianText && scene.Current.RussianText is not null
                     && !SongClipScreenwriterTranslation.IsEnglish(scene.Current.Text);
-                row.Save.Visibility = (pending || legacyRussian) && !foreignDraft && (RussianInterface || scene.PendingRussian is null)
+                row.Save.Visibility = (pending || legacyRussian) && !foreignDraft && !foreignPending
                     ? Visibility.Visible : Visibility.Collapsed;
                 row.Save.IsEnabled = !locked;
                 row.Discard.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
@@ -533,7 +538,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
         {
             if (_refreshing || editor.IsReadOnly) return;
             var scene = version.Scenes[index - 1];
-            var saved = RussianInterface ? scene.PendingRussian ?? scene.Current.RussianText : scene.Current.Text;
+            var saved = scene.PendingRussian ?? (RussianInterface ? scene.Current.RussianText : OriginalOrEnglish(scene.Current));
             if (editor.Text == saved) _drafts.Remove((version.Id, index));
             else _drafts[(version.Id, index)] = new(editor.Text, RussianInterface);
             Refresh();
@@ -593,7 +598,8 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
         var scene = version.Scenes[index - 1];
         var key = (version.Id, index);
         var draft = _drafts.GetValueOrDefault(key);
-        if (draft is not null && draft.Russian != RussianInterface || !RussianInterface && scene.PendingRussian is not null) return;
+        if (draft is not null && draft.Russian != RussianInterface ||
+            !RussianInterface && scene.PendingRussian is not null && !ChineseDraft(scene)) return;
         var text = draft?.Text ?? scene.PendingRussian;
         if (text is null && RussianInterface && !SongClipScreenwriterTranslation.IsEnglish(scene.Current.Text))
             text = scene.Current.RussianText;
@@ -603,7 +609,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
             var plan = version.BasePlan!;
             var formatted = text.Trim();
             SongClipMontageProtocol.ValidateEditedShot(plan.Shots[index - 1] with { Prompt = formatted }, plan.ReferenceRoles);
-            if (RussianInterface) QueueManualTranslation(version, index, formatted);
+            if (RussianInterface || SongClipScreenwriterTranslation.HasHan(formatted)) QueueManualTranslation(version, index, formatted);
             else
             {
                 SongClipScreenwriterTranslation.RequireEnglish(formatted);

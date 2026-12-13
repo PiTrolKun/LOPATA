@@ -24,10 +24,14 @@ internal static class SongClipMontagePlanning
         if (completed is not null) { progress(0, "SongClip.PlanReused"); return completed; }
         var session = warmedSession;
         try {
-            return await EnsureCoreAsync(attempt, job, analysis, boundInput, async (system, body, schema, ct) => {
+            async Task<VideoStructuredAnswer> Generate(string system, string body, object schema, int reserve, CancellationToken ct)
+            {
                 session ??= await SongClipPlannerModel.OpenForPlanningAsync(attempt, progress, ct, plannerId);
-                return await session.GenerateAsync(system, body, schema, SongClipPlannerRecovery.Reserve(body), ct);
-            }, progress, token, prepareStory: true, growBatches: true);
+                return await session.GenerateAsync(system, body, schema, reserve, ct);
+            }
+            return await EnsureCoreAsync(attempt, job, analysis, boundInput,
+                (system, body, schema, ct) => Generate(system, body, schema, SongClipPlannerRecovery.Reserve(body), ct),
+                progress, token, prepareStory: true, growBatches: true, translate: Generate);
         }
         finally { if (session is not null && session != warmedSession) await session.DisposeAsync(); }
     }
@@ -59,9 +63,14 @@ internal static class SongClipMontagePlanning
         Func<string, string, object, CancellationToken, Task<VideoStructuredAnswer>> generate,
         Action<double, string> report, CancellationToken token, bool prepareStory = false, bool growBatches = false,
         Action<SongClipMontagePlan>? acceptedPrefix = null, Action<int, int>? workingRange = null,
-        string? plannerId = null, bool englishPrompts = false)
+        string? plannerId = null, bool englishPrompts = false,
+        Func<string, string, object, int, CancellationToken, Task<VideoStructuredAnswer>>? translate = null)
     {
         token.ThrowIfCancellationRequested(); SongClipMontageProtocol.ValidateInput(attempt, analysis);
+        var deno = SongClipModes.IsDeno(attempt);
+        var keepOriginals = englishPrompts && deno;
+        englishPrompts |= deno;
+        translate ??= (system, body, schema, _, ct) => generate(system, body, schema, ct);
         if (boundInput is null || boundInput.Length != 64 || boundInput.Any(character => !Uri.IsHexDigit(character)))
             throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
         var completed = await ReadAsync(attempt, job, analysis, boundInput, token);
@@ -86,7 +95,9 @@ internal static class SongClipMontagePlanning
                 if (batch?.Shots is not { Length: > 0 } || batch.Shots.Length > analysis.Slots.Length - offset)
                     throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
                 var expected = analysis.Slots.AsSpan(offset, batch.Shots.Length).ToArray();
-                var validated = SongClipMontageProtocol.Validate(batch, attempt, analysis, expected, batches.LastOrDefault()?.Shots.LastOrDefault());
+                var validated = SongClipMontageProtocol.Validate(batch, attempt, analysis, expected,
+                    batches.LastOrDefault()?.Shots.LastOrDefault(), englishPrompts: englishPrompts);
+                if (keepOriginals) validated = SongClipScenePromptTranslation.WithOriginals(validated, batch.TranslatedScenes);
                 RequireModel(reference, story, validated.Assistants[0]);
                 if (!EqualsRoles(reference.Roles, validated.ReferenceRoles)) throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
                 batches.Add(Freeze(batches, validated));
@@ -97,6 +108,8 @@ internal static class SongClipMontagePlanning
             InputHash = SongClipMontageProtocol.InputHash(attempt, analysis),
             GlobalStyle = (story is null ? "" : story.Anchor + "\n") + batches[0].GlobalStyle,
             Shots = batches.SelectMany(batch => batch.Shots).ToArray(),
+            TranslatedScenes = batches.Any(batch => batch.TranslatedScenes is not null)
+                ? batches.SelectMany(batch => batch.TranslatedScenes ?? []).ToDictionary() : null,
             Assistants = batches[0].Assistants, ReferenceRoles = reference.Roles
         };
         if (batches.Count > 0) acceptedPrefix?.Invoke(Prefix());
@@ -124,10 +137,17 @@ internal static class SongClipMontagePlanning
                         SongClipMontageProtocol.Schema(expected.Length, reference.Roles?.Length ?? 0), token);
                     SongClipStore.Atomic(Path.Combine(job, $"montage-planner-{ordinal:D3}-{pass}.json"), new { response.Text, response.Model, response.IsPartial });
                     RequireModel(reference, story, response.Model);
-                    return SongClipPlannerRecovery.PreserveValidPrefix(response.Text, "shots", length, (text, available) =>
+                    var (raw, availableCount) = response.IsPartial
+                        ? SongClipPlannerRecovery.InterruptedPrefix(response.Text, "shots", length) : (response.Text, length);
+                    Dictionary<int, SongClipSceneRevision>? originals = null;
+                    if (deno)
+                        (raw, originals) = await SongClipScenePromptTranslation.PrepareBatchAsync(raw, expected, reference.Roles,
+                            SongClipVisualProtocol.Source(attempt), response.Model, translate, token);
+                    var prefix = SongClipPlannerRecovery.PreserveValidPrefix(raw, "shots", availableCount, (text, available) =>
                         Freeze(batches, SongClipMontageProtocol.Parse(text, attempt, analysis, expected[..available], response.Model,
                             reference.Roles, batches.LastOrDefault()?.Shots.LastOrDefault(), supplyTimedAnchors: true,
-                            repairingReply: guidance is not null, englishPrompts: englishPrompts)), response.IsPartial);
+                            repairingReply: guidance is not null, englishPrompts: englishPrompts)));
+                    return keepOriginals ? SongClipScenePromptTranslation.WithOriginals(prefix, originals) : prefix;
                 }, report, token, plan => plan.Shots.Length);
             batches.Add(accepted);
             offset += count;
@@ -138,7 +158,7 @@ internal static class SongClipMontagePlanning
             token.ThrowIfCancellationRequested();
         }
         var plan = Prefix();
-        _ = SongClipMontageProtocol.Validate(plan, attempt, analysis);
+        _ = SongClipMontageProtocol.Validate(plan, attempt, analysis, englishPrompts: englishPrompts);
         var path = Path.Combine(job, "montage-plan.json"); SongClipStore.Atomic(path, plan);
         SongClipStore.Atomic(Path.Combine(job, "montage-plan-binding.json"), new Binding(1, boundInput, await FileHashAsync(path, token)));
         report(0, "SongClip.PlanReady"); return plan;
@@ -187,7 +207,8 @@ internal static class SongClipMontagePlanning
         if (binding is null || binding.Schema != 1 || binding.InputHash != boundInput || binding.PlanSha256 != await FileHashAsync(path, token))
             throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
         var plan = await DeserializeAsync<SongClipMontagePlan>(path, token) ?? throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
-        return SongClipMontageProtocol.Validate(plan, attempt, analysis);
+        var validated = SongClipMontageProtocol.Validate(plan, attempt, analysis, englishPrompts: SongClipModes.IsDeno(attempt));
+        return SongClipScenePromptTranslation.WithOriginals(validated, plan.TranslatedScenes);
     }
 
     private static bool EqualsRoles(SongClipReferenceRole[]? left, SongClipReferenceRole[]? right) => left is null ? right is null

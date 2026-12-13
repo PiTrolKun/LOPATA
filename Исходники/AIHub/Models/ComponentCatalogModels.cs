@@ -50,6 +50,9 @@ public sealed class ComponentCatalogEntry
 
     public string FileName { get; init; } = string.Empty;
 
+    // Two repositories can require the same local filename but distinct download cache keys.
+    public string? InstalledFileName { get; init; }
+
     public string Sha256 { get; init; } = string.Empty;
     public bool PinArchiveVersion { get; init; }
 

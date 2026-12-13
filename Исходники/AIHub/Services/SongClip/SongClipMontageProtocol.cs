@@ -29,9 +29,12 @@ internal static class SongClipMontageProtocol
         Compose for the actual generation canvas in frameFormat. Treat any aspect ratio in creativeDirection as context from the source brief.
         Write visual descriptions in English. The host attaches timed lyric anchors from the supplied slots.
         slots are final beat-derived edit intervals, not overlapping motion windows. Copy index, startSeconds and
-        durationSeconds EXACTLY, one shot per slot. Do not invent section, word or lyric times. In lyricAnchors,
-        you may add complete untimed lyricsLines in their original language. A timed line belongs only to its slots.
-        Unknown/instrumental gaps may have no anchors. Do not force the whole song ending into a partial batch.
+        durationSeconds EXACTLY, one shot per slot. Do not invent section, word or lyric times.
+        A timed line belongs only to its slots. Use the whole song for meaning even when timing is unknown.
+        Untimed lines are optional thematic links, never evidence of when words are sung. Missing timing does
+        not imply silence. In lyricAnchors copy only complete original lines verbatim. Return [] for pauses
+        or when no line can be linked confidently.
+        Do not force the whole song ending into a partial batch.
         Alternate meaningful performance shots with concrete lyric-inspired cutaways (b-roll). No random spectacle.
         performerVisible means an actual performing participant is visible. Do not invent a singer when neither the
         lyrics, the user's direction nor typed performer references establish one. A lyric narrator and a performer
@@ -190,8 +193,7 @@ internal static class SongClipMontageProtocol
                 if (shot.LyricAnchors is null || shot.LyricAnchors.Any(anchor => anchor is null || !allowed.Contains(anchor))
                     || shot.LyricAnchors.Distinct(StringComparer.Ordinal).Count() != shot.LyricAnchors.Length
                     || required.Any(anchor => !shot.LyricAnchors.Contains(anchor, StringComparer.Ordinal))
-                    || shot.LyricAnchors.Any(anchor => timed.Contains(anchor) && !required.Contains(anchor, StringComparer.Ordinal))
-                    || source.Timings.Length == 0 && source.Lines.Length > 0 && shot.LyricAnchors.Length == 0)
+                    || shot.LyricAnchors.Any(anchor => timed.Contains(anchor) && !required.Contains(anchor, StringComparer.Ordinal)))
                     throw new InvalidDataException(InvalidReply);
                 var prior = shots.LastOrDefault() ?? previous;
                 if (shot.Transition != "fresh" && (prior is null || prior.Index != shot.Index - 1

@@ -21,7 +21,8 @@ internal sealed class ExternalSongImportWindow : Window
     };
     private readonly TextBlock _status = MusicWishUi.Text("");
     private readonly ProgressBar _progress = new() { Height = 5, Margin = new(0, 4, 0, 8), Visibility = Visibility.Collapsed };
-    private readonly Button _withText, _withoutText, _loadText, _accept;
+    private readonly Button _withText, _withoutText, _chinese, _loadText, _accept, _download;
+    private TaskCompletionSource? _approval;
     private bool _busy, _closing;
     private PreparedExternalSong? _prepared;
 
@@ -41,14 +42,18 @@ internal sealed class ExternalSongImportWindow : Window
         _loadText = MusicWishUi.Button(l("ExternalSong.LoadText"), "ExternalSong.LoadText", LoadText);
         _withText = MusicWishUi.Button(l("ExternalSong.WithText"), "ExternalSong.WithText", () => _ = AnalyzeAsync(_lyrics.Text));
         _withoutText = MusicWishUi.Button(l("ExternalSong.WithoutText"), "ExternalSong.WithoutText", () => _ = AnalyzeAsync(""));
+        _chinese = MusicWishUi.Button(l("ExternalSong.QwenAudio"), "ExternalSong.QwenAudio", () => _ = AnalyzeAsync("", true));
+        _download = MusicWishUi.Button(l("ExternalSong.QwenDownload"), "ExternalSong.QwenDownload", () => _approval?.TrySetResult());
+        _download.Visibility = Visibility.Collapsed;
         _accept = MusicWishUi.Button(l("ExternalSong.AddWithoutLyrics"), "ExternalSong.AddWithoutLyrics", () => DialogResult = true);
         var cancel = MusicWishUi.Button(l("ExternalSong.Cancel"), "ExternalSong.Cancel", Close);
-        foreach (var action in new[] { _loadText, _withText, _withoutText, _accept, cancel }) actions.Children.Add(action);
+        foreach (var action in new[] { _loadText, _withText, _withoutText, _chinese, _accept, cancel }) actions.Children.Add(action);
         root.Children.Add(actions);
         root.Children.Add(_status);
+        root.Children.Add(_download);
         root.Children.Add(_progress);
         Content = root;
-        _lyrics.TextChanged += (_, _) => RefreshActions();
+        _lyrics.TextChanged += (_, _) => { _prepared = null; RefreshActions(); };
         Loaded += (_, _) => _ = SuggestAsync();
         Closing += (_, e) =>
         {
@@ -106,10 +111,11 @@ internal sealed class ExternalSongImportWindow : Window
         { _status.Text = _l(error.Message); }
     }
 
-    private async Task AnalyzeAsync(string lyrics)
+    private async Task AnalyzeAsync(string lyrics, bool chineseAudio = false)
     {
         if (_busy) return;
         _busy = true;
+        _prepared = null;
         _status.Text = _l("ExternalSong.Checking");
         _progress.Visibility = Visibility.Visible;
         _progress.IsIndeterminate = true;
@@ -118,11 +124,16 @@ internal sealed class ExternalSongImportWindow : Window
         {
             var token = _lifetime.Token;
             var request = await ExternalSongPreparation.RequestAsync(_source, lyrics, token);
-            var progress = new Progress<string>(key => { if (_busy && !_closing) _status.Text = _l(key); });
-            _prepared = await ExternalSongPreparation.RunAsync(request, _l("ExternalSong.Title"), progress, token);
+            if (chineseAudio) request = request with { ChineseAudio = true };
+            var progress = new Progress<string>(key => { if (_busy && !_closing && _approval is null) _status.Text = _l(key); });
+            _prepared = await ExternalSongPreparation.RunAsync(request, _l("ExternalSong.Title"), progress, token,
+                confirmDownload: ConfirmDownloadAsync);
             if (ApplicationBackgroundOperations.Current is { State: { Kind: ExternalSongPreparation.Kind } state } controller)
                 controller.Acknowledge(state.Id);
-            _status.Text = _l(HasWords ? "ExternalSong.Ready" : "ExternalSong.NoWords");
+            var keepLyrics = ChineseSongTiming.IsChineseProvider(_prepared.Timing.Provider) &&
+                _prepared.Timing.SourceLyrics.Length > 0;
+            _accept.Content = _l(keepLyrics ? "ExternalSong.AddWithLyrics" : "ExternalSong.AddWithoutLyrics");
+            _status.Text = _l(_prepared.Notice ?? (HasWords ? "ExternalSong.Ready" : keepLyrics ? "ExternalSong.NoTimes" : "ExternalSong.NoWords"));
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
@@ -132,6 +143,8 @@ internal sealed class ExternalSongImportWindow : Window
         finally
         {
             _busy = false;
+            _approval = null;
+            _download.Visibility = Visibility.Collapsed;
             _progress.Visibility = Visibility.Collapsed;
             RefreshActions();
             if (_closing) Close();
@@ -139,10 +152,27 @@ internal sealed class ExternalSongImportWindow : Window
         }
     }
 
+    private Task ConfirmDownloadAsync(long bytes, CancellationToken token) => Dispatcher.InvokeAsync(async () =>
+    {
+        token.ThrowIfCancellationRequested();
+        _approval = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _progress.Visibility = Visibility.Collapsed;
+        _status.Text = string.Format(_l("ExternalSong.QwenSize"), Math.Ceiling(bytes / 1_000_000d));
+        _download.Visibility = Visibility.Visible;
+        try { await _approval.Task.WaitAsync(token); }
+        finally
+        {
+            _approval = null;
+            _download.Visibility = Visibility.Collapsed;
+            _status.Text = _l("ExternalSong.Components");
+            _progress.Visibility = Visibility.Visible;
+        }
+    }).Task.Unwrap();
+
     private void RefreshActions()
     {
         _accept.Visibility = _prepared is not null && !HasWords ? Visibility.Visible : Visibility.Collapsed;
-        _lyrics.IsEnabled = _loadText.IsEnabled = _withoutText.IsEnabled = !_busy;
+        _lyrics.IsEnabled = _loadText.IsEnabled = _withoutText.IsEnabled = _chinese.IsEnabled = !_busy;
         _withText.IsEnabled = !_busy && !string.IsNullOrWhiteSpace(_lyrics.Text);
     }
     private bool HasWords => _prepared?.Timing.Performance?.Entries.Any(line => line.IsSpoken) == true;

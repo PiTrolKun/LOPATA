@@ -7,6 +7,7 @@ using System.Text.Unicode;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using AIHub.Models;
 
 namespace AIHub.Services.SongClip;
 
@@ -46,7 +47,11 @@ internal sealed record SongClipLyricCue(double StartSeconds, string Text)
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsVocalEvent { get; init; }
 }
-internal sealed record SongClipLyricSource(string Style, string[] Lines, SongClipLyricCue[] Timings, string[] Sections);
+internal sealed record SongClipLyricSource(string Style, string[] Lines, SongClipLyricCue[] Timings, string[] Sections)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PartialLyricTiming { get; init; }
+}
 
 /// <summary>Pure prompt protocol and deterministic native slots; owns no model, process, download or project state.</summary>
 internal static partial class SongClipVisualProtocol
@@ -69,7 +74,10 @@ internal static partial class SongClipVisualProtocol
             var performedCues = confirmed.Where(line => line.IsConfirmed && line.StartSeconds is not null)
                 .Select(line => new SongClipLyricCue(line.StartSeconds!.Value, line.Text)
                     { EndSeconds = line.EndSeconds, IsVocalEvent = !line.IsSpoken }).ToArray();
-            return new("", confirmed.Where(line => line.IsSpoken).Select(line => line.Text).ToArray(), performedCues, []);
+            var originalLines = attempt.PartialLyricTiming && confirmed.Any(line => line.Kind == MusicPerformedLine.Matched)
+                ? MusicLyricsCtcProtocol.SourceRows(attempt.Lyrics).Select(row => row.Text).ToArray()
+                : confirmed.Where(line => line.IsSpoken).Select(line => line.Text).ToArray();
+            return new("", originalLines, performedCues, []) { PartialLyricTiming = attempt.PartialLyricTiming };
         }
         var lines = new List<string>(); var styles = new List<string>(); var sections = new List<string>();
         var styleMode = false;
