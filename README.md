@@ -11,12 +11,12 @@
 > [!WARNING]
 > **LOPATA находится в активной разработке.**
 >
-> Публичные бета-версии доступны в [GitHub Releases](https://github.com/PiTrolKun/LOPATA/releases). Опубликована [версия 0.10.93-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.93-beta). В файловое обновление входит настольный остров NabyScape — LOPATA Edition. Модели могут ошибаться, а качество и скорость зависят от задания и оборудования.
+> Публичные бета-версии доступны в [GitHub Releases](https://github.com/PiTrolKun/LOPATA/releases). Опубликована [версия 0.10.96-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.96-beta). В файловое обновление входит настольный остров NabyScape — LOPATA Edition. Модели могут ошибаться, а качество и скорость зависят от задания и оборудования.
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=EFdpeoDAkGU"><img src="docs/media/lopata-tree.jpg" width="560" alt="Смотреть на YouTube трейлер ЛОПАТЫ «Дерево миров»"></a><br>
   <strong>Дерево миров</strong> · 85 клипов за 40 секунд<br>
-  <a href="https://www.youtube.com/watch?v=EFdpeoDAkGU">Смотреть на YouTube</a> · <a href="https://www.bilibili.com/video/BV1LUC1zJERA/">Смотреть на Bilibili</a>
+  <a href="https://www.youtube.com/watch?v=EFdpeoDAkGU">Смотреть на YouTube</a> · <a href="https://www.bilibili.com/video/BV1LUC1zJERA/">Смотреть на Bilibili</a> · <a href="https://github.com/PiTrolKun/LOPATA/releases/download/v0.10.96-beta/LOPATA-Tree-v02-4K.mp4">Скачать 4K · MP4, 369 МиБ</a>
 </p>
 
 В «Эксперименты → Тесты → Нейроконструктор» можно собрать небольшие модели в один файл. Доступны режимы «Авто» и «Про». [Модели ЛОПАТЫ](https://huggingface.co/LOPATA-AI-Hub) · [Результаты исследования](https://huggingface.co/spaces/LOPATA-AI-Hub/neuroconstructor-study)
@@ -741,6 +741,8 @@ Experiments, bug reports, careful improvements and attempts to continue the proj
 ---
 
 ## История публикаций
+
+- 14.12.2026. [0.10.96-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.96-beta) — китайские песни в «Песня → клип», кнопка канала Bilibili и отдельный трейлер «Дерево миров» в 4K.
 
 - 13.12.2026. Опубликовано [Обновление 0.10.93-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.93-beta) с «Живым простым диктором». [Проверки выпуска](Документы_проекта/Релизы/0.10.93-beta.md#проверки-выпуска).
 
