@@ -82,6 +82,7 @@ public static class ScenarioNavigationCatalog
     public const string CharacterLibrary = "character_library";
     public const string Metadata = "file_metadata";
     public const string LyricVideo = "music_video";
+    public const string PhotoNarrator = "photo_narrator";
     public const string VideoEditor = "video_editor";
     public const string VideoUpscale = "video_upscale";
     public const string VideoConverter = "video_converter";
@@ -134,6 +135,8 @@ public static class ScenarioNavigationCatalog
         Node("utilities_video", ScenarioNavigationKind.Group, Utilities, "LyricVideo.Group", "", "tools"),
         Node(LyricVideo, ScenarioNavigationKind.Scenario, "utilities_video", "LyricVideo.Title", "LyricVideo.Description", "tools",
             tags: ["lyric_video", "matrix_rain", "video_rain_text", "video_external_song", "video_failure_report"], related: [Music]),
+        Node(PhotoNarrator, ScenarioNavigationKind.Scenario, "utilities_video", "PhotoNarrator.Title", "PhotoNarrator.Description", "tools",
+            tags: ["photo_narrator"], related: [VideoEditor, LyricVideo]),
         Node(VideoEditor, ScenarioNavigationKind.Scenario, "utilities_video", "VideoEditor.Title", "VideoEditor.Description", "tools",
             tags: ["video_editor", "video_narration", "video_subtitles", "video_svg", "video_external_song", "video_failure_report",
                 "video_timeline_tools", "video_overlays", "video_effekseer", "video_gl_transitions", "video_motion_smoothing", "video_wan_alpha"], related: [VectorGeneration, Capture]),
@@ -352,6 +355,7 @@ public static class ScenarioNavigationCatalog
         Tag("let_it_out_recall", LetItOut),
         Tag("let_it_out_export", LetItOut),
         Tag("lyric_video", LyricVideo), Tag("matrix_rain", LyricVideo), Tag("video_rain_text", LyricVideo),
+        Tag("photo_narrator", PhotoNarrator),
         Tag("video_editor", VideoEditor), Tag("video_narration", VideoEditor), Tag("video_subtitles", VideoEditor), Tag("video_svg", VideoEditor),
         Tag("video_linked_selection", VideoEditor), Tag("video_audio_stretch", VideoEditor), Tag("video_waveform", VideoEditor),
         Tag("video_project_archive", VideoEditor), Tag("video_expanded_preview", VideoEditor),

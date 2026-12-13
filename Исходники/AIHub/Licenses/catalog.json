@@ -6050,6 +6050,23 @@
     "En": "Local CPU portrait and soft-edge operations. Pinned PyPI archives retain their original notices. The program includes the version, URL and SHA-256 lock."
   },
   {
+    "Id": "model.photo-narrator.face-landmarker",
+    "Name": "Google MediaPipe Face Landmarker",
+    "Version": "float16/1",
+    "Author": "Google",
+    "License": "Apache-2.0",
+    "Source": "https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker",
+    "Checked": "2026-12-13",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "64184E229B263107BC2B804C6625DB1341FF2BB731874B0BCC2FE6544E0BC9FF",
+    "Texts": [
+      "texts/Apache-2.0.txt"
+    ],
+    "Ru": "Модель Google для локального поиска точек рта и глаз на изображении. Лицензия и карточки моделей доступны на странице Google AI Edge.",
+    "En": "Google's model for local mouth and eye landmark detection in an image. Model cards and license information are available from Google AI Edge."
+  },
+  {
     "Id": "model-image-layers-mediapipe",
     "Name": "MediaPipe SelfieMulticlass",
     "Version": "c7b7e9e0f1e73c10a12114379077b5257e60c25c",

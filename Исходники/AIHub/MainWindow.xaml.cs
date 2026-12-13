@@ -292,6 +292,7 @@ public partial class MainWindow : Window
         _debugChatWindow?.ApplyTheme(_isDarkTheme);
         _sessionTreeWindow?.ApplyTheme(_isDarkTheme);
         _fileViewerService.ApplyTheme(_isDarkTheme);
+        _photoNarratorWindow?.ApplyTitleTheme();
         AIHub.Controls.OfficeReader.ReaderWindowGroup.For(this, L, _isDarkTheme).ApplyTheme(_isDarkTheme);
     }
 

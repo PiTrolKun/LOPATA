@@ -59,6 +59,7 @@ public partial class MainWindow
         RegisterRagBookBackgroundOperation();
         RegisterImageShellBackgroundOperation();
         RegisterLyricVideoBackgroundOperation();
+        RegisterPhotoNarratorOperation();
         RegisterVideoEditorOperations();
         RegisterUpscaleOperations();
         RegisterVideoConverterOperation();

@@ -84,6 +84,9 @@ public partial class MainWindow
                 case ScenarioNavigationCatalog.LyricVideo:
                     OpenLyricVideoUtility();
                     break;
+                case ScenarioNavigationCatalog.PhotoNarrator:
+                    OpenPhotoNarrator();
+                    break;
                 case ScenarioNavigationCatalog.VideoEditor:
                     OpenVideoEditorUtility();
                     break;

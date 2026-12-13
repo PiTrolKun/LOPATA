@@ -7,6 +7,9 @@ public static class ComponentSemanticPassportCatalog
     private static readonly IReadOnlyDictionary<string, ComponentSemanticPassport> Passports =
         new Dictionary<string, ComponentSemanticPassport>(StringComparer.OrdinalIgnoreCase)
         {
+            [PhotoNarrator.PhotoNarratorRuntime.FaceId] = new(
+                "Локально определяет положение рта и глаз на исходном изображении для живого диктора.",
+                "Finds mouth and eye landmarks locally in the source picture for the live narrator."),
             [HardwareRuntimeCatalog.PythonCpuId] = new(
                 "Проверенная среда Python/PyTorch для embeddings, «Желе» и SwinIR на процессоре без CUDA. Модели загружаются отдельно.",
                 "Verified Python/PyTorch libraries for embeddings, Jelly and SwinIR on the CPU without CUDA. Model weights are downloaded separately."),

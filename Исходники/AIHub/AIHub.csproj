@@ -24,6 +24,7 @@
   <ItemGroup>
     <Reference Include="Microsoft.NET.HostModel" HintPath="$(MSBuildToolsPath)\Microsoft.NET.HostModel.dll" Private="true" />
     <EmbeddedResource Include="Assets\lopatomet.ico" LogicalName="AIHub.ThrowingGames.ExportIcon" />
+    <EmbeddedResource Include="Tools\PhotoNarrator\*.py" LogicalName="AIHub.PhotoNarrator.%(Filename)%(Extension)" />
     <Content Include="Assets\ExternalAgents\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <NeuroRuntimeFile Include="NeuroConstructor\runtime\**\*" Exclude="NeuroConstructor\runtime\**\__pycache__\**;NeuroConstructor\runtime\**\*.pyc;NeuroConstructor\runtime\**\*.egg-info\**;NeuroConstructor\runtime\build\**;NeuroConstructor\runtime\dist\**">
       <RuntimePath>%(RecursiveDir)%(Filename)%(Extension)</RuntimePath>
