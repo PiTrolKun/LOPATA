@@ -11,7 +11,7 @@
 > [!WARNING]
 > **LOPATA находится в активной разработке.**
 >
-> Публичные бета-версии доступны в [GitHub Releases](https://github.com/PiTrolKun/LOPATA/releases). Опубликована [версия 0.10.96-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.96-beta). В файловое обновление входит настольный остров NabyScape — LOPATA Edition. Модели могут ошибаться, а качество и скорость зависят от задания и оборудования.
+> Публичные бета-версии доступны в [GitHub Releases](https://github.com/PiTrolKun/LOPATA/releases). Опубликована [версия 0.10.99-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.99-beta). В файловое обновление входит настольный остров NabyScape — LOPATA Edition. Модели могут ошибаться, а качество и скорость зависят от задания и оборудования.
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=EFdpeoDAkGU"><img src="docs/media/lopata-tree.jpg" width="560" alt="Смотреть на YouTube трейлер ЛОПАТЫ «Дерево миров»"></a><br>
@@ -743,6 +743,8 @@ Experiments, bug reports, careful improvements and attempts to continue the proj
 ---
 
 ## История публикаций
+
+- 14.12.2026. [0.10.99-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.99-beta) — исполнитель и 2D-двойник в одном кадре, повторное обнаружение видеокарты для сценариста. [Проверки выпуска](Документы_проекта/Релизы/0.10.99-beta.md#проверки-выпуска).
 
 - 14.12.2026. [0.10.96-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.96-beta) — китайские песни в «Песня → клип», кнопка канала Bilibili и отдельный трейлер «Дерево миров» в 4K.
 
