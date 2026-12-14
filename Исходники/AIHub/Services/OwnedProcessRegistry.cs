@@ -56,14 +56,14 @@ public sealed class OwnedProcessRegistry : IDisposable
         }
     }
 
-    public Process StartConsole(ProcessStartInfo info, string component, string logPath)
+    public Process StartConsole(ProcessStartInfo info, string component, string logPath, int? cpuMaxPercent = null)
     {
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             GuardStart(component);
             ManagedWorkStorage.Current.SetWorkerTemporary(info);
-            var job = new WindowsProcessJob();
+            var job = new WindowsProcessJob(cpuMaxPercent);
             try
             {
                 var process = WindowsConsoleProcess.Start(info, job, logPath);
@@ -72,6 +72,11 @@ public sealed class OwnedProcessRegistry : IDisposable
             }
             catch { job.Dispose(); throw; }
         }
+    }
+
+    internal TimeSpan? AccountedCpuTime(int pid)
+    {
+        lock (_gate) return _entries.TryGetValue(pid, out var entry) ? entry.Job.AccountedCpuTime() : null;
     }
 
     private void Register(Process process, WindowsProcessJob job, string component)

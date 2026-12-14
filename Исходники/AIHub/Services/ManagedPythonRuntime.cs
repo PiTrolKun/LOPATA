@@ -5,7 +5,7 @@ using AIHub.Models;
 namespace AIHub.Services;
 
 internal sealed record ManagedPythonSelection(ComponentCatalogEntry Entry, PythonRuntimeProfile Profile,
-    string Python, string Device, long FreeBytes, string Reason);
+    string Python, string Device, long FreeBytes, string Reason, long TotalVideoBytes = 0);
 
 internal sealed class ManagedPythonGpuProbeFailedException(IEnumerable<Exception> failures)
     : IOException("The prepared GPU profiles could not be verified; CPU fallback was not selected.", new AggregateException(failures));
@@ -25,7 +25,7 @@ internal static partial class ManagedPythonRuntime
 
     internal static async Task<ManagedPythonSelection> ResolveAsync(string requested, CancellationToken token,
         IReadOnlySet<string>? allowedProfiles = null, Action<string>? log = null, bool requireReliableGpuProbe = false,
-        bool probeCpuWithTorch = true)
+        bool probeCpuWithTorch = true, bool requireGpu = false)
     {
         using var auditOperation = ComponentAudit.CaptureOperation();
         using var auditLog = ComponentAudit.CaptureLog(log);
@@ -60,13 +60,14 @@ internal static partial class ManagedPythonRuntime
                         ? "cuda" + requested[3..] : requested;
                     var probe = await ManagedPythonHardwareProbe.ReadAsync(profile, directory, runtimeRequest, token);
                     if (probe.Device != "cpu") gpu.Add(new(status.Entry, profile, Path.Combine(directory, "python.exe"),
-                        probe.Device, probe.FreeBytes, probe.Reason));
+                        probe.Device, probe.FreeBytes, probe.Reason, probe.TotalVideoBytes));
                 }
                 catch (PythonHardwareProbeException error)
                 { failures.Add(error); new ComponentEventLog().Write("python_hardware_probe_failed", new { id, error.Message }); }
             }
         }
         if (SelectGpu(gpu, failures, requireReliableGpuProbe) is { } selected) return selected;
+        if (requireGpu) throw new PythonHardwareProbeException("No usable GPU was found in the prepared Python profiles.");
         if (requested is not ("auto" or "cpu")) throw new PythonHardwareProbeException("The requested GPU is unavailable in the prepared Python profiles.");
         var cpu = statuses.Single(item => item.Entry.Id == HardwareRuntimeCatalog.PythonCpuId);
         if (!cpu.IsAvailable) throw new IOException("Prepare Python hardware libraries through the main-window downloader first.");

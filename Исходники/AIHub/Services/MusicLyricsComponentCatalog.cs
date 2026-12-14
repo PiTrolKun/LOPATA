@@ -9,6 +9,7 @@ public static class MusicLyricsComponentCatalog
 {
     public const string ModelId = "model.gigaam.multilingual-v2";
     public const string RuntimeId = "runtime.gigaam.multilingual-v2";
+    internal const string TorchAudioId = "runtime.gigaam.torchaudio";
     public const string SourceRevision = "e9bbf2e773eedd217c6f0d3b89b9728c41332b7d";
     public const string ModelHash = "dc962fb3c9f975bf3add59820a516256aa6f8dac29d4d2274120f6b2df360464";
     internal const string Checkpoint = "multilingual_v2_rnnt.ckpt";
@@ -47,6 +48,12 @@ public static class MusicLyricsComponentCatalog
 
     public static IReadOnlyList<string> GetImportRoots(ComponentManager manager) => Payloads.Select(p =>
         Path.Combine(manager.GetInstallDirectory(Entries.Single(x => x.Id == p.Id)), p.ImportRoot)).ToArray();
+
+    internal static string TorchAudioDirectory(ComponentManager manager) =>
+        manager.GetInstallDirectory(Entries.Single(entry => entry.Id == TorchAudioId));
+
+    internal static Task VerifyTorchAudioAsync(ComponentManager manager, CancellationToken token) =>
+        VerifyPayloadAsync(manager, Payloads.Single(payload => payload.Id == TorchAudioId), token);
 
     public static async Task VerifyAsync(ComponentManager manager, CancellationToken token)
     {

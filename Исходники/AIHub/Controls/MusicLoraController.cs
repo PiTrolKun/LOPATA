@@ -15,7 +15,8 @@ public sealed class MusicLoraController : IDisposable
     private readonly Func<string, MusicLoraUse[], CancellationToken, Task<bool>> _prepare;
     private Func<string, string> _l = key => key;
     private string _root = "";
-    private bool HasPresets => MusicLoraCatalog.For(_view.Generation.Variation).Length > 0;
+    private bool IsFtw => MusicFtwCatalog.IsFtw(_view.Generation.Variation);
+    private bool HasPresets => IsFtw || MusicLoraCatalog.For(_view.Generation.Variation).Length > 0;
     private bool CanUse => HasPresets && _root.Length > 0 && _view.Session.CanChangeModel;
     public MusicLoraSelection Selection { get; private set; } = new();
     public MusicLoraController(MusicWorkspaceControl view)
@@ -35,11 +36,28 @@ public sealed class MusicLoraController : IDisposable
     public void Configure(string root) { _root = root; Refresh(); }
     public void Localize(Func<string, string> localize) { _l = localize; Refresh(); }
     public void Restore(MusicLoraSelection selection) { selection.Validate(); Selection = selection.Snapshot(); Refresh(); }
-    private void Change(MusicLoraSelection selection)
+    public MusicLoraUse[] Capture() => MusicLoraCatalog.Capture(Selection, _view.Generation.Variation, _root);
+    private void Change(MusicLoraSelection selection, IReadOnlyList<string>? styles = null)
     {
-        var previous = Selection; Restore(selection);
-        try { _view.Projects.SaveLoraWorkspace(); }
-        catch (Exception error) { Restore(previous); _view.Status.AppendLog(error.Message); }
+        var previous = Selection;
+        var wishes = styles is { Count: > 0 } ? _view.Wishes.State : null;
+        try
+        {
+            Restore(selection);
+            if (wishes is not null)
+            {
+                var draft = wishes.Copy();
+                draft.Select("delivery", draft.Selected("delivery").Concat(styles!));
+                _view.Wishes.Apply(draft);
+            }
+            _view.Projects.SaveLoraWorkspace();
+        }
+        catch (Exception error)
+        {
+            Restore(previous);
+            if (wishes is not null) _view.Wishes.Apply(wishes);
+            _view.Status.AppendLog(error.Message);
+        }
     }
     public void Refresh()
     {
@@ -56,6 +74,13 @@ public sealed class MusicLoraController : IDisposable
     {
         if (!CanUse) return;
         try {
+            if (IsFtw)
+            {
+                var local = new MusicFtwLoraWindow(Window.GetWindow(_view), _root, _view.Generation.Variation, Selection, _l);
+                if (local.ShowDialog() != true) return;
+                Change(local.Selection, local.StyleToAppend);
+                return;
+            }
             var window = new MusicLoraWindow(Window.GetWindow(_view), _root, _view.Generation.Variation, Selection,
                 _view.Wishes.RequestStyle, _view.Editor.Lyrics, _view.Generation.ExpertSettings,
                 _view.Generation.Options.DurationSeconds ?? MusicDurationPolicy.AutomaticSeconds(_view.Generation.Variation), _l, _view.Wishes.State);

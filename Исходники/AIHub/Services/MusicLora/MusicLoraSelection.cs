@@ -1,10 +1,15 @@
 using System.IO;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace AIHub.Services.MusicLora;
 
 public sealed record MusicLoraChoice(string Id, double Strength) { public bool Enabled { get; init; } = true; }
-public sealed record MusicLoraUse(string Id, string Revision, double Strength);
+public sealed record MusicLoraUse(string Id, string Revision, double Strength)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MusicLocalLoraInfo? Local { get; init; }
+}
 public sealed record MusicLoraSelection
 {
     public bool Enabled { get; init; } = true;

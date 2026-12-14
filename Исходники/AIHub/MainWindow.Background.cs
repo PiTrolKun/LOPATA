@@ -102,6 +102,7 @@ public partial class MainWindow
         RegisterLyricLibraryBackgroundOperation();
         _backgroundOperations.Register(MusicGenerationRunner.BackgroundKind, (state, token) =>
         { ConfigureMusic(); return MusicPage.ResumeGenerationAsync(state, token); });
+        _backgroundOperations.Register(MusicLoraTrainingWork.Kind, MusicLoraTrainingWork.RestoreAsync);
         _backgroundOperations.Register(MusicResingWork.Kind, (state, token) =>
         { ConfigureMusic(); return MusicPage.ResumeResingAsync(state, token); });
         _backgroundOperations.Register(Services.MusicScore.MusicScorePlanWork.Kind,(state,token)=>
@@ -542,6 +543,13 @@ public partial class MainWindow
             {
                 RestoreFromTray(); OpenMusicScenario(false); MusicPage.ViewGenerationResult(notice.Project);
                 _backgroundOperations!.Acknowledge(notice.Id); return;
+            }
+            if (notice.Kind == MusicLoraTrainingWork.Kind)
+            {
+                RestoreFromTray();
+                if (_backgroundOperations!.LoadResult(notice.Id) is { } result && ShowMusicLoraTrainingJob(result))
+                    _backgroundOperations.Acknowledge(notice.Id);
+                return;
             }
             if (notice.Kind == FinancialAnalysisPlan.BackgroundKind)
             {

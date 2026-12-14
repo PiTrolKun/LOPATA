@@ -60,10 +60,17 @@ public static class MusicLoraCatalog
     public static MusicLoraDefinition Find(string id) => All.SingleOrDefault(x => x.Id == id) ?? throw new InvalidDataException("Music.Lora.Invalid");
     public static MusicLoraDefinition[] For(string variation) => variation == MusicStudioRuntime.Variation && !NativeRuntimeReleasePolicy.UsesManagedNative(EngineSetSelection.ActiveId)
         ? [] : All.Where(x => x.Variation == variation).ToArray();
-    public static MusicLoraUse[] Capture(MusicLoraSelection selection, string variation)
+    public static MusicLoraUse[] Capture(MusicLoraSelection selection, string variation, string? modelsRoot = null)
     {
         selection.Validate();
         if (!selection.Enabled) return [];
+        if (MusicFtwCatalog.IsFtw(variation))
+        {
+            var local = selection.Choices(variation).Where(choice => choice.Strength > 0).Select(choice =>
+                MusicLocalLoraCatalog.LoadRequired(modelsRoot ?? "", choice.Id).Use(choice.Strength)).ToArray();
+            Validate(local, variation);
+            return local;
+        }
         return selection.Choices(variation).Where(c => c.Strength > 0).Select(c => {
             var d = Find(c.Id);
             if (!For(variation).Any(x => x.Id == c.Id)) throw new InvalidDataException("Music.Lora.Incompatible");
@@ -74,6 +81,11 @@ public static class MusicLoraCatalog
     {
         if (uses is null || uses.Count > 32 || uses.Any(x => x is null) || uses.DistinctBy(x => x.Id).Count() != uses.Count) throw new InvalidDataException("Music.Lora.Invalid");
         foreach (var u in uses) {
+            if (u.Local is not null || MusicFtwCatalog.IsFtw(variation))
+            {
+                MusicLocalLoraCatalog.Validate(u, variation);
+                continue;
+            }
             var d = Find(u.Id);
             if (d.Variation != variation || d.Revision != u.Revision || !double.IsFinite(u.Strength)
                 || u.Strength < d.Minimum || u.Strength > d.Maximum) throw new InvalidDataException("Music.Lora.Incompatible");
@@ -84,5 +96,6 @@ public static class MusicLoraCatalog
             + (t.Any(c => c is >= 'А' and <= 'я' or 'ё' or 'Ё') ? @"\p{L}*" : "") + @"(?![\p{L}\p{N}])",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)).Distinct().ToArray();
     public static string EffectiveStyle(string style, IReadOnlyList<MusicLoraUse> uses) => uses.Count == 0 ? style
-        : string.Join(", ", uses.Select(u => Find(u.Id).Trigger).Where(t => t.Length > 0).Distinct().Append(style).Where(t => t.Length > 0));
+        : string.Join(", ", uses.Where(u => u.Local is null).Select(u => Find(u.Id).Trigger)
+            .Where(t => t.Length > 0).Distinct().Append(style).Where(t => t.Length > 0));
 }

@@ -15,6 +15,10 @@ public sealed class MusicAudioRuntime(string directory)
     public async Task PrepareAsync(CancellationToken token)
     {
         await ComponentLicenseGate.EnsureAsync(ComponentId, token);
+        await VerifyFilesAsync(token);
+    }
+    internal async Task VerifyFilesAsync(CancellationToken token)
+    {
         using var input = File.OpenRead(Path.Combine(directory, "manifest.json"));
         using var manifest = await JsonDocument.ParseAsync(input, cancellationToken: token);
         if (manifest.RootElement.GetProperty("Revision").GetString() != Revision) throw new InvalidDataException("Unsupported audio runtime.");

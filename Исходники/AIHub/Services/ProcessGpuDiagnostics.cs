@@ -22,8 +22,17 @@ internal sealed class ProcessGpuDiagnostics : IDisposable
         }
         _status = PdhCollectQueryData(_query);
     }
-    public object Sample(int pid)
+    public object Sample(int pid) => Sample(pid, out _, out _);
+
+    internal (double? DedicatedBytes, double? EnginePercent) Metrics(int pid)
     {
+        Sample(pid, out var dedicated, out var engine);
+        return (dedicated, engine);
+    }
+
+    private object Sample(int pid, out double? dedicated, out double? engine)
+    {
+        dedicated = engine = null;
         if (_query == IntPtr.Zero) return new { available = false, status = _status };
         var status = PdhCollectQueryData(_query);
         var result = new Dictionary<string, object> { ["collectionStatus"] = status };
@@ -43,11 +52,17 @@ internal sealed class ProcessGpuDiagnostics : IDisposable
                     {
                         var item = Marshal.PtrToStructure<CounterItem>(IntPtr.Add(buffer, i * Marshal.SizeOf<CounterItem>()));
                         var instance = Marshal.PtrToStringUni(item.Name) ?? "";
-                        if (instance.StartsWith($"pid_{pid}_", StringComparison.Ordinal) && item.Status <= 1)
+                        if (instance.StartsWith($"pid_{pid}_", StringComparison.Ordinal) && item.Status <= 1
+                            && double.IsFinite(item.Value) && item.Value >= 0)
                             values[instance] = item.Value;
                     }
                 // Keep engine instances separate: adding engines does not mean total GPU utilization.
                 result[name] = new { available = code == 0 && values.Count > 0, status = code, instances = values };
+                if (values.Count > 0)
+                {
+                    if (name == "dedicatedBytes") dedicated = values.Values.Sum();
+                    if (name == "engineUtilizationPercent") engine = values.Values.Max();
+                }
             }
             finally { Marshal.FreeHGlobal(buffer); }
         }

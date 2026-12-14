@@ -102,6 +102,9 @@ public partial class MainWindow
                 case ScenarioNavigationCatalog.Metadata:
                     OpenMetadataUtility();
                     break;
+                case ScenarioNavigationCatalog.MusicLoraTraining:
+                    OpenMusicLoraTrainingUtility();
+                    break;
                 case ScenarioNavigationCatalog.RagBooks:
                     OpenRagBooksScenario();
                     break;

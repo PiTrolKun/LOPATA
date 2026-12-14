@@ -112,7 +112,7 @@ internal sealed class MusicResingPublish(MusicGenerationJobs jobs, IMusicAudioEn
         return jobs.Create(source.ModelsRoot, source.OutputFolder, source.EditorTitle, 1, source.DurationSeconds,
             source.Style, draft.Lyrics, repeat: previous with { LanguageSeed = candidate.Seed },
             expert: snapshot, wishes: source.Wishes, outputSettings: source.Output ?? new() { Format = MusicAudioFormat.Wav },
-            artist: source.Artist, comment: source.Comment, cover: source.Cover, repeatSource: source,
+            artist: source.Artist, comment: source.Comment, cover: source.Cover, loras: source.Loras, repeatSource: source,
             requestedJobId: jobId, resing: edit, ftwPrompt: draft.Prompt);
     }
 

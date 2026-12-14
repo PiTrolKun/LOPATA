@@ -35,7 +35,8 @@ public sealed record MusicScoreVersion
     public static string Stamp(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     public static string Bind(string style, string lyrics, string cot, MusicLoraUse[] loras) => Stamp(JsonSerializer.Serialize(new {
         Style = MusicLoraCatalog.EffectiveStyle(style,loras), Lyrics = lyrics, Cot = cot,
-        Loras = loras.OrderBy(l=>l.Id,StringComparer.Ordinal).ToArray() }));
+        // Local FTW LoRA is applied to NAR only, after score planning.
+        Loras = loras.Where(l => l.Local is null).OrderBy(l=>l.Id,StringComparer.Ordinal).ToArray() }));
 }
 public sealed record MusicScoreWorkspace
 {

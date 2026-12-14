@@ -53,6 +53,11 @@ public static class MusicLoraAssets
     {
         using var auditOperation = ComponentAudit.CaptureOperation();
         MusicLoraCatalog.Validate(uses, variation); if (uses.Length == 0) return;
+        if (MusicFtwCatalog.IsFtw(variation))
+        {
+            foreach (var use in uses) await MusicLocalLoraCatalog.VerifiedPathAsync(root, use, variation, token);
+            return;
+        }
         await ComponentLicenseGate.EnsureAsync(uses.Select(u => MusicLoraCatalog.Find(u.Id).LicenseId).ToArray(), token);
         if (await PrepareAsync(root, uses, false, null, token)) return;
         if (RequestPreparation is null || !await RequestPreparation(root, uses, token)) throw new InvalidDataException("Music.Lora.Missing");

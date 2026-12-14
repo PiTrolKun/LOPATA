@@ -76,6 +76,7 @@ public static class ScenarioNavigationCatalog
     public const string ImageUtility = "image_utility";
     public const string Collage = "collage";
     public const string Music = "music";
+    public const string MusicLoraTraining = "music_lora_training";
     public const string Publisher = "github_vk_publisher";
     public const string RagBooks = "rag_book_preparation";
     public const string CharacterKnowledge = "character_knowledge";
@@ -103,6 +104,8 @@ public static class ScenarioNavigationCatalog
         Node(Utilities, ScenarioNavigationKind.Direction, null, "Navigation.Utilities", "Navigation.UtilitiesHint", "tools", tags: ["audio_convert", "audio_shell", "background_pause", "component_audit", "local_storage", "pc_inspector", "header_resources", "voice_notifications"]),
         Node("utilities_audio", ScenarioNavigationKind.Group, Utilities, "SpeechAssets.Group", "", "tools"),
         Node(SpeechAssets, ScenarioNavigationKind.Scenario, "utilities_audio", "SpeechAssets.Title", "SpeechAssets.Description", "tools", tags: ["speech_assets"]),
+        Node(MusicLoraTraining, ScenarioNavigationKind.Scenario, "utilities_audio", "Music.Training.Title", "Music.Training.Description", "tools",
+            tags: [MusicLoraTraining], related: [Music]),
         Node("utilities_text", ScenarioNavigationKind.Group, Utilities, "BookConverter.Group", "", "tools"),
         Node(OfficeReader, ScenarioNavigationKind.Scenario, "utilities_text", "Reader.Entry", "Reader.Description", "tools", tags: ["office_reader", "office_reader_ai", "office_reader_speech", "office_reader_translation", "office_document_summary"]),
         Node(MailHub, ScenarioNavigationKind.Scenario, "utilities_text", "MailHub.Title", "MailHub.Description", "tools"),
@@ -371,6 +374,7 @@ public static class ScenarioNavigationCatalog
         Tag("music_expert", Music), Tag("music_presets", Music), Tag("music_models", Music), Tag("music_tuning", Music),
         Tag("music_model_switch", Music), Tag("music_model_remove", Music), Tag("music_bf16", Music), Tag("music_studio", Music), Tag("music_diffrhythm", Music), Tag("music_heartmula", Music),
         Tag("music_wishes", Music), Tag("music_performers", Music), Tag("music_text_tools", Music), Tag("music_rhyme", Music), Tag("music_rhyme_creative", Music), Tag("music_player", Music), Tag("music_status", Music), Tag("music_lyrics_library", Music), Tag("music_lora", Music),
+        new ScenarioNavigationTag(MusicLoraTraining, "Music.Training.Title", "Music.Training.Description", MusicLoraTraining),
         Tag("advisor", Literary), Tag("writer", Literary), Tag("retelling", Literary),
         Tag("rag", Literary), Tag("jelly", Literary), Tag("anchors", Literary),
         Tag("route", Literary), Tag("idea", Literary), Tag("import", Literary),

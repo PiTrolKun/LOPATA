@@ -8,7 +8,7 @@ namespace AIHub.Services;
 internal sealed class PythonHardwareProbeException(string message) : IOException(message);
 internal sealed record PythonGpuSnapshot(string Device, string Name, long FreeBytes);
 internal sealed record PythonHardwareSnapshot(string Device, long FreeBytes, string Reason,
-    IReadOnlyList<PythonGpuSnapshot>? Devices = null);
+    IReadOnlyList<PythonGpuSnapshot>? Devices = null, long TotalVideoBytes = 0);
 
 /// <summary>Call only after full file verification and the component license gate.</summary>
 internal static class ManagedPythonHardwareProbe
@@ -28,7 +28,7 @@ internal static class ManagedPythonHardwareProbe
             + " with api.device(index):\n  probe=torch.ones((2,2),device=device); probe=probe@probe; api.synchronize(index); del probe; api.empty_cache(); free,total=api.mem_get_info(index); memory=(free,total,api.get_device_name(index))\n"
             + " device=device.split(':')[0]+':'+str(index); reason='Requested GPU'\n"
             + "free=p['system_memory']()[1] if device=='cpu' else memory[0]\n"
-            + "print(json.dumps({'device':device,'free':free,'reason':reason,'prefix':sys.prefix,'paths':sys.path,"
+            + "print(json.dumps({'device':device,'free':free,'total_video':0 if device=='cpu' else memory[1],'reason':reason,'prefix':sys.prefix,'paths':sys.path,"
             + "'devices':[{'device':family+':'+str(index),'free':free,'name':name} for free,family,index,total,name in discovered]}))\n";
         var info = new ProcessStartInfo(Path.Combine(root, "python.exe"))
         {
@@ -62,7 +62,9 @@ internal static class ManagedPythonHardwareProbe
             }
             var device = value.GetProperty("device").GetString()!;
             var free = value.GetProperty("free").GetInt64();
-            if (free <= 0 || device != "cpu" && !System.Text.RegularExpressions.Regex.IsMatch(device, @"\A(cuda|xpu):[0-9]{1,2}\z"))
+            var totalVideo = value.GetProperty("total_video").GetInt64();
+            if (free <= 0 || device != "cpu" && (totalVideo < free ||
+                !System.Text.RegularExpressions.Regex.IsMatch(device, @"\A(cuda|xpu):[0-9]{1,2}\z")))
                 throw new InvalidDataException("Invalid Python hardware inventory.");
             var devices = value.GetProperty("devices").EnumerateArray().Select(row =>
                 new PythonGpuSnapshot(row.GetProperty("device").GetString()!, row.GetProperty("name").GetString()!,
@@ -71,7 +73,7 @@ internal static class ManagedPythonHardwareProbe
                 || !System.Text.RegularExpressions.Regex.IsMatch(row.Device, @"\A(cuda|xpu):[0-9]{1,2}\z"))
                 || devices.Select(row => row.Device).Distinct().Count() != devices.Length)
                 throw new InvalidDataException("Invalid Python device inventory.");
-            return new(device, free, value.GetProperty("reason").GetString()!, devices);
+            return new(device, free, value.GetProperty("reason").GetString()!, devices, totalVideo);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         { throw new PythonHardwareProbeException("Python hardware probe timed out."); }

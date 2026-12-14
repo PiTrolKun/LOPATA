@@ -67,13 +67,17 @@ public static class MusicSongMetadata
             adapter = job.Variation == MusicStudioRuntime.Variation ? "bounded ABC; melody score" : "synthesized melody; ACE src_audio cover",
             melody.Bpm, melody.Numerator, melody.Denominator, melody.Notes, grid = "1/32", melody.ImportWarnings,
             source = System.IO.Path.GetFileName(melody.SourceName), variant.MelodyInputHash });
-        if (job.Loras.Length > 0) result["LOPATA_LORAS"] = JsonSerializer.Serialize(job.Loras.Select(u => {
+        if (job.Loras.Length > 0) result["LOPATA_LORAS"] = JsonSerializer.Serialize(job.Loras.Select<MusicLora.MusicLoraUse, object>(u => {
+            if (u.Local is { } local) return new { u.Id, u.Revision, u.Strength, local.Name, local.Generated,
+                Format = "ruach-ftw-nar", BaseRevision = local.Generated ? MusicLora.MusicFtwLoraFormat.BaseRevision : null };
             var d = MusicLora.MusicLoraCatalog.Find(u.Id); return new { u.Id, u.Revision, u.Strength, d.Repository,
                 slots = d.Slots, Format = d.Variation == MusicAceCatalog.Variation ? d.Format : "native-engine",
                 files = d.Files.Select(f => new { f.RelativePath, f.Sha256 }) };
         }));
         if (job.Loras.Length > 0 && job.Variation == MusicStudioRuntime.Variation)
             result["LOPATA_LORA_RUNTIME"] = MusicLora.MusicLoraStudioRuntime.Revision + "; sha256=" + MusicLora.MusicLoraStudioRuntime.ServerHash;
+        if (job.Loras.Length > 0 && MusicFtwCatalog.IsFtw(job.Variation))
+            result["LOPATA_LORA_RUNTIME"] = "Ruach yue-server " + job.RuntimeRevision;
         result["LOPATA_ENGINE_SET_HISTORY"] = studioProfile is not null
             ? job.EngineSetId is not null && job.EngineSetId != engineSetId ? "runtime-profile; conflicting-job-snapshot" : "runtime-profile"
             : engineSetId is null ? "unknown" : "job-snapshot";

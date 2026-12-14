@@ -223,7 +223,7 @@ public sealed class MusicGenerationSession : IDisposable
             if (!await MusicAudioTaskPreparationWindow.EnsureAsync(_view, options.AudioTask, _view.Generation.Variation, _l, ApplicationBackgroundOperations.ExitToken)) return;
             if (options.AudioTask.Enabled && options.AudioTask.NeedsSeparation && (string.IsNullOrWhiteSpace(options.AudioTask.SourceLyrics) || string.IsNullOrWhiteSpace(lyrics))) throw new InvalidDataException("Music.Transform.AlignmentLyrics");
             if (options.AudioTask.Enabled && !ConfirmAudioTask(options.AudioTask)) return;
-            var loras = processingOnly ? Array.Empty<AIHub.Services.MusicLora.MusicLoraUse>() : AIHub.Services.MusicLora.MusicLoraCatalog.Capture(_view.Lora.Selection, _view.Generation.Variation);
+            var loras = processingOnly ? Array.Empty<AIHub.Services.MusicLora.MusicLoraUse>() : _view.Lora.Capture();
             if (loras.Length > 0) await AIHub.Services.MusicLora.MusicLoraAssets.EnsureAsync(_modelsRoot, loras, _view.Generation.Variation, ApplicationBackgroundOperations.ExitToken);
             // Source-led operations set the real duration after the input is prepared.
             var initialDuration = options.UsesSourceDuration ? 1 : options.DurationSeconds ?? MusicDurationPolicy.AutomaticSeconds(_view.Generation.Variation);

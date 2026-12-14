@@ -1,3 +1,7 @@
+## 14.12.2026 — Тренировочные компоненты музыкальной LoRA YuE2 FTW
+
+Тренер использует закреплённые веса YuE2 FTW 4.6B BF16 по CC BY-NC-SA 4.0, MERT и токенизатор для подготовки аудио, CUDA-комплект Python и FFmpeg. Большие компоненты загружаются по требованию через общий каталог и проходят аудит. Совместимый файл LoRA для NAR имеет формат .safetensors. Условия и ревизии сверяются по карточкам компонентов. [Карточки источников и лицензий](../Исходники/AIHub/Licenses/music-ftw-entries.json) · [Проверки и методика](https://huggingface.co/datasets/LOPATA-AI-Hub/low-resource-lora-cpu-study/blob/d73ffe47d22ebfda71c72a9dbbd0301d743bd9ec/windows-ftw/README.md).
+
 ## 14.12.2026 — Значок Bilibili в справке, 0.10.96-dev
 
 [Вектор Bilibili](https://github.com/simple-icons/simple-icons/blob/a844e581a1874bcb2729cef99ab10b36b24fe9ca/icons/bilibili.svg) из той же ревизии Simple Icons, что и YouTube. Контур встроен в кнопку канала. [Текст CC0-1.0](../Исходники/AIHub/Licenses/texts/simple-icons-CC0.txt) уже входит в поставку. Дополнительных библиотек и загрузок нет. Права на товарный знак остаются у его владельца.

@@ -6948,5 +6948,40 @@
     "Texts": [
       "texts/transformers-LICENSE.txt"
     ]
+  },
+  {
+    "Id": "music-yue2-ftw-training-bf16",
+    "Name": "YuE2 FTW 4.6B · training BF16",
+    "Version": "532edc584eb7d3f127980003462b28f07efb4791",
+    "Author": "Ruach Studio / goldhub; based on m-a-p YuE2",
+    "License": "CC BY-NC-SA 4.0",
+    "Source": "https://huggingface.co/goldhub/YuE2-RS-FTW-4.6B/tree/532edc584eb7d3f127980003462b28f07efb4791",
+    "Checked": "2026-12-14",
+    "Ru": "Закреплённый BF16-набор для локального обучения музыкальной LoRA. При использовании учитываются условия исходных весов.",
+    "En": "Pinned BF16 training weights for the local music LoRA trainer. Use remains subject to the upstream terms.",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "3F696744CBA0271312A3C3568CA633D31F41C938314134375349F50DDBE1258B",
+    "Texts": [
+      "texts/music-ftw-weights-LICENSE.txt"
+    ]
+  },
+  {
+    "Id": "music-yue2-ftw-training-audio",
+    "Name": "MERT-v2-FullSong · YuE2 audio tokenizer",
+    "Version": "5323010d588a09d917b689e681f5aad424a79673",
+    "Author": "m-a-p; Ruach Studio / goldhub; Mothersuperior",
+    "License": "CC BY-NC 4.0 (weights) and separate upstream notices",
+    "Source": "https://huggingface.co/goldhub/Ruach_Studio_Models_v2/tree/5323010d588a09d917b689e681f5aad424a79673/checkpoints",
+    "Checked": "2026-12-14",
+    "Ru": "Модель MERT-v2-FullSong и токенизатор превращают локальное аудио в признаки для обучения. Исходные условия весов и уведомления зависимостей приведены ниже.",
+    "En": "MERT-v2-FullSong and the tokenizer extract training features from local audio. Original weight terms and dependency notices are included below.",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "19DE53EC5440CEEF10FD69A730BF5119F7A8805E36FE8BF2A48645CF46DD5441",
+    "Texts": [
+      "texts/music-ftw-training-mert-LICENSE.txt",
+      "texts/music-ftw-training-mert-NOTICE.txt"
+    ]
   }
 ]

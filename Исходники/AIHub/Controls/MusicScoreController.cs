@@ -29,7 +29,7 @@ public sealed class MusicScoreController : IDisposable
     public MusicExpertSettings Expert=>_view.Generation.ExpertSettings;
     public string Lyrics=>_view.Editor.Lyrics;
     public string Style=>_view.Wishes.RequestStyle;
-    public MusicLoraUse[] Loras=>MusicLoraCatalog.Capture(_view.Lora.Selection,_view.Generation.Variation);
+    public MusicLoraUse[] Loras=>_view.Lora.Capture();
     public MusicScoreController(MusicWorkspaceControl view,MusicGenerationJobs jobs) {
         _view=view;_jobs=jobs;
         view.Generation.ScorePlansButton.Click+=(_,_)=>Open();

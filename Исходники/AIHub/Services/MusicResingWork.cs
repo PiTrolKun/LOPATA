@@ -78,7 +78,7 @@ internal sealed class MusicResingWork(MusicGenerationJobs jobs, IMusicStemsWorke
                 var body = recipe.Draft(draft.Span, draft.Prompt, candidate.Seed, draft.Guidance);
                 var scratch = NewStage(root, "draft");
                 await worker.RenderPreparedAsync(model, decoder, body, Path.Combine(scratch, "request.json"),
-                    Path.Combine(scratch, "audio.wav"), null, draft.Guidance is not null, token);
+                    Path.Combine(scratch, "audio.wav"), null, draft.Guidance is not null, token, source.Loras);
                 var receipt = worker.LastRequestReceipt ?? throw new InvalidDataException("Music.Resing.DraftIncomplete");
                 _ = recipe.Replay(draft.Span, draft.Prompt, candidate.Seed, draft.Guidance, receipt);
                 SaveCandidate(candidate with { DraftReceipt = receipt });
@@ -91,7 +91,7 @@ internal sealed class MusicResingWork(MusicGenerationJobs jobs, IMusicStemsWorke
                 var scratch = NewStage(root, "render");
                 var generated = Path.Combine(scratch, "audio.wav");
                 await worker.RenderPreparedAsync(model, decoder, replay, Path.Combine(scratch, "request.json"),
-                    generated, null, draft.Guidance is not null, token);
+                    generated, null, draft.Guidance is not null, token, source.Loras);
                 token.ThrowIfCancellationRequested();
                 File.Move(generated, render, overwrite: true);
                 SaveCandidate(candidate with

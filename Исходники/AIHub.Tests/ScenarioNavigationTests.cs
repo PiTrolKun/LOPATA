@@ -44,6 +44,24 @@ public sealed class ScenarioNavigationTests
     }
 
     [TestMethod]
+    public Task MusicLoraTrainingOpensFromUtilitiesCardAndCloud() => Sta(() =>
+    {
+        var navigation = Create("ru", 1, dark: true);
+        var training = ScenarioNavigationCatalog.Get(ScenarioNavigationCatalog.MusicLoraTraining);
+        Assert.AreEqual(ScenarioNavigationCatalog.Utilities, ScenarioNavigationCatalog.Get(training.ParentId!).ParentId);
+        CollectionAssert.Contains(ScenarioNavigationCatalog.ScenarioCards(training.ParentId!).ToArray(), training);
+        var requested = new List<string>();
+        navigation.ScenarioRequested += requested.Add;
+        navigation.SelectDirection(ScenarioNavigationCatalog.Utilities);
+        var card = LogicalDescendants(navigation).OfType<Button>()
+            .Single(button => AutomationProperties.GetAutomationId(button) == "Navigation." + training.Id);
+        Assert.AreEqual("Обучение музыкальной LoRA", AutomationProperties.GetName(card));
+        card.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        navigation.NavigateFromTag(ScenarioNavigationCatalog.GetTag(training.Id));
+        CollectionAssert.AreEqual(new[] { training.Id, training.Id }, requested);
+    });
+
+    [TestMethod]
     public Task VisualConstructorUsesTheHostPageAndKeepsItsThemeAndDraft() => Sta(() =>
     {
         using var stand = ConstructorDirectory.Create(Path.GetTempPath());
