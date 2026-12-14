@@ -4,17 +4,26 @@ using AIHub.Models;
 
 namespace AIHub.Services;
 
+internal enum LlamaGpuIssue { Discovery, Monitoring, Memory, Startup, Context }
+
 public sealed partial class LlamaServerRuntimeService
 {
     private readonly LlamaPlacementPreferences _placementPreferences;
     private LlamaGpuAllocationTracker? _poetryAllocation;
+    internal LlamaGpuIssue? AdaptiveCpuFallback { get; private set; }
+
     private async Task StartPoetryPlacementAsync(DebugModelInfo model, LiteraryModelMemoryMetadata memory,
         Action<string> log, CancellationToken token, bool recover)
     {
         var journal = _poetryJournal ?? throw new InvalidOperationException("Startup journal was not initialized.");
         var startupTimeout = _poetryStartupTimeout;
         // Ask for a compatible device, not proof that an upper-bound full allocation fits.
-        var gpu = await LlamaRuntimeSelector.SelectAsync(0, _forceCpu || _requiredPoetryPlacement == LlamaPlacementMode.Cpu, log, token);
+        var forceCpu = _forceCpu || _requiredPoetryPlacement == LlamaPlacementMode.Cpu;
+        var gpu = _adaptivePoetryPlacement && !forceCpu
+            ? await LlamaRuntimeSelector.SelectForAdaptivePlannerAsync(log, token)
+            : await LlamaRuntimeSelector.SelectAsync(0, forceCpu, log, token);
+        AdaptiveCpuFallback = null;
+        LlamaGpuIssue? fallback = null;
         GpuAdapterMemoryMonitor? monitor = null;
         try { if (gpu.Device is { } device) monitor = new(device); }
         catch (Exception error) when (error is IOException or System.Runtime.InteropServices.COMException)
@@ -37,21 +46,35 @@ public sealed partial class LlamaServerRuntimeService
                 initial = await Hybrid(token);
             else if (gpu.UsesGpu && monitor is not null)
             {
-                var device = await CurrentDevice(token);
-                var capacity = FitContext(requested, context => LlamaGpuAdmissionPolicy.FitsFree(
-                    LlamaDenseMemoryPolicy.GpuRequired(memory, context), device));
-                if (capacity > 0) initial = new(LlamaPlacementMode.Gpu, memory.BlockCount + 1, capacity);
-                else if (_requiredPoetryPlacement == LlamaPlacementMode.Gpu)
-                    throw new IOException("GameSounds.NotEnoughVram");
-                else
+                try
                 {
-                    try { initial = await Hybrid(token); }
-                    catch (IOException) { initial = new(LlamaPlacementMode.Cpu, 0, requested); }
+                    var device = await ReadAdaptiveGpuMemory(token);
+                    var capacity = FitContext(requested, context => LlamaGpuAdmissionPolicy.FitsFree(
+                        LlamaDenseMemoryPolicy.GpuRequired(memory, context), device));
+                    if (capacity > 0) initial = new(LlamaPlacementMode.Gpu, memory.BlockCount + 1, capacity);
+                    else if (_requiredPoetryPlacement == LlamaPlacementMode.Gpu)
+                        throw new IOException("GameSounds.NotEnoughVram");
+                    else
+                    {
+                        fallback = LlamaGpuIssue.Memory;
+                        initial = await Hybrid(token);
+                        fallback = null;
+                    }
+                }
+                catch (IOException error) when (_requiredPoetryPlacement is null)
+                {
+                    fallback ??= LlamaGpuIssue.Monitoring;
+                    journal.Record("adaptive_gpu_rejected", new { reason = fallback.ToString(), error = error.Message });
+                    initial = new(LlamaPlacementMode.Cpu, 0, requested);
                 }
             }
             else if (_requiredPoetryPlacement == LlamaPlacementMode.Gpu)
                 throw new IOException("GameSounds.NotEnoughVram");
-            else initial = new(LlamaPlacementMode.Cpu, 0, requested);
+            else
+            {
+                fallback = forceCpu ? LlamaGpuIssue.Context : gpu.UsesGpu ? LlamaGpuIssue.Monitoring : LlamaGpuIssue.Discovery;
+                initial = new(LlamaPlacementMode.Cpu, 0, requested);
+            }
         }
         if (_poetryGpuAdmission is not null && !recover) initial = await PreferredVideoPlacement(token);
         if (recover && gpu.UsesGpu)
@@ -69,6 +92,11 @@ public sealed partial class LlamaServerRuntimeService
         var successful = await LlamaStagedStartup.RunAsync(initial, Load, Hybrid, RetirePoetryForRecoveryAsync,
             text => journal.Record("transition", text), token, allowFallback: _requiredPoetryPlacement is null);
         _poetryPlacement = successful;
+        if (_adaptivePoetryPlacement && successful.Mode == LlamaPlacementMode.Cpu)
+        {
+            AdaptiveCpuFallback = fallback ?? LlamaGpuIssue.Startup;
+            journal.Record("adaptive_cpu_fallback", new { reason = AdaptiveCpuFallback.ToString(), placement = successful });
+        }
         try { if (!_adaptivePoetryPlacement) { preferences.Save(key, successful); journal.Record("preference_saved", successful); } }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         { journal.Record("preference_write_failed", error.ToString()); }
@@ -196,6 +224,29 @@ public sealed partial class LlamaServerRuntimeService
         {
             cancellation.ThrowIfCancellationRequested();
             return Task.FromResult(monitor?.Sample() ?? throw new IOException("Selected GPU VRAM monitoring is unavailable."));
+        }
+        async Task<RuntimeDevice> ReadAdaptiveGpuMemory(CancellationToken cancellation)
+        {
+            try
+            {
+                var first = await CurrentDevice(cancellation);
+                journal.Record("adaptive_vram_probe", new { attempt = 1, device = first });
+                if (first.FreeBytes > 0) return first;
+            }
+            catch (IOException error)
+            { journal.Record("adaptive_vram_probe", new { attempt = 1, error = error.Message }); }
+            await Task.Delay(LlamaRuntimeSelector.GpuRetryDelay, cancellation);
+            try
+            {
+                var second = await CurrentDevice(cancellation);
+                journal.Record("adaptive_vram_probe", new { attempt = 2, device = second });
+                return second;
+            }
+            catch (IOException error)
+            {
+                journal.Record("adaptive_vram_probe", new { attempt = 2, error = error.Message });
+                throw;
+            }
         }
         async Task Sample(CancellationToken cancellation)
         {

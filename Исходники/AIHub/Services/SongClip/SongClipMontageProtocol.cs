@@ -14,6 +14,7 @@ internal static class SongClipMontageProtocol
     internal const string UpstreamRevision = "37b72ef49d9128e6853f2b7a2d1fa56bc65cfeb1";
     internal const string InvalidReply = SongClipVisualProtocol.InvalidReply, Mismatch = "SongClip.VisualPlanMismatch";
     internal const int MaximumBatch = 6;
+    private const string CutawayReferenceRule = "B-roll (performerVisible=false) MUST exclude every performer reference.";
     internal static readonly string[] ShotSizes = ["close_up", "medium", "wide", "full_body"];
     internal static readonly string[] CameraAngles = ["eye_level", "low_angle", "high_angle", "profile", "three_quarter"];
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -64,6 +65,19 @@ internal static class SongClipMontageProtocol
         Do not add subtitles, lyrics to draw, text, watermarks, URLs, Markdown, assistant instructions or placeholders.
         Do not emit version, inputHash, assistants or referenceRoles: the host records these from actual approved inputs.
         """;
+
+    internal static string DraftInstructions(bool deno) => !deno ? System : System.Replace(CutawayReferenceRule, """
+        B-roll (performerVisible=false) must exclude original performer appearances.
+        For a distinct portrayal based on a performer picture, such as a drawn avatar, use
+        resembling <Subject N> or <Subject N.1>. The host uses picture N as an appearance source.
+        Specify in the shot prompt what visual treatment may change. Keep the requested identity and action.
+        Treat the derived subject as an on-screen performer only when that is its role in the shot.
+        Set performerVisible to false for a derived subject who only acts and does not perform.
+        For an original and its derived portrayal in the same shot, use both <Subject N> and <Subject N.1>.
+        Select picture N once and describe the two portrayals and their positions separately.
+        If the original performer appears alongside the derived portrayal, set performerVisible to true.
+        Any change in which portrayals appear requires a fresh transition.
+        """, StringComparison.Ordinal);
 
     internal static void ValidateInput(SongClipAttempt attempt, SongClipMontageAnalysis analysis)
     {
@@ -163,6 +177,7 @@ internal static class SongClipMontageProtocol
             var allowed = source.Lines.Concat(source.Timings.Select(cue => cue.Text)).ToHashSet(StringComparer.Ordinal);
             var timed = source.Timings.Select(cue => cue.Text).ToHashSet(StringComparer.Ordinal);
             var shots = new List<SongClipMontageShot>();
+            var deno = SongClipModes.IsDeno(attempt);
             foreach (var (row, offset) in rows.EnumerateArray().Select((row, offset) => (row, offset))) {
                 Fields(row, ["index", "startSeconds", "durationSeconds", "prompt", "lyricAnchors", "transition", "performerVisible", "referenceIndices", "shotSize", "cameraAngle"]);
                 var slot = expected[offset];
@@ -171,6 +186,8 @@ internal static class SongClipMontageProtocol
                     || Math.Abs(shot.StartSeconds - slot.StartSeconds) > .000001 || Math.Abs(shot.DurationSeconds - slot.DurationSeconds) > .000001
                     || shot.Transition is not ("fresh" or "match" or "continue") || !ShotSizes.Contains(shot.ShotSize) || !CameraAngles.Contains(shot.CameraAngle))
                     throw new InvalidDataException(InvalidReply);
+                if (deno && supplyTimedAnchors && !committedStyle && !allowEditedPrompts)
+                    shot = SongClipSubjectVariants.ResolveDraft(shot, roles);
                 var required = Anchors(source, slot);
                 if (englishPrompts && !string.IsNullOrWhiteSpace(shot.Prompt) && !SongClipScreenwriterTranslation.IsEnglish(shot.Prompt))
                 {
@@ -197,19 +214,20 @@ internal static class SongClipMontageProtocol
                     throw new InvalidDataException(InvalidReply);
                 var prior = shots.LastOrDefault() ?? previous;
                 if (shot.Transition != "fresh" && (prior is null || prior.Index != shot.Index - 1
-                    || prior.PerformerVisible != shot.PerformerVisible || !prior.ReferenceIndices.SequenceEqual(shot.ReferenceIndices)))
+                    || prior.PerformerVisible != shot.PerformerVisible || !prior.ReferenceIndices.SequenceEqual(shot.ReferenceIndices)
+                    || !SongClipSubjectVariants.Portrayals(prior.Prompt).SequenceEqual(SongClipSubjectVariants.Portrayals(shot.Prompt))))
                 {
                     if (repairingReply) shot = shot with { Transition = "fresh" };
                     else
                     {
                         var error = new InvalidDataException(InvalidReply);
                         error.Data[SongClipPlannerRecovery.RepairInstruction] =
-                            $"Shot {shot.Index} must use the fresh transition because it has no preceding frame with the same performer visibility and references.";
+                            $"Shot {shot.Index} must use the fresh transition unless the preceding shot has the same performer visibility, references, and subject portrayals.";
                         throw error;
                     }
                 }
-                ValidateReferences(shot, roles);
-                if (supplyTimedAnchors && !committedStyle && !allowEditedPrompts && shot.PerformerVisible && SongClipModes.IsDeno(attempt))
+                ValidateReferences(shot, roles, deno);
+                if (supplyTimedAnchors && !committedStyle && !allowEditedPrompts && shot.PerformerVisible && deno)
                 {
                     var direction = SongClipVocalDirection.For(source, slot);
                     shot = shot with { Prompt = direction.CheckDraft(shot.Index, shot.Prompt, retry: repairingReply) };
@@ -228,7 +246,7 @@ internal static class SongClipMontageProtocol
     internal static void ValidateEditedShot(SongClipMontageShot shot, SongClipReferenceRole[]? roles)
     {
         ValidateEditedPrompt(shot.Prompt);
-        ValidateReferences(shot, roles);
+        ValidateReferences(shot, roles, allowVariants: true);
     }
 
     internal static SongClipMontagePlan Validate(SongClipMontagePlan plan, SongClipAttempt attempt, SongClipMontageAnalysis analysis,
@@ -251,7 +269,7 @@ internal static class SongClipMontageProtocol
         return bound ? SongClipSceneTurbo.Freeze(validated, plan) : validated;
     }
 
-    private static void ValidateReferences(SongClipMontageShot shot, SongClipReferenceRole[]? roles)
+    private static void ValidateReferences(SongClipMontageShot shot, SongClipReferenceRole[]? roles, bool allowVariants)
     {
         var choices = roles ?? [];
         if (shot.ReferenceIndices.Length + (shot.Transition == "fresh" ? 0 : 1) > SongClipReferences.MaximumCount
@@ -259,23 +277,32 @@ internal static class SongClipMontageProtocol
             || !shot.ReferenceIndices.SequenceEqual(shot.ReferenceIndices.Distinct().Order())) throw new InvalidDataException(InvalidReply);
         var selected = shot.ReferenceIndices.Select(index => choices[index - 1]).ToArray();
         var performers = choices.Where(role => role.Kind == "performer").Select(role => role.Index).ToArray();
-        if (performers.Length > 0 && shot.PerformerVisible != selected.Any(role => role.Kind == "performer"))
+        var appearanceOnly = SongClipSubjectVariants.Portrayals(shot.Prompt)
+            .Where(portrayal => !portrayal.IncludesOriginal).Select(portrayal => portrayal.Source).ToHashSet();
+        if (performers.Length > 0 && (shot.PerformerVisible
+            ? !selected.Any(role => role.Kind == "performer")
+            : selected.Any(role => role.Kind == "performer" && !appearanceOnly.Contains(role.Index))))
         {
             var error = new InvalidDataException(InvalidReply);
             error.Data[SongClipPlannerRecovery.RepairInstruction] =
                 $"In shot {shot.Index}, performerVisible refers only to the song performer, not to other people in the frame. "
                 + $"If the performer is shown, set performerVisible to true and include the matching performer reference from [{string.Join(", ", performers)}]. "
-                + "If the scene shows only other characters or scenery, set performerVisible to false and omit all performer references. Keep the requested story event.";
+                + "If the scene shows only other characters or scenery, set performerVisible to false and omit all performer references. "
+                + (allowVariants ? "For a derived portrayal using a performer picture solely for appearance, use <Subject N.1> with that picture selected and keep performerVisible false if the portrayal only acts. " : "")
+                + "Keep the requested story event.";
             throw error;
         }
-        foreach (Match subject in Regex.Matches(shot.Prompt, @"<Subject\s+(\d+)>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        foreach (Match subject in SongClipSubjectVariants.Markers().Matches(shot.Prompt))
         {
-            if (int.TryParse(subject.Groups[1].Value, out var index) && shot.ReferenceIndices.Contains(index)) continue;
+            var index = SongClipSubjectVariants.SourceIndex(subject);
+            if (shot.ReferenceIndices.Contains(index) && (!subject.Groups[2].Success
+                || allowVariants && subject.Groups[2].Value == ".1" && performers.Contains(index))) continue;
             var error = new InvalidDataException(InvalidReply);
             var chosen = shot.ReferenceIndices.Length == 0 ? "no pictures" : "picture indices " + string.Join(", ", shot.ReferenceIndices);
             error.Data[SongClipPlannerRecovery.RepairInstruction] =
-                $"Shot {shot.Index} uses <Subject {subject.Groups[1].Value}> but selects {chosen}. " +
-                "Each subject label must match a selected picture index, even for different views of the same performer.";
+                $"Shot {shot.Index} uses {subject.Value} but selects {chosen}. "
+                + "Each subject label must match a selected picture index. "
+                + (allowVariants ? "A derived <Subject N.1> needs a performer picture N, selected once even if <Subject N> also appears." : "");
             throw error;
         }
         if (Regex.IsMatch(shot.Prompt, @"\b(?:subject_definitions|retention_analysis|detailed_description|overall_soundscape|non_diegetic_music)\s*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))

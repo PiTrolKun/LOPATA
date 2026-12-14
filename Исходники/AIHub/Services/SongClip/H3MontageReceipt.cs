@@ -11,15 +11,22 @@ internal static class H3MontageReceipt
         SongClipStore store, SongClipMontagePlan plan, CancellationToken token)
     {
         string Text(string key) => receipt.GetProperty(key).GetString() ?? "";
+        var adapter = Text("actualAdapterSha256");
+        var currentAdapter = H3MontageBinding.AdapterFiles().Single(file => file.Path == "song_clip_montage.py").Sha256.ToLowerInvariant();
+        var legacyAdapter = adapter == H3MontageBinding.PriorWorkerSha.ToLowerInvariant()
+            || adapter == H3MontageBinding.PreStorageWorkerSha.ToLowerInvariant()
+            || adapter == H3MontageBinding.PreSubjectVariantsWorkerSha.ToLowerInvariant();
+        var compatibleAdapter = adapter == currentAdapter
+            || legacyAdapter && !plan.Shots.Any(shot => SongClipSubjectVariants.Sources(shot.Prompt).Length > 0)
+            || adapter == H3MontageBinding.PreSharedSubjectWorkerSha.ToLowerInvariant()
+                && !plan.Shots.Any(shot => SongClipSubjectVariants.Portrayals(shot.Prompt).Any(item => item.IncludesOriginal));
         if (Text("generationMode") != SongClipModes.Montage
             || Text("sourceRevision") != H3MusicComponents.SourceRevision
             || Text("anySongSourceRevision") != H3MontageComponents.SourceRevision
             || Text("montagePlanInputHash") != plan.InputHash
             || Text("hostRequestSha256") != await H3MontageBinding.HashAsync(request, token)
             || receipt.GetProperty("completedShots").GetInt32() != plan.Shots.Length
-            || (Text("actualAdapterSha256") != H3MontageBinding.AdapterFiles().Single(f => f.Path == "song_clip_montage.py").Sha256.ToLowerInvariant()
-                && Text("actualAdapterSha256") != H3MontageBinding.PriorWorkerSha.ToLowerInvariant()
-                && Text("actualAdapterSha256") != H3MontageBinding.PreStorageWorkerSha.ToLowerInvariant()))
+            || !compatibleAdapter)
             throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
         var expectedReferences = new List<object>();
         foreach (var (reference, index) in SongClipReferences.For(attempt).Select((reference, index) => (reference, index + 1)))

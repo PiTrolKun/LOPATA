@@ -234,6 +234,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                         return false;
                     Append(_modelLog, T("Warming") + " " + choice.Name);
                     await _model.WarmAsync(job.Attempt, job.Model, ct);
+                    ReportCpuFallback();
                     if (job.Purpose == SongClipScriptPurpose.ImportMarkdown)
                     {
                         try { await RunMarkdownImportAsync(state, version, job, ct); }
@@ -322,6 +323,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
             using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(_l("SongClip.OtherOperation"));
             Append(_modelLog, T("Warming") + " " + choice.Name);
             await _model.WarmAsync(_script.Attempt, choice.Id, ApplicationBackgroundOperations.ExitToken);
+            ReportCpuFallback();
             _selectedModel = choice.Id;
             ModelChanged?.Invoke(choice.Id);
             Append(_userLog, T("Active") + " " + choice.Name);
@@ -336,6 +338,11 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
     }
 
     internal event Action<string>? ModelChanged;
+
+    private void ReportCpuFallback()
+    {
+        if (_model.CpuFallback is { } reason) Report(0, "SongClip.Screenwriter.Cpu" + reason);
+    }
 
     private void Report(double _, string message)
     {

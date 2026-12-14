@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 
 namespace AIHub.Services;
 
@@ -23,6 +24,8 @@ public sealed record LlamaRuntimeSelection(LlamaRuntimeBundle Bundle, RuntimeDev
 /// <summary>Each launch captures its own bundle and ordinal. Running processes are never switched by global state.</summary>
 public static class LlamaRuntimeSelector
 {
+    internal static readonly TimeSpan GpuRetryDelay = TimeSpan.FromMilliseconds(500);
+
     public static IReadOnlyList<LlamaRuntimeBundle> InstalledBundles(string? engineSetId = null)
     {
         var setId = NativeRuntimeReleasePolicy.ValidateSetId(engineSetId ?? EngineSetSelection.ActiveId);
@@ -46,13 +49,17 @@ public static class LlamaRuntimeSelector
     public static Task<LlamaRuntimeSelection> SelectAsync(long requiredGpuBytes, bool forceCpu, Action<string> log, CancellationToken token) =>
         SelectAsync(InstalledBundles(), requiredGpuBytes, forceCpu, log, token);
 
+    internal static Task<LlamaRuntimeSelection> SelectForAdaptivePlannerAsync(Action<string> log, CancellationToken token) =>
+        SelectAsync(InstalledBundles(), 0, false, log, token, retryGpuDiscovery: true);
+
     internal static Task<LlamaRuntimeSelection> SelectForSetAsync(string engineSetId, long requiredGpuBytes,
         bool forceCpu, Action<string> log, CancellationToken token) =>
         SelectAsync(InstalledBundles(engineSetId), requiredGpuBytes, forceCpu, log, token);
 
     internal static async Task<LlamaRuntimeSelection> SelectAsync(IReadOnlyList<LlamaRuntimeBundle> bundles,
         long requiredGpuBytes, bool forceCpu, Action<string> log, CancellationToken token,
-        long preferredFullGpuBytes = 0, Func<RuntimeDevice, RuntimeDevice?>? sampleDevice = null)
+        long preferredFullGpuBytes = 0, Func<RuntimeDevice, RuntimeDevice?>? sampleDevice = null,
+        bool retryGpuDiscovery = false)
     {
         using var auditOperation = ComponentAudit.CaptureOperation();
         using var auditLog = ComponentAudit.CaptureLog(log);
@@ -79,6 +86,13 @@ public static class LlamaRuntimeSelector
                         }, token, log);
                 ready.Add(bundle);
                 if (bundle.Backend == "CPU") continue;
+                if (retryGpuDiscovery)
+                {
+                    var detected = await DiscoverGpuAsync(bundle.Backend, requiredGpuBytes,
+                        cancellation => RuntimeDeviceProbe.ListDevicesAsync(bundle.Server, cancellation), log, token);
+                    if (detected is not null) candidates.Add(new(bundle, detected));
+                    continue;
+                }
                 var inventory = await RuntimeDeviceProbe.RunAsync(bundle.Server, "--list-devices", token);
                 var devices = RuntimeDeviceProbe.ParseDevices(inventory);
                 if (sampleDevice is null)
@@ -103,5 +117,41 @@ public static class LlamaRuntimeSelector
         if (selected is null) throw new IOException("No verified compatible llama.cpp runtime is available. Prepare hardware libraries first.");
         log($"Runtime: {selected.Bundle.Backend}; engineSet={selected.Bundle.EngineSetId}; version={selected.Bundle.Version}; revision={selected.Bundle.Revision}; device={selected.DeviceId}; executable={selected.Bundle.Server}; free={selected.Device?.FreeBytes}");
         return selected;
+    }
+
+    internal static async Task<RuntimeDevice?> DiscoverGpuAsync(string backend, long requiredGpuBytes,
+        Func<CancellationToken, Task<RuntimeInventory>> probe, Action<string> log, CancellationToken token,
+        TimeSpan? retryDelay = null)
+    {
+        const int attempts = 2;
+        for (var attempt = 1; attempt <= attempts; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                var inventory = await probe(token);
+                var devices = RuntimeDeviceProbe.ParseDevices(inventory.Output);
+                var selected = inventory.ExitCode == 0 ? RuntimeDeviceProbe.ChooseGpu(devices, requiredGpuBytes) : null;
+                var outcome = inventory.ExitCode != 0 ? "inventory_failed"
+                    : selected is not null ? "device_available"
+                    : devices.Count == 0 ? "no_device_reported_or_readable" : "insufficient_free_memory";
+                log("GPU inventory: " + JsonSerializer.Serialize(new
+                {
+                    backend, attempt, outcome, inventory.ExitCode, inventory.StandardOutput, inventory.StandardError,
+                    devices, selected = selected?.Id
+                }));
+                if (selected is not null) return selected;
+            }
+            catch (Exception error) when (error is IOException or InvalidOperationException or InvalidDataException
+                or TimeoutException or System.ComponentModel.Win32Exception)
+            {
+                log("GPU inventory: " + JsonSerializer.Serialize(new
+                {
+                    backend, attempt, outcome = "inventory_failed", error = error.Message
+                }));
+            }
+            if (attempt < attempts) await Task.Delay(retryDelay ?? GpuRetryDelay, token);
+        }
+        return null;
     }
 }

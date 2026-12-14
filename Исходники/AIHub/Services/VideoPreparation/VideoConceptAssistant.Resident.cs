@@ -39,6 +39,7 @@ public sealed partial class VideoConceptAssistant
     }
     public VideoConceptRuntimeInfo? RuntimeInfo => _runtime.PoetrySession is { } s
         ? new(s.Pid, _residentId, s.Backend, s.Device, s.Mode, s.Layers, s.Context) : null;
+    internal LlamaGpuIssue? CpuFallback => _runtime.AdaptiveCpuFallback;
     public async Task WarmAsync(VideoConceptModelRequest request, CancellationToken token)
     {
         await _residentGate.WaitAsync(token);

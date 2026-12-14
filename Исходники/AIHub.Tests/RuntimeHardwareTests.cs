@@ -55,6 +55,72 @@ public sealed class RuntimeHardwareTests
     }
 
     [TestMethod]
+    [DataRow("Available devices:\r\n", 0)]
+    [DataRow("Available devices:\r\n  Vulkan0: GPU (8192 MiB, 0 MiB free)", 0)]
+    [DataRow("Vulkan0: unusable memory data", 0)]
+    [DataRow("Vulkan0: GPU (8192 MiB, 6144 MiB free)", 1)]
+    public async Task ScreenwriterRetriesUnusableInventoryBeforeChoosingCpu(string first, int exitCode)
+    {
+        var responses = new Queue<RuntimeInventory>([
+            new(exitCode, first, ""),
+            new(0, "Available devices:\r\n  Vulkan0: GPU (8192 MiB, 6144 MiB free)", "")
+        ]);
+        var log = new List<string>();
+        var result = await LlamaRuntimeSelector.DiscoverGpuAsync("Vulkan", 0,
+            _ => Task.FromResult(responses.Dequeue()), log.Add, CancellationToken.None, TimeSpan.Zero);
+
+        Assert.AreEqual("Vulkan0", result?.Id);
+        Assert.AreEqual(0, responses.Count);
+        Assert.AreEqual(2, log.Count);
+        StringAssert.Contains(log[0], $"\"ExitCode\":{exitCode}");
+        StringAssert.Contains(log[1], "\"outcome\":\"device_available\"");
+    }
+
+    [TestMethod]
+    [DataRow("Available devices:\r\n", "no_device_reported_or_readable")]
+    [DataRow("Vulkan0: GPU (8192 MiB, 0 MiB free)", "insufficient_free_memory")]
+    public async Task ScreenwriterUsesCpuCandidateOnlyAfterBothUnusableProbes(string output, string outcome)
+    {
+        var log = new List<string>();
+        var result = await LlamaRuntimeSelector.DiscoverGpuAsync("Vulkan", 0,
+            _ => Task.FromResult(new RuntimeInventory(0, output, "")), log.Add, CancellationToken.None, TimeSpan.Zero);
+
+        Assert.IsNull(result);
+        Assert.AreEqual(2, log.Count);
+        Assert.IsTrue(log.All(line => line.Contains(outcome, StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task ScreenwriterUsesTheFirstGpuWithoutWaitingEvenWhenItNeedsSmallerPlacement()
+    {
+        var log = new List<string>();
+        var result = await LlamaRuntimeSelector.DiscoverGpuAsync("Vulkan", 0,
+            _ => Task.FromResult(new RuntimeInventory(0, "Vulkan0: GPU (8192 MiB, 3072 MiB free)", "")),
+            log.Add, CancellationToken.None, TimeSpan.FromMinutes(1)).WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(3L * 1024 * 1024 * 1024, result.FreeBytes);
+        Assert.IsFalse(LlamaGpuAdmissionPolicy.FitsFree(4L * 1024 * 1024 * 1024, result));
+        Assert.IsTrue(LlamaGpuAdmissionPolicy.FitsFree(2L * 1024 * 1024 * 1024, result));
+        Assert.AreEqual(1, log.Count);
+    }
+
+    [TestMethod]
+    public async Task CancellingScreenwriterStopsTheWaitBeforeTheSecondGpuProbe()
+    {
+        using var cancel = new CancellationTokenSource();
+        var attempts = 0;
+        var pending = LlamaRuntimeSelector.DiscoverGpuAsync("Vulkan", 0, _ =>
+        {
+            attempts++;
+            return Task.FromResult(new RuntimeInventory(0, "", ""));
+        }, _ => cancel.Cancel(), cancel.Token, TimeSpan.FromMinutes(1));
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => pending.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.AreEqual(1, attempts);
+    }
+
+    [TestMethod]
     public void HardwarePlanKeepsCpuAndRequestsVulkanForAnyRealGpu()
     {
         CollectionAssert.AreEqual(new[] { HardwareRuntimeCatalog.LlamaCpuId, HardwareRuntimeCatalog.SdCpuId, HardwareRuntimeCatalog.PythonCpuId }, HardwareRuntimeCatalog.RequiredComponents([]).ToArray());

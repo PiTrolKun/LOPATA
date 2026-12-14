@@ -8,6 +8,11 @@ namespace AIHub.Services;
 
 public sealed record RuntimeDevice(string Id, string Name, long TotalBytes, long FreeBytes);
 
+internal sealed record RuntimeInventory(int ExitCode, string StandardOutput, string StandardError)
+{
+    internal string Output => StandardOutput + "\n" + StandardError;
+}
+
 /// <summary>Uses the exact installed executable and its own device numbering, never a vendor name whitelist.</summary>
 public static partial class RuntimeDeviceProbe
 {
@@ -59,6 +64,17 @@ public static partial class RuntimeDeviceProbe
 
     public static async Task<string> RunAsync(string executable, string argument, CancellationToken token)
     {
+        var result = await ExecuteAsync(executable, argument, token);
+        if (result.ExitCode != 0)
+            throw new InvalidOperationException($"Runtime inventory exit {result.ExitCode}: {result.StandardError}");
+        return result.Output;
+    }
+
+    internal static Task<RuntimeInventory> ListDevicesAsync(string executable, CancellationToken token) =>
+        ExecuteAsync(executable, "--list-devices", token);
+
+    private static async Task<RuntimeInventory> ExecuteAsync(string executable, string argument, CancellationToken token)
+    {
         if (argument is not ("--version" or "--list-devices")) throw new ArgumentException("Only runtime inventory is allowed.", nameof(argument));
         var info = new ProcessStartInfo(executable)
         {
@@ -76,8 +92,7 @@ public static partial class RuntimeDeviceProbe
         try
         {
             await Task.WhenAll(process.WaitForExitAsync(timeout.Token), output, errors);
-            if (process.ExitCode != 0) throw new InvalidOperationException($"Runtime inventory exit {process.ExitCode}: {await errors}");
-            return (await output) + "\n" + (await errors);
+            return new(process.ExitCode, await output, await errors);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         { throw new TimeoutException("Runtime hardware inventory timed out."); }

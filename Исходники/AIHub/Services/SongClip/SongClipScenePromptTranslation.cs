@@ -64,9 +64,12 @@ internal static class SongClipScenePromptTranslation
             {
                 var shot = row.Deserialize<SongClipMontageShot>();
                 if (shot?.Index != slots[i].Index || shot.ReferenceIndices is null) break;
-                var revision = await TranslateAsync(shot, roles, source, model, generate, token);
+                var prepared = SongClipSubjectVariants.ResolveDraft(shot, roles);
+                var revision = await TranslateAsync(prepared, roles, source, model, generate, token);
                 if (revision is null) continue;
                 row["prompt"] = revision.Text;
+                if (!ReferenceEquals(prepared.ReferenceIndices, shot.ReferenceIndices))
+                    row["referenceIndices"] = JsonSerializer.SerializeToNode(prepared.ReferenceIndices);
                 (originals ??= [])[shot.Index] = revision;
             }
             // Leave this row intact for normal validation, prefix retention and targeted repair.

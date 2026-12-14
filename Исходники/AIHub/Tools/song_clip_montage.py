@@ -30,7 +30,8 @@ from song_clip_motion import (AUDIO_RATE, NativeMotion, SOURCE_REVISION, decode_
                               emit, integer, probe_audio_seconds, reference_inputs, reference_receipt,
                               PRE_STORAGE_ADAPTER_SHA256)
 from song_clip_motion_state import atomic_json, canonical, contained, file_hash, operation_lock, reject_links
-from song_clip_montage_state import MontageState, FPS, object_hash, read_document, shot_frames, validate_plan
+from song_clip_montage_state import (MontageState, FPS, SUBJECT_MARKER, derived_portrayals,
+                                     object_hash, read_document, shot_frames, validate_plan)
 from song_clip_montage_media import join_video, scale_video
 
 
@@ -189,7 +190,8 @@ def route_shot(selector, shot, references):
         raise ValueError("An unexpected FL2VA route requires weights outside the audited set.")
     indices = list(shot["referenceIndices"])
     if not route[4]:
-        indices = [index for index in indices if references[index - 1]["kind"] != "performer"]
+        variants = derived_portrayals(shot, references)
+        indices = [index for index in indices if references[index - 1]["kind"] != "performer" or index in variants]
     if len(indices) + int(route[5]) > 9:
         raise ValueError("This montage shot exceeds H3's nine image references including its previous-frame anchor.")
     return {"strategy": route[7], "description": route[8], "referenceIndices": indices,
@@ -201,7 +203,18 @@ def compose_prompt(composer, plan, shot, references, route, *, preserve_legacy_t
     roles = plan.get("referenceRoles", [])
     if references and (not isinstance(roles, list) or len(roles) != len(references)):
         raise ValueError("Translated reference roles are missing from the montage plan.")
-    upstream = {"scene_prompt": shot["prompt"], "duration_sec": shot["durationSeconds"],
+    variants = derived_portrayals(shot, references)
+    variant_labels = {}
+    next_label = max(route["referenceIndices"], default=0) + 1
+    for index, includes_original in sorted(variants.items()):
+        variant_labels[index] = next_label if includes_original else index
+        if includes_original:
+            next_label += 1
+    scene_prompt = shot["prompt"]
+    if variants:
+        scene_prompt = SUBJECT_MARKER.sub(
+            lambda match: f"<Subject {variant_labels[int(match[1])]}>" if match[2] == ".1" else match[0], scene_prompt)
+    upstream = {"scene_prompt": scene_prompt, "duration_sec": shot["durationSeconds"],
                 "shot_size": shot.get("shotSize", "medium"), "camera_angle": shot.get("cameraAngle", "eye_level"),
                 "performance_mode": "narrative", "lighting": "the directed scene lighting",
                 "palette": "consistent song-inspired", "motion_prompt": "Follow the scene's directed action"}
@@ -220,8 +233,9 @@ def compose_prompt(composer, plan, shot, references, route, *, preserve_legacy_t
     detail = detail.replace("The target video uses a premium contemporary cinematic music-video style with physically credible live-action "
                             "movement, the directed scene lighting, and a consistent song-inspired palette.",
                             "Follow the global visual style above, the scene's directed lighting and a consistent palette; keep movement physically coherent.")
-    detail = detail.replace("The directed wardrobe is directed plain logo-free wardrobe.",
-                            "Preserve the selected performer references' defining clothing where present.")
+    wardrobe = ("Let the directed portrayal determine the derived subject's clothing. Preserve the defining clothing of original performers."
+                if variants else "Preserve the selected performer references' defining clothing where present.")
+    detail = detail.replace("The directed wardrobe is directed plain logo-free wardrobe.", wardrobe)
     detail = detail.replace("Do not slim, enlarge, beautify, age, caricature, duplicate, or reinterpret a referenced person.",
                             "Preserve the selected references according to their roles below.")
     if shot["performerVisible"]:
@@ -238,15 +252,26 @@ def compose_prompt(composer, plan, shot, references, route, *, preserve_legacy_t
                 or not isinstance(role.get("description"), str) or not role["description"].strip()
                 or any(character in role["description"] for character in "<>\r\n")):
             raise ValueError("Invalid translated montage reference role.")
-        definitions.append(f'<Subject {index}> is the {names[reference["kind"]]} from <Picture {picture}>. Role: {role["description"]}')
-        retention.append(f'<Subject {index}>: fully_preserved - preserve {preserve[reference["kind"]]}.')
+        if index in variants:
+            label = variant_labels[index]
+            definitions.append(f"<Subject {label}> is the derived portrayal directed in this shot. "
+                               f"<Picture {picture}> is its appearance source.")
+            retention.append(f"<Subject {label}>: partially_preserved - keep recognizable identity cues from the picture. "
+                             "Adapt the style, clothing and rendering to the requested portrayal.")
+        if index not in variants or variants[index]:
+            definitions.append(f'<Subject {index}> is the {names[reference["kind"]]} from <Picture {picture}>. Role: {role["description"]}')
+            retention.append(f'<Subject {index}>: fully_preserved - preserve {preserve[reference["kind"]]}.')
     if route["previousFrame"]:
         picture = len(route["referenceIndices"]) + 1
         definitions.append(f"<Picture {picture}> is the previous shot's near-final frame, an opening composition and screen-direction anchor.")
         retention.append(f"<Picture {picture}>: partially_preserved - retain the planned match/continuation anchor; it is not performer identity evidence.")
     definitions.append("<Audio 1> is the exact current source-song segment and supplies this shot's timing and soundtrack.")
     retention.append("<Audio 1>: fully_copy - retain the complete source segment without replacing vocals or music.")
-    if not shot["performerVisible"]:
+    if any(variants.values()):
+        detail += " Keep the original and derived portrayals distinct in their specified positions. Follow the directed vocal action for each."
+    elif not shot["performerVisible"] and variants:
+        detail += " Use the derived portrayal in the directed action without singing or lip-sync. Keep the original performer out of the frame."
+    elif not shot["performerVisible"]:
         detail += " This is performer-free B-roll. Do not introduce the lead performer or a recognizable singer."
     return ("subject_definitions:\n" + "\n".join(definitions) + "\n\nsummary:\n[reference generation + audio reuse] "
             "One continuous song-inspired montage shot follows <Audio 1>.\n\nretention_analysis:\n" + "\n".join(retention)
@@ -418,17 +443,30 @@ PRIOR_ADAPTERS = {
 
 PRE_TEXT_POLICY_ADAPTER_SHA256 = "09fed9805dc7c983a6009ece522eeb8ea220aae234cdb9a4f69946a5423c3a07"
 PRE_STORAGE_MONTAGE_ADAPTER_SHA256 = "2302a708198e9d7741ff7236647c3e17d2e6fea2434fbdb89b84615db25af63a"
+PRE_SUBJECT_VARIANTS_ADAPTERS = {
+    "adapterSha256": "826e0e13eb9d4e92ac0df63286e85729291f3974090b90090477905c9c2a6f45",
+    "stateAdapterSha256": "3df600bb7b9c11061ed9654f3a6d38e013a768ae1c6b4694910fc104306045ce",
+}
+PRE_SHARED_SUBJECT_ADAPTERS = {
+    "adapterSha256": "e745be02a3b48a96bd92411fd6034fccf8b35d2955e94e7afdfccbc780711e8b",
+    "stateAdapterSha256": "9d046aaad1d7a1ae84e1a76ced54996c5dbd675ba353a9cba8c98d95985320a6",
+}
 LEGACY_TEXT_POLICY_ADAPTERS = (
     PRE_TEXT_POLICY_ADAPTER_SHA256, PRE_STORAGE_MONTAGE_ADAPTER_SHA256, PRIOR_ADAPTERS["adapterSha256"],
 )
 
 
 def compatible_identity(stored, current):
+    variants = [derived_portrayals(shot) for shot in current.get("montagePlan", {}).get("shots", ())]
+    pre_shared = {**current, **PRE_SHARED_SUBJECT_ADAPTERS}
+    if any(variants):
+        return pre_shared if stored == pre_shared and not any(any(items.values()) for items in variants) else current
     prior = {**current, **PRIOR_ADAPTERS}
-    pre_storage = {**current, "adapterSha256": PRE_STORAGE_MONTAGE_ADAPTER_SHA256,
+    pre_variants = {**current, **PRE_SUBJECT_VARIANTS_ADAPTERS}
+    pre_storage = {**pre_variants, "adapterSha256": PRE_STORAGE_MONTAGE_ADAPTER_SHA256,
                    "motionAdapterSha256": PRE_STORAGE_ADAPTER_SHA256}
-    pre_text_policy = {**current, "adapterSha256": PRE_TEXT_POLICY_ADAPTER_SHA256}
-    return stored if stored in (prior, pre_storage, pre_text_policy) else current
+    pre_text_policy = {**pre_variants, "adapterSha256": PRE_TEXT_POLICY_ADAPTER_SHA256}
+    return stored if stored in (prior, pre_storage, pre_text_policy, pre_variants, pre_shared) else current
 
 
 def verify_result(request, request_file, state, identity, actual_adapter, facts, receipts, previous_hash, duration):

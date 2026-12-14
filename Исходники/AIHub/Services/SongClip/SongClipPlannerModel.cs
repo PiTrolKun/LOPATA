@@ -112,6 +112,7 @@ internal sealed class SongClipPlannerSession(VideoConceptModelRequest request, V
     internal VideoConceptModelRequest ModelRequest { get; } = request;
 
     internal VideoConceptRuntimeInfo? RuntimeInfo => assistant.RuntimeInfo;
+    internal LlamaGpuIssue? CpuFallback => assistant.CpuFallback;
     internal Task WarmAsync(CancellationToken token) => assistant.WarmAsync(ModelRequest, token);
 
     internal async Task<VideoStructuredAnswer> GenerateAsync(string system, string input, object schema,

@@ -830,6 +830,75 @@ public sealed partial class SongClipMontagePlanTests
         Assert.IsTrue(File.Exists(fixture.Plan));
     }
 
+    [TestMethod]
+    [DataRow(false, "resembling <Subject 1>")]
+    [DataRow(true, "<Subject 1.1>")]
+    public async Task DenoUsesTheDerivedPortrayalWithOrWithoutSinging(bool performs, string expression)
+    {
+        using var fixture = new Fixture(10, references: true);
+        var attempt = fixture.Attempt with { Settings = new() { Motion = new() { Mode = SongClipDeno.Mode }, Deno = new(1920, 1080) } };
+        var plan = await fixture.Run((system, body, _, _) =>
+        {
+            if (JsonNode.Parse(body)?["slots"] is null) return Task.FromResult(ReferenceReply());
+            Assert.Contains("resembling <Subject N> or <Subject N.1>", system);
+            var answer = Reply(body, references: true);
+            var json = JsonNode.Parse(answer.Text)!;
+            var shot = json["shots"]![1]!;
+            shot["prompt"] = $"A pixel art avatar {expression} crosses the bridge under blue light.";
+            shot["performerVisible"] = performs;
+            shot["referenceIndices"] = new JsonArray();
+            return Task.FromResult(answer with { Text = json.ToJsonString() });
+        }, attempt: attempt);
+        Assert.AreEqual(performs, plan.Shots[1].PerformerVisible);
+        CollectionAssert.AreEqual(new[] { 1 }, plan.Shots[1].ReferenceIndices);
+        Assert.Contains("<Subject 1.1>", plan.Shots[1].Prompt);
+        Assert.Contains("<Subject 1>", plan.Shots[0].Prompt);
+        var resumed = await fixture.Run((_, _, _, _) => throw new AssertFailedException("Use the saved plan."), attempt: attempt);
+        Assert.AreEqual(plan.Shots[1].Prompt, resumed.Shots[1].Prompt);
+        CollectionAssert.AreEqual(new[] { "<Subject 1.1>", "<Subject 1>" },
+            SongClipScreenwriterTranslation.ReferenceMarkers("Сцена с <Subject 1.1> и <Subject 1>."));
+    }
+
+    [TestMethod]
+    public void DenoKeepsTheOriginalAndDerivedPortrayalInOneShotWithOnePicture()
+    {
+        using var fixture = new Fixture(10, references: true);
+        var attempt = fixture.Attempt with { Settings = new() {
+            Motion = new() { Mode = SongClipDeno.Mode }, Deno = new(1920, 1080) } };
+        var json = JsonNode.Parse(Reply(Body(attempt, fixture.Analysis), references: true).Text)!;
+        var shot = json["shots"]![1]!;
+        shot["prompt"] = "On the left <Subject 1> sings and on the right <Subject 1.1> crosses the bridge as a pixel avatar.";
+        shot["performerVisible"] = true;
+        shot["referenceIndices"] = new JsonArray(1);
+        var plan = SongClipMontageProtocol.Parse(json.ToJsonString(), attempt, fixture.Analysis, fixture.Analysis.Slots,
+            Assistant, Roles(), supplyTimedAnchors: true);
+        Assert.IsTrue(plan.Shots[1].PerformerVisible);
+        CollectionAssert.AreEqual(new[] { 1 }, plan.Shots[1].ReferenceIndices);
+        Assert.Contains("<Subject 1>", plan.Shots[1].Prompt);
+        Assert.Contains("<Subject 1.1>", plan.Shots[1].Prompt);
+    }
+
+    [TestMethod]
+    [DataRow("<Subject 1> and <Subject 1.1>", false, true)]
+    [DataRow("<Subject 2.1>", false, true)]
+    [DataRow("<Subject 1.2>", false, true)]
+    [DataRow("<Subject 1>", false, true)]
+    [DataRow("<Subject 1.1>", false, false)]
+    [DataRow("not resembling <Subject 1>", false, true)]
+    public void MontageRejectsInvalidDerivedSubjectBindings(string expression, bool performs, bool deno)
+    {
+        using var fixture = new Fixture(10, references: true);
+        var attempt = deno ? fixture.Attempt with { Settings = new() {
+            Motion = new() { Mode = SongClipDeno.Mode }, Deno = new(1920, 1080) } } : fixture.Attempt;
+        var json = JsonNode.Parse(Reply(Body(attempt, fixture.Analysis), references: true).Text)!;
+        var shot = json["shots"]![1]!;
+        shot["prompt"] = $"A close shot of {expression} walking across a bridge.";
+        shot["performerVisible"] = performs;
+        shot["referenceIndices"] = new JsonArray(expression == "<Subject 2.1>" ? 2 : 1);
+        Assert.ThrowsExactly<InvalidDataException>(() => SongClipMontageProtocol.Parse(json.ToJsonString(), attempt,
+            fixture.Analysis, fixture.Analysis.Slots, Assistant, Roles(), supplyTimedAnchors: true));
+    }
+
     private static int First(string body) => JsonNode.Parse(body)!["slots"]![0]!["index"]!.GetValue<int>();
     private static int RegexCount(string value, string literal) => System.Text.RegularExpressions.Regex.Matches(value, System.Text.RegularExpressions.Regex.Escape(literal)).Count;
     private static SongClipReferenceRole[] Roles() => [new(1, "performer", "The singer performs while the cats from the song act nearby."),

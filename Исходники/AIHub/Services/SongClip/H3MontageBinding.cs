@@ -28,9 +28,19 @@ internal static class H3MontageBinding
         "4132875023B58DDEB1EE5A8DF1775129964BEBBEAF193F92E6F2225EDEAE815A");
     internal const string PriorWorkerSha = "925C49C1E5DBD34DC4C77B642EBF1E8181E5DAD8DFC85B651D63D449B0987F1C";
     internal const string PreStorageWorkerSha = "2302A708198E9D7741FF7236647C3E17D2E6FEA2434FBDB89B84615DB25AF63A";
+    internal const string PreSubjectVariantsWorkerSha = "826E0E13EB9D4E92AC0DF63286E85729291F3974090B90090477905C9C2A6F45";
+    internal const string PreSharedSubjectWorkerSha = "E745BE02A3B48A96BD92411FD6034FCCF8B35D2955E94E7AFDFCCBC780711E8B";
+    private static readonly PinnedTreeFile[] PreSharedSubjectAdapters = [
+        new("song_clip_montage.py", 39229, PreSharedSubjectWorkerSha),
+        new("song_clip_montage_state.py", 10491, "9D046AAAD1D7A1AE84E1A76CED54996C5DBD675BA353A9CBA8C98D95985320A6")];
+    private static readonly PinnedTreeFile PreSubjectVariantsState = new("song_clip_montage_state.py", 9409,
+        "3DF600BB7B9C11061ED9654F3A6D38E013A768AE1C6B4694910FC104306045CE");
+    private static readonly PinnedTreeFile[] PreSubjectVariantsAdapters = [
+        new("song_clip_montage.py", 37543, PreSubjectVariantsWorkerSha), PreSubjectVariantsState];
     private static readonly PinnedTreeFile[] PreStorageAdapters = [
         new("song_clip_montage.py", 36064, PreStorageWorkerSha),
-        new("song_clip_motion.py", 40370, "278FB74F1F0CE80660B17F7443C685DB1580AC31FA5A92B876F962021D47887D")];
+        new("song_clip_motion.py", 40370, "278FB74F1F0CE80660B17F7443C685DB1580AC31FA5A92B876F962021D47887D"),
+        PreSubjectVariantsState];
     private static readonly PinnedTreeFile PriorDenoFinisher = new(SongClipDeno.FinishWorker, 6025,
         "14230B421A173E166F5D146EFBF16A98EA4DB7A8FD8921CDE5036448E3B6CAB5");
     private static readonly PinnedTreeFile WorkshopDenoFinisher = new(SongClipDeno.FinishWorker, 6332,
@@ -101,8 +111,9 @@ internal static class H3MontageBinding
         if (File.Exists(path)) {
             var recorded = JsonSerializer.Deserialize<Binding>(await File.ReadAllTextAsync(path, token));
             PinnedTreeFile[][] compatible = deno
-                ? [PreStorageAdapters, [.. PreStorageAdapters, PriorDenoFinisher], [.. PreStorageAdapters, WorkshopDenoFinisher]]
-                : [PreStorageAdapters, PriorAdapters];
+                ? [PreSharedSubjectAdapters, PreSubjectVariantsAdapters, PreStorageAdapters,
+                    [.. PreStorageAdapters, PriorDenoFinisher], [.. PreStorageAdapters, WorkshopDenoFinisher]]
+                : [PreSharedSubjectAdapters, PreSubjectVariantsAdapters, PreStorageAdapters, PriorAdapters];
             if (recorded != expected && !compatible.Any(previous => recorded == Identity(WithAdapters(adapters, previous))))
                 throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
             return;

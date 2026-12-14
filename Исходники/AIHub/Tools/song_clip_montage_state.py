@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import re
 import secrets
 import os
 
@@ -17,6 +18,7 @@ FORMAT = "LOPATA.SongClip.Montage/1"
 FPS = 24
 MAX_DOCUMENT = 16 * 1024**2
 MAX_CLIP = 8 * 1024**3
+SUBJECT_MARKER = re.compile(r"<Subject\s+([0-9]+)(\.[0-9]+)?>", re.IGNORECASE)
 
 
 def object_hash(value):
@@ -36,6 +38,20 @@ def finite_number(value, minimum=0):
             and math.isfinite(value) and value >= minimum)
 
 
+def derived_portrayals(shot, references=None):
+    original, derived = set(), set()
+    for number, suffix in SUBJECT_MARKER.findall(shot["prompt"]):
+        index = int(number)
+        if not suffix:
+            original.add(index)
+        elif suffix != ".1" or (references is not None
+                and (index not in shot["referenceIndices"] or references[index - 1]["kind"] != "performer")):
+            raise ValueError("A derived subject requires its selected performer picture.")
+        else:
+            derived.add(index)
+    return {index: index in original for index in derived}
+
+
 def validate_plan(plan, duration, references):
     if (not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] != 1
             or plan.get("framesPerSecond") != FPS
@@ -45,6 +61,7 @@ def validate_plan(plan, duration, references):
             or not isinstance(plan.get("shots"), list) or not plan["shots"]):
         raise ValueError("Invalid montage plan header.")
     end = 0.0
+    previous_variants = {}
     for index, shot in enumerate(plan["shots"], 1):
         if (not isinstance(shot, dict) or type(shot.get("index")) is not int or shot["index"] != index
                 or not finite_number(shot.get("startSeconds"))
@@ -60,8 +77,13 @@ def validate_plan(plan, duration, references):
             raise ValueError("Invalid montage shot or reference binding.")
         if index == 1 and shot["transition"] != "fresh":
             raise ValueError("The first montage shot cannot refer to a previous frame.")
-        if not shot["performerVisible"] and any(references[item - 1]["kind"] == "performer" for item in shot["referenceIndices"]):
+        variants = derived_portrayals(shot, references)
+        if not shot["performerVisible"] and any(references[item - 1]["kind"] == "performer" and variants.get(item, True)
+                                                for item in shot["referenceIndices"]):
             raise ValueError("Performer references must not leak into B-roll.")
+        if variants != previous_variants and shot["transition"] != "fresh":
+            raise ValueError("A change of subject portrayal requires a fresh transition.")
+        previous_variants = variants
         if not isinstance(shot.get("shotSize", "medium"), str) or not isinstance(shot.get("cameraAngle", "eye_level"), str):
             raise ValueError("Invalid montage framing description.")
         if abs(shot["startSeconds"] * FPS - round(shot["startSeconds"] * FPS)) > .00001:

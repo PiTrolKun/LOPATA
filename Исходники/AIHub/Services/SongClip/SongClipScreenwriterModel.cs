@@ -48,6 +48,7 @@ internal sealed class SongClipScreenwriterModel : IAsyncDisposable
     private SongClipWaveCut? _waveCut;
 
     internal string? Id { get; private set; }
+    internal LlamaGpuIssue? CpuFallback => _planner?.CpuFallback;
 
     internal async Task WarmAsync(SongClipAttempt attempt, string id, CancellationToken token)
     {

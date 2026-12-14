@@ -2,7 +2,6 @@ using System.IO;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using AIHub.Services.VideoPreparation;
 
 namespace AIHub.Services.SongClip;
@@ -21,9 +20,6 @@ internal static partial class SongClipScreenwriterTranslation
             properties = new { text = new { type = "string", minLength = 1 } }
         } }
     };
-
-    [GeneratedRegex(@"<Subject\s+\d+>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex SubjectMarkers();
 
     internal static bool HasHan(string? text) => text is not null &&
         (text.Any(ChineseSongTiming.IsHan) || text.EnumerateRunes().Any(rune => rune.Value is >= 0x20000 and <= 0x323af));
@@ -62,7 +58,7 @@ internal static partial class SongClipScreenwriterTranslation
         if (text.Length is 0 or > 6000) throw Reject("invalid_text_length");
         if (!markers.SequenceEqual(ReferenceMarkers(text))) throw Reject("reference_markers_changed");
         if (toRussian ? !text.Any(c => c is >= '\u0400' and <= '\u052F') || HasHan(text)
-            : !IsEnglish(SubjectMarkers().Replace(text, "")))
+            : !IsEnglish(SongClipSubjectVariants.Markers().Replace(text, "")))
             throw Reject("wrong_target_language");
         var model = answer.Model with { Role = chinese ? $"song-to-clip Chinese to {language} translation"
             : toRussian ? "song-to-clip English to Russian translation" : "song-to-clip scene translation" };
@@ -73,7 +69,7 @@ internal static partial class SongClipScreenwriterTranslation
             : new(text, model) { RussianText = source };
     }
 
-    internal static string[] ReferenceMarkers(string text) => SubjectMarkers().Matches(text)
+    internal static string[] ReferenceMarkers(string text) => SongClipSubjectVariants.Markers().Matches(text)
         .Select(match => match.Value).Order(StringComparer.Ordinal).ToArray();
 
     internal static string? ErrorCode(Exception error) => error.Data[FailureReason] as string ?? (error.Message switch

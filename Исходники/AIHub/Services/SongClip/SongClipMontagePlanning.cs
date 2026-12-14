@@ -127,7 +127,7 @@ internal static class SongClipMontagePlanning
                 async (length, pass, guidance) => {
                     workingRange?.Invoke(offset + 1, length);
                     var expected = analysis.Slots.AsSpan(offset, length).ToArray();
-                    var system = SongClipMontageProtocol.System
+                    var system = SongClipMontageProtocol.DraftInstructions(deno)
                         + (englishPrompts ? "\nKeep original lyrics only in lyricAnchors. Never quote them in prompt. Describe the action in English." : "")
                         + (SongClipModes.IsDeno(attempt) ? "\n" + SongClipVocalDirection.Rules : "")
                         + (guidance is null ? "" : "\n" + guidance)
