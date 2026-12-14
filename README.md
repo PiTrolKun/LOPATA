@@ -11,7 +11,7 @@
 > [!WARNING]
 > **LOPATA находится в активной разработке.**
 >
-> Публичные бета-версии доступны в [GitHub Releases](https://github.com/PiTrolKun/LOPATA/releases). Опубликована [версия 0.10.99-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.99-beta). В файловое обновление входит настольный остров NabyScape — LOPATA Edition. Модели могут ошибаться, а качество и скорость зависят от задания и оборудования.
+> Публичные бета-версии доступны в [GitHub Releases](https://github.com/PiTrolKun/LOPATA/releases). Опубликована [версия 0.10.100-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.100-beta). Модели могут ошибаться, а качество и скорость зависят от задания и оборудования.
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=EFdpeoDAkGU"><img src="docs/media/lopata-tree.jpg" width="560" alt="Смотреть на YouTube трейлер ЛОПАТЫ «Дерево миров»"></a><br>
