@@ -8,6 +8,8 @@ STEPS = {
     "enhanced": (6, 3),
     "maximum": (0, 0),
 }
+SAMPLE_RATE = 32000
+SAMPLES_PER_AUDIO_TOKEN = 800
 
 
 class DenoLipSync:
@@ -36,10 +38,14 @@ class DenoLipSync:
 
         _, stream = latent["samples"].unbind()
         waveform = audio["waveform"]
-        padding = stream.shape[-1] * 800 - waveform.shape[-1]
-        if audio["sample_rate"] != 32000 or getattr(vae, "audio_sample_rate", 32000) != 32000 or padding < 0:
+        capacity = stream.shape[-1] * SAMPLES_PER_AUDIO_TOKEN
+        if (audio["sample_rate"] != SAMPLE_RATE or getattr(vae, "audio_sample_rate", SAMPLE_RATE) != SAMPLE_RATE
+                or waveform.shape[-1] > capacity + SAMPLES_PER_AUDIO_TOKEN // 2):
             raise ValueError("The source song does not fit the Deno lip-sync audio grid.")
-        target = vae.encode(pad(waveform, (0, padding)).movedim(1, -1)).detach().cpu().contiguous()
+        # H3 rounds the audio token count to the nearest token. Adjust only the
+        # end of the VAE input, keeping the scene start and final soundtrack intact.
+        waveform = waveform[..., :capacity]
+        target = vae.encode(pad(waveform, (0, capacity - waveform.shape[-1])).movedim(1, -1)).detach().cpu().contiguous()
         if target.shape != stream.shape or not target.isfinite().all().item():
             raise ValueError("The Deno lip-sync audio encoder returned an invalid target.")
         return cls(mode, STEPS[mode][int(turbo)], target)

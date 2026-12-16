@@ -24,6 +24,9 @@ internal static class H3MontageBinding
     private static readonly PinnedTreeFile[] BeforeDirectTurbo = [
         new(SongClipDeno.Worker, 7472, "73C27E88BB701AF986BD9C6C5F56D19DB9F360DA8C75466614A7E8424F513BE3"),
         new(SongClipDeno.TurboWorker, 4664, "7104E38CC27D600429F6F5D978F4D283EB110F9C9C9A396C5C48B9FD000BF61C")];
+    internal const string LipSyncAdapterPin = "lopata-deno-lipsync-adapter";
+    internal const string PreLipSyncGridSha = "B99B3B9167E00119CF1D92DAEF0475B54BBEE3F8037365EA803637A9581DC5CD";
+    private static readonly PinnedTreeFile PreLipSyncGridAdapter = new(SongClipDeno.LipSyncWorker, 6355, PreLipSyncGridSha);
     internal static readonly PinnedTreeFile PriorMedia = new("song_clip_montage_media.py", 3741,
         "4132875023B58DDEB1EE5A8DF1775129964BEBBEAF193F92E6F2225EDEAE815A");
     internal const string PriorWorkerSha = "925C49C1E5DBD34DC4C77B642EBF1E8181E5DAD8DFC85B651D63D449B0987F1C";
@@ -114,7 +117,11 @@ internal static class H3MontageBinding
                 ? [PreSharedSubjectAdapters, PreSubjectVariantsAdapters, PreStorageAdapters,
                     [.. PreStorageAdapters, PriorDenoFinisher], [.. PreStorageAdapters, WorkshopDenoFinisher]]
                 : [PreSharedSubjectAdapters, PreSubjectVariantsAdapters, PreStorageAdapters, PriorAdapters];
-            if (recorded != expected && !compatible.Any(previous => recorded == Identity(WithAdapters(adapters, previous))))
+            // The grid correction only affects scenes the old renderer could not complete.
+            bool Matches(PinnedTreeFile[] scripts) => recorded == Identity(scripts)
+                || (deno && attempt.Settings.Deno?.LipSync is not null
+                    && recorded == Identity(WithAdapters(scripts, [PreLipSyncGridAdapter])));
+            if (!Matches(adapters) && !compatible.Any(previous => Matches(WithAdapters(adapters, previous))))
                 throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
             return;
         }

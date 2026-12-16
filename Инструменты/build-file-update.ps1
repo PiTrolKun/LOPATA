@@ -16,6 +16,8 @@ if ($Version -notmatch '^\d+\.\d+\.\d+(-beta)?$') { throw 'File delivery require
 if (!$StandBuild -and !$PreviousManifestPath) { throw 'A production file update requires the previous signed manifest.' }
 $notesText = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $NotesPath).Path).Trim()
 if (!$notesText) { throw 'User-facing release notes are required.' }
+. (Join-Path $PSScriptRoot 'ReleaseNotesLinks.ps1')
+$notesText = (Convert-ReleaseTaskLinks -Text $notesText -Repository 'PiTrolKun/LOPATA' -Tag "v$Version").Text
 $out = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $packaging = Join-Path $out 'build-inputs'

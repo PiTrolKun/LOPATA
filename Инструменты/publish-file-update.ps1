@@ -7,6 +7,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = 'PiTrolKun/LOPATA'
+. (Join-Path $PSScriptRoot 'ReleaseNotesLinks.ps1')
 function Invoke-UpdateGitHub {
     param([string[]]$Arguments)
     $result = & gh @Arguments
@@ -60,8 +61,12 @@ if ($LopatometDemoExe) {
 $version = $receipt.version; $tag = "v$version"
 $notes = @($bundle.Manifest.notes | Where-Object version -eq $version)
 if ($notes.Count -ne 1) { throw 'Current release notes are missing.' }
+$releaseNotes = Convert-ReleaseTaskLinks -Text $notes[0].text -Repository $repo -Tag $tag
+if ($releaseNotes.Text -cne $notes[0].text) {
+    throw 'Текст подписанного обновления содержит некорректную ссылку «Принятое ТЗ». Подготовьте манифест с адресом по тегу выпуска.'
+}
 $notesPath = Join-Path $folder 'release-notes.md'
-[IO.File]::WriteAllText($notesPath, $notes[0].text, [Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText($notesPath, $releaseNotes.Text, [Text.UTF8Encoding]::new($false))
 $releases = Invoke-UpdateGitHub @('api', "repos/$repo/releases?per_page=100", '--paginate', '--slurp') |
     Out-String | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { $_ }
 $existing = $releases | Where-Object tag_name -eq $tag | Select-Object -First 1
@@ -71,6 +76,11 @@ Write-Host "File update ${version}: $($assets.Count) assets; source $($receipt.s
 if (!$Publish) { Write-Host 'Preview only. No GitHub changes.'; return }
 $commit = Invoke-UpdateGitHub @('api', "repos/$repo/commits/$($receipt.sourceCommit)", '--jq', '.sha')
 if ($commit -ne $receipt.sourceCommit) { throw 'The exact source commit must be available on GitHub.' }
+$linkChecks = @{
+    Repository = $repo; Tag = $tag; SourceCommit = $receipt.sourceCommit; Links = $releaseNotes.Links
+    GitHub = { param([string[]]$Arguments) Invoke-UpdateGitHub $Arguments }
+}
+Assert-ReleaseTaskTargets @linkChecks
 $verifiedReleases = @{}
 foreach ($package in $reusedPackages) {
     $oldTag = ([uri]$package.url).Segments[-2].TrimEnd('/')
@@ -111,6 +121,8 @@ foreach ($path in $assets) {
         throw "Upload verification failed: $($file.Name). The release remains a draft."
     }
 }
+Assert-ReleaseTaskDraft -Draft $draft -Tag $tag -SourceCommit $receipt.sourceCommit -Notes $releaseNotes
 Invoke-UpdateGitHub @('release', 'edit', $tag, '--repo', $repo, '--draft=false')
+Assert-PublishedReleaseTaskLinks @linkChecks
 Write-Host "Published: https://github.com/$repo/releases/tag/$tag"
 # Never remove old releases or packages: retained manifests can still reference them.

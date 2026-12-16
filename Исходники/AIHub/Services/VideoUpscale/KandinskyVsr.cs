@@ -58,7 +58,7 @@ internal sealed class KandinskyVsr(ManagedPythonSelection device, string runtime
     }
 
     internal static async Task<KandinskyVsr?> PrepareAsync(string root, bool download,
-        IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
+        IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token, Action? onGpuProbeRetry = null)
     {
         using var audit = ComponentAudit.CaptureOperation();
         await Gate.WaitAsync(token);
@@ -82,7 +82,8 @@ internal sealed class KandinskyVsr(ManagedPythonSelection device, string runtime
                 if (!download) return null;
                 await manager.DownloadAndInstallAsync(HardwareRuntimeCatalog.PythonCuda128Id, null, token);
             }
-            var selected = await ManagedPythonRuntime.ResolveAsync("cuda", token, Profiles, requireReliableGpuProbe: true);
+            var selected = await ManagedPythonRuntime.ResolveAsync("cuda", token, Profiles, requireReliableGpuProbe: true,
+                onGpuProbeTimeoutRetry: onGpuProbeRetry);
             foreach (var card in cards)
             {
                 var current = await acquisition.VerifyAsync(card.ModelArtifactId, progress, token);
@@ -230,7 +231,9 @@ internal sealed class KandinskyVsr(ManagedPythonSelection device, string runtime
     internal static async Task<KandinskyVsr?> ForDenoAsync(DenoQuality quality, string modelsRoot,
         Action<string> report, CancellationToken token)
     {
-        return quality.HasFlag(DenoQuality.Kandinsky) ? await RequireAsync(modelsRoot, report, token) : null;
+        if (!quality.HasFlag(DenoQuality.Kandinsky)) return null;
+        try { return await RequireAsync(modelsRoot, report, token); }
+        catch (ManagedPythonGpuProbeFailedException error) { throw new IOException("SongClip.GpuProbeFailed", error); }
     }
 
     internal static async Task<KandinskyVsr> RequireAsync(string modelsRoot, Action<string> report, CancellationToken token)
@@ -239,7 +242,8 @@ internal sealed class KandinskyVsr(ManagedPythonSelection device, string runtime
         return await PrepareAsync(modelsRoot, true, new Progress<ManagedModelDownloadProgress>(item =>
             report(item.Stage == "connecting"
                 ? $"Kandinsky · {item.FileName} · {item.ModelArtifactId}"
-                : $"Kandinsky · {item.ModelArtifactId} · {item.Stage} · {item.DownloadedBytes:N0}/{item.TotalBytes:N0}")), token)
+                : $"Kandinsky · {item.ModelArtifactId} · {item.Stage} · {item.DownloadedBytes:N0}/{item.TotalBytes:N0}")), token,
+            () => report("DenoQuality.GpuProbeRetry"))
             ?? throw new IOException("VideoUpscale.ComponentsRequired");
     }
 

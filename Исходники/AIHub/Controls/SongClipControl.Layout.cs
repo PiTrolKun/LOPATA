@@ -88,7 +88,11 @@ public sealed partial class SongClipControl
         var navigation = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(2, 6, 2, 0) };
         navigation.Children.Add(Button("Back", () => _ = NavigateScreenwriterAsync(home: false), "Back"));
         navigation.Children.Add(Button("Home", () => _ = NavigateScreenwriterAsync(home: true), "Home"));
-        Grid.SetRow(navigation, 2); root.Children.Add(navigation);
+        var footer = new DockPanel();
+        var generationSettings = BuildGenerationSettingsButton();
+        DockPanel.SetDock(generationSettings, Dock.Right); footer.Children.Add(generationSettings);
+        footer.Children.Add(navigation);
+        Grid.SetRow(footer, 2); root.Children.Add(footer);
         Button SongInput(string key, Action run)
         {
             var button = Button(key, run, key);

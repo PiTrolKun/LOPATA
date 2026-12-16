@@ -20,6 +20,8 @@ public sealed partial class SongClipControl
     private FrameworkElement? _referenceMeaningPanel;
     private int _referenceIndex;
     private bool _loadingReference;
+    private SongClipReference[] DisplayedReferences => _generationAttempt is { } attempt
+        ? SongClipReferences.For(attempt) : SongClipReferences.For(_project);
 
     private FrameworkElement BuildReferenceMeaning()
     {
@@ -57,9 +59,8 @@ public sealed partial class SongClipControl
         _ => "ReferenceUnspecified"
     }));
 
-    private void LoadReferenceMeaning()
+    private void LoadReferenceMeaning(SongClipReference[] references)
     {
-        var references = SongClipReferences.For(_project);
         var selected = references.Length == 0 ? null : references[_referenceIndex];
         _referenceKind.SelectedItem = _referenceKind.Items.Cast<ComboBoxItem>()
             .FirstOrDefault(item => (string)item.Tag == (selected?.Kind ?? ""));
@@ -83,16 +84,20 @@ public sealed partial class SongClipControl
     private void RefreshReferenceSplit()
     {
         if (_promptAndReferences is null || _referenceMeaningPanel is null) return;
-        var split = SongClipReferences.For(_project).Length != 0;
+        var split = DisplayedReferences.Length != 0;
         _promptAndReferences.ColumnDefinitions[1].Width = split ? new(1, GridUnitType.Star) : new(0);
         _referenceMeaningPanel.Visibility = split ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void SetReferenceInputs(bool enabled)
+    private void SetReferenceInputs(bool enabled, bool canRead)
     {
-        _referenceChoice.IsEnabled = enabled; _referenceKind.IsEnabled = enabled;
+        _referenceChoice.IsEnabled = canRead; _referenceKind.IsEnabled = enabled;
         if (_pickCharacter is not null) _pickCharacter.IsEnabled = enabled;
-        if (_referenceRoleInput is not null) _referenceRoleInput.Input.IsEnabled = enabled;
+        if (_referenceRoleInput is not null)
+        {
+            _referenceRoleInput.Input.IsEnabled = canRead;
+            _referenceRoleInput.Input.IsReadOnly = !enabled;
+        }
     }
 
     private void RemoveSelectedReference()

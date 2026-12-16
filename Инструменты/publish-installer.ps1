@@ -9,6 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = 'PiTrolKun/LOPATA'
 $root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'ReleaseNotesLinks.ps1')
 function Invoke-GitHub {
     param([string[]]$Arguments)
     # These api calls use GET only. Never retry mutations with an unknown outcome.
@@ -44,6 +45,7 @@ if ($file.Name -ne "LOPATA_Setup_$($receipt.version).exe" -or $receipt.fileName 
     throw 'Installer does not match the build receipt, or exceeds the GitHub asset size limit.'
 }
 $tag = "v$($receipt.version)"
+$releaseNotes = Convert-ReleaseTaskLinks -Text ([IO.File]::ReadAllText($notes).Trim()) -Repository $repo -Tag $tag
 $bundle = $null
 if ($receipt.fileManifest) {
     if ((Get-FileHash -LiteralPath $receipt.fileManifest).Hash.ToLowerInvariant() -ne $receipt.fileManifestSha256) {
@@ -52,7 +54,7 @@ if ($receipt.fileManifest) {
     $bundle = & (Join-Path $PSScriptRoot 'get-update-bundle.ps1') -ManifestPath $receipt.fileManifest `
         -Version $receipt.version -SourceCommit $receipt.sourceCommit
     $releaseNote = @($bundle.Manifest.notes | Where-Object version -eq $receipt.version)
-    if ($releaseNote.Count -ne 1 -or $releaseNote[0].text.Trim() -ne [IO.File]::ReadAllText($notes).Trim()) {
+    if ($releaseNote.Count -ne 1 -or $releaseNote[0].text.Trim() -cne $releaseNotes.Text) {
         throw 'Publication notes must match the notes shown by the signed update.'
     }
 }
@@ -78,6 +80,11 @@ if (-not $Publish) {
 # Ensure the exact source commit is available in the public repository before creating the release.
 $remoteCommit = Invoke-GitHub @('api', "repos/$repo/commits/$($receipt.sourceCommit)", '--jq', '.sha')
 if ($remoteCommit -ne $receipt.sourceCommit) { throw 'Source commit is not available on GitHub.' }
+$linkChecks = @{
+    Repository = $repo; Tag = $tag; SourceCommit = $receipt.sourceCommit; Links = $releaseNotes.Links
+    GitHub = { param([string[]]$Arguments) Invoke-GitHub $Arguments }
+}
+Assert-ReleaseTaskTargets @linkChecks
 if ($bundle) {
     $referencedReleases = @{}
     foreach ($package in $bundle.Reused) {
@@ -99,10 +106,17 @@ $manifest = Join-Path $manifestDirectory 'lopata-update.json'
     sha256 = $receipt.sha256; sourceCommit = $receipt.sourceCommit } |
     ConvertTo-Json | Set-Content -LiteralPath $manifest -Encoding utf8
 
-$create = @('release', 'create', $tag, '--repo', $repo, '--target', $receipt.sourceCommit,
-    '--title', "LOPATA $($receipt.version)", '--notes-file', $notes, '--draft')
-if ($receipt.version.EndsWith('-beta')) { $create += '--prerelease' }
-if (-not $existing) { Invoke-GitHub $create }
+if (-not $existing) {
+    $publicationNotesPath = $notes
+    if ($releaseNotes.Links.Count) {
+        $publicationNotesPath = Join-Path $manifestDirectory 'release-notes.md'
+        [IO.File]::WriteAllText($publicationNotesPath, $releaseNotes.Text)
+    }
+    $create = @('release', 'create', $tag, '--repo', $repo, '--target', $receipt.sourceCommit,
+        '--title', "LOPATA $($receipt.version)", '--notes-file', $publicationNotesPath, '--draft')
+    if ($receipt.version.EndsWith('-beta')) { $create += '--prerelease' }
+    Invoke-GitHub $create
+}
 # Drafts do not necessarily resolve through /releases/tags/{tag}. Resolve their database ID first.
 $releaseId = Invoke-GitHub @('release', 'view', $tag, '--repo', $repo, '--json', 'databaseId', '--jq', '.databaseId')
 if ($releaseId -notmatch '^\d+$') { throw 'Cannot identify draft release.' }
@@ -143,9 +157,11 @@ $manifestAsset = @($release.assets | Where-Object { $_.name -eq 'lopata-update.j
 if ($manifestAsset.Count -ne 1 -or $manifestAsset[0].digest -ne ('sha256:' + (Get-FileHash -LiteralPath $manifest).Hash.ToLowerInvariant())) {
     throw 'Uploaded update manifest verification failed. The release remains a draft.'
 }
+Assert-ReleaseTaskDraft -Draft $release -Tag $tag -SourceCommit $receipt.sourceCommit -Notes $releaseNotes
 $edit = @('release', 'edit', $tag, '--repo', $repo, '--draft=false')
 if (-not $receipt.version.EndsWith('-beta')) { $edit += '--latest' }
 Invoke-GitHub $edit
+Assert-PublishedReleaseTaskLinks @linkChecks
 Write-Host "Published: https://github.com/$repo/releases/tag/$tag"
 
 # Retain the first available installer of the current X.Y line and the last two installers.

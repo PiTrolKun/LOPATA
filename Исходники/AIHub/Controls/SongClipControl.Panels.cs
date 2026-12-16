@@ -54,7 +54,7 @@ public sealed partial class SongClipControl
 
     private void RefreshReference()
     {
-        var references = SongClipReferences.For(_project);
+        var references = DisplayedReferences;
         _referenceIndex = Math.Clamp(_referenceIndex, 0, Math.Max(0, references.Length - 1));
         _loadingReference = true;
         try
@@ -64,7 +64,7 @@ public sealed partial class SongClipControl
                 _referenceChoice.Items.Add(new ComboBoxItem { Content = $"{index + 1}. {ReferenceKindName(references[index].Kind)}" });
             _referenceChoice.SelectedIndex = references.Length == 0 ? -1 : _referenceIndex;
             _referenceChoice.Visibility = references.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
-            LoadReferenceMeaning();
+            LoadReferenceMeaning(references);
         }
         finally { _loadingReference = false; }
         RefreshReferenceSplit();

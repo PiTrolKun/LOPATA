@@ -68,6 +68,7 @@ public sealed partial class SongClipControl
             AutomationProperties.SetName(_pause, (string)_pause.ToolTip);
         }
         if (_stop is not null) _stop.IsEnabled = own is not null || _cancel is not null;
+        RefreshGenerationInspection(own);
     }
 
     private async Task PauseResume()

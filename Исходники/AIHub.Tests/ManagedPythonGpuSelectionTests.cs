@@ -55,6 +55,57 @@ public sealed class ManagedPythonGpuSelectionTests
             [new PythonHardwareProbeException("unrelated prepared profile failed")], strict));
     }
 
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(2)]
+    public async Task OptedInProbeRetriesOnlyOnceWithExtraTime(int timeouts)
+    {
+        var gpu = new PythonHardwareSnapshot("cuda:0", 10_000, "verified");
+        var budgets = new List<TimeSpan>();
+        var retryCount = 0;
+        Task<PythonHardwareSnapshot> Read(TimeSpan budget, CancellationToken token)
+        {
+            budgets.Add(budget);
+            return budgets.Count <= timeouts
+                ? Task.FromException<PythonHardwareSnapshot>(new PythonHardwareProbeException("timed out", timedOut: true))
+                : Task.FromResult(gpu);
+        }
+
+        var result = ManagedPythonHardwareProbe.RetryTimedOutProbeAsync(Read, () => retryCount++, CancellationToken.None);
+        if (timeouts == 2)
+            await Assert.ThrowsExactlyAsync<PythonHardwareProbeException>(() => result);
+        else
+            Assert.AreSame(gpu, await result);
+        CollectionAssert.AreEqual(timeouts == 0 ? new[] { 60d } : new[] { 60d, 120d },
+            budgets.Select(budget => budget.TotalSeconds).ToArray());
+        Assert.AreEqual(timeouts == 0 ? 0 : 1, retryCount);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task OptedInProbeDoesNotRetryAnOrdinaryFailureOrCancellation(bool cancel)
+    {
+        using var lifetime = new CancellationTokenSource();
+        var calls = 0;
+        var retries = 0;
+        Task<PythonHardwareSnapshot> Read(TimeSpan budget, CancellationToken token)
+        {
+            calls++;
+            if (cancel) lifetime.Cancel();
+            return Task.FromException<PythonHardwareSnapshot>(new PythonHardwareProbeException("probe failed", timedOut: cancel));
+        }
+
+        var result = ManagedPythonHardwareProbe.RetryTimedOutProbeAsync(Read, () => retries++, lifetime.Token);
+        if (cancel)
+            await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => result);
+        else
+            await Assert.ThrowsExactlyAsync<PythonHardwareProbeException>(() => result);
+        Assert.AreEqual(1, calls);
+        Assert.AreEqual(0, retries);
+    }
+
     private static ManagedPythonSelection Selection(PythonRuntimeProfile profile, string device, long freeBytes) =>
         new(new ComponentCatalogEntry { Id = "test." + profile }, profile,
             "unused-test-python.exe", device, freeBytes, "deterministic selection fixture");

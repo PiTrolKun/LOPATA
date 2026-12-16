@@ -74,7 +74,7 @@ public sealed partial class SongClipControl:UserControl
         _geekSize.SelectionChanged+=(_,_)=>UpdateFrameSizeHint(_geekSize);
         _h3Mode.SelectionChanged+=(_,_)=>ChangeClipMode();
         _results.SelectionChanged+=(_,_)=>{ShowResult();RefreshExportAction();};
-        IsVisibleChanged+=(_,_)=>{if(!IsVisible)ReleaseWorkspacePreview();};
+        IsVisibleChanged+=(_,_)=>{if(!IsVisible){CloseGenerationSettings();ReleaseWorkspacePreview();}};
         Unloaded+=(_,_)=>{ReleaseWorkspacePreview();Checkpoint();_ = RetireHiddenScreenwriterAsync();LiterarySpellChecking.ReleaseTree(_promptInput);LiterarySpellChecking.ReleaseTree(_referenceMeaningPanel);};
     }
     public void Configure(Func<string,string> l,string root,int connections){
@@ -85,7 +85,7 @@ public sealed partial class SongClipControl:UserControl
     public void OpenProject(string id){if(_busy||!Checkpoint())return;_project=_store.Load(id);LoadFields();RecoverInvalidWaitingAttempt();}
     public bool Checkpoint()
     {
-        if(_loading)return true;
+        if(_loading||_generationAttempt is not null)return true;
         try{Capture();_store.SaveDraft(_project);return true;}catch(Exception error){_status.Text=error.Message;return false;}
     }
     private void Capture()
@@ -218,6 +218,7 @@ public sealed partial class SongClipControl:UserControl
                 throw new InvalidDataException("SongClip.VisualPlanMismatch");
             _store.EnsureAttemptSnapshot(attempt);
             _project.PendingAttemptId=attempt.Id;_store.Save(_project);
+            ShowGenerationInputs(attempt);
             var result=await ApplicationBackgroundOperations.RunAsync(attempt.Model==InfiniteTalkRunner.ModelId?InfiniteTalkRunner.Kind:attempt.Model=="h3_music_context"?H3MusicRunner.Kind:SongClipAttempt.Kind,EngineName(attempt.Model),attempt.ProjectId,attempt,
                 async ct =>
                 {
@@ -240,7 +241,13 @@ public sealed partial class SongClipControl:UserControl
         catch(AIHub.Services.VideoPreparation.VideoStructuredContextException error)
         {_stage=string.Format(System.Globalization.CultureInfo.CurrentCulture,_l("SongClip.PlanningContextSize"),error.RequiredTokens,error.Capacity);}
         catch(Exception error){_stage=FormatEngineFailure(error);}
-        finally{_progressTimer.Stop();FlushGenerationProgress(preserveStage:true);EndLivePreview();_busy=false;SetInputs(true);_clock.Stop();_cancel.Dispose();_cancel=null;LoadFields();UpdateStatus();}
+        finally
+        {
+            _generationAttempt = null;
+            RefreshGenerationInspection(null);
+            _progressTimer.Stop();FlushGenerationProgress(preserveStage:true);EndLivePreview();
+            _busy=false;SetInputs(true);_clock.Stop();_cancel.Dispose();_cancel=null;LoadFields();UpdateStatus();
+        }
     }
 
     private bool ResolveStartReferences()
@@ -271,5 +278,15 @@ public sealed partial class SongClipControl:UserControl
         _project=_store.Load(attempt.ProjectId);LoadFields();if(RecoverInvalidWaitingAttempt())return;await StartAsync(attempt,state,token);
     }
     private void UpdateStatus(){_progress.Value=_fraction*100;if(OwnOperationState is {Phase:BackgroundOperationPhase.Paused}){_status.Text=_l("SongClip.Paused");return;}var elapsed=DateTimeOffset.UtcNow-_started;_status.Text=(_busy&&_deviceSummary.Length>0&&_stage!=_deviceSummary?_deviceSummary+" · ":"")+_stage+(_busy?$" · {elapsed:hh\\:mm\\:ss} · {_fraction:P0}":"");}
-    private void SetInputs(bool enabled){foreach(var c in new Control[]{_name,_lyrics,_timings,_prompt,_model,_size,_steps,_interval,_motionSize,_motionSteps,_h3Mode,_montageClipSeconds,_geekSize,_geekSteps,_geekCardSteps,_geekSeconds,_geekStrength,_infiniteSize,_infiniteSteps,_infiniteAudioCfg,_infiniteVramReserve})c.IsEnabled=enabled;SetReferenceInputs(enabled);}
+    private void SetInputs(bool enabled)
+    {
+        foreach (var control in new Control[] { _name, _prompt, _model, _size, _steps, _interval,
+            _motionSize, _motionSteps, _h3Mode, _montageClipSeconds, _geekSize, _geekSteps, _geekCardSteps,
+            _geekSeconds, _geekStrength, _infiniteSize, _infiniteSteps, _infiniteAudioCfg, _infiniteVramReserve })
+            control.IsEnabled = enabled;
+        var canRead = enabled || _generationAttempt is not null;
+        _lyrics.IsEnabled = _timings.IsEnabled = canRead;
+        _lyrics.IsReadOnly = _timings.IsReadOnly = !enabled;
+        SetReferenceInputs(enabled, canRead);
+    }
 }

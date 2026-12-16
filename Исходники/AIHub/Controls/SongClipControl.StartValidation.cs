@@ -12,7 +12,12 @@ public sealed partial class SongClipControl
     {
         try
         {
-            if (_cancel is not null) { _stopRequested = true; _cancel.Cancel(); }
+            if (_cancel is not null)
+            {
+                _stopRequested = true;
+                RefreshGenerationInspection(null);
+                _cancel.Cancel();
+            }
             else if (OwnOperationState is { } own && ApplicationBackgroundOperations.Current is { } controller
                 && !controller.HasLiveOperation(own.Id))
             {

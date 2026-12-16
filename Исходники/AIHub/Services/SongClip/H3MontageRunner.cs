@@ -196,8 +196,23 @@ internal static class H3MontageRunner
             ? await TryRelocateVideoToolsAsync(previous, payload, token)
             : null;
         var comparable = relocated ?? previous;
-        bool MatchesPrevious() => comparable is not null && (JsonNode.DeepEquals(comparable, payload)
-            || allowPreviousDeno && MatchesPreviousDeno(comparable, payload, turbo));
+        bool MatchesPrevious()
+        {
+            if (comparable is null) return false;
+            bool Matches(JsonObject candidate) => JsonNode.DeepEquals(comparable, candidate)
+                || allowPreviousDeno && MatchesPreviousDeno(comparable, candidate, turbo);
+            if (Matches(payload)) return true;
+
+            const string lipSyncPin = H3MontageBinding.LipSyncAdapterPin;
+            if (comparable["pins"] is not JsonObject savedPins || savedPins[lipSyncPin] is not JsonValue savedPin
+                || !savedPin.TryGetValue<string>(out var savedHash) || savedHash != H3MontageBinding.PreLipSyncGridSha
+                || payload["pins"] is not JsonObject pins || !pins.ContainsKey(lipSyncPin)) return false;
+
+            // Keep the original request and receipt hashes while the audited renderer completes the missing scenes.
+            var compatible = (JsonObject)payload.DeepClone();
+            compatible["pins"]![lipSyncPin] = H3MontageBinding.PreLipSyncGridSha;
+            return Matches(compatible);
+        }
 
         payload["montagePlan"] = JsonSerializer.SerializeToNode(plan);
         var matchesOriginal = MatchesPrevious();
@@ -391,7 +406,7 @@ internal static class H3MontageRunner
                     pins.Add("lopata-" + adapter.Path, adapter.Sha256);
             }
             if (settings.Deno?.LipSync is not null)
-                pins.Add("lopata-deno-lipsync-adapter", adapters.Single(file => file.Path == SongClipDeno.LipSyncWorker).Sha256);
+                pins.Add(H3MontageBinding.LipSyncAdapterPin, adapters.Single(file => file.Path == SongClipDeno.LipSyncWorker).Sha256);
             if (accelerated)
                 pins.Add("lopata-deno-sol-adapter", adapters.Single(file => file.Path == SongClipDeno.AcceleratedWorker).Sha256);
             if (turbo)

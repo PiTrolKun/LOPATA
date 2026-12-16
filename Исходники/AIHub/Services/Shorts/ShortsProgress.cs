@@ -11,7 +11,8 @@ internal sealed record ShortsProgress(ShortsStage Stage = ShortsStage.Prepare, s
     internal ShortsProgress Update(string message)
     {
         if (message == "Shorts.Preparing") return new();
-        if (message == "DenoQuality.Preparing" || message.StartsWith("Kandinsky · ", StringComparison.Ordinal))
+        if (message is "DenoQuality.Preparing" or "DenoQuality.GpuProbeRetry"
+            || message.StartsWith("Kandinsky · ", StringComparison.Ordinal))
             return new(ShortsStage.Prepare, message);
         if (message.StartsWith("DenoQuality.", StringComparison.Ordinal) &&
             (message.EndsWith("Skipped", StringComparison.Ordinal) || message.EndsWith("Active", StringComparison.Ordinal)

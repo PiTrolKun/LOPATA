@@ -74,6 +74,38 @@ public sealed partial class SongClipMontagePlanTests
     }
 
     [TestMethod]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    [DataRow(false, false)]
+    public async Task DenoAudioGridFixKeepsOnlyCompatibleStartedRequests(bool knownPin, bool changedQuality)
+    {
+        using var fixture = new Fixture(10);
+        var analysis = fixture.Analysis;
+        var plan = SongClipMontageProtocol.Parse(Reply(Body(fixture.Attempt, analysis)).Text,
+            fixture.Attempt, analysis, analysis.Slots, Assistant, null);
+        const string pin = H3MontageBinding.LipSyncAdapterPin;
+        var currentHash = H3MontageBinding.AdapterFiles(deno: true)
+            .Single(file => file.Path == SongClipDeno.LipSyncWorker).Sha256;
+        var payload = new JsonObject { ["quality"] = 85, ["pins"] = new JsonObject { [pin] = currentHash } };
+        var saved = (JsonObject)payload.DeepClone();
+        saved["pins"]![pin] = knownPin ? H3MontageBinding.PreLipSyncGridSha : new string('A', 64);
+        saved["montagePlan"] = JsonSerializer.SerializeToNode(plan);
+        if (changedQuality) saved["quality"] = 75;
+        var path = Path.Combine(fixture.Job, "request.json");
+        SongClipStore.Atomic(path, saved);
+        var original = File.ReadAllText(path);
+        File.WriteAllText(Path.Combine(fixture.Job, "montage-state.json"), "{}");
+
+        Task<SongClipMontagePlan> Resume() => H3MontageRunner.PrepareWorkerRequestAsync(
+            fixture.Job, payload, plan, analysis, false, false, default);
+        if (knownPin && !changedQuality)
+            Assert.AreSame(plan, await Resume());
+        else
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(Resume);
+        Assert.AreEqual(original, File.ReadAllText(path));
+    }
+
+    [TestMethod]
     [DataRow("rounded")]
     [DataRow("exact")]
     [DataRow("started")]

@@ -25,7 +25,7 @@ internal static partial class ManagedPythonRuntime
 
     internal static async Task<ManagedPythonSelection> ResolveAsync(string requested, CancellationToken token,
         IReadOnlySet<string>? allowedProfiles = null, Action<string>? log = null, bool requireReliableGpuProbe = false,
-        bool probeCpuWithTorch = true, bool requireGpu = false)
+        bool probeCpuWithTorch = true, bool requireGpu = false, Action? onGpuProbeTimeoutRetry = null)
     {
         using var auditOperation = ComponentAudit.CaptureOperation();
         using var auditLog = ComponentAudit.CaptureLog(log);
@@ -58,7 +58,12 @@ internal static partial class ManagedPythonRuntime
                 {
                     var runtimeRequest = family == "hip" && requested.StartsWith("hip", StringComparison.Ordinal)
                         ? "cuda" + requested[3..] : requested;
-                    var probe = await ManagedPythonHardwareProbe.ReadAsync(profile, directory, runtimeRequest, token);
+                    var probe = await ManagedPythonHardwareProbe.ReadAsync(profile, directory, runtimeRequest, token,
+                        onGpuProbeTimeoutRetry is null ? null : () =>
+                        {
+                            new ComponentEventLog().Write("python_hardware_probe_timeout_retry", new { id });
+                            onGpuProbeTimeoutRetry();
+                        });
                     if (probe.Device != "cpu") gpu.Add(new(status.Entry, profile, Path.Combine(directory, "python.exe"),
                         probe.Device, probe.FreeBytes, probe.Reason, probe.TotalVideoBytes));
                 }

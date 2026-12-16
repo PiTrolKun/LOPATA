@@ -5,7 +5,10 @@ using System.Text.Json;
 
 namespace AIHub.Services;
 
-internal sealed class PythonHardwareProbeException(string message) : IOException(message);
+internal sealed class PythonHardwareProbeException(string message, bool timedOut = false) : IOException(message)
+{
+    internal bool TimedOut { get; } = timedOut;
+}
 internal sealed record PythonGpuSnapshot(string Device, string Name, long FreeBytes);
 internal sealed record PythonHardwareSnapshot(string Device, long FreeBytes, string Reason,
     IReadOnlyList<PythonGpuSnapshot>? Devices = null, long TotalVideoBytes = 0);
@@ -13,8 +16,30 @@ internal sealed record PythonHardwareSnapshot(string Device, long FreeBytes, str
 /// <summary>Call only after full file verification and the component license gate.</summary>
 internal static class ManagedPythonHardwareProbe
 {
-    internal static async Task<PythonHardwareSnapshot> ReadAsync(PythonRuntimeProfile profile, string directory,
-        string requested, CancellationToken token)
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan RetryTimeout = TimeSpan.FromSeconds(120);
+
+    internal static Task<PythonHardwareSnapshot> ReadAsync(PythonRuntimeProfile profile, string directory,
+        string requested, CancellationToken token, Action? onTimeoutRetry = null) => onTimeoutRetry is null
+            ? ReadOnceAsync(profile, directory, requested, ProbeTimeout, token)
+            : RetryTimedOutProbeAsync((limit, cancellation) => ReadOnceAsync(profile, directory, requested, limit, cancellation),
+                onTimeoutRetry, token);
+
+    internal static async Task<PythonHardwareSnapshot> RetryTimedOutProbeAsync(
+        Func<TimeSpan, CancellationToken, Task<PythonHardwareSnapshot>> read, Action onRetry, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        try { return await read(ProbeTimeout, token); }
+        catch (PythonHardwareProbeException error) when (error.TimedOut)
+        {
+            token.ThrowIfCancellationRequested();
+            onRetry();
+            return await read(RetryTimeout, token);
+        }
+    }
+
+    private static async Task<PythonHardwareSnapshot> ReadOnceAsync(PythonRuntimeProfile profile, string directory,
+        string requested, TimeSpan timeLimit, CancellationToken token)
     {
         var root = Path.GetFullPath(directory);
         var policy = Path.Combine(AppContext.BaseDirectory, "Tools", "runtime_hardware.py");
@@ -41,7 +66,7 @@ internal static class ManagedPythonHardwareProbe
         info.Environment["HF_HUB_OFFLINE"] = "1"; info.Environment["TRANSFORMERS_OFFLINE"] = "1";
         foreach (var argument in new[] { "-I", "-B", "-c", ManagedPythonLaunch.Prelude + code }) info.ArgumentList.Add(argument);
         token.ThrowIfCancellationRequested();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(timeLimit);
         using var process = OwnedProcessRegistry.Shared.Start(info, "Runtime.PythonHardwareProbe");
         var output = PythonRuntimeHealthProbe.ReadBoundedAsync(process.StandardOutput, timeout.Token);
         var errors = PythonRuntimeHealthProbe.ReadBoundedAsync(process.StandardError, timeout.Token);
@@ -76,7 +101,7 @@ internal static class ManagedPythonHardwareProbe
             return new(device, free, value.GetProperty("reason").GetString()!, devices, totalVideo);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        { throw new PythonHardwareProbeException("Python hardware probe timed out."); }
+        { throw new PythonHardwareProbeException("Python hardware probe timed out.", timedOut: true); }
         finally
         {
             if (!process.HasExited) process.Kill(true);
