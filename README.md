@@ -11,7 +11,7 @@
 > [!WARNING]
 > **LOPATA находится в активной разработке.**
 >
-> Актуальная публичная версия — [0.10.101-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.101-beta) с исправлениями генерации «Песня → клип». Модели могут ошибаться, а качество и скорость зависят от задания и оборудования.
+> Актуальная публичная версия — [0.10.103-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.103-beta) с режимом ULTRA LOPATA в «Песня → клип». Модели могут ошибаться, а качество и скорость зависят от задания и оборудования.
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=EFdpeoDAkGU"><img src="docs/media/lopata-tree.jpg" width="560" alt="Смотреть на YouTube трейлер ЛОПАТЫ «Дерево миров»"></a><br>
@@ -747,6 +747,8 @@ Experiments, bug reports, careful improvements and attempts to continue the proj
 ---
 
 ## История публикаций
+
+- 17.12.2026. [0.10.103-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.103-beta) — четыре варианта ULTRA в «Песня → клип», замер времени и исправление длинных путей компонентов. [Проверки выпуска](Документы_проекта/Релизы/0.10.103-beta.md#проверки-выпуска).
 
 - 16.12.2026. [0.10.101-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.101-beta) — выравнивание аудио для Deno RTX, повтор проверки Kandinsky и просмотр параметров клипа. [Проверки выпуска](Документы_проекта/Релизы/0.10.101-beta.md#проверки-выпуска).
 
