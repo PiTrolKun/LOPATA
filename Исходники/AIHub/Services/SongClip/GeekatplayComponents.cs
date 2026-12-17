@@ -35,14 +35,7 @@ internal static class GeekatplayComponents
             Files = original.Files.Where(f => f.RelativePath.Contains("qwen3vl_32b_")
                 || f.RelativePath.EndsWith("minimax_h3_video_vae_int8_convrot.safetensors")).ToList()
         };
-        var extra = Read<VideoH3Catalog.Part[]>("Components").Select(p => new ManagedModelArtifactCard {
-            ModelArtifactId = p.Id, DisplayName = p.Name, Family = "Geekatplay Music-to-Video", Role = ManagedModelRoles.Tool,
-            RepositoryId = p.Repository, Revision = p.Revision, License = p.License,
-            SourcePage = (p.Id == SourceId ? "https://github.com/" : "https://huggingface.co/") + p.Repository + "/tree/" + p.Revision,
-            ModelsRoot = root, InstallDirectory = Path.Combine(root, "Video", "SongClip", p.Id, p.Revision),
-            IsManaged = true, IsPinned = true, CanRemoveFiles = false, Origin = ManagedModelOrigins.PredefinedScenario,
-            Files = p.Files.ToList(), Consumers = [new() { Id = "song_clip", DisplayName = "Geekatplay Music-to-Video", Kind = "scenario" }]
-        });
+        var extra = ExtraCards(root);
         var runtime = model == PiH3Components.ModelId
             ? PiH3Components.Cards(root)
             : common.Where(c => VideoH3RuntimeCatalog.Data.Trees.ContainsKey(c.ModelArtifactId)).ToArray();
@@ -50,6 +43,22 @@ internal static class GeekatplayComponents
             VideoH3RuntimeCatalog.Card(root), shared, ..extra,
             ..GlitchframeComponents.Cards(root).Where(c => c.ModelArtifactId is "song-clip-glitch-sdxl" or "song-clip-glitch-libraries")];
     }
+
+    // FL2VA has its own one-file card. ULTRA reuses this identity and its installation.
+    internal static ManagedModelArtifactCard Fl2va(string root) =>
+        ExtraCards(root).Single(card => card.ModelArtifactId == ModelId);
+
+    private static IEnumerable<ManagedModelArtifactCard> ExtraCards(string root) =>
+        Read<VideoH3Catalog.Part[]>("Components").Select(p => new ManagedModelArtifactCard
+        {
+            ModelArtifactId = p.Id, DisplayName = p.Name, Family = "Geekatplay Music-to-Video", Role = ManagedModelRoles.Tool,
+            RepositoryId = p.Repository, Revision = p.Revision, License = p.License,
+            SourcePage = (p.Id == SourceId ? "https://github.com/" : "https://huggingface.co/") + p.Repository + "/tree/" + p.Revision,
+            ModelsRoot = root, InstallDirectory = Path.Combine(root, "Video", "SongClip", p.Id, p.Revision),
+            IsManaged = true, IsPinned = true, CanRemoveFiles = false, Origin = ManagedModelOrigins.PredefinedScenario,
+            Files = p.Files.ToList(), Consumers = [new() { Id = "song_clip", DisplayName = "Geekatplay Music-to-Video", Kind = "scenario" }]
+        });
+
     internal static async Task<GeekatplayEnvironment> PrepareAsync(string root, int connections, CancellationToken token,
         Action<string> log, string model = GeekatplayRunner.ModelId)
     {

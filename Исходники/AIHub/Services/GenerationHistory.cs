@@ -42,9 +42,21 @@ internal static class GenerationHistory
         "image_generation.simple" => localize("Generation.Title"),
         "image_generation.professional" or "image_generation.professional.text" => localize("ProfessionalImage.Title"),
         "video.h3.generate" or "video.vace13.generate" or "video.preparation.export" or "video.preparation.reference_images" => localize("VideoGeneration.Title"),
-        _ when state.Kind.StartsWith("song.clip", StringComparison.Ordinal) => localize("SongClip.Title"),
+        _ when state.Kind.StartsWith("song.clip", StringComparison.Ordinal) => SongLabel(state.Input, localize),
         _ => state.Title
     };
+
+    private static string SongLabel(JsonElement input, Func<string, string> localize)
+    {
+        var title = localize("SongClip.Title");
+        if (input.ValueKind == JsonValueKind.Object && input.TryGetProperty("Settings", out var settings)
+            && settings.ValueKind == JsonValueKind.Object && settings.TryGetProperty("Deno", out var deno)
+            && Value(deno, "UltraProfile") is { } profile && SongClipUltra.IsValid(profile)
+            && deno.TryGetProperty("Width", out var w) && w.ValueKind == JsonValueKind.Number && w.TryGetInt32(out var width)
+            && deno.TryGetProperty("Height", out var h) && h.ValueKind == JsonValueKind.Number && h.TryGetInt32(out var height))
+            return title + " · " + SongClipUltra.Label(profile, Math.Min(width, height), localize);
+        return title;
+    }
 
     internal static string[] ResultPaths<T>(T result) => result switch
     {

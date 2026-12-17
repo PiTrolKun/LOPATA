@@ -14,6 +14,7 @@ internal static class H3MontageRunner
 {
     internal static void ValidateSettings(SongClipAttempt attempt)
     {
+        SongClipUltra.Validate(attempt);
         SongClipReferences.ValidateNewAttempt(attempt);
         var s = attempt.Settings;
         var deno = SongClipModes.IsDeno(attempt);
@@ -30,7 +31,8 @@ internal static class H3MontageRunner
         if (!SongClipModes.IsMontage(attempt) || attempt.Model != H3MusicRunner.ModelId || attempt.PlanningVersion != 1
             || s.Fps != 24 || !validSize || deno && s.Deno is { SituationalTurbo: true, Turbo: false }
             || deno && s.Deno?.LipSync is { } lipSync && !Enum.IsDefined(lipSync)
-            || s.Quality is < 1 or > 100 || m.Width is < 256 or > 1536 || m.Height is < 256 or > 1536
+            || s.Quality is < 1 or > 100 || m.Width < 256 || m.Height < 256
+            || Math.Max(m.Width, m.Height) > (output?.UltraProfile is null ? 1536 : 2048)
             || m.Width % 32 != 0 || m.Height % 32 != 0 || m.Steps is < 8 or > 50 || m.ClipSeconds is < 2 or > 15
             || attempt.References is null && !string.IsNullOrWhiteSpace(attempt.Reference))
             throw new InvalidDataException("SongClip.InvalidSettings");
@@ -47,7 +49,9 @@ internal static class H3MontageRunner
         Directory.CreateDirectory(job);
         var cards = SongClipVariantCatalog.Cards(SongClipModes.IsDeno(attempt) ? SongClipDeno.Mode : SongClipModes.Montage,
             attempt.ModelsRoot, SongClipDeno.Accelerated(attempt), attempt.MaintenanceComfy);
-        await H3MontageBinding.EnsureAsync(attempt, store, job, cards, token);
+        if (attempt.Settings.Deno?.UltraProfile is { } profile)
+            cards = [.. cards, .. SongClipUltraComponents.Extras(attempt.ModelsRoot, profile)];
+        var preserveUltraPin = await H3MontageBinding.EnsureAsync(attempt, store, job, cards, token);
         var clock = Path.Combine(job, "elapsed.json");
         var prior = File.Exists(clock) ? JsonSerializer.Deserialize<double>(await File.ReadAllTextAsync(clock, token)) : 0;
         if (!double.IsFinite(prior) || prior < 0) throw new InvalidDataException("Invalid generation clock.");
@@ -57,13 +61,13 @@ internal static class H3MontageRunner
             if (watch.Elapsed.TotalSeconds - saved >= 2) { SongClipResources.SaveElapsed(clock, Elapsed()); saved = watch.Elapsed.TotalSeconds; }
             progress(value, message);
         }
-        try { return await RenderAsync(attempt, store, job, Report, token, Elapsed, measureWarmOverlap, plannerId, preview); }
+        try { return await RenderAsync(attempt, store, job, Report, token, Elapsed, measureWarmOverlap, plannerId, preview, preserveUltraPin); }
         finally { SongClipResources.SaveElapsed(clock, Elapsed()); }
     }
 
     private static async Task<SongClipResult> RenderAsync(SongClipAttempt attempt, SongClipStore store, string job,
         Action<double, string> progress, CancellationToken token, Func<double> elapsed, bool measureWarmOverlap, string? plannerId,
-        Action<SongClipPreviewFrame>? preview)
+        Action<SongClipPreviewFrame>? preview, bool preserveUltraPin)
     {
         progress(0, "SongClip.Preparing");
         await ApplicationBackgroundOperations.RetireModelsAsync();
@@ -74,20 +78,22 @@ internal static class H3MontageRunner
         var turbo = SongClipDeno.IsTurbo(attempt);
         var situational = SongClipDeno.IsSituational(attempt);
         var codecOpsd = SongClipDenoCodecOpsd.IsSelected(attempt);
-        if (turbo) Log(situational ? "SongClip.DenoSituationalActive"
+        var ultra = attempt.Settings.Deno?.UltraProfile;
+        if (ultra is not null) Log(SongClipUltra.NameKey(ultra));
+        else if (turbo) Log(situational ? "SongClip.DenoSituationalActive"
             : attempt.DenoRevision == 0 ? "SongClip.DenoTurboLegacyActive" : "SongClip.DenoTurboActive");
         var quality = SongClipModes.IsDeno(attempt) ? SongClipDeno.Output(attempt.Settings).Quality : DenoQuality.None;
         var kandinsky = await KandinskyVsr.ForDenoAsync(quality, attempt.ModelsRoot, Log, token);
         var deno = SongClipModes.IsDeno(attempt)
-            ? await SongClipDenoComponents.PrepareAsync(attempt.ModelsRoot, attempt.Connections, token, Log, accelerated, attempt.MaintenanceComfy) : null;
+            ? await SongClipDenoComponents.PrepareAsync(attempt.ModelsRoot, attempt.Connections, token, Log, accelerated, attempt.MaintenanceComfy, ultra) : null;
         var environment = deno?.Montage
             ?? await H3MontageComponents.PrepareAsync(attempt.ModelsRoot, attempt.Connections, token, Log, maintenanceComfy: attempt.MaintenanceComfy);
         await RuntimeFileAudit.VerifyAsync(deno is null ? "SongClip.H3Montage.Adapter" : "SongClip.Deno.Adapter", Path.Combine(AppContext.BaseDirectory, "Tools"),
             ApplicationBuildVersion.Value, [.. H3MontageBinding.AdapterFiles(deno is not null, accelerated, turbo, codecOpsd, situational),
-                .. H3MontageBinding.QualityAdapters(quality)], token);
+                .. H3MontageBinding.QualityAdapters(quality), .. H3MontageBinding.UltraAdapters(attempt)], token);
         if (codecOpsd && !situational)
             await SongClipDenoCodecOpsd.VerifyAsync(attempt, token, Log);
-        var payload = Request(attempt, store, job, environment, deno);
+        var payload = Request(attempt, store, job, environment, deno, preserveUltraPin);
         var final = Path.Combine(job, "clip.mp4");
         var plan = await PreparePlanAsync(attempt, store, job, payload, environment.Motion.H3.Python.Python,
             progress, token, measureWarmOverlap, plannerId);
@@ -99,7 +105,8 @@ internal static class H3MontageRunner
         if (situational && codecOpsd && plan.Shots.Any(shot => shot.SceneAcceleration?.Turbo == true && shot.ReferenceIndices.Length >= 3))
             await SongClipDenoCodecOpsd.VerifyAsync(attempt, token, Log);
         var receiptPath = Path.Combine(job, "worker-result.json");
-        var worker = situational ? SongClipDeno.SceneTurboWorker : codecOpsd ? SongClipDenoCodecOpsd.Worker : turbo ? SongClipDeno.TurboWorker
+        var worker = ultra is not null ? SongClipUltra.Worker
+            : situational ? SongClipDeno.SceneTurboWorker : codecOpsd ? SongClipDenoCodecOpsd.Worker : turbo ? SongClipDeno.TurboWorker
             : accelerated ? SongClipDeno.AcceleratedWorker : deno is not null ? SongClipDeno.Worker : null;
         try
         {
@@ -126,6 +133,9 @@ internal static class H3MontageRunner
             var torch = environment.Cards.Single(card => card.ModelArtifactId == SongClipDenoComponents.SolTorchId);
             models = models.Append(new(torch.ModelArtifactId, torch.DisplayName, torch.Revision, "accelerated H3 runtime"));
         }
+        if (ultra is not null)
+            models = models.Concat(SongClipUltraComponents.Extras(attempt.ModelsRoot, ultra).Select(card =>
+                new OutputModelUse(card.ModelArtifactId, card.DisplayName, card.Revision, $"ULTRA LOPATA {ultra} final pass")));
         if (kandinsky is not null) models = models.Append(KandinskyVsr.Model);
         var expectedModels = models.ToArray();
         if (File.Exists(final)) return await H3MusicRunner.CheckResult(final, attempt, store, expectedModels, token);
@@ -163,7 +173,9 @@ internal static class H3MontageRunner
                 : turbo ? "recorded-inference; deno; turbo" : accelerated ? "recorded-inference; deno; acceleration enabled"
                 : deno is null ? "recorded-inference; montage" : "recorded-inference; deno", Models = expectedModels
         };
-        if (turbo)
+        if (ultra is not null)
+            facts = facts with { ModelHistory = SongClipUltra.Provenance(attempt.Settings.Deno!) };
+        else if (turbo)
             facts = facts with { ModelHistory = facts.ModelHistory + (attempt.DenoRevision == 0
                 ? "; turbo schedule 8+2+2 (12 steps)" : "; turbo schedule 8+3 (11 steps, s9 omitted)") };
         facts = facts with { ModelHistory = facts.ModelHistory + SongClipDeno.QualityHistory(quality) };
@@ -199,6 +211,8 @@ internal static class H3MontageRunner
         bool MatchesPrevious()
         {
             if (comparable is null) return false;
+            // ULTRA already selected the exact pin from the verified input binding.
+            if (payload.ContainsKey("ultraProfile")) return JsonNode.DeepEquals(comparable, payload);
             bool Matches(JsonObject candidate) => JsonNode.DeepEquals(comparable, candidate)
                 || allowPreviousDeno && MatchesPreviousDeno(comparable, candidate, turbo);
             if (Matches(payload)) return true;
@@ -362,7 +376,7 @@ internal static class H3MontageRunner
             await VideoRuntime.PrepareAsync(token);
             await SongClipResources.CheckH3AudioAsync(store.Resolve(attempt.ProjectId, attempt.Song), token);
             var deno = await SongClipDenoComponents.PrepareAsync(attempt.ModelsRoot, attempt.Connections,
-                token, message => progress(0, message), SongClipDeno.Accelerated(attempt), attempt.MaintenanceComfy);
+                token, message => progress(0, message), SongClipDeno.Accelerated(attempt), attempt.MaintenanceComfy, attempt.Settings.Deno?.UltraProfile);
             var request = Path.Combine(job, "montage-analysis-request.json");
             SongClipStore.Atomic(request, Request(attempt, store, job, deno.Montage, deno));
             await H3MusicRunner.RunWorkerAsync(deno.Montage.Motion.H3.Python.Python, request, job,
@@ -382,8 +396,9 @@ internal static class H3MontageRunner
     }
 
     internal static JsonObject Request(SongClipAttempt attempt, SongClipStore store, string job, H3MontageEnvironment environment,
-        SongClipDenoEnvironment? deno)
+        SongClipDenoEnvironment? deno, bool preserveUltraPin = false)
     {
+        SongClipUltra.Validate(attempt);
         var h3 = environment.Motion.H3; var settings = attempt.Settings;
         var montage = deno is null ? settings.Montage ?? new() : SongClipDeno.Generation(settings, attempt.DenoRevision);
         var quality = deno is null ? DenoQuality.None : SongClipDeno.Output(settings).Quality;
@@ -437,6 +452,18 @@ internal static class H3MontageRunner
         if (deno is not null)
         {
             var output = SongClipDeno.Output(settings);
+            if (output.UltraProfile is { } profile)
+            {
+                request["ultraProfile"] = profile;
+                request["ultraRevision"] = output.UltraRevision;
+                request["pins"]!["lopata-ultra-profile"] = profile;
+                foreach (var adapter in H3MontageBinding.UltraAdapters(attempt))
+                    request["pins"]!["lopata-" + adapter.Path] = adapter.Sha256;
+                if (preserveUltraPin)
+                    request["pins"]!["lopata-" + SongClipUltra.Worker] = H3MontageBinding.PreLongPathUltraSha;
+                if (profile != "SS12") request["ultraFl2va"] = SongClipUltraComponents.Fl2vaPath(attempt.ModelsRoot);
+                if (profile is "RG91" or "RV91") request["ultraAdapter"] = SongClipUltraComponents.AdapterPath(attempt.ModelsRoot);
+            }
             request["deno"] = JsonSerializer.SerializeToNode(new {
                 width = output.Width, height = output.Height, upscaler = h3.Upscaler,
                 kjNodes = h3.KjNodes, libraries = deno.Attention.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries),

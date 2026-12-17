@@ -37,6 +37,30 @@ public sealed class ExternalAgentVideoOptionsTests
     }
 
     [TestMethod]
+    public void UltraDraftUsesTheSharedSwitchWithoutStartingGeneration()
+    {
+        using var folder = new ProjectFolder();
+        var store = new SongClipStore(folder.Path);
+        var options = Description(ScenarioNavigationCatalog.SongClip).GetProperty("dataSchema").GetProperty("properties");
+        var values = options.GetProperty("deno").GetProperty("properties").GetProperty("ultraProfile").GetProperty("enum");
+        CollectionAssert.AreEqual(SongClipUltra.Profiles, values.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String)
+            .Select(x => x.GetString()).ToArray());
+        var first = Save(ScenarioNavigationCatalog.SongClip,
+            """{"title":"Test","prompt":"Slow dolly","deno":{"ultraProfile":"RV91C","orientation":"portrait"}}""", folder.Path);
+        var project = store.Load(Text(first, "projectId"));
+        Assert.AreEqual(SongClipUltra.Create("RV91C", 2160, 3840), project.Settings.Deno);
+        Assert.IsEmpty(project.PendingAttemptId);
+        SongClipUltraSwitch.Leave(project);
+        Assert.IsNull(project.Settings.Deno!.UltraProfile);
+        Assert.AreEqual("Slow dolly", project.Settings.Prompt);
+        var second = Save(ScenarioNavigationCatalog.SongClip,
+            """{"title":"Test","prompt":"Street","deno":{"ultraProfile":"RG91","resolution":1080,"lipSync":"maximum"}}""", folder.Path);
+        Assert.AreEqual(SongClipUltra.Create("RG91", 1920, 1080, SongClipLipSync.Maximum), store.Load(Text(second, "projectId")).Settings.Deno);
+        Assert.ThrowsExactly<InvalidDataException>(() => Save(ScenarioNavigationCatalog.SongClip,
+            """{"title":"Test","prompt":"Tree","deno":{"ultraProfile":"SS12","turbo":true}}""", folder.Path));
+    }
+
+    [TestMethod]
     public void SongClipKeepsDefaultAndSavesPiH3AndDenoOptions()
     {
         using var folder = new ProjectFolder();

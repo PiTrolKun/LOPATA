@@ -7,6 +7,12 @@ internal enum SongClipLipSync { Gentle, Enhanced, Maximum }
 
 internal sealed record SongClipDenoSettings(int Width = 1920, int Height = 1080)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? UltraProfile { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int UltraRevision { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Accelerate { get; init; }
 
@@ -80,7 +86,7 @@ internal static class SongClipDeno
         // A montage needs a uniform canvas, including scenes that keep their original grid.
         var larger = deno.UsesAcceleration && (!deno.Turbo || deno.SituationalTurbo)
             && (deno.Quality & (DenoQuality.Background | DenoQuality.LightDetail)) != 0;
-        var (w, h) = larger ? (1536, 864) : (1024, 576);
+        var (w, h) = deno.UltraProfile is not null ? (2048, 1152) : larger ? (1536, 864) : (1024, 576);
         return Intermediate(settings).Width == 1080
             ? new() { Width = h, Height = w, Steps = steps }
             : new() { Width = w, Height = h, Steps = steps };

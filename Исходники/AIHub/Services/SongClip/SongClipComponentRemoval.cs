@@ -21,10 +21,16 @@ internal static class SongClipComponentRemoval
             &&Path.GetFullPath(c.InstallDirectory).StartsWith(boundary,StringComparison.OrdinalIgnoreCase)).ToArray();
     }
     private static bool HasArtifacts(SongClipFile f)=>File.Exists(f.Path)||SegmentedModelFileDownloader.GetPartialArtifactPaths(f.Path).Any(File.Exists);
+    // The legacy picker has no ULTRA row. Removing a legacy variant must not remove
+    // the FL2VA or accelerated runtime files shared with an installed ULTRA kit.
+    private static bool HasUltra(string root) =>
+        SongClipVariantCatalog.Files([SongClipUltraComponents.Adapter(root)]).Any(HasArtifacts);
+
     internal static SongClipRemovalPlan Plan(string root,string[] variantIds,ManagedModelLibraryStore? store=null)
     {
         var selected=variantIds.ToHashSet(StringComparer.Ordinal);
         var optional=SongClipDenoComponents.AcceleratedCards(root);
+        var ultra = HasUltra(root);
         var targets=SongClipVariantCatalog.Files(variantIds.SelectMany(id=>SongClipVariantCatalog.Cards(id,root))
             .Concat(selected.Contains(SongClipDeno.Mode)?optional:[]));
         var targetPaths=targets.Select(f=>f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -35,13 +41,15 @@ internal static class SongClipComponentRemoval
             .Select(c=>(Card:c,Files:SongClipVariantCatalog.DescribeFiles([c]).Where(f=>targetPaths.Contains(f.Path)).ToArray()))
             .Where(p=>p.Files.Length>0).ToArray();
         var protectedPaths=SongClipVariantCatalog.DescribeFiles(SongClipVariantCatalog.BaseCards("MiniMax H3",root)
+            .Concat(ultra ? SongClipUltraComponents.Cards(root) : [])
             .Concat(retained.SelectMany(v=>SongClipVariantCatalog.Cards(v.Id,root,denoAccelerated:true)))
             .Concat(retained.SelectMany(v=>SongClipVariantCatalog.Cards(v.Id,root)))
             .Concat(H3MontageComponents.Cards(root, VideoH3RuntimeCatalog.UsesMaintenanceComfy)))
             .Select(f=>f.Path).Concat(foreign.SelectMany(p=>p.Files.Select(f=>f.Path))).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return new(targets.Where(f=>!protectedPaths.Contains(f.Path)&&HasArtifacts(f)).ToArray(),
             targets.Where(f=>protectedPaths.Contains(f.Path)&&File.Exists(f.Path)).ToArray(),
-            ["MiniMax H3 · Video Workshop",..retained.Select(v=>v.Title),..foreign.SelectMany(p=>p.Card.Consumers.Select(c=>c.DisplayName)).Distinct()]);
+            ["MiniMax H3 · Video Workshop",..retained.Select(v=>v.Title),..foreign.SelectMany(p=>p.Card.Consumers.Select(c=>c.DisplayName)).Distinct(),
+                .. (ultra ? new[] { SongClipUltra.Title } : Array.Empty<string>())]);
     }
     // Explicit base deletion is a separate user action. It can remove shared H3 files
     // after the confirmation names affected scenarios; user/system-owned aliases remain protected.
@@ -56,7 +64,8 @@ internal static class SongClipComponentRemoval
         return new(targets.Where(f=>!protectedPaths.Contains(f.Path)&&HasArtifacts(f)).ToArray(),
             targets.Where(f=>protectedPaths.Contains(f.Path)&&File.Exists(f.Path)).ToArray(),
             aliases.Where(p=>p.Files.Any(f=>protectedPaths.Contains(f.Path))).Select(p=>p.Card.DisplayName).Distinct().ToArray()) {
-            Affected=new[]{"Video Workshop (H3)"}.Concat(SongClipVariantCatalog.Variants.Where(v=>(v.Available||v.Retired)
+            Affected=new[]{"Video Workshop (H3)"}.Concat(HasUltra(root) ? [SongClipUltra.Title] : [])
+                .Concat(SongClipVariantCatalog.Variants.Where(v=>(v.Available||v.Retired)
                 &&SongClipVariantCatalog.DescribeFiles(SongClipVariantCatalog.Cards(v.Id,root)).Any(f=>targetPaths.Contains(f.Path)))
                 .Select(v=>v.Title)).Concat(aliases.SelectMany(p=>p.Card.Consumers.Select(c=>c.DisplayName)))
                 .Distinct(StringComparer.Ordinal).ToArray()

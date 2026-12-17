@@ -30,7 +30,7 @@ internal static class SongClipDenoCodecOpsd
     internal static string Revision => RuntimeFileAudit.Revision("local-win-1", Manifest.Value);
 
     internal static bool Eligible(SongClipAttempt attempt) =>
-        SongClipDeno.IsTurbo(attempt) && SongClipReferences.For(attempt).Length > 2;
+        SongClipDeno.IsTurbo(attempt) && attempt.Settings.Deno?.UltraProfile is null && SongClipReferences.For(attempt).Length > 2;
 
     internal static bool IsSelected(SongClipAttempt attempt) => attempt.CodecOpsd && Eligible(attempt);
 

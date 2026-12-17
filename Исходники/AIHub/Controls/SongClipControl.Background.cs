@@ -43,7 +43,12 @@ public sealed partial class SongClipControl
         RefreshScreenwriter();
         var own = OwnOperationState;
         var resume = own is not null && CanResume(own);
-        _model.IsEnabled = !_busy && own is null;
+        var edit = !_busy && own is null;
+        _model.IsEnabled = !IsUltra && edit;
+        _ultraHelp.IsEnabled = !_busy;
+        _ultraRetry.Visibility = IsUltra && !UltraReady && !_busy && SongClipUltraSwitch.Supported(_project.Settings.Deno)
+            ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        _size.IsEnabled = edit && (!IsUltra || SongClipUltraSwitch.Supported(_project.Settings.Deno));
         _denoTurbo.IsEnabled = !_busy && own is null;
         if (_denoQuality is not null) _denoQuality.IsEnabled = _denoTurbo.IsEnabled;
         _denoLipSync.IsEnabled = IsDeno && _denoTurbo.IsEnabled;
@@ -55,14 +60,14 @@ public sealed partial class SongClipControl
         if (_generate is not null)
         {
             _generate.IsEnabled = SongClipVariantCatalog.CanGenerateModel(_project.Model, _project.Settings.Motion.Mode)
-                && _project.Song.Length > 0 && (resume || !_busy && own is null);
+                && _project.Song.Length > 0 && _ultraChecking is null && (resume || edit && (!IsUltra || UltraReady));
             var text = _l(resume ? "SongClip.Resume" : "SongClip.Start");
             if (_generate.Content is System.Windows.Controls.TextBlock label) label.Text = text;
             AutomationProperties.SetName(_generate, text);
         }
         if (_pause is not null)
         {
-            _pause.IsEnabled = !SongClipVariantCatalog.IsRetiredModel(_project.Model, _project.Settings.Motion.Mode) && own is not null && own.Phase != BackgroundOperationPhase.Pausing;
+            _pause.IsEnabled = _ultraChecking is null && !SongClipVariantCatalog.IsRetiredModel(_project.Model, _project.Settings.Motion.Mode) && own is not null && own.Phase != BackgroundOperationPhase.Pausing;
             _pause.Content = resume ? "▶" : "Ⅱ";
             _pause.ToolTip = _l(resume ? "SongClip.Resume" : "SongClip.PauseAction");
             AutomationProperties.SetName(_pause, (string)_pause.ToolTip);

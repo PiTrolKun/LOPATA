@@ -1,0 +1,20 @@
+[
+  {
+    "Id": "song-clip-ultra-regenerate-2k",
+    "Name": "Open H3 Regenerate-2K · r128",
+    "Version": "f81f29e4daed980eaf70ca3c653257911f780d6d",
+    "Author": "DrakenZA / Efficient-Large-Model",
+    "License": "MiniMax H3 Community License / upstream adapter terms",
+    "Source": "https://huggingface.co/DrakenZA/Open-H3-Regenerate-2K-ComfyUI/tree/f81f29e4daed980eaf70ca3c653257911f780d6d",
+    "Checked": "2026-12-17",
+    "Ru": "Экспериментальная конверсия r128 для ComfyUI скачивается отдельно из репозитория DrakenZA. Для базовой модели и дорисовки действуют условия MiniMax H3, включая ограничения по территории, коммерческому использованию и распространению. ЕС, Великобритания, США и Республика Корея исключены из территории лицензии. У исходных адаптеров собственные условия. Для LightX2V заявлена Apache-2.0. Отдельные права на LMS Sharp и распространение конверсии не подтверждены. Проверьте применимые условия до использования. Источник и ссылки на составляющие приведены в https://huggingface.co/Efficient-Large-Model/Open-H3-Regenerate-2K/blob/50c09cf1df5f9262b9279868c1c666bd5fe3476b/README.md",
+    "En": "This experimental r128 conversion for ComfyUI is downloaded separately from DrakenZA. The MiniMax H3 terms apply to the base model and refiner, including territorial, commercial and redistribution restrictions. The EU, UK, USA and Republic of Korea are excluded from the licensed territory. Upstream adapters have separate terms. LightX2V lists Apache-2.0. Separate rights for LMS Sharp and redistribution of the conversion have not been verified. Check applicable terms before use. Upstream sources and terms are linked in https://huggingface.co/Efficient-Large-Model/Open-H3-Regenerate-2K/blob/50c09cf1df5f9262b9279868c1c666bd5fe3476b/README.md",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "",
+    "Texts": [
+      "texts/video-h3-model-LICENSE.txt",
+      "texts/Apache-2.0.txt"
+    ]
+  }
+]

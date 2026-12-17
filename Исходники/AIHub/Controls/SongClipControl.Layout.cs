@@ -15,6 +15,10 @@ public sealed partial class SongClipControl
 {
     private void Build()
     {
+        Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("/AIHub;component/Controls/SongClipUltraResources.xaml", UriKind.Relative)
+        });
         var root = new Grid(); Content = root;
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         root.RowDefinitions.Add(new());
@@ -23,13 +27,16 @@ public sealed partial class SongClipControl
         var title = Label("Title"); title.FontSize = 24; title.FontWeight = FontWeights.SemiBold;
         var heading = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(_screenwriterToggle, Dock.Right); heading.Children.Add(_screenwriterToggle);
-        heading.Children.Add(title); header.Children.Add(heading);
+        heading.Children.Add(title);
+        heading.Children.Add(BuildUltraToggle());
+        header.Children.Add(heading);
         _screenwriterToggle.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
         AutomationProperties.SetAutomationId(_screenwriterToggle, "SongClip.Screenwriter.Toggle");
         _screenwriterToggle.Click += async (_, _) => await ToggleScreenwriterAsync();
         var projects = new DockPanel { LastChildFill = true, Margin = new(2, 0, 2, 6) };
         header.Children.Add(projects); _screenwriterProjects = projects;
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
+        title.SetBinding(WidthProperty, new System.Windows.Data.Binding(nameof(ActualWidth)) { Source = actions });
         projects.Children.Add(actions);
         actions.Children.Add(Button("New", () => { if (_busy || !Checkpoint()) return; _project = FreshProject(); LoadFields(); }, "New"));
         actions.Children.Add(Button("Projects", Manage, "Projects"));
@@ -121,10 +128,13 @@ public sealed partial class SongClipControl
     private FrameworkElement BuildModelSelection()
     {
         var panel = new DockPanel();
-        var download = Button("Components", OpenComponents, "Components");
+        var download = _modelDownload = Button("Components", OpenComponents, "Components");
         download.ToolTip = download.Content; download.Content = "↓"; download.Width = 42;
         AutomationProperties.SetName(download, _l("SongClip.Components"));
         DockPanel.SetDock(download, Dock.Right); panel.Children.Add(download);
+        _ultraRetry = Button("Ultra.Retry", () => _ = PrepareUltraAsync(enter: false), "Ultra.Retry");
+        DockPanel.SetDock(_ultraRetry, Dock.Right);
+        panel.Children.Add(_ultraRetry);
         AutomationProperties.SetAutomationId(_model, "SongClip.Model");
         AutomationProperties.SetName(_model, _l("SongClip.Model"));
         _model.ToolTip = _l("SongClip.BundleSizeHint");

@@ -1,3 +1,19 @@
+## 17.12.2026 — ULTRA LOPATA, компоненты «Песня → клип»
+
+В [настройках Deno](../Исходники/AIHub/Services/SongClip/SongClipDeno.cs) сохраняются код `UltraProfile` и версия параметров `UltraRevision` (1). Без этих полей действует прежняя схема. Общий комплект проверяется при входе в ULTRA. В журнал и сведения о результате попадают фактически использованные модели. Установка тестировщика не зависит от папки исследования.
+
+| Позиция | Код | Дополнительно к ускоренному Deno RTX |
+|---|---|---|
+| Скорость | SS12 | Нет |
+| Баланс | RV91C | FL2VA |
+| Детали | RG91 | FL2VA и Regenerate-2K |
+| Детали+ | RV91 | FL2VA и Regenerate-2K |
+
+- **MiniMax H3 FL2VA INT8 ConvRot** для дорисовки использует существующую [карточку song-clip-geek-models](../Исходники/AIHub/Tools/song-clip-geek-components.json) и [закреплённую ревизию Comfy-Org](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/e5eb578a89295337b8ff433a035929ce0279e0b6). Один файл, 20 970 379 616 байт. Другие модели Geekatplay для ULTRA не требуются.
+- **Open H3 Regenerate-2K r128** для дополнительной дорисовки используется в [экспериментальной конверсии DrakenZA](https://huggingface.co/DrakenZA/Open-H3-Regenerate-2K-ComfyUI/tree/f81f29e4daed980eaf70ca3c653257911f780d6d), файл `minimax_h3_open_regenerate_2k_r128_comfyui_bf16_swiglu_fixed.safetensors`, 1 956 195 288 байт. Ревизия, размер и SHA-256 закреплены в [карточке song-clip-ultra-regenerate-2k](../Исходники/AIHub/Services/SongClip/SongClipUltraComponents.cs) и сверены с метаданными Hugging Face и испытанным файлом. Отдельной ветви Sharp в конверсии нет.
+
+Оба файла загружаются из указанных источников через общую библиотеку, проверку лицензий и аудит. Веса в приложение и установщик не входят. [Лицензия MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/6818f6c32d12b210915e44ad56a4228c2608f160/LICENSE) ограничивает территорию, коммерческое использование и распространение. [Авторы Regenerate-2K](https://huggingface.co/Efficient-Large-Model/Open-H3-Regenerate-2K/blob/50c09cf1df5f9262b9279868c1c666bd5fe3476b/README.md) отдельно указывают условия исходных адаптеров. [LightX2V](https://huggingface.co/lightx2v/Minimax-h3-Turbo/blob/3ec17a324ced54151364f24f8b5fb6bf7e26414f/README.md) заявляет Apache-2.0. Отдельные права для LMS Sharp в [перечне автора](https://huggingface.co/Alissonerdx/Minimax-H3-ComfyUI/blob/5a2770de134c2f006790dddcb9ecaad3d88836f2/LICENSES.md) и на распространение конверсии не подтверждены. [Запись для каталога лицензий](../Исходники/AIHub/Licenses/song-clip-ultra-entries.json) от 17.12.2026.
+
 ## 14.12.2026 — Тренировочные компоненты музыкальной LoRA YuE2 FTW
 
 Тренер использует закреплённые веса YuE2 FTW 4.6B BF16 по CC BY-NC-SA 4.0, MERT и токенизатор для подготовки аудио, CUDA-комплект Python и FFmpeg. Большие компоненты загружаются по требованию через общий каталог и проходят аудит. Совместимый файл LoRA для NAR имеет формат .safetensors. Условия и ревизии сверяются по карточкам компонентов. [Карточки источников и лицензий](../Исходники/AIHub/Licenses/music-ftw-entries.json) · [Проверки и методика](https://huggingface.co/datasets/LOPATA-AI-Hub/low-resource-lora-cpu-study/blob/d73ffe47d22ebfda71c72a9dbbd0301d743bd9ec/windows-ftw/README.md).

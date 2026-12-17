@@ -76,12 +76,16 @@ internal static partial class SongClipDenoComponents
             Consumers = [new() { Id = "song_clip", DisplayName = SongClipDeno.Title, Kind = "scenario" }]
         };
     internal static async Task<SongClipDenoEnvironment> PrepareAsync(string root, int connections,
-        CancellationToken token, Action<string> log, bool accelerated = false, bool maintenanceComfy = false)
+        CancellationToken token, Action<string> log, bool accelerated = false, bool maintenanceComfy = false,
+        string? ultraProfile = null)
     {
         using var audit = ComponentAudit.CaptureOperation();
+        if (ultraProfile is not null && !accelerated) throw new InvalidDataException("SongClip.InvalidSettings");
+        var extras = ultraProfile is null ? [] : SongClipUltraComponents.Extras(root, ultraProfile);
+        await SongClipUltraComponents.VerifyCardsAsync(extras, connections, token);
         var montage = await H3MontageComponents.PrepareAsync(root, connections, token, log, device: "cuda", maintenanceComfy: maintenanceComfy);
         var runtime = await PrepareRuntimeAsync(root, connections, montage.Motion.H3.Python, accelerated, log, token);
-        return new(montage with { Cards = [.. montage.Cards, .. runtime.Cards] },
+        return new(montage with { Cards = [.. montage.Cards, .. runtime.Cards, .. extras] },
             runtime.Vfx, runtime.Attention, runtime.AcceleratedTorch);
     }
 

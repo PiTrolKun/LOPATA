@@ -114,6 +114,10 @@ public sealed partial class SongClipControl
         if (result.Model == "h3_music_context")
             engine += " · " + (result.Mode == SongClipDeno.Mode ? SongClipDeno.Title
                 : _l(SongClipModes.IsMontage(result.Mode) ? "SongClip.MontageMode" : "SongClip.ConnectedMode"));
-        return $"{engine} · {result.Seconds:F1} s · {result.CreatedUtc.ToLocalTime():g}";
+        if (result.UltraProfile is { } profile)
+            engine = SongClipUltra.Label(profile, result.OutputResolution, _l);
+        var elapsed = result.GenerationSeconds is double seconds && seconds >= 0 && seconds < TimeSpan.MaxValue.TotalSeconds
+            ? " · " + string.Format(_l("SongClip.Ultra.Elapsed"), (long)seconds / 60, (int)(seconds % 60)) : "";
+        return $"{engine}{elapsed} · {result.Seconds:F1} s · {result.CreatedUtc.ToLocalTime():g}";
     }
 }

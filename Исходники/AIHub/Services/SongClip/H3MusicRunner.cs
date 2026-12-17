@@ -202,7 +202,11 @@ internal static class H3MusicRunner
             await RunWorkerOnceAsync(python, request, job, progress, token, montage, analyze, verify, worker, action,
                 launchArguments, preview, preferOffload: false);
         }
-        catch (WorkerFailure failure) when (render && failure.CanRetry)
+        catch (WorkerFailure failure) when (render && worker == SongClipUltra.Worker && failure.CudaOutOfMemory)
+        {
+            throw new IOException("SongClip.CudaOutOfMemoryError", failure);
+        }
+        catch (WorkerFailure failure) when (render && worker != SongClipUltra.Worker && failure.CanRetry)
         {
             token.ThrowIfCancellationRequested();
             progress(0, "SongClip.RenderRetrying");
@@ -339,9 +343,11 @@ internal static class H3MusicRunner
                     await ApplicationInspector.WorkerFailedAsync(process, error, token, confirmed: Lopata.Inspector.InspectorOutcome.SaveFailure);
                     throw error;
                 }
-                if (workerError is "SongClip.DenoGpuRequired" or "SongClip.DenoAccelerateUnavailable") throw new IOException(workerError);
+                if (workerError is "SongClip.DenoGpuRequired" or "SongClip.DenoAccelerateUnavailable" or "SongClip.Ultra.SageRequired")
+                    throw new IOException(workerError);
                 var detail = $"{label} (0x{process.ExitCode:X8}) {failureType} {workerError ?? diagnostics.ToString()}".TrimEnd();
-                if (failureType is null && process.ExitCode == VideoGenerationWorkerCrashException.AccessViolation && VideoGenerationWorkerCrashException.UsesDurableRetry)
+                if (worker != SongClipUltra.Worker && failureType is null
+                    && process.ExitCode == VideoGenerationWorkerCrashException.AccessViolation && VideoGenerationWorkerCrashException.UsesDurableRetry)
                     throw new VideoGenerationWorkerCrashException(detail);
                 throw new WorkerFailure(process.ExitCode, failureType, started, workerError, detail);
             }
@@ -388,6 +394,9 @@ internal static class H3MusicRunner
         }
         var seconds = H3MusicResultValidation.Validate(output.RootElement, source.RootElement, settings, attempt.Id, expected);
         return new(attempt.Id, "attempts/" + attempt.Id + "/clip.mp4", ModelId, seconds, DateTimeOffset.UtcNow) {
-            Mode = SongClipModes.Normalize(attempt.Settings.Motion.Mode) };
+            Mode = SongClipModes.Normalize(attempt.Settings.Motion.Mode),
+            UltraProfile = settings.Deno?.UltraProfile,
+            OutputResolution = Math.Min(settings.Width, settings.Height),
+            GenerationSeconds = H3MusicResultValidation.Provenance(output.RootElement)?.GenerationSeconds };
     }
 }

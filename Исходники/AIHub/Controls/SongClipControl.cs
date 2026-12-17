@@ -75,14 +75,24 @@ public sealed partial class SongClipControl:UserControl
         _h3Mode.SelectionChanged+=(_,_)=>ChangeClipMode();
         _results.SelectionChanged+=(_,_)=>{ShowResult();RefreshExportAction();};
         IsVisibleChanged+=(_,_)=>{if(!IsVisible){CloseGenerationSettings();ReleaseWorkspacePreview();}};
+        IsVisibleChanged += (_, _) => { if (IsVisible) Dispatcher.BeginInvoke(CheckVisibleUltra); };
         Unloaded+=(_,_)=>{ReleaseWorkspacePreview();Checkpoint();_ = RetireHiddenScreenwriterAsync();LiterarySpellChecking.ReleaseTree(_promptInput);LiterarySpellChecking.ReleaseTree(_referenceMeaningPanel);};
     }
     public void Configure(Func<string,string> l,string root,int connections){
+        var storageChanged = !string.Equals(root,_root,StringComparison.OrdinalIgnoreCase);
         _l=l;_root=root;_connections=connections;
         if(!_backgroundAttached&&ApplicationBackgroundOperations.Current is {} controller){controller.Changed+=()=>Dispatcher.BeginInvoke(RefreshActions);_backgroundAttached=true;}
         RecoverInvalidWaitingAttempt();
+        if(storageChanged && IsUltra) QueueUltraCheck();
     }
-    public void OpenProject(string id){if(_busy||!Checkpoint())return;_project=_store.Load(id);LoadFields();RecoverInvalidWaitingAttempt();}
+    public void OpenProject(string id)
+    {
+        if (_busy || !Checkpoint()) return;
+        _project = _store.Load(id);
+        LoadFields();
+        RecoverInvalidWaitingAttempt();
+        QueueUltraCheck();
+    }
     public bool Checkpoint()
     {
         if(_loading||_generationAttempt is not null)return true;
@@ -93,7 +103,13 @@ public sealed partial class SongClipControl:UserControl
         _project.Name=_name.Text;_project.Lyrics=_lyrics.Text;_project.Timings=_timings.Text;_project.Settings.Prompt=_prompt.Text;
         if(_size.SelectedItem is FrameSize size)
         {
-            if(IsDeno) _project.Settings.Deno = new(size.Width, size.Height)
+            if (IsUltra)
+            {
+                var deno = _project.Settings.Deno!;
+                if (SongClipUltraSwitch.Supported(deno))
+                    _project.UltraSettings = _project.Settings.Deno = deno with { Width = size.Width, Height = size.Height };
+            }
+            else if(IsDeno) _project.Settings.Deno = new(size.Width, size.Height)
                 { Accelerate = _denoManualAcceleration, Turbo = _denoTurbo.IsChecked == true,
                   SituationalTurbo = _denoTurbo.IsChecked == true && _denoSituationalTurbo,
                   Quality = _project.Settings.Deno?.Quality ?? DenoQuality.None,
@@ -177,7 +193,8 @@ public sealed partial class SongClipControl:UserControl
         if(_busy||!Checkpoint())return;
         try{var list=new ListBox();foreach(var p in _store.List())list.Items.Add(new ListBoxItem{Content=(p.Pinned?"★ ":"")+(p.Name.Length==0?_l("SongClip.Draft"):p.Name)+" · "+p.UpdatedUtc.ToLocalTime().ToString("g"),Tag=p.Id});
             var w=new Window{Owner=Window.GetWindow(this)};MusicWishUi.PrepareWindow(w,_l("SongClip.Projects"),"SongClip.Projects.Window",650);w.Height=450;
-            var panel=new DockPanel{Margin=new(15)};var open=Button("Open",()=>{if(list.SelectedItem is ListBoxItem i){_project=_store.Load((string)i.Tag);w.DialogResult=true;LoadFields();RecoverInvalidWaitingAttempt();}});DockPanel.SetDock(open,Dock.Bottom);panel.Children.Add(open);panel.Children.Add(list);w.Content=panel;w.ShowDialog();
+            var panel=new DockPanel{Margin=new(15)};var open=Button("Open",()=>{if(list.SelectedItem is ListBoxItem){w.DialogResult=true;}});DockPanel.SetDock(open,Dock.Bottom);panel.Children.Add(open);panel.Children.Add(list);w.Content=panel;
+            if (w.ShowDialog() == true && list.SelectedItem is ListBoxItem selected) OpenProject((string)selected.Tag);
         }catch(Exception error){_status.Text=error.Message;}
     }
     private async Task StartAsync(SongClipAttempt? restoredAttempt=null,BackgroundOperationState? restored=null,CancellationToken token=default)
@@ -201,11 +218,7 @@ public sealed partial class SongClipControl:UserControl
         if (restoredAttempt is null && !ResolveStartReferences()) return;
         var attempt=SelectStartAttempt(restoredAttempt);
         if(!TryValidateStartAttempt(attempt))return;
-        if (!SongClipAutomaticPreparation.PrepareIfNeeded(attempt, variant =>
-            new SongClipDownloadWindow(Window.GetWindow(this), _l, attempt.ModelsRoot, attempt.Connections,
-                variant.Model, variant.Mode, autoDownload: !attempt.ManagedCodecOpsd || SongClipDeno.IsSituational(attempt),
-                requestedCards: attempt.ManagedCodecOpsd ? SongClipAutomaticPreparation.CardsFor(attempt, variant) : null,
-                denoAccelerated: SongClipDeno.Accelerated(attempt)).ShowDialog() == true)) return;
+        if (!PrepareClipComponents(attempt)) return;
         _cancel=CancellationTokenSource.CreateLinkedTokenSource(token);_busy=true;_stopRequested=false;_deviceSummary="";SetInputs(false);RefreshActions();_started=DateTimeOffset.UtcNow;_fraction=0;_clock.Start();_progressTimer.Start();
         var preview = BeginLivePreview(SongClipModes.IsDeno(attempt));
         try{
@@ -273,6 +286,8 @@ public sealed partial class SongClipControl:UserControl
     }
     public async Task ResumeAsync(BackgroundOperationState state,CancellationToken token)
     {
+        // A tray resume must never replace a draft in the middle of component verification.
+        if (_ultraChecking is { } check) await check.Task.WaitAsync(token);
         var attempt=state.Input.Deserialize<SongClipAttempt>()??throw new InvalidDataException("Missing song-clip checkpoint.");
         if (SongClipVariantCatalog.IsRetired(attempt)) throw new InvalidOperationException(_l(SongClipVariantCatalog.RetiredMessageKey));
         _project=_store.Load(attempt.ProjectId);LoadFields();if(RecoverInvalidWaitingAttempt())return;await StartAsync(attempt,state,token);
@@ -284,6 +299,7 @@ public sealed partial class SongClipControl:UserControl
             _motionSize, _motionSteps, _h3Mode, _montageClipSeconds, _geekSize, _geekSteps, _geekCardSteps,
             _geekSeconds, _geekStrength, _infiniteSize, _infiniteSteps, _infiniteAudioCfg, _infiniteVramReserve })
             control.IsEnabled = enabled;
+        _model.IsEnabled = enabled && !IsUltra;
         var canRead = enabled || _generationAttempt is not null;
         _lyrics.IsEnabled = _timings.IsEnabled = canRead;
         _lyrics.IsReadOnly = _timings.IsReadOnly = !enabled;

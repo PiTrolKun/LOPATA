@@ -160,6 +160,9 @@
     <EmbeddedResource Include="Tools\song_clip_deno_finish.py" LogicalName="AIHub.SongClip.DenoFinishWorker" />
     <EmbeddedResource Include="Tools\song_clip_deno_sol.py" LogicalName="AIHub.SongClip.DenoSolWorker" />
     <EmbeddedResource Include="Tools\song_clip_deno_turbo.py" LogicalName="AIHub.SongClip.DenoTurboWorker" />
+    <EmbeddedResource Include="Tools\song_clip_deno_ultra.py" LogicalName="AIHub.SongClip.UltraWorker" />
+    <EmbeddedResource Include="Tools\song_clip_deno_ultra_fl.py" LogicalName="AIHub.SongClip.UltraFl" />
+    <EmbeddedResource Include="Tools\song_clip_deno_ultra_mask.py" LogicalName="AIHub.SongClip.UltraMask" />
     <EmbeddedResource Include="Tools\song_clip_deno_scene_turbo.py" LogicalName="AIHub.SongClip.DenoSceneTurboWorker" />
     <EmbeddedResource Include="Tools\song_clip_deno_codecopsd.py" LogicalName="AIHub.SongClip.DenoCodecOpsdWorker" />
     <EmbeddedResource Include="Tools\song_clip_codecopsd_manifest.json" LogicalName="AIHub.SongClip.CodecOpsdManifest" />

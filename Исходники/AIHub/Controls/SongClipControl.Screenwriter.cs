@@ -30,6 +30,7 @@ public sealed partial class SongClipControl
         AutomationProperties.SetName(_screenwriterToggle, ScreenwriterText("Title"));
         _screenwriterToggle.Visibility = IsDeno && _screenwriter is null ? Visibility.Visible : Visibility.Collapsed;
         _screenwriterToggle.IsEnabled = !_busy && !_openingScreenwriter && OwnOperationState is null && ScriptOperation is null;
+        _ultraSlider.IsEnabled = _ultraToggle.IsEnabled = _screenwriterToggle.IsEnabled;
         _screenwriterToggle.IsChecked = _project.ScreenwriterModel is not null;
         _screenwriter?.RefreshOperation();
     }
@@ -38,6 +39,7 @@ public sealed partial class SongClipControl
     {
         if (_busy || _openingScreenwriter || !IsDeno) { RefreshScreenwriter(); return; }
         _openingScreenwriter = true;
+        _ultraSlider.IsEnabled = _ultraToggle.IsEnabled = false;
         try
         {
             if (_screenwriterToggle.IsChecked != true)
@@ -74,6 +76,7 @@ public sealed partial class SongClipControl
 
     private async Task StartFromWorkspaceAsync()
     {
+        if (IsUltra && OwnOperationState is null && !UltraReady) return;
         if (!IsDeno || _project.ScreenwriterModel is null || OwnOperationState is not null)
         {
             await StartAsync();
@@ -81,6 +84,7 @@ public sealed partial class SongClipControl
         }
         if (_busy || _openingScreenwriter || !Checkpoint() || _project.Song.Length == 0) return;
         _openingScreenwriter = true;
+        _ultraSlider.IsEnabled = _ultraToggle.IsEnabled = false;
         try
         {
             if (ScriptOperation is { } pending && ApplicationBackgroundOperations.Current is { } controller)
@@ -96,11 +100,7 @@ public sealed partial class SongClipControl
             if (!ResolveStartReferences()) return;
             var attempt = SelectStartAttempt(fresh: true);
             if (!TryValidateStartAttempt(attempt)) return;
-            if (!SongClipAutomaticPreparation.PrepareIfNeeded(attempt, variant =>
-                new SongClipDownloadWindow(Window.GetWindow(this), _l, attempt.ModelsRoot, attempt.Connections,
-                    variant.Model, variant.Mode, autoDownload: !attempt.ManagedCodecOpsd || SongClipDeno.IsSituational(attempt),
-                    requestedCards: attempt.ManagedCodecOpsd ? SongClipAutomaticPreparation.CardsFor(attempt, variant) : null,
-                    denoAccelerated: SongClipDeno.Accelerated(attempt)).ShowDialog() == true)) return;
+            if (!PrepareClipComponents(attempt)) return;
             attempt = await ConfirmStartTimingAsync(attempt, _store.Resolve(attempt.ProjectId, attempt.Song), ApplicationBackgroundOperations.ExitToken);
             _store.Save(_project);
             SongClipScreenwriterUi.Notice(Window.GetWindow(this), ScreenwriterText("Title"), ScreenwriterText("Notice"),
@@ -113,6 +113,7 @@ public sealed partial class SongClipControl
 
     internal async Task ResumeScreenwriterAsync(BackgroundOperationState state, CancellationToken token)
     {
+        if (_ultraChecking is { } check) await check.Task.WaitAsync(token);
         var job = state.Input.Deserialize<SongClipScriptJob>() ?? throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
         if (!SongClipModes.IsDeno(job.Attempt)) throw new InvalidDataException("SongClip.InvalidSettings");
         if (_screenwriter is not null && _project.Id != job.Attempt.ProjectId)

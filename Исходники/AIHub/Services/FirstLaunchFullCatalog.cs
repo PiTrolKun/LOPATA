@@ -118,6 +118,7 @@ internal static class FirstLaunchFullCatalog
                 .SelectMany(variant => SongClipVariantCatalog.Cards(variant.Id, root, denoAccelerated: true, maintenanceComfy: true)),
             .. SongClipDenoComponents.Cards(root),
             SongClipDenoCodecOpsd.Card(root),
+            SongClipUltraComponents.Adapter(root),
             .. UpscaleComponents.Cards(root, upscale)
         ];
     }

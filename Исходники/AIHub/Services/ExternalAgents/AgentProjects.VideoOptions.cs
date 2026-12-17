@@ -49,7 +49,9 @@ internal static partial class AgentProjects
 
     private class DenoProjectOptions
     {
-        public int Resolution { get; init; } = 1080;
+        private int? _resolution;
+        protected bool HasResolution => _resolution.HasValue;
+        public int Resolution { get => _resolution ?? 1080; init => _resolution = value; }
         public string Orientation { get; init; } = "landscape";
         public bool Accelerate { get; init; }
         public bool Turbo { get; init; }
@@ -73,6 +75,7 @@ internal static partial class AgentProjects
 
     private sealed class SongClipDenoProjectOptions : DenoProjectOptions
     {
+        public string? UltraProfile { get; init; }
         public bool SituationalTurbo { get; init; }
         public string? LipSync { get; init; }
         public bool LightDetail { get; init; }
@@ -89,7 +92,16 @@ internal static partial class AgentProjects
                 "maximum" => SongClipLipSync.Maximum,
                 _ => throw new InvalidDataException("deno.lipSync must be gentle, enhanced or maximum.")
             };
-            return ResolveQuality(LightDetail) with { SituationalTurbo = SituationalTurbo, LipSync = lipSync };
+            var selected = ResolveQuality(LightDetail);
+            if (UltraProfile is { } profile)
+            {
+                if (!SongClipUltra.IsValid(profile) || Accelerate || Turbo || SituationalTurbo || selected.Quality != DenoQuality.None)
+                    throw new InvalidDataException("Choose a supported ultraProfile without legacy acceleration, turbo or additional quality options.");
+                var vertical = Orientation == "portrait";
+                return SongClipUltra.Create(profile, HasResolution ? selected.Width : vertical ? 2160 : 3840,
+                    HasResolution ? selected.Height : vertical ? 3840 : 2160, lipSync);
+            }
+            return selected with { SituationalTurbo = SituationalTurbo, LipSync = lipSync };
         }
     }
 
@@ -104,6 +116,9 @@ internal static partial class AgentProjects
                 Numbers(properties["piH3Steps"]!, PiH3Components.StepOptions, allowNull: true);
                 properties["piH3Steps"]!["description"] = "Applies only to the pi-h3-dwd variant.";
                 DescribeDeno(properties["deno"]!, "Applies only to the deno variant.");
+                var ultra = properties["deno"]!["properties"]!["ultraProfile"]!;
+                Choices(ultra, SongClipUltra.Profiles, allowNull: true);
+                ultra["description"] = "ULTRA LOPATA. SS12 Speed, RV91C Balance (recommended), RG91 Detail, RV91 Detail+. Omit for legacy Deno. ULTRA defaults to 2160, accepts 1080 and lipSync. Omit acceleration, turbo and extra quality options. LOPATA checks the shared components on opening. Saving does not download, measure or render.";
                 properties["deno"]!["properties"]!["situationalTurbo"]!["description"] =
                     "With turbo enabled, chooses turbo for calm scenes and uses ordinary acceleration for fast motion or articulation. Defaults to false, which uses turbo for every scene.";
                 var lipSync = properties["deno"]!["properties"]!["lipSync"]!;

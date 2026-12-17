@@ -30,6 +30,12 @@ internal sealed class SongClipProject
     public string Model { get; set; } = "glitchframe";
     public string PendingAttemptId { get; set; } = "";
     public SongClipSettings Settings { get; set; } = new();
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LegacyModel { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SongClipSettings? LegacySettings { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SongClipDenoSettings? UltraSettings { get; set; }
     public List<SongClipResult> Results { get; set; } = [];
 
     internal static SongClipProject CreateDraft() => new()
@@ -108,6 +114,12 @@ internal sealed record SongClipResult(string Id, string File, string Model, doub
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Mode { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? UltraProfile { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? OutputResolution { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? GenerationSeconds { get; init; }
 }
 internal sealed record SongClipAttempt(string Id, string ProjectId, string Song, string Reference, string Name,
     string Lyrics, string Timings, SongClipSettings Settings, string ModelsRoot, int Connections)
@@ -204,6 +216,7 @@ internal sealed partial class SongClipStore(string? directory = null, string fam
             .OrderByDescending(p => p.Pinned).ThenByDescending(p => p.UpdatedUtc).ToArray();
     }
     private static bool HasDraftContent(SongClipProject project) => project.Pinned || project.IntroEnabled || project.Results.Count > 0
+        || project.UltraSettings is not null
         || project.References is { Length: > 0 }
         || new[] { project.Name, project.Song, project.Reference, project.Lyrics, project.Timings, project.PendingAttemptId }
             .Any(value => !string.IsNullOrWhiteSpace(value))

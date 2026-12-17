@@ -20,15 +20,23 @@ internal static class H3MusicResultValidation
         var seconds = Duration(input, source);
         if (Math.Abs(Duration(video, output) - seconds) > .1 || Math.Abs(Duration(audio, output) - seconds) > .1)
             throw new InvalidDataException("H3 music video does not cover the complete source song.");
+        var facts = Provenance(output);
         var tags = output.GetProperty("format").GetProperty("tags");
         string? Tag(string name) => tags.EnumerateObject().FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
             .Value is { ValueKind: JsonValueKind.String } tag ? tag.GetString() : null;
-        var facts = Tag("LOPATA_VIDEO") is { } value ? JsonSerializer.Deserialize<OutputProvenance>(value) : null;
         if (facts is null || facts.Program != "LOPATA" || facts.Scenario != scenario
+            || settings.Deno?.UltraProfile is not null && facts.ModelHistory != SongClipUltra.Provenance(settings.Deno)
             || facts.GenerationSeconds is not >= 0 || Tag("LOPATA_OPERATION") != operationId
             || expected.Any(e => !facts.Models.Any(m => m.Id == e.Id && m.Revision == e.Revision && m.Role == e.Role)))
             throw new InvalidDataException("Missing H3 music video provenance.");
         _ = facts.Json(); return Duration(video, output);
+    }
+
+    internal static OutputProvenance? Provenance(JsonElement output)
+    {
+        var tag = output.GetProperty("format").GetProperty("tags").EnumerateObject()
+            .FirstOrDefault(t => t.Name.Equals("LOPATA_VIDEO", StringComparison.OrdinalIgnoreCase)).Value;
+        return tag.ValueKind == JsonValueKind.String ? JsonSerializer.Deserialize<OutputProvenance>(tag.GetString()!) : null;
     }
 
     private static double Duration(JsonElement stream, JsonElement document)

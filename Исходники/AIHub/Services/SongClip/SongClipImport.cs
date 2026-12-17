@@ -18,6 +18,9 @@ internal static class SongClipImport
             {
                 next.Model = current.Model;
                 next.Settings = current.Settings with { Prompt = new SongClipSettings().Prompt };
+                next.LegacyModel = current.LegacyModel;
+                next.LegacySettings = current.LegacySettings is { } legacy ? legacy with { Prompt = next.Settings.Prompt } : null;
+                next.UltraSettings = current.UltraSettings;
             }
         }
         var owned=await store.ImportAsync(next.Id,source,token);

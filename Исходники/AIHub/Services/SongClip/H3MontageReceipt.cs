@@ -11,6 +11,9 @@ internal static class H3MontageReceipt
         SongClipStore store, SongClipMontagePlan plan, CancellationToken token)
     {
         string Text(string key) => receipt.GetProperty(key).GetString() ?? "";
+        if (attempt.Settings.Deno?.UltraProfile is { } profile
+            && (Text("ultraProfile") != profile || receipt.GetProperty("ultraRevision").GetInt32() != SongClipUltra.Revision))
+            throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
         var adapter = Text("actualAdapterSha256");
         var currentAdapter = H3MontageBinding.AdapterFiles().Single(file => file.Path == "song_clip_montage.py").Sha256.ToLowerInvariant();
         var legacyAdapter = adapter == H3MontageBinding.PriorWorkerSha.ToLowerInvariant()

@@ -87,12 +87,21 @@ public sealed partial class SongClipControl
 
         var settings = attempt.Settings;
         var variant = SongClipVariantCatalog.Current(attempt.Model, settings.Motion.Mode);
-        Add("SongClip.Model", $"{variant.Family} → {variant.Title}");
+        Add("SongClip.Model", settings.Deno?.UltraProfile is { } profile
+            ? $"{SongClipUltra.Title} · {_l(SongClipUltra.NameKey(profile))} ({profile})"
+            : $"{variant.Family} → {variant.Title}");
         if (!SongClipModes.IsDeno(attempt)) return string.Join(Environment.NewLine, lines);
 
         var output = SongClipDeno.Output(settings);
         Add("SongClip.Size", $"{output.Width} × {output.Height}");
         Add("SongClip.Screenwriter.Title", State(attempt.ApprovedScript is not null));
+        if (output.UltraProfile is { } ultra)
+        {
+            Add("SongClip.LipSyncToggle", _l("SongClip.LipSync." + SongClipDeno.LipSyncId(output.LipSync ?? SongClipLipSync.Gentle)));
+            lines.Add(_l(SongClipUltra.NameKey(ultra) + ".Help"));
+            lines.Add(_l("SongClip.Ultra.Finish"));
+            return string.Join(Environment.NewLine, lines);
+        }
         var situational = SongClipDeno.IsSituational(attempt);
         Add("SongClip.DenoAccelerate", State(SongClipDeno.Accelerated(attempt)));
         Add("SongClip.DenoTurbo", SongClipDeno.IsTurbo(attempt)

@@ -70,6 +70,8 @@ internal sealed class SongClipScriptVersion
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
     public required string Model { get; init; }
     public SongClipMontagePlan? BasePlan { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SongClipSettings? PlanningSettings { get; set; }
     public List<SongClipSceneHistory> Scenes { get; init; } = [];
     public bool Complete { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -113,6 +115,8 @@ internal sealed class SongClipScreenwriterState
 {
     public required SongClipMontageAnalysis Analysis { get; init; }
     public required string SourceBinding { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SongClipSettings? BindingSettings { get; set; }
     public List<SongClipScriptVersion> Versions { get; init; } = [];
     public int Selection { get; set; }
     internal SongClipScriptVersion? Selected => Versions.ElementAtOrDefault(Selection);
@@ -145,18 +149,49 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
     private string StateFile => Path.Combine(Root, "script.json");
 
     internal SongClipScreenwriterState? State { get; private set; }
+    private string? _renderSourceBinding;
 
     internal static Task<string> SourceBindingAsync(SongClipAttempt input, SongClipStore store,
         SongClipMontageAnalysis analysis, CancellationToken token) =>
         SongClipMontagePlanning.PrepareAsync(input with { Settings = input.Settings with { Seed = 0 } },
             store, analysis, token, Kind);
 
+    // Keep the draft and Markdown identity stable across renderer changes. The current
+    // prompt, frame rate, song, lyric timing, references and analysis must still match.
+    private SongClipSettings PlanningInput(SongClipSettings saved) =>
+        saved with { Seed = 0, Prompt = attempt.Settings.Prompt, Fps = attempt.Settings.Fps };
+
+    private async Task<SongClipSettings?> MatchDraftAsync(SongClipScreenwriterState stored,
+        string renderBinding, CancellationToken token)
+    {
+        if (stored.SourceBinding == renderBinding) return PlanningInput(attempt.Settings);
+        var saved = stored.BindingSettings;
+        if (saved is null && attempt.Settings.Deno?.UltraProfile is not null
+            && File.Exists(Path.Combine(store.Folder(attempt.ProjectId), "project.json")))
+            saved = store.Load(attempt.ProjectId).LegacySettings;
+        if (saved?.Motion.Mode != SongClipDeno.Mode || !SongClipModes.IsDeno(attempt)) return null;
+
+        async Task<bool> Matches(SongClipSettings settings) => stored.SourceBinding ==
+            await SourceBindingAsync(attempt with { Settings = settings }, store, stored.Analysis, token);
+        var original = PlanningInput(saved);
+        if (await Matches(original)) return original;
+        // SelectStartAttempt supplies Gentle for new work without rewriting the legacy draft.
+        if (stored.BindingSettings is null && original.Deno?.LipSync is null)
+        {
+            original.Deno = (original.Deno ?? new()) with { LipSync = SongClipLipSync.Gentle };
+            if (await Matches(original)) return original;
+        }
+        return null;
+    }
+
     internal async Task TryLoadAsync(CancellationToken token)
     {
         if (State is not null || !File.Exists(StateFile)) return;
         var stored = JsonSerializer.Deserialize<SongClipScreenwriterState>(await File.ReadAllTextAsync(StateFile, token))
             ?? throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
-        if (stored.SourceBinding != await SourceBindingAsync(attempt, store, stored.Analysis, token)) return;
+        var renderBinding = await SourceBindingAsync(attempt, store, stored.Analysis, token);
+        var original = await MatchDraftAsync(stored, renderBinding, token);
+        if (original is null) return;
         foreach (var version in stored.Versions)
         {
             if (version.MergedLayout is { } layout)
@@ -165,6 +200,14 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
             if (timing.Previous is not { Length: > 0 }) throw InvalidTiming();
             ValidateTiming(stored.Analysis, version, timing.Current);
         }
+        if (stored.BindingSettings is null)
+        {
+            // Migrate once, only after validating the old binding and edited scene boundaries.
+            stored.BindingSettings = original;
+            token.ThrowIfCancellationRequested();
+            SongClipStore.Atomic(StateFile, stored);
+        }
+        _renderSourceBinding = renderBinding;
         State = stored;
     }
 
@@ -175,7 +218,11 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         Directory.CreateDirectory(Root);
         var job = Path.Combine(Root, Guid.NewGuid().ToString("N"));
         var analysis = await H3MontageRunner.AnalyzeForScreenwriterAsync(attempt, store, job, report, token);
-        State = new() { Analysis = analysis, SourceBinding = await SourceBindingAsync(attempt, store, analysis, token) };
+        State = new()
+        {
+            Analysis = analysis, SourceBinding = await SourceBindingAsync(attempt, store, analysis, token),
+            BindingSettings = PlanningInput(attempt.Settings)
+        };
         Save();
     }
 
@@ -211,7 +258,15 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         var state = State ?? throw new InvalidOperationException();
         var job = RuntimeFileAudit.Contained(Root, Guid.ParseExact(version.Id, "N").ToString("N"));
         Directory.CreateDirectory(job);
-        var input = attempt with { Settings = attempt.Settings with { Seed = 0 } };
+        // A new version sees today's frame format. A partial version must replay the
+        // exact planning input whose hash is stored in its completed batches.
+        if (version.PlanningSettings is null && version.BasePlan is null
+            && !Directory.EnumerateFileSystemEntries(job).Any() && PlanningInput(attempt.Settings) != state.BindingSettings)
+        {
+            version.PlanningSettings = PlanningInput(attempt.Settings);
+            Save();
+        }
+        var input = attempt with { Settings = PlanningInput(version.PlanningSettings ?? state.BindingSettings ?? attempt.Settings) };
         var binding = SongClipMontageProtocol.Hash(new { state.SourceBinding, version.Model });
         await SongClipMontagePlanning.EnsureCoreAsync(input, job, state.Analysis, binding,
             (system, body, schema, ct) => model.GenerateAsync(system, body, schema, SongClipPlannerRecovery.Reserve(body), ct, version.Reasoning),
@@ -304,7 +359,7 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
             plan = plan with { Shots = plan.Shots.Select((shot, index) => shot with
                 { SceneAcceleration = SongClipSceneTurbo.Choose(shot, version.Scenes[index].TurboOverride) }).ToArray() };
         var models = version.Scenes.SelectMany(scene => scene.Current.EnglishModels).Distinct().ToArray();
-        return attempt with { ApprovedScript = new(analysis, plan, state.SourceBinding, models)
+        return attempt with { ApprovedScript = new(analysis, plan, _renderSourceBinding ?? state.SourceBinding, models)
             { EnglishPrompts = true, OriginalSlots = version.HasAdjustedLayout ? state.Analysis.Slots : null } };
     }
 }

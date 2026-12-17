@@ -149,6 +149,11 @@ internal static partial class AgentProjects
             if (Variant == SongClipDeno.Mode) settings.Deno = (Deno ?? new()).Resolve();
             var project = new SongClipProject { ExternalAgentProject = true, Name = Title, Lyrics = Lyrics, Timings = Timings,
                 Model = variant.Model, Settings = settings, ScreenwriterModel = ScreenwriterModel, IntroEnabled = IntroEnabled };
+            if (settings.Deno is { UltraProfile: not null } ultra)
+            {
+                project.Settings = settings with { Deno = new() };
+                SongClipUltraSwitch.Enter(project, ultra);
+            }
             var store = new SongClipStore(DestinationDirectory);
             foreach (var character in Characters)
             {

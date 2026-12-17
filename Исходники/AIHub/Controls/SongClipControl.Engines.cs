@@ -79,13 +79,16 @@ public sealed partial class SongClipControl
         _denoAccelerate.Unchecked += SaveManualAcceleration;
         _denoTurbo.Checked += ApplyTurbo;
         _denoTurbo.Unchecked += ApplyTurbo;
-        host.Children.Add(row);
+        var choices = new Grid();
+        choices.Children.Add(row);
+        choices.Children.Add(BuildUltraSlider());
+        host.Children.Add(choices);
         return host;
     }
 
     private void ChangeDenoQuality(DenoQuality quality)
     {
-        if (_loading || _busy || OwnOperation || !IsDeno) return;
+        if (_loading || _busy || OwnOperation || !IsDeno || IsUltra) return;
         _project.Settings.Deno = SongClipDeno.Output(_project.Settings) with { Quality = quality };
         _loading = true;
         try { LoadOutputSize(); }
@@ -95,14 +98,14 @@ public sealed partial class SongClipControl
 
     private void SaveManualAcceleration(object sender, RoutedEventArgs e)
     {
-        if (_loading || _busy || OwnOperation || !IsDeno || _denoTurbo.IsChecked == true) return;
+        if (_loading || _busy || OwnOperation || !IsDeno || IsUltra || _denoTurbo.IsChecked == true) return;
         _denoManualAcceleration = _denoAccelerate.IsChecked == true;
         Checkpoint();
     }
 
     private void ApplyTurbo(object sender, RoutedEventArgs e)
     {
-        if (_loading || _busy || OwnOperation || !IsDeno) return;
+        if (_loading || _busy || OwnOperation || !IsDeno || IsUltra) return;
         _loading = true;
         try
         {
@@ -159,10 +162,11 @@ public sealed partial class SongClipControl
         RefreshModelLabel();
         _geekOptions.Visibility = _project.Model == PiH3Components.ModelId ? Visibility.Visible : Visibility.Collapsed;
         _infiniteOptions.Visibility = _glitchOptions.Visibility = _motionOptions.Visibility = Visibility.Collapsed;
-        _denoAccelerate.Visibility = _denoTurbo.Visibility = IsDeno ? Visibility.Visible : Visibility.Collapsed;
+        RefreshUltraSelection();
+        _denoAccelerate.Visibility = _denoTurbo.Visibility = IsDeno && !IsUltra ? Visibility.Visible : Visibility.Collapsed;
         if (_denoQuality is { } quality)
         {
-            quality.Visibility = IsDeno ? Visibility.Visible : Visibility.Collapsed;
+            quality.Visibility = IsDeno && !IsUltra ? Visibility.Visible : Visibility.Collapsed;
             quality.Refresh(_project.Settings.Deno?.Quality ?? DenoQuality.None);
         }
         RefreshDenoLipSync();

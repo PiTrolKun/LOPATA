@@ -9,7 +9,7 @@ internal static class H3DenoMemory
     internal const string Launcher = "song_clip_deno_memory.py";
 
     internal static bool IsRenderer(string? worker) => worker is SongClipDeno.Worker or SongClipDeno.AcceleratedWorker
-        or SongClipDeno.TurboWorker or SongClipDeno.SceneTurboWorker or SongClipDenoCodecOpsd.Worker;
+        or SongClipDeno.TurboWorker or SongClipDeno.SceneTurboWorker or SongClipDenoCodecOpsd.Worker or SongClipUltra.Worker;
 
     internal static async Task<string[]> LaunchAsync(string tools, string[] arguments, CancellationToken token)
     {

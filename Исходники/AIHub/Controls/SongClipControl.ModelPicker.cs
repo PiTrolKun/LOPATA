@@ -10,6 +10,18 @@ public sealed partial class SongClipControl
 {
     private void RefreshModelLabel()
     {
+        _modelDownload.Visibility = IsUltra ? Visibility.Collapsed : Visibility.Visible;
+        if (IsUltra)
+        {
+            _model.SetResourceReference(StyleProperty, "SongClipUltraModel");
+            _model.Content = new TextBlock { Text = SongClipUltra.Title, FontWeight = FontWeights.SemiBold };
+            _model.ToolTip = null;
+            System.Windows.Automation.AutomationProperties.SetName(_model, SongClipUltra.Title);
+            return;
+        }
+        _model.ClearValue(StyleProperty);
+        _model.ToolTip = _l("SongClip.BundleSizeHint");
+        System.Windows.Automation.AutomationProperties.SetName(_model, _l("SongClip.Model"));
         var variant=SongClipVariantCatalog.Current(_project.Model,_project.Settings.Motion.Mode);
         _model.Content=new TextBlock {Text=variant.Retired?_l("SongClip.RetiredModelLabel"):variant.Family+" → "+variant.Title+"…",TextWrapping=TextWrapping.Wrap};
     }
@@ -17,7 +29,7 @@ public sealed partial class SongClipControl
     {
         var variant=SongClipVariantCatalog.Find(id);
         if(!variant.Available || variant.Retired)return false;
-        if(_busy || OwnOperation || !Checkpoint())return false;
+        if(_busy || OwnOperation || IsUltra || !Checkpoint())return false;
         SongClipAttemptRetirement.ClearRetiredCheckpoint(_store, _project);
         _project.Model=variant.Model;
         _project.Settings.Motion = _project.Settings.Motion with { Mode = variant.Mode };
@@ -25,7 +37,7 @@ public sealed partial class SongClipControl
     }
     private void OpenModelPicker()
     {
-        if(_busy || OwnOperation || !Checkpoint())return;
+        if(_busy || OwnOperation || IsUltra || !Checkpoint())return;
         try {
             if(!Path.IsPathFullyQualified(_root)){_status.Text=_l("Generation.StorageRequired");return;}
             var picker=new SongClipModelWindow(Window.GetWindow(this),_l,_root,_project.Model,_project.Settings.Motion.Mode,
@@ -38,7 +50,7 @@ public sealed partial class SongClipControl
     }
     internal void ApplyPickerRequest(SongClipPickerRequest request)
     {
-        if(_busy || OwnOperation)return;
+        if(_busy || OwnOperation || IsUltra)return;
         if(request.Action is SongClipPickerAction.Use or SongClipPickerAction.Download
             &&SongClipVariantCatalog.Find(request.Id).Retired){_status.Text=_l(SongClipVariantCatalog.RetiredMessageKey);return;}
         if(request.Action==SongClipPickerAction.Use) {
@@ -65,12 +77,12 @@ public sealed partial class SongClipControl
     }
 
     private bool OffersCodecOpsd(string variant) =>
-        variant == SongClipDeno.Mode && SongClipDenoCodecOpsd.NeedsManagedBundle(
+        !IsUltra && variant == SongClipDeno.Mode && SongClipDenoCodecOpsd.NeedsManagedBundle(
             _project.Settings.Deno is { Turbo: true, SituationalTurbo: false }, SongClipReferences.For(_project).Length);
 
     private void OpenComponents()
     {
-        if(_busy || OwnOperation)return;
+        if(_busy || OwnOperation || IsUltra)return;
         try {
             if(!Path.IsPathFullyQualified(_root)){_status.Text=_l("Generation.StorageRequired");return;}
             var variant=SongClipVariantCatalog.Current(_project.Model,_project.Settings.Motion.Mode);
