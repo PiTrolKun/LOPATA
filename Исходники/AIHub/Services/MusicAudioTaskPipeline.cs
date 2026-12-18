@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 
@@ -17,14 +17,18 @@ public sealed class MusicAudioTaskPipeline(IMusicCoverScoreWorker? scoreWorker =
         MusicAudioInputPolicy.ValidateExecution(task, job.Variation);
         foreach (var input in task.References.Concat(task.Source is null ? [] : new[] { task.Source })) await MusicAudioTaskFiles.VerifyAsync(input, token);
         request = request with { AudioTask = task };
-        if (job.Variation != MusicStudioRuntime.Variation || !task.UsesGenerator) return request;
+        var flashCover = MusicFlashCatalog.IsFlash(job.Variation) && task.Mode == MusicAudioTaskMode.Cover;
+        if (!task.UsesGenerator || !flashCover && job.Variation != MusicStudioRuntime.Variation) return request;
         if (task.References.Any(r => r.Role == MusicReferenceRole.Voice)) throw new InvalidDataException("Music.Transform.StudioVoiceReference");
         var folder = Path.GetDirectoryName(task.Source?.Path ?? task.References[0].Path)!;
-        var score = scoreWorker ?? new MusicCoverScoreWorker();
+        IMusicCoverScoreWorker score = scoreWorker ?? (flashCover ? new MusicFlashCoverScoreWorker() : new MusicCoverScoreWorker());
         if (task.NeedsSource) {
             if (variant.PlanHash is null) {
                 Emit("Transcribe source melody" + (task.KeepHarmony ? " and harmony" : ""));
-                var abc = scoreWorker is null ? await MusicAudioScoreCache.GetAsync(task.Source!, task.KeepHarmony, () => score.TranscribeAsync(job.ModelsRoot, task.Source!.Path, task.KeepHarmony, Emit, token), token) : await score.TranscribeAsync(job.ModelsRoot, task.Source!.Path, task.KeepHarmony, Emit, token);
+                Task<string> Transcribe() => score.TranscribeAsync(job.ModelsRoot, task.Source!.Path, task.KeepHarmony, Emit, token);
+                var abc = scoreWorker is null ? await MusicAudioScoreCache.GetAsync(task.Source!, task.KeepHarmony, Transcribe, token, flashCover)
+                    : await Transcribe();
+                if (flashCover) MusicFlashCoverScoreWorker.CheckScore(abc);
                 var path = Path.Combine(folder, "source-" + (task.KeepHarmony ? "full" : "melody") + ".abc");
                 await AtomicText(path, abc, token);
                 variant = variant with { PlanFile = path, PlanHash = await MusicAudioTaskFiles.HashAsync(path, token), PlanHardware = "SheetSage2 Q8 / native auto" }; save(variant);
@@ -32,6 +36,7 @@ public sealed class MusicAudioTaskPipeline(IMusicCoverScoreWorker? scoreWorker =
             await MusicOutputPublisher.MatchHashAsync(variant.PlanFile!, variant.PlanHash!, token);
             request = request with { Abc = await File.ReadAllTextAsync(variant.PlanFile!, token) };
         }
+        if (flashCover) return request;
         var facts = new List<MusicStudioReferenceFacts>();
         foreach (var reference in task.References) {
             var path = Path.Combine(folder, "reference-" + reference.Sha256 + ".abc");
@@ -59,7 +64,11 @@ public sealed class MusicAudioTaskPipeline(IMusicCoverScoreWorker? scoreWorker =
             await MusicOutputPublisher.MatchHashAsync(receipt.OutputPath!, receipt.OutputHash, token);
             return variant with { AudioFile = receipt.OutputPath, AudioHash = receipt.OutputHash, DurationSeconds = MusicWaveFile.ReadDuration(receipt.OutputPath!).TotalSeconds };
         }
-        var folder = Path.Combine(Path.GetDirectoryName(task.Source?.Path ?? task.References[0].Path)!, "finish-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
+        var folder = Path.Combine(Path.GetDirectoryName(task.Source?.Path ?? task.References[0].Path)!, "finish-" + Guid.NewGuid().ToString("N"));
+        if (task.Mode is MusicAudioTaskMode.Restore or MusicAudioTaskMode.Repaint || task.NeedsSeparation)
+            Directory.CreateDirectory(folder);
+        if (MusicFlashCatalog.IsFlash(job.Variation) && task.UsesGenerator && (receipt.RenderPath is null || receipt.RenderHash is null))
+            throw new InvalidDataException("Music.Transform.InvalidInput");
         var output = Path.Combine(folder, "processed.wav"); var rendered = receipt.RenderPath ?? task.Source?.Path ?? throw new InvalidDataException("Music.Transform.MissingInput");
         if (receipt.RenderHash is not null) await MusicOutputPublisher.MatchHashAsync(rendered, receipt.RenderHash, token);
         if (task.Mode == MusicAudioTaskMode.Restore) {
@@ -100,11 +109,15 @@ public sealed class MusicAudioTaskPipeline(IMusicCoverScoreWorker? scoreWorker =
             Emit(replaceVoice ? "Limited vocal peaks locally; kept the balance while leaving output peak margin."
                 : "Kept source stem unchanged; new layer level adjusted if required for headroom.");
         } else output = rendered;
+        var flash = MusicFlashCatalog.IsFlash(job.Variation) && task.UsesGenerator;
         receipt = receipt with { OutputPath = output, OutputHash = await MusicAudioTaskFiles.HashAsync(output, token),
             Detail = JsonSerializer.Serialize(new { operation = task.Mode.ToString(), task.KeepHarmony, task.Crossfade,
                 source = task.Source?.Sha256, references = task.References.Select(r => new { r.Sha256, r.Role }),
-                score_revision = task.UsesGenerator && job.Variation == MusicStudioRuntime.Variation ? MusicCoverScoreCatalog.Revision : null,
-                reference_method = !task.UsesGenerator ? "none" : job.Variation == MusicStudioRuntime.Variation ? "SheetSage2 measured musical attributes; source ABC for covers" : "official ACE packed timbre references",
+                score_revision = task.UsesGenerator && (job.Variation == MusicStudioRuntime.Variation || flash && task.Mode == MusicAudioTaskMode.Cover) ? MusicCoverScoreCatalog.Revision : null,
+                flash_input = flash ? MusicFlashRecording.Describe(task, variant) : null,
+                reference_method = !task.UsesGenerator ? "none" : flash ? task.Mode == MusicAudioTaskMode.Cover
+                    ? "SheetSage2 transcription to Flash ABC" : "Flash continuation, reference removed"
+                    : job.Variation == MusicStudioRuntime.Variation ? "SheetSage2 measured musical attributes; source ABC for covers" : "official ACE packed timbre references",
                 alignment = receipt.Alignment,
                 processing = task.Mode == MusicAudioTaskMode.Restore ? "soft pause gate / peak normalization, not declipping or spectral reconstruction"
                     : task.Mode == MusicAudioTaskMode.ReplaceVoice ? "local stereo-linked vocal peak control; output peak margin" : "owned PCM" }) };

@@ -58,13 +58,19 @@ public sealed class MusicTracksControl : UserControl
         MusicAudioUi.Label(_choose, _l("Music.Audio.ChooseFolder")); MusicAudioUi.Label(_open, _l("Music.Audio.OpenFolder"));
         UpdateFolder(); Rebuild();
     }
-    public void AddTrack(MusicTrack track)
+    public void AddTrack(MusicTrack track) => AddTrack(track, select: true);
+    internal void AddTrack(MusicTrack track, bool select)
     {
         if (track.IsExample || !File.Exists(track.Path)) throw new ArgumentException("A completed audio file is required.", nameof(track));
         if (track.KaraokeReadiness == MusicKaraokeReadiness.Pending) throw new ArgumentException("Karaoke preparation is still pending.", nameof(track));
         if (_tracks.Any(t => string.Equals(t.Path, track.Path, StringComparison.OrdinalIgnoreCase))) return;
-        _tracks.Insert(0, track); Rebuild(track);
-        Selected?.Invoke(track, false);
+        _tracks.Insert(0, track); Rebuild(select ? track : SelectedTrack, fallback: select);
+        if (select) Selected?.Invoke(track, false);
+    }
+    internal void SelectDelivered(MusicTrack track)
+    {
+        if (SelectedTrack == track) Selected?.Invoke(track, false);
+        else _list.SelectedItem = _list.Items.OfType<ListBoxItem>().First(item => Equals(item.Tag, track));
     }
     public void SetPlaying(bool playing) { _playing = playing; UpdateSelection(); }
     /// <summary>Refresh durable preparation status without selecting or reopening the playing file.</summary>
@@ -82,9 +88,9 @@ public sealed class MusicTracksControl : UserControl
     }
     public void ClearTracks() { _tracks.Clear(); _playing = false; _message.Visibility = Visibility.Collapsed; Rebuild(); }
     public void SetOutputFolder(string folder) { OutputFolder = folder; UpdateFolder(); FolderChanged?.Invoke(folder); }
-    private void Rebuild(MusicTrack? select = null)
+    private void Rebuild(MusicTrack? select = null, bool fallback = true)
     {
-        select ??= SelectedTrack ?? _tracks.FirstOrDefault();
+        if (fallback) select ??= SelectedTrack ?? _tracks.FirstOrDefault();
         _rebuilding = true; _list.Items.Clear();
         foreach (var track in _tracks)
         {

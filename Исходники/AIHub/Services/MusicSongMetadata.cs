@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -61,7 +61,8 @@ public static class MusicSongMetadata
             variant.ScoreVersionId, selectedHash = variant.PlanHash, effectiveHash = variant.EffectivePlanHash,
             scores.Keep, scores.FollowSections, scores.LyricTiming,
             source = scores.Versions.FirstOrDefault(v => v.Id == variant.ScoreVersionId)?.Origin,
-            adapter = MusicFtwCatalog.IsFtw(job.Variation) ? "Ruach intro guard; checked ABC" : "Studio ABC; pinned parser c3e214f3; score helper 2"
+            adapter = MusicFlashCatalog.IsFlash(job.Variation) ? "ACE Music Flash ABC" :
+                MusicFtwCatalog.IsFtw(job.Variation) ? "Ruach intro guard; checked ABC" : "Studio ABC; pinned parser c3e214f3; score helper 2"
         });
         if (job.Melody is { Enabled: true } melody) result["LOPATA_MELODY"] = JsonSerializer.Serialize(new {
             adapter = job.Variation == MusicStudioRuntime.Variation ? "bounded ABC; melody score" : "synthesized melody; ACE src_audio cover",
@@ -84,6 +85,35 @@ public static class MusicSongMetadata
         if (job.Wishes is { } wishes) {
             result["LOPATA_WISHES"] = JsonSerializer.Serialize(wishes);
             if (wishes.Selections.TryGetValue("genres", out var genres)) result["genre"] = string.Join("; ", genres);
+        }
+        if (MusicFlashCatalog.IsFlash(job.Variation)) {
+            result.Remove("LOPATA_GGML_REVISION");
+            if (job.AudioTask is not { Enabled: true, UsesGenerator: false }) {
+                var source = job.FlashSource;
+                result["LOPATA_OPERATION"] = job.Resing is not null ? MusicResingWork.Kind :
+                    job.AudioTask is { Enabled: true } recording ? recording.Mode == MusicAudioTaskMode.Cover
+                        ? "music.flash.cover" : "music.flash.style-voice" :
+                    source is null ? MusicGenerationRunner.BackgroundKind :
+                    source.CutSeconds is null ? "music.flash.replay" : "music.flash.continue";
+                result["LOPATA_ENGINE_REVISION"] = job.RuntimeRevision;
+                if (variant.FlashAssets is { } artifacts) {
+                    result["LOPATA_GGML_REVISION"] = artifacts.GgmlRevision;
+                    result["LOPATA_ADAPTER"] = "Serveurperso acemusic.cpp " + artifacts.Adapter;
+                }
+                result["LOPATA_PRECISION"] = "LM=BF16;DiT=BF16;decoder=F32";
+                result["LOPATA_FLASH"] = JsonSerializer.Serialize(new {
+                    sourceJob = job.Resing?.SourceJobId ?? source?.JobId, sourceVariant = job.Resing?.SourceVariant ?? source?.Variant,
+                    requestedSeconds = job.Resing?.Start ?? source?.RequestedSeconds,
+                    cutSeconds = job.Resing?.SourceCutSeconds ?? source?.CutSeconds,
+                    replayHash = variant.FlashAssets?.ReplayHash, latentHash = variant.FlashAssets?.LatentHash,
+                    scoreHash = variant.EffectivePlanHash ?? variant.PlanHash,
+                    models = new[] {
+                        new { role = source is { CutSeconds: null } ? "saved music codes" : "composer", revision = job.ModelRevision },
+                        new { role = "DiT", revision = job.ModelRevision },
+                        new { role = "audio decoder", revision = job.DecoderRevision }
+                    }
+                });
+            }
         }
         if (MusicHeartMuLaCatalog.IsHeart(job.Variation)) {
             result.Remove("LOPATA_LM_SEED");
@@ -119,6 +149,23 @@ public static class MusicSongMetadata
             if (variant.ExecutionReceipt is { Length: > 0 } receipt) result["LOPATA_STUDIO_REQUEST"] = receipt;
         }
         if (job.Expert.Tuning is { } tuning) result["LOPATA_TUNING"] = JsonSerializer.Serialize(tuning);
+        if (job.Expert.Hybrid is { } hybrid)
+        {
+            static object Role(bool ftw) => ftw
+                ? new { model = MusicFtwCatalog.Bf16, revision = MusicFtwCatalog.Revision }
+                : new { model = MusicFlashCatalog.Variation, revision = MusicFlashCatalog.ModelRevision };
+            result.Remove("LOPATA_GGML_REVISION");
+            result["LOPATA_OPERATION"] = "music.hybrid";
+            result["LOPATA_PRECISION"] = "BF16";
+            result["LOPATA_HYBRID_SETTINGS"] = JsonSerializer.Serialize(hybrid);
+            result["LOPATA_HYBRID_ROLES"] = JsonSerializer.Serialize(new {
+                composition = Role(hybrid.PlanFtw), performance = Role(hybrid.PerformanceFtw),
+                style = hybrid.PerformanceFtw && hybrid.FlashStyle ? Role(false) : null,
+                sound = Role(hybrid.SoundFtw), decoder = !hybrid.SoundFtw ? MusicFlashCatalog.DecoderFile
+                    : hybrid.StudioDecoder ? MusicComponentCatalog.DecoderId : MusicFtwCatalog.DecoderId,
+                decoderRevision = job.DecoderRevision
+            });
+        }
         if (job.Expert.Ftw is { } ftw)
         {
             result.Remove("LOPATA_GGML_REVISION");

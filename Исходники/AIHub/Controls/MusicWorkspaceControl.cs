@@ -33,6 +33,7 @@ public sealed class MusicWorkspaceControl : UserControl, IDisposable
     private bool _outputConfigured;
     private Func<string, string> _characterLocalize = key => key;
     private readonly Border _statusCard, _generationCard;
+    private readonly MusicFlashHeader _flashHeader;
     private readonly TextBlock _experimentalBanner = new()
     {
         FontSize = 26, FontWeight = FontWeights.SemiBold, Foreground = System.Windows.Media.Brushes.Crimson,
@@ -97,11 +98,18 @@ public sealed class MusicWorkspaceControl : UserControl, IDisposable
         Add(tracks, 3, 2);
         _generationCard = Card(Generation);
         Add(_generationCard, 4, 1, 2);
-        Grid.SetColumnSpan(_experimentalBanner, grid.ColumnDefinitions.Count);
+        _flashHeader = new(this);
+        var banner = new DockPanel();
+        Grid.SetColumnSpan(banner, grid.ColumnDefinitions.Count);
         AutomationProperties.SetAutomationId(_experimentalBanner, "Music.Ftw.Experimental");
-        grid.Children.Add(_experimentalBanner);
+        banner.Children.Add(_flashHeader);
+        banner.Children.Add(_experimentalBanner);
+        grid.Children.Add(banner);
         Generation.OptionsChanged += RefreshExperimentalBanner;
-        Player.TrackChanged += track => Generation.Tuning.SetPerformedScoreSeed(track?.ScoreSeed);
+        Player.TrackChanged += track => {
+            Generation.Tuning.SetPerformedScoreSeed(track?.ScoreSeed);
+            _flashHeader.Refresh();
+        };
         RefreshExperimentalBanner();
         Content = grid;
         Session = new(this, jobs);
@@ -122,7 +130,8 @@ public sealed class MusicWorkspaceControl : UserControl, IDisposable
     {
         _characterLocalize = localize;
         _experimentalBanner.Text = localize("Music.Ftw.Badge");
-        _experimentalBanner.ToolTip = localize("Music.Ftw.Title");
+        RefreshExperimentalBanner();
+        _flashHeader.Localize(localize);
         Editor.Localize(localize);
         Wishes.Localize(localize);
         TextActions.Localize(localize);
@@ -148,7 +157,10 @@ public sealed class MusicWorkspaceControl : UserControl, IDisposable
     private void RefreshExperimentalBanner()
     {
         var ftw = MusicFtwCatalog.IsFtw(Generation.Variation);
-        _experimentalBanner.Visibility = ftw ? Visibility.Visible : Visibility.Collapsed;
+        var hybrid = MusicHybridCatalog.IsHybrid(Generation.Variation);
+        _flashHeader.Refresh();
+        _experimentalBanner.ToolTip = _characterLocalize(hybrid ? "Music.Models.Hybrid.Title" : "Music.Ftw.Title");
+        _experimentalBanner.Visibility = ftw || hybrid ? Visibility.Visible : Visibility.Collapsed;
         // FTW uses the full height of its column for the two tuning surfaces.
         Grid.SetColumnSpan(_statusCard, ftw ? 1 : 2);
         Grid.SetRow(_generationCard, ftw ? 1 : 2);

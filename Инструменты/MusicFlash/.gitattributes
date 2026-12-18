@@ -1,0 +1,2 @@
+# Keep patch context lines and SHA-256 stable in Windows checkouts.
+*.patch text eol=lf whitespace=-blank-at-eol

@@ -4156,7 +4156,7 @@
   },
   {
     "Id": "music.cover-score",
-    "Name": "SheetSage2 / MERT-v2-FullSong Q8",
+    "Name": "SheetSage2 / MERT-v2-FullSong Q8 · YuE2 Studio / ACE Music V1 Flash",
     "Version": "e630f2b8f6aedf8254c3186438633c1b5eeaf80a",
     "Author": "M-A-P / YuE2 authors; GGUF conversion Serveurperso",
     "License": "CC BY-NC 4.0; model card conditions apply",
@@ -7001,5 +7001,69 @@
       "texts/video-h3-model-LICENSE.txt",
       "texts/Apache-2.0.txt"
     ]
+  },
+  {
+    "Id": "music-ace-flash",
+    "Name": "ACE Music V1 Flash · BF16",
+    "Version": "ecafd84bdfeb3335ef97736c56b1cd21bada8000",
+    "Author": "TimeDomain, Inc. / ACE Music, Serveurperso (GGUF), Qwen team, Marco Lui, Adrien Barbaresi",
+    "License": "ACE Music v1 Flash Community License Agreement / Apache-2.0 / BSD",
+    "Source": "https://huggingface.co/Serveurperso/ACE-Music-V1-Flash-GGUF/tree/ecafd84bdfeb3335ef97736c56b1cd21bada8000",
+    "Checked": "2026-12-18",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "BB832609C0C6D44E53E919A6DF1E2FBD7E77C4F2DFA89E7ABB83D9F195FC0B95",
+    "Texts": [
+      "texts/ACE-Flash-LICENSE.txt",
+      "texts/ACE-Flash-NOTICE.txt",
+      "texts/ACE-Flash-LICENSE-APACHE-2.0.txt",
+      "texts/ACE-Flash-LICENSE-py3langid.txt"
+    ],
+    "Ru": "ACE Music https://acemusic.ai. Используя модель, вы принимаете соглашение и правила допустимого использования из приложения A. Соблюдайте раздел 5, включая ограничения на обучение других моделей и имитацию исполнителей без согласия. Права на исходные материалы и результаты проверяете вы. Для коммерческого использования учитывайте условия раздела 4 о годовой выручке свыше 500 000 долларов США и отдельных лицензиях для музыкальных сервисов. Передача модели требует соблюдения раздела 3. Файлы GGUF подготовил Serveurperso. Полные условия и уведомления прилагаются.",
+    "En": "ACE Music https://acemusic.ai. By using the model you accept the agreement and the Acceptable Use Policy in Exhibit A. Follow Section 5, including restrictions on training other models and imitating performers without consent. You are responsible for rights to inputs and outputs. For commercial use, review the Section 4 annual revenue threshold above USD 500,000 and separate licensing provisions for music services. Distribution is subject to Section 3. Serveurperso converted the files to GGUF. Full terms and notices are included."
+  },
+  {
+    "Id": "music-ace-flash-input",
+    "Name": "ACE Music V1 Flash · Audio encoder + tokenizer",
+    "Version": "ecafd84bdfeb3335ef97736c56b1cd21bada8000",
+    "Author": "TimeDomain, Inc. / ACE Music, Serveurperso (GGUF), Qwen team, Marco Lui, Adrien Barbaresi",
+    "License": "ACE Music v1 Flash Community License Agreement / Apache-2.0 / BSD",
+    "Source": "https://huggingface.co/Serveurperso/ACE-Music-V1-Flash-GGUF/tree/ecafd84bdfeb3335ef97736c56b1cd21bada8000",
+    "Checked": "2026-12-18",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "BB832609C0C6D44E53E919A6DF1E2FBD7E77C4F2DFA89E7ABB83D9F195FC0B95",
+    "Texts": [
+      "texts/ACE-Flash-LICENSE.txt",
+      "texts/ACE-Flash-NOTICE.txt",
+      "texts/ACE-Flash-LICENSE-APACHE-2.0.txt",
+      "texts/ACE-Flash-LICENSE-py3langid.txt"
+    ],
+    "Ru": "ACE Music https://acemusic.ai. Используя модель, вы принимаете соглашение и правила допустимого использования из приложения A. Соблюдайте раздел 5, включая ограничения на обучение других моделей и имитацию исполнителей без согласия. Права на исходные материалы и результаты проверяете вы. Для коммерческого использования учитывайте условия раздела 4 о годовой выручке свыше 500 000 долларов США и отдельных лицензиях для музыкальных сервисов. Передача модели требует соблюдения раздела 3. Файлы GGUF подготовил Serveurperso. Полные условия и уведомления прилагаются.",
+    "En": "ACE Music https://acemusic.ai. By using the model you accept the agreement and the Acceptable Use Policy in Exhibit A. Follow Section 5, including restrictions on training other models and imitating performers without consent. You are responsible for rights to inputs and outputs. For commercial use, review the Section 4 annual revenue threshold above USD 500,000 and separate licensing provisions for music services. Distribution is subject to Section 3. Serveurperso converted the files to GGUF. Full terms and notices are included."
+  },
+  {
+    "Id": "runtime-music-ace-flash",
+    "Name": "acemusic.cpp · am-synth / am-transcribe / am-tokenize / neural-codec",
+    "Version": "83c10ad23774d71cc6796581c319b613bd7d42c3",
+    "Author": "acemusic.cpp authors, ACE Music, ggml authors, YaoYuan, minimp3 contributors, NVIDIA, Khronos, Microsoft",
+    "License": "MIT / Apache-2.0 / CC0 / NVIDIA CUDA / Vulkan notices / Microsoft Visual C++ 2015–2022 Runtime",
+    "Source": "https://github.com/ServeurpersoCom/acemusic.cpp/tree/83c10ad23774d71cc6796581c319b613bd7d42c3",
+    "Checked": "2026-12-19",
+    "Delivery": "bundled",
+    "Basic": false,
+    "Terms": "B2697A62EE521CC66C9CFB24FE2738BF7085C19DD3C95CDD03F55131F3934083",
+    "Texts": [
+      "texts/ACE-Flash-acemusic.cpp-MIT.txt",
+      "texts/ACE-Flash-LICENSE-APACHE-2.0.txt",
+      "texts/music-runtime-ggml-MIT.txt",
+      "texts/music-runtime-yyjson-MIT.txt",
+      "texts/ACE-Flash-minimp3.txt",
+      "texts/music-CUDA-EULA.txt",
+      "texts/music-Vulkan-LICENSE.txt",
+      "texts/music-MSVC-RUNTIME.txt"
+    ],
+    "Ru": "Локальный исполнитель acemusic.cpp и его кодировщик MP3 поставляются по MIT. Части, адаптированные из исходного кода ACE Music, используют Apache-2.0. Библиотеки Microsoft Visual C++ и OpenMP 14.44.35211.0 поставляются без изменений в папке исполнителя. Отдельная установка в систему не требуется. Для весов действуют отдельное соглашение и правила допустимого использования.",
+    "En": "The local acemusic.cpp engine and its MP3 encoder use the MIT license. Portions adapted from the ACE Music code use Apache-2.0. Unmodified Microsoft Visual C++ and OpenMP 14.44.35211.0 libraries ship alongside the engine without a system-wide installation. Separate terms and an Acceptable Use Policy apply to the model weights."
   }
 ]

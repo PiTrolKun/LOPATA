@@ -19,11 +19,12 @@ public sealed record ModelTuningState
     public ModelTuningState Snapshot() => this with { Pins = [.. Pins] };
     public void Validate()
     {
-        if (Profile is not (MusicTuningProfile.Id or MusicTuningProfile.Bf16Id or MusicTuningProfile.StudioId or MusicTuningProfile.FtwId or MusicAceTuningProfile.Id) || Version != 1 || X.HasValue != Y.HasValue ||
+        if (Profile is not (MusicTuningProfile.Id or MusicTuningProfile.Bf16Id or MusicTuningProfile.StudioId or MusicTuningProfile.FtwId or MusicTuningProfile.FlashId or MusicAceTuningProfile.Id) || Version != 1 || X.HasValue != Y.HasValue ||
             X is { } x && (!double.IsFinite(x) || Math.Abs(x) > 1) ||
             Y is { } y && (!double.IsFinite(y) || Math.Abs(y) > 1))
             throw new InvalidDataException("Unsupported tuning profile or position.");
-        var parameters = Profile == MusicAceTuningProfile.Id ? MusicAceCatalog.Parameters : MusicExpertCatalog.Parameters;
+        var parameters = Profile == MusicTuningProfile.FlashId ? MusicFlashCatalog.Parameters
+            : Profile == MusicAceTuningProfile.Id ? MusicAceCatalog.Parameters : MusicExpertCatalog.Parameters;
         if (Pins is null || Pins.Length > parameters.Count ||
             Pins.Distinct(StringComparer.Ordinal).Count() != Pins.Length ||
             Pins.Except(parameters.Select(p => p.Key)).Any())
@@ -56,7 +57,8 @@ public sealed record ModelPresetRecipe(string Id, string Source, string Task, st
     public bool Experimental { get; init; } = true;
     public void Validate(string variation = MusicComponentCatalog.ModelId)
     {
-        var allowed = MusicAceCatalog.IsAce(variation) ? MusicAceCatalog.Parameters.Select(p => p.Key)
+        var allowed = MusicFlashCatalog.IsFlash(variation) ? MusicFlashCatalog.Parameters.Select(p => p.Key)
+            : MusicAceCatalog.IsAce(variation) ? MusicAceCatalog.Parameters.Select(p => p.Key)
             .Concat(MusicAceCatalog.TextParameters.Select(p => p.Key)) : MusicExpertCatalog.Parameters.Select(p => p.Key);
         if (Version != 1 || new[] { Id, Source, Task, Adaptation }.Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 2048) ||
             Fields is null || Fields.Length > 20 || Fields.Distinct().Count() != Fields.Length ||

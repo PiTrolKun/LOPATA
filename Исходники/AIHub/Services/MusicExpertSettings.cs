@@ -46,20 +46,22 @@ public sealed record MusicExpertSettings
     public Dictionary<string, string> TextValues { get; init; } = new(StringComparer.Ordinal);
     // Absent in existing projects/presets: retain the reference solver.
     public string StudioSolver { get; init; } = "midpoint";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MusicHybridSettings? Hybrid { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MusicFtwSettings? Ftw { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ModelTuningState? Tuning { get; init; }
     public double Get(string key) => Values[key];
     public int Integer(string key) => checked((int)Get(key));
-    [JsonIgnore] public string Cot => MusicModelVariants.ExternalPipeline(Variation) ? "off" : new[] { "full", "melody", "off" }[Integer("cot")];
-    [JsonIgnore] public int PlanLimit => Cot == "off" ? 0 : Integer("abc_sampling.max_tokens");
+    [JsonIgnore] public string Cot => MusicFlashCatalog.IsFlash(Variation) ? Integer("abc") == 1 ? "full" : "off"
+        : MusicModelVariants.ExternalPipeline(Variation) ? "off" : new[] { "full", "melody", "off" }[Integer("cot")];
+    [JsonIgnore] public int PlanLimit => MusicModelVariants.ExternalPipeline(Variation) || Cot == "off" ? 0 : Integer("abc_sampling.max_tokens");
     public int SequenceLimit(int duration) => MusicModelVariants.ExternalPipeline(Variation) ? 0 : Math.Min(Integer("semantic_sampling.max_tokens"), checked(duration * MusicDurationPolicy.FramesPerSecond));
-    [JsonIgnore] public double Guidance => MusicHeartMuLaCatalog.IsHeart(Variation) ? Get("cfg_scale") : MusicDiffRhythmCatalog.IsDiff(Variation) ? Get("cfg") : MusicAceCatalog.IsAce(Variation) ? 1 : Get("cfg_scale") < 0 ? Cot == "off" ? 1.01 : 1 : Get("cfg_scale");
-    [JsonIgnore] public string Instruction => MusicHeartMuLaCatalog.IsHeart(Variation) ? "Generate music from lyrics and tags." : MusicDiffRhythmCatalog.IsDiff(Variation) ? "Generate music from lyrics and style." : MusicAceCatalog.IsAce(Variation) ? "Fill the audio semantic mask based on the given conditions:" : Cot switch {
+    [JsonIgnore] public double Guidance => Hybrid is not null || MusicFlashCatalog.IsFlash(Variation) ? 1 : MusicHeartMuLaCatalog.IsHeart(Variation) ? Get("cfg_scale") : MusicDiffRhythmCatalog.IsDiff(Variation) ? Get("cfg") : MusicAceCatalog.IsAce(Variation) ? 1 : Get("cfg_scale") < 0 ? Cot == "off" ? 1.01 : 1 : Get("cfg_scale");
+    [JsonIgnore] public string Instruction => Hybrid is not null || MusicFlashCatalog.IsFlash(Variation) ? "" : MusicHeartMuLaCatalog.IsHeart(Variation) ? "Generate music from lyrics and tags." : MusicDiffRhythmCatalog.IsDiff(Variation) ? "Generate music from lyrics and style." : MusicAceCatalog.IsAce(Variation) ? "Fill the audio semantic mask based on the given conditions:" : Cot switch {
         "melody" => "Generate a melody-only ABC transcription without chord symbols, then generate music with codec tokens from the given conditions.",
         "off" => "Generate music with codec tokens from the given conditions.",
         _ => MusicTextBudget.DefaultInstruction };
     public MusicExpertSettings Snapshot() => this with { Values = new(Values, StringComparer.Ordinal), TextValues = new(TextValues, StringComparer.Ordinal), Tuning = Tuning?.Snapshot() };
-    public bool SameAs(MusicExpertSettings other) => Variation == other.Variation && StudioSolver == other.StudioSolver && Ftw == other.Ftw && Values.Count == other.Values.Count && Values.All(p => other.Values.TryGetValue(p.Key, out var v) && v == p.Value) && TextValues.Count == other.TextValues.Count && TextValues.All(p => other.TextValues.TryGetValue(p.Key, out var v) && v == p.Value);
+    public bool SameAs(MusicExpertSettings other) => Variation == other.Variation && StudioSolver == other.StudioSolver && Ftw == other.Ftw && Hybrid == other.Hybrid && Values.Count == other.Values.Count && Values.All(p => other.Values.TryGetValue(p.Key, out var v) && v == p.Value) && TextValues.Count == other.TextValues.Count && TextValues.All(p => other.TextValues.TryGetValue(p.Key, out var v) && v == p.Value);
     public void Validate()
     {
         if (!MusicModelVariants.Supported(Variation)) throw new InvalidDataException("Unsupported settings variation.");
@@ -70,6 +72,10 @@ public sealed record MusicExpertSettings
             throw new InvalidDataException("Unsupported Studio solver.");
         if (Values is null) throw new InvalidDataException("Missing parameter values.");
         if (TextValues is null) throw new InvalidDataException("Missing text parameter values.");
+        if (MusicHybridCatalog.IsHybrid(Variation) != (Hybrid is not null))
+            throw new InvalidDataException("Music.Hybrid.InvalidSettings");
+        if (Hybrid is not null) { Hybrid.Validate(this); return; }
+        if (MusicFlashCatalog.IsFlash(Variation)) { MusicFlashCatalog.Validate(this); return; }
         if (MusicHeartMuLaCatalog.IsHeart(Variation)) { MusicHeartMuLaCatalog.Validate(this); return; }
         if (MusicDiffRhythmCatalog.IsDiff(Variation)) { MusicDiffRhythmCatalog.Validate(this); return; }
         if (MusicAceCatalog.IsAce(Variation)) { MusicAceCatalog.Validate(this); return; }

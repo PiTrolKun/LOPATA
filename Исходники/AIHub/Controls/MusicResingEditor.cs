@@ -28,6 +28,7 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
 
     private readonly Func<string, string> _l;
     private readonly MusicGenerationJob _source;
+    private readonly bool _flash;
     private readonly string _originalLyrics, _sourcePath;
     private readonly double _duration;
     private readonly MusicResingLyricsSelection _words;
@@ -57,6 +58,7 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
     {
         _l = localize;
         _source = source;
+        _flash = MusicFlashCatalog.IsFlash(source.Variation);
         _sourcePath = sourcePath;
         _duration = track.Duration.TotalSeconds;
         _originalLyrics = MusicTimedLyrics.Normalize(source.Lyrics);
@@ -119,7 +121,7 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
         AutomationProperties.SetName(_accent, _l("Music.Text.Accent"));
         ToolTipService.SetShowOnDisabled(_accent, true);
         _settings = new WrapPanel();
-        _settings.Children.Add(Band(_guided, _guidance));
+        if (!_flash) _settings.Children.Add(Band(_guided, _guidance));
         _settings.Children.Add(Band(countLabel, _count));
         _settings.Children.Add(Band(seedLabel, _seed, _accent));
         Add(_settings);
@@ -137,7 +139,7 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
         Content = layout;
 
         _range.Changed += RangeChanged;
-        _range.SeekRequested += _preview.Seek;
+        _range.SeekRequested += _preview.SeekFromTrack;
         _karaoke.SelectionChanged += (_, _) => TextSelected();
         Loaded += (_, _) => AttachHighlight();
         _loop.Checked += (_, _) => _preview.Loop = true;
@@ -159,7 +161,7 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
         };
 
         var start = Math.Max(0, Math.Min(position.TotalSeconds, _duration - Math.Min(6, _duration)));
-        _range.Configure(_duration, new(start, Math.Min(_duration, start + 6)), _l);
+        _range.Configure(_duration, new(start, Math.Min(_duration, start + 6)), _l, _flash);
         RangeChanged();
         SetDraft(null);
 
@@ -195,9 +197,10 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
             seed = value;
         }
 
-        var prompt = lyrics == _originalLyrics && _source.FtwPrompt is { } original
+        var prompt = _flash ? new MusicFtwPrompt(_source.Style, lyrics)
+            : lyrics == _originalLyrics && _source.FtwPrompt is { } original
             ? original : MusicFtwPrompt.Prepare(_source.Style, lyrics, _source.Wishes);
-        return new(_range.Span, lyrics, prompt, _guided.IsChecked == true ? _guidance.Value : null,
+        return new(_range.Span, lyrics, prompt, !_flash && _guided.IsChecked == true ? _guidance.Value : null,
             _count.SelectedItem is int count ? count : 2, seed);
     }
 
@@ -206,7 +209,7 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
         _draft = draft;
         if (restore && draft is not null)
         {
-            _range.Set(draft.Span);
+            _range.Set(draft.Span, feedback: false);
             _changing = true;
             try
             {
@@ -263,6 +266,7 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
     {
         var span = _range.Span;
         _preview.Range = span;
+        _preview.ThroughEnd = _range.IsTail;
         _changing = true;
         try
         {
@@ -272,8 +276,9 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
             var complete = _words.FromTime(span, wholeOnly: true);
             if (complete != _textRange)
             {
+                var replacement = complete is { } text ? TextForSelection(text) : "";
                 _textRange = complete;
-                _replace.Text = complete is { } text ? _edits.GetValueOrDefault(text) ?? OriginalText(text) : "";
+                _replace.Text = replacement;
             }
             _replace.IsEnabled = !_busy && !_resumable && complete is not null;
             _replace.ToolTip = complete is null ? _l("Music.Resing.NoTimedText") : null;
@@ -283,9 +288,20 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
         UpdateHighlight();
         InputsChanged();
         UpdatePlayback();
+        RefreshActions();
     }
 
     private string OriginalText(MusicResingTextRange range) => _originalLyrics.Substring(range.Start, range.Length);
+
+    private string TextForSelection(MusicResingTextRange range)
+    {
+        // A manually edited ending owns its text, even after switching back to a short selection.
+        if (_edits.TryGetValue(range, out var saved)) return saved;
+        if (_flash && _textRange is { } previous && range.Start <= previous.Start && range.End >= previous.End)
+            return _originalLyrics[range.Start..previous.Start] + MusicTimedLyrics.Normalize(_replace.Text)
+                + _originalLyrics[previous.End..range.End];
+        return OriginalText(range);
+    }
 
     private void AddAccent()
     {
@@ -312,6 +328,7 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
     {
         UpdateAccent();
         var hints = new List<string>(2);
+        if (_range.IsTail) hints.Add(_l("Music.Resing.FlashTailHint"));
         if (_words.HasPartialLine(_range.Span)) hints.Add(_l("Music.Resing.PartialLine"));
         if (_textRange is { } range)
         {
@@ -354,8 +371,8 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
     private void UpdatePlayback()
     {
         var span = _range.Span;
-        _range.PlaybackPosition(_preview.Position);
-        _time.Text = $"{Stamp(_preview.Position)}  ·  {Stamp(span.Start)} – {Stamp(span.End)}";
+        _range.PlaybackPosition(_preview.TrackPosition);
+        _time.Text = $"{Stamp(_preview.Position)}  ·  {Stamp(span.Start)} – {Stamp(_preview.End)}";
         _play.Content = _l(_preview.Playing ? "Music.Resing.StopListening" : "Music.Resing.Play");
     }
 
@@ -363,7 +380,8 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
     {
         _finish.IsEnabled = !_busy && !_resumable && Candidate >= 0;
         _run.IsEnabled = !_busy;
-        _run.Content = _l(_resumable ? "Music.Resing.Resume" : "Music.Resing.Generate");
+        _run.Content = _l(_resumable ? "Music.Resing.Resume" :
+            _range.IsTail ? "Music.Resing.FlashTail" : "Music.Resing.Generate");
         _pause.IsEnabled = _busy;
     }
 

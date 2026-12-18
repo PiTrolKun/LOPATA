@@ -57,6 +57,7 @@ internal static class ModelStorageCatalog
             .Select(card => Group(card.ModelArtifactId, card.DisplayName, [card])).ToList();
         musicGroups.Insert(0, Group(MusicAceCatalog.Variation, MusicModelVariants.Name(MusicAceCatalog.Variation),
             MusicAceCatalog.Cards(root).Where(card => card.ModelArtifactId != MusicAceCatalog.RuntimeId)));
+        musicGroups.Insert(0, Group(MusicFlashCatalog.Variation, MusicFlashCatalog.ModelName, MusicFlashCatalog.Cards(root)));
         var ftw = MusicFtwCatalog.Variations.SelectMany(id => MusicFtwCatalog.Cards(root, id))
             .Concat(MusicFtwDecoders.Profiles.Skip(1).Select(profile => MusicFtwDecoders.Card(root, profile.Kind)))
             .DistinctBy(card => card.ModelArtifactId).Select(card => Installed(card, registered))

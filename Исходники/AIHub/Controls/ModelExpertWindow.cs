@@ -45,6 +45,7 @@ public sealed partial class ModelExpertWindow : Window
     {
         _parameters.Children.Clear();
         _pinButtons.Clear();
+        if (MusicFlashCatalog.IsFlash(_draft.Variation)) { RenderFlash(); return; }
         if (MusicHeartMuLaCatalog.IsHeart(_draft.Variation)) { RenderHeartMuLa(); return; }
         if (MusicDiffRhythmCatalog.IsDiff(_draft.Variation)) { RenderDiffRhythm(); return; }
         if (MusicAceCatalog.IsAce(_draft.Variation)) { RenderAce(); return; }

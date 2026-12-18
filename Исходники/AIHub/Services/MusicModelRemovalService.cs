@@ -34,7 +34,7 @@ internal sealed class MusicModelRemovalService(ManagedModelLibraryStore store, I
 
     public bool HasFiles(string variation, IReadOnlyList<string> roots)
     {
-        if (!MusicModelVariants.Supported(variation)) return false;
+        if (!MusicModelVariants.Supported(variation) || MusicHybridCatalog.IsHybrid(variation)) return false;
         // Cheap UI inventory only. Full path and ownership checks happen in Preview.
         try {
             var cards = roots.Where(r => !string.IsNullOrWhiteSpace(r)).SelectMany(root => _catalog(root, variation)).ToArray();
@@ -62,7 +62,8 @@ internal sealed class MusicModelRemovalService(ManagedModelLibraryStore store, I
 
     public MusicRemovalPlan Preview(string variation, IReadOnlyList<string> roots)
     {
-        if (!MusicModelVariants.Supported(variation)) throw new InvalidDataException("Unsupported music model.");
+        if (!MusicModelVariants.Supported(variation) || MusicHybridCatalog.IsHybrid(variation))
+            throw new InvalidDataException("Unsupported music model removal.");
         var fullRoots = roots.Where(r => !string.IsNullOrWhiteSpace(r)).Select(Path.GetFullPath)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (fullRoots.Length == 0) throw new InvalidDataException("No model storage configured.");
@@ -170,7 +171,10 @@ internal sealed class MusicModelRemovalService(ManagedModelLibraryStore store, I
                 ? card : throw new InvalidOperationException("Model registration changed. Review and confirm again.");
         }).ToArray();
         // Invalidate before mutation so an interrupted operation cannot retain a ready receipt.
-        foreach (var card in affected) SaveStatus(card, ManagedModelStatuses.NeedsVerification);
+        foreach (var card in affected) {
+            ComponentAudit.Invalidate(card.InstallDirectory);
+            SaveStatus(card, ManagedModelStatuses.NeedsVerification);
+        }
         long removed = 0;
         var index = 0;
         foreach (var file in current.Files) {

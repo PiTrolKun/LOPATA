@@ -9,6 +9,23 @@ internal sealed record MusicKaraokeCue(MusicPerformedLine Line, MusicPlaybackTex
 internal sealed partial record MusicKaraokeText(string Text, MusicKaraokeCue[] Cues,
     MusicPlaybackTextRange[] Changes, MusicPlaybackTextRange[] Unconfirmed)
 {
+    // Count only recognised lyrics, using the same green ranges the karaoke editor displays.
+    // Unconfirmed lines, instrumental cues and vocal events are not evidence of changed words.
+    internal bool MostSungLinesChanged()
+    {
+        if (Changes.Length == 0) return false;
+        var changed = Changes.ToHashSet();
+        var spoken = 0;
+        var different = 0;
+        foreach (var cue in Cues)
+        {
+            if (!cue.Line.IsSpoken || cue.Result is not { } range) continue;
+            spoken++;
+            if (changed.Contains(range)) different++;
+        }
+        return different * 2 > spoken;
+    }
+
     private sealed record Edit(int At, int Length, int? Cue, string Text, bool Changed);
 
     internal MusicKaraokeCue? At(double seconds) =>

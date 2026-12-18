@@ -30,11 +30,11 @@ public static class MusicTuningRecipes
         Group("S1", "abc_sampling", .55, .82, 16), Group("S2", "abc_sampling", 1, .97, 64),
         Group("S3", "semantic_sampling", .8, .88, 50), Group("S4", "semantic_sampling", 1.2, .99, 200),
         Cover("R1", .8, 1.2), Cover("R2", .9, 2), Cover("R3", .95, 1.9) ];
-    public static IReadOnlyList<MusicTuningRecipe> For(string variation) => MusicHeartMuLaCatalog.NoCircle(variation) ? [] : MusicAceCatalog.IsAce(variation) ? MusicAceRecipes.All : All;
+    public static IReadOnlyList<MusicTuningRecipe> For(string variation) => MusicFlashCatalog.IsFlash(variation) || MusicHeartMuLaCatalog.NoCircle(variation) ? [] : MusicAceCatalog.IsAce(variation) ? MusicAceRecipes.All : All;
     public static MusicExpertSettings Ordinary(MusicExpertSettings current)
     {
         var next = MusicTuningProfile.ResetCircle(current);
-        if (!MusicAceCatalog.IsAce(current.Variation) && !MusicTuningProfile.State(next).Pins.Contains("cfg_scale")) next.Values["cfg_scale"] = -1;
+        if (!MusicModelVariants.ExternalPipeline(current.Variation) && !MusicTuningProfile.State(next).Pins.Contains("cfg_scale")) next.Values["cfg_scale"] = -1;
         return next with { Tuning = MusicTuningProfile.State(next) with { SimplePreset = "Ordinary", SimpleModified = false } };
     }
     private static MusicTuningRecipe Group(string id, string prefix, double t, double p, int k) => new(id, Studio,

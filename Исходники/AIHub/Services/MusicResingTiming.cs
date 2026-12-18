@@ -11,6 +11,8 @@ internal static class MusicResingTiming
         var original = await store.ReadForEditingAsync(source, sourceIndex, token);
         if (original is null) return;
         var current = await store.ReadForEditingAsync(result, 0, token);
+        // A Flash continuation can run past the old end. There is no old suffix to transfer.
+        var tail = result.Resing?.RecreateTail == true;
         var lyrics = MusicTimedLyrics.Normalize(result.Lyrics);
         var (prefix, suffix) = Edges(original.SourceLyrics, lyrics);
         var changeEnd = original.SourceLyrics.Length - suffix;
@@ -69,7 +71,7 @@ internal static class MusicResingTiming
         await store.PublishAsync(result.Id, 0, timing, token);
         jobs.SetKaraokeReadiness(result.Id, 0, MusicKaraokeReadiness.Ready);
 
-        bool Outside(double start, double end) => end <= span.Start || start >= span.End;
+        bool Outside(double start, double end) => end <= span.Start || !tail && start >= span.End;
     }
 
     private static bool Overlap(double a, double b, double c, double d) => a < d && c < b;

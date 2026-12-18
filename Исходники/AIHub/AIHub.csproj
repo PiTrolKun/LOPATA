@@ -126,6 +126,9 @@
     <Content Include="..\..\Runtime\Backends\yue2.cpp\11c1ecb084329200e22fcb286e252b847442ea5c\win-cuda128-x64\*.exe;..\..\Runtime\Backends\yue2.cpp\11c1ecb084329200e22fcb286e252b847442ea5c\win-cuda128-x64\*.dll;..\..\Runtime\Backends\yue2.cpp\11c1ecb084329200e22fcb286e252b847442ea5c\win-cuda128-x64\manifest.json;..\..\Runtime\Backends\yue2.cpp\11c1ecb084329200e22fcb286e252b847442ea5c\win-cuda128-x64\LICENSE-*.txt" Link="MusicRuntime\win-cuda128-x64\%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Include="..\..\Runtime\MusicFlash\83c10ad23774\*.exe;..\..\Runtime\MusicFlash\83c10ad23774\*.dll;..\..\Runtime\MusicFlash\83c10ad23774\manifest.json;..\..\Runtime\MusicFlash\83c10ad23774\LICENSE-*.txt" Link="MusicFlash\83c10ad23774\%(Filename)%(Extension)">
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
     <EmbeddedResource Include="Tools\ace-xl-python-files.json" LogicalName="AIHub.AcePythonManifest" />
     <EmbeddedResource Include="Tools\music-stems-components.json" LogicalName="AIHub.MusicStemsManifest" />
     <EmbeddedResource Include="Tools\video-h3-components.json" LogicalName="AIHub.VideoH3Manifest" />

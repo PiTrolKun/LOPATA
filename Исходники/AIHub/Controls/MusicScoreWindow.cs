@@ -64,14 +64,14 @@ public sealed class MusicScoreWindow : Window
         actions.Children.Add(Action("Synthesize",async()=>await controller.StartSongsAsync()));
         actions.Children.Add(Action("Close",Close));
         var top=new StackPanel();DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
-        top.Children.Add(new TextBlock{Text=L("Hint"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
+        top.Children.Add(new TextBlock{Text=controller.IsFlash?_l("Music.Flash.ScoreHint"):L("Hint"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
         var tools=new WrapPanel{Margin=new Thickness(0,0,0,8)};top.Children.Add(tools);
         _cot.Items.Add(L("Full"));_cot.Items.Add(L("Melody"));_cot.SelectedIndex=controller.Expert.Cot=="melody"?1:0;
-        tools.Children.Add(_count);tools.Children.Add(_cot);
+        tools.Children.Add(_count);if (!controller.IsFlash) tools.Children.Add(_cot);
         tools.Children.Add(Action("GeneratePlans",async()=>await controller.PlanAsync((int)_count.SelectedItem,_cot.SelectedIndex==1?"melody":"full")));
         tools.Children.Add(Action("Pause",async()=>await controller.PauseAsync()));
         tools.Children.Add(Action("Import",ImportAsync));tools.Children.Add(Action("FromSong",async()=>await controller.FromSongAsync()));
-        tools.Children.Add(Action("FromMidi",async()=>await controller.FromMidiAsync()));
+        if(!controller.IsFlash)tools.Children.Add(Action("FromMidi",async()=>await controller.FromMidiAsync()));
         BindFlag(_enabled,"Enabled",s=>s.Enabled,(s,v)=>s with {Enabled=v});top.Children.Add(_enabled);
         var body=new Grid();body.ColumnDefinitions.Add(new(){Width=new GridLength(260)});body.ColumnDefinitions.Add(new());root.Children.Add(body);
         body.Children.Add(_list);Grid.SetColumn(_tabs,1);body.Children.Add(_tabs);_tabs.Margin=new Thickness(12,0,0,0);
@@ -88,15 +88,21 @@ public sealed class MusicScoreWindow : Window
         var settings=new StackPanel{Margin=new Thickness(8)};
         settings.Children.Add(new TextBlock{Text=L("KeepHint"),TextWrapping=TextWrapping.Wrap});
         BindFlag(_keep,"Keep",s=>s.Keep,(s,v)=>s with {Keep=v});settings.Children.Add(_keep);
-        BindFlag(_follow,"Follow",s=>s.FollowSections,(s,v)=>s with {FollowSections=v});settings.Children.Add(_follow);
-        BindFlag(_timing,"Timing",s=>s.LyricTiming,(s,v)=>s with {LyricTiming=v});settings.Children.Add(_timing);
-        settings.Children.Add(new TextBlock{Text=L("TimingHint"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,8)});
+        if(!controller.IsFlash) {
+            BindFlag(_follow,"Follow",s=>s.FollowSections,(s,v)=>s with {FollowSections=v});settings.Children.Add(_follow);
+            BindFlag(_timing,"Timing",s=>s.LyricTiming,(s,v)=>s with {LyricTiming=v});settings.Children.Add(_timing);
+            settings.Children.Add(new TextBlock{Text=L("TimingHint"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,8)});
+        }
         settings.Children.Add(new TextBlock{Text=L("MirrorHint"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,8)});
         var sections=new WrapPanel();sections.Children.Add(_from);sections.Children.Add(_to);sections.Children.Add(Action("Mirror",MirrorAsync));settings.Children.Add(sections);
         _tabs.Items.Add(new TabItem{Header=L("Sections"),Content=new ScrollViewer{Content=settings,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}});
         AutomationProperties.SetAutomationId(_abc,"Music.Score.Abc");AutomationProperties.SetAutomationId(_list,"Music.Score.List");
         _list.SelectionChanged+=async(_,_)=>{if(_refreshing)return;FlushDraft();var selected=_list.SelectedItems.Cast<MusicScoreVersion>().Where(v=>v.Error is null).Select(v=>v.Id).ToArray();
-            try{controller.Update(controller.State with {Selected=selected,Enabled=controller.State.Enabled&&selected.Length>0});await LoadAsync(_list.SelectedItem as MusicScoreVersion);}catch(Exception e){controller.Error(e);}};
+            try {
+                controller.Update(controller.State with {Selected=selected,Enabled=controller.State.Enabled&&selected.Length>0});
+                var id=(_list.SelectedItem as MusicScoreVersion)?.Id;
+                if(id!=_editing)await LoadAsync(id);
+            } catch(Exception e){controller.Error(e);}};
         _abc.TextChanged+=(_,_)=>{if(_refreshing)return;_dirty=true;_draftTimer.Stop();_draftTimer.Start();};
         _draftTimer.Tick+=(_,_)=>{_draftTimer.Stop();FlushDraft();};
         controller.Changed+=Refresh;
@@ -132,34 +138,37 @@ public sealed class MusicScoreWindow : Window
                 foreach(var version in state.Versions.Where(v=>state.Selected.Contains(v.Id)))_list.SelectedItems.Add(version);
             }
             _enabled.IsChecked=state.Enabled;_keep.IsChecked=state.Keep;_follow.IsChecked=state.FollowSections;_timing.IsChecked=state.LyricTiming;
-            _timing.IsEnabled=state.LyricTiming||_controller.Expert.Get("cfg_scale")==1&&_canSchedule;
+            _timing.IsEnabled=state.LyricTiming||!_controller.IsFlash&&_controller.Expert.Get("cfg_scale")==1&&_canSchedule;
             _timing.ToolTip=L("TimingHint");ToolTipService.SetShowOnDisabled(_timing,true);
             _follow.IsEnabled=state.FollowSections||_controller.Expert.Cot=="full"&&System.Text.RegularExpressions.Regex.Matches(_controller.Lyrics,@"(?m)^\s*\[[^\]\r\n]+\]\s*$").Count is >=1 and <=64;
             _follow.ToolTip=L("FollowHint");ToolTipService.SetShowOnDisabled(_follow,true);
             _status.Text=string.Format(L(_controller.Running?"Progress":"Count"),state.Versions.Count(v=>v.Error is null),state.Selected.Length);
         } finally {_refreshing=false;}
-        if(_list.SelectedItem is MusicScoreVersion selected&&selected.Id!=_editing&&!_dirty)_=LoadAsync(selected);
+        if(_list.SelectedItem is MusicScoreVersion selected&&selected.Id!=_editing&&!_dirty)_=LoadAsync(selected.Id);
     }
     private void FlushDraft() {
         _draftTimer.Stop();if(!_dirty||_editing is null||_controller.Busy)return;
         if(Encoding.UTF8.GetByteCount(_abc.Text)>200000){_status.Text=L("TooLarge");return;}
         _dirty=false;_controller.ReplaceDraft(_editing,_abc.Text);
     }
-    private async Task LoadAsync(MusicScoreVersion? version) {
-        VoiceMediaElement.Close(_player);_editing=version?.Id;_inspection=null;_canSchedule=false;_refreshing=true;
+    private async Task LoadAsync(string? id) {
+        // Draft autosave replaces the version in the workspace but keeps the list row.
+        VoiceMediaElement.Close(_player);_editing=id;_inspection=null;_canSchedule=false;_refreshing=true;
+        var version=Current;
         _abc.Text=version is null?"":version.Draft.Length>0?version.Draft:version.Abc;_dirty=false;_refreshing=false;
         await InspectAsync();
     }
     private async Task InspectAsync() {
-        if(_editing is null)return;var epoch=++_epoch;var abc=_abc.Text;
+        if(_editing is null&&(!_controller.IsFlash||string.IsNullOrWhiteSpace(_abc.Text)))return;
+        var epoch=++_epoch;var abc=_abc.Text;
         if(Current?.Error is {} failure&&string.IsNullOrWhiteSpace(abc)){
             _summary.Text=L("PlanFailed")+"\n"+(failure.StartsWith("Music.")?_l(failure):failure);_inspection=null;_canSchedule=false;Refresh();return;
         }
         try {
             var inspected=await MusicScoreNative.InspectAsync(abc,_lifetime.Token);
-            var canSchedule=await MusicScoreNative.CanScheduleAsync(abc,_controller.Lyrics,_lifetime.Token);
+            var canSchedule=!_controller.IsFlash&&await MusicScoreNative.CanScheduleAsync(abc,_controller.Lyrics,_lifetime.Token);
             if(epoch!=_epoch||_closed)return;_inspection=inspected;var s=inspected.Sheet;
-            _canSchedule=canSchedule;_timing.IsEnabled=_controller.State.LyricTiming||_controller.Expert.Get("cfg_scale")==1&&_canSchedule;
+            _canSchedule=canSchedule;_timing.IsEnabled=_controller.State.LyricTiming||_canSchedule&&_controller.Expert.Get("cfg_scale")==1;
             _summary.Text=string.Format(L("Summary"),s.Bpm,s.Bars.FirstOrDefault()?.Meter??"?",s.Bars.FirstOrDefault()?.Key??"?",s.Seconds.ToString("0.#"),s.Notes.Vocal.Length,s.Notes.Ins.Length)
                 +"\n\n"+L("Sections")+": "+string.Join(" → ",s.Sections.Select(p=>p.Name))
                 +"\n"+L("Origin")+": "+L("Origin."+(Current?.Origin??"import"))+" · "+L("Created")+": "+Current?.Created.ToLocalTime().ToString("g");
@@ -174,7 +183,18 @@ public sealed class MusicScoreWindow : Window
         await Task.Run(()=>MusicScorePreview.Write(path,_inspection.Sheet,_lifetime.Token),_lifetime.Token);
         if(!_closed){_player.Open(new Uri(path));VoiceMediaElement.Play(_player, this);}
     }
-    private async Task SaveVersionAsync() {if(Current is {} version)await _controller.AddAsync(_abc.Text,"edited",version.Id);}
+    private async Task SaveVersionAsync() {
+        var parent=Current?.Id;
+        if(parent is null&&!_controller.IsFlash)return;
+        var text=_abc.Text;
+        var saved=await _controller.AddAsync(text,parent is null?"import":"edited",parent);
+        // Refresh defers selection while there is unbound or newly typed text.
+        if(_closed||_editing!=parent||(_list.SelectedItem as MusicScoreVersion)?.Id!=saved.Id)return;
+        _editing=saved.Id;
+        _dirty=_abc.Text!=text;
+        FlushDraft();
+        await InspectAsync();
+    }
     private async Task ImportAsync() {
         var dialog=new Microsoft.Win32.OpenFileDialog{Filter="ABC|*.abc;*.txt"};if(dialog.ShowDialog(this)!=true)return;
         if(new FileInfo(dialog.FileName).Length>200000)throw new InvalidDataException("Music.Score.TooLarge");
@@ -192,7 +212,8 @@ public sealed class MusicScoreWindow : Window
         if(Current is not {} version)return;
         var dialog=new Microsoft.Win32.SaveFileDialog{Filter="ABC|*.abc",FileName="Score.abc"};if(dialog.ShowDialog(this)!=true)return;
         var origin=JsonSerializer.Serialize(new {application="LOPATA",version=MusicSongMetadata.AppVersion,operation="music.score.export",created=DateTimeOffset.Now,
-            source_id=version.Id,source_hash=version.Hash,runtime_revision=version.RuntimeRevision,model=version.ModelRevision is null?null:MusicStudioRuntime.Variation,
+            source_id=version.Id,source_hash=version.Hash,runtime_revision=version.RuntimeRevision,
+            model=version.ModelRevision is null?null:version.ModelRevision==MusicFlashCatalog.ModelRevision?MusicFlashCatalog.Variation:MusicStudioRuntime.Variation,
             model_revision=version.ModelRevision,role="score-planner",history=version.RuntimeRevision is null?"unknown":"recorded"});
         File.WriteAllText(dialog.FileName,_abc.Text.TrimEnd()+"\n%lopata-origin "+origin+"\n",new UTF8Encoding(false));
     }

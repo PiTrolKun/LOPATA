@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 using AIHub.Models;
 using AIHub.Services;
@@ -6,7 +6,7 @@ using AIHub.Services;
 namespace AIHub.Controls;
 
 /// <summary>Connects the page to the application's single durable operation; no separate scheduler.</summary>
-public sealed class MusicGenerationSession : IDisposable
+public sealed partial class MusicGenerationSession : IDisposable
 {
     private readonly MusicWorkspaceControl _view;
     private readonly MusicGenerationJobs _jobs;
@@ -19,6 +19,7 @@ public sealed class MusicGenerationSession : IDisposable
     private Guid _loraWarningOperation;
     private bool _ready, _starting, _working, _disposed, _checking, _cancelRequested;
     private bool _aceIdeaPreview;
+    private MusicFlashListening? _preview;
     public async Task StartAceIdeasAsync(bool preview) {
         if(_starting||_working)throw new InvalidOperationException("Music.Generation.OtherOperation");
         _aceIdeaPreview=preview;try{await StartPauseAsync();}finally{_aceIdeaPreview=false;}
@@ -36,16 +37,18 @@ public sealed class MusicGenerationSession : IDisposable
         _view.Generation.OptionsChanged += RefreshBudget; _view.Wishes.Changed += WishesChanged;
         _view.Editor.ValidityChanged += ValidityChanged;
         _view.Player.KaraokeModeChanged += RefreshButtons;
+        _view.Generation.OptionsChanged += PreviewOptionsChanged;
+        _view.Unloaded += WorkspaceUnloaded;
         if (_controller is not null) _controller.Changed += ControllerChanged;
         _worker.Log += NativeLog;
         if (_worker is MusicYueWorker native) native.HardwareChanged += HardwareChanged;
-        _view.Player.ConfigureRepeat(track => _ready && !_working && !_starting && _controller?.IsRunning != true && _controller?.BlocksNewWork != true && CanRepeat(track),
-            track => { _ = RepeatAsync(track); });
+        _view.Player.ConfigureTake(RepeatState, track => { _ = RepeatAsync(track); });
     }
     public void Configure(string modelsRoot, Func<string, string> localize)
     {
         _modelsRoot = modelsRoot; _l = localize; RefreshBudget();
-        if (MusicHeartMuLaCatalog.NoCircle(_view.Generation.Variation)) EnableDiffStart();
+        if (MusicHybridCatalog.IsHybrid(_view.Generation.Variation)) ConfigureHybrid();
+        else if (MusicHeartMuLaCatalog.NoCircle(_view.Generation.Variation) || MusicFlashCatalog.IsFlash(_view.Generation.Variation)) EnableExternalStart();
         else if (!_checking && !_working && _controller?.BlocksNewWork != true && (MusicModelVariants.ExternalPipeline(_view.Generation.Variation) ||
             File.Exists(Path.Combine(MusicYueRuntime.DirectoryPath, "manifest.json")))) _ = CheckRuntimeAsync();
         RefreshButtons();
@@ -58,6 +61,8 @@ public sealed class MusicGenerationSession : IDisposable
         try
         {
             var token = ApplicationBackgroundOperations.ExitToken;
+            if (MusicHybridCatalog.IsHybrid(variation)) { ConfigureHybrid(); RefreshButtons(); return; }
+            if (MusicFlashCatalog.IsFlash(variation)) { EnableExternalStart(); RefreshButtons(); return; }
             if (MusicFtwCatalog.IsFtw(variation)) {
                 await MusicFtwWorker.VerifyAsync(_modelsRoot, variation, token);
                 if (!_disposed && check == _modelCheck) { _view.Generation.SetHardware(_l("Music.Ftw.HardwareOnStart")); _ready = true; }
@@ -108,14 +113,21 @@ public sealed class MusicGenerationSession : IDisposable
     public void ModelChanged(string? verifiedHardware = null)
     {
         _ready = false; RefreshBudget();
+        if (MusicHybridCatalog.IsHybrid(_view.Generation.Variation)) { ConfigureHybrid(); RefreshButtons(); return; }
         if (MusicHeartMuLaCatalog.NoCircle(_view.Generation.Variation)) {
-            EnableDiffStart();
+            EnableExternalStart();
             _view.Generation.SetHardware(verifiedHardware is null ? _l(MusicHeartMuLaCatalog.IsHeart(_view.Generation.Variation) ? "Music.HeartMuLa.HardwareOnStart" : "Music.Diff.HardwareOnStart")
                 : MusicModelVariants.Family(_view.Generation.Variation) + " · " + verifiedHardware);
             RefreshButtons(); return;
         }
-        if (string.IsNullOrWhiteSpace(_modelsRoot) || _controller?.BlocksNewWork == true) { RefreshButtons(); return; }
         var variation = _view.Generation.Variation;
+        if (MusicFlashCatalog.IsFlash(variation))
+        {
+            EnableExternalStart();
+            _view.Generation.SetHardware(MusicFlashCatalog.ModelName + " · BF16 · " + _l("Music.Diff.HardwareOnStart"));
+            RefreshButtons(); return;
+        }
+        if (string.IsNullOrWhiteSpace(_modelsRoot) || _controller?.BlocksNewWork == true) { RefreshButtons(); return; }
         if (MusicModelVariants.ExternalPipeline(variation)) {
             if (verifiedHardware is not null) { ++_modelCheck; _checking = false; _ready = true; _view.Generation.SetHardware(MusicModelVariants.Family(variation) + " · " + verifiedHardware); RefreshButtons(); }
             else _ = CheckRuntimeAsync();
@@ -131,7 +143,7 @@ public sealed class MusicGenerationSession : IDisposable
         }
         _ = CheckRuntimeAsync();
     }
-    private void EnableDiffStart()
+    private void EnableExternalStart()
     {
         // This enables the command, not a verified-runtime claim. The durable worker
         // checks files, licenses and hardware during launch, with cancellation and logs.
@@ -168,17 +180,39 @@ public sealed class MusicGenerationSession : IDisposable
         var ftwWishes = MusicFtwCatalog.IsFtw(request.EffectiveExpert.Variation) ? MusicWishSnapshot.Capture(wishes) : null;
         _view.Editor.ConfigureRequest(request.Style, request.Instruction, request.EditorOutputReserve, wishes.Instrumental,
             MusicModelVariants.ExternalPipeline(_view.Generation.Variation),
+            MusicFlashCatalog.IsFlash(_view.Generation.Variation) || MusicHybridCatalog.IsHybrid(_view.Generation.Variation) ? "Music.Flash.EditorHint" :
             MusicHeartMuLaCatalog.IsHeart(_view.Generation.Variation) ? "Music.HeartMuLa.EditorHint" : MusicDiffRhythmCatalog.IsDiff(_view.Generation.Variation) ? "Music.Diff.EditorHint" : "Music.Ace.EditorHint",
             ftwWishes);
         RefreshButtons();
     }
+    // Resume restores a frozen request. An edited, failed Flash take with no
+    // rendered output needs a new history step instead, keeping the old one.
+    internal bool IsEditedFlashRetry(BackgroundOperationState state)
+    {
+        if (state is not { Kind: MusicGenerationRunner.BackgroundKind, Phase: BackgroundOperationPhase.Waiting,
+                RequiresDecision: true, UserPaused: false } || !MusicFlashCatalog.IsFlash(_view.Generation.Variation)
+            || state.Input.ValueKind != JsonValueKind.Object || !state.Input.TryGetProperty("JobId", out var id)
+            || id.ValueKind != JsonValueKind.String || id.GetString() is not { } jobId) return false;
+        var project = _view.Projects.Current;
+        var step = project.Steps.FirstOrDefault(x => x.JobId == jobId);
+        if (step is not { Outcome: MusicProjectOutcome.Failed } || !MusicFlashCatalog.IsFlash(step.Snapshot.Variation)) return false;
+        if (_view.Wishes.RequestStyle == MusicWishPrompt.Build(step.Snapshot.Wishes.ToPreferences())
+            && _view.Editor.Lyrics.ReplaceLineEndings() == step.Snapshot.Lyrics.ReplaceLineEndings()) return false;
+        var original = _jobs.Load(jobId);
+        return original.ProjectId == project.Id && MusicFlashCatalog.IsFlash(original.Variation)
+            && original.FlashSource is null && original.AudioTask is not { Enabled: true }
+            && original.Variants.All(v => !v.Completed && v.AudioHash is null && v.ResultHash is null && v.FlashAssets is null);
+    }
+
     private async Task StartPauseAsync()
     {
         if (_disposed || _starting) return;
         MusicGenerationJob? submitted = null;
         try
         {
-            if (_controller is { HasPending: true, State.Kind: MusicGenerationRunner.BackgroundKind } || _controller?.BlocksNewWork == true)
+            var retry = !_working && _controller is { HasPending: true, IsRunning: false, State: { } state }
+                && IsEditedFlashRetry(state) ? state : null;
+            if (retry is null && (_controller is { HasPending: true, State.Kind: MusicGenerationRunner.BackgroundKind } || _controller?.BlocksNewWork == true))
             {
                 if (_controller.State?.Kind != MusicGenerationRunner.BackgroundKind) { _controller.ReportBlocked(); _view.Status.AppendLog(_l("Music.Generation.OtherOperation")); return; }
                 if (_controller.State.Phase == BackgroundOperationPhase.Running) await _controller.PauseAsync();
@@ -203,8 +237,9 @@ public sealed class MusicGenerationSession : IDisposable
                 return;
             }
             var options = _view.Generation.Options;
-            var scores=_view.Generation.Variation==MusicStudioRuntime.Variation?_view.Generation.Scores:new AIHub.Models.MusicScoreWorkspace();
-            AIHub.Services.MusicScore.MusicScorePipeline.Validate(scores,_view.Generation.Variation,_view.Generation.ExpertSettings,options.AudioTask,options.Melody,lyrics);
+            var scores=_view.Generation.Variation==MusicStudioRuntime.Variation || MusicFlashCatalog.IsFlash(_view.Generation.Variation)
+                ? _view.Generation.Scores : new AIHub.Models.MusicScoreWorkspace();
+            AIHub.Services.MusicScore.MusicScorePipeline.Validate(scores,_view.Generation.Variation,_view.Scores.SongSettings(scores),options.AudioTask,options.Melody,lyrics);
             var ideas=MusicAceCatalog.IsAce(_view.Generation.Variation)?_view.Generation.AceIdeas:new AIHub.Services.MusicAceIdeas.MusicAceIdeaWorkspace();
             AIHub.Services.MusicAceIdeas.MusicAceIdeaPipeline.Validate(ideas,_view.Generation.Variation,options.AudioTask,options.Melody);
             if(_aceIdeaPreview)ideas=ideas with {Selected=ideas.Selected.Take(1).ToArray()};
@@ -220,15 +255,24 @@ public sealed class MusicGenerationSession : IDisposable
                 _view.Generation.SeparateTracks = choice.Value; options = _view.Generation.Options;
             }
             if (options.SeparateTracks && !await MusicStemsPreparationWindow.EnsureAsync(_view, _l, ApplicationBackgroundOperations.ExitToken)) return;
-            if (!await MusicAudioTaskPreparationWindow.EnsureAsync(_view, options.AudioTask, _view.Generation.Variation, _l, ApplicationBackgroundOperations.ExitToken)) return;
+            if (options.AudioTask is { Enabled: true, Mode: MusicAudioTaskMode.StyleAndVoice }
+                && (_view.Wishes.State.Instrumental || string.IsNullOrWhiteSpace(lyrics)))
+                throw new InvalidDataException("Music.Transform.FlashSampleWords");
+            if (!await MusicAudioTaskPreparationWindow.EnsureAsync(_view, options.AudioTask, _view.Generation.Variation, _l, ApplicationBackgroundOperations.ExitToken, _modelsRoot)) return;
             if (options.AudioTask.Enabled && options.AudioTask.NeedsSeparation && (string.IsNullOrWhiteSpace(options.AudioTask.SourceLyrics) || string.IsNullOrWhiteSpace(lyrics))) throw new InvalidDataException("Music.Transform.AlignmentLyrics");
             if (options.AudioTask.Enabled && !ConfirmAudioTask(options.AudioTask)) return;
             var loras = processingOnly ? Array.Empty<AIHub.Services.MusicLora.MusicLoraUse>() : _view.Lora.Capture();
             if (loras.Length > 0) await AIHub.Services.MusicLora.MusicLoraAssets.EnsureAsync(_modelsRoot, loras, _view.Generation.Variation, ApplicationBackgroundOperations.ExitToken);
             // Source-led operations set the real duration after the input is prepared.
             var initialDuration = options.UsesSourceDuration ? 1 : options.DurationSeconds ?? MusicDurationPolicy.AutomaticSeconds(_view.Generation.Variation);
+            if (retry is not null && (_controller!.State?.Id != retry.Id ||
+                !_controller.FailWaiting(retry.Id, retry.Detail ?? "Music.Error") || _controller.BlocksNewWork))
+            {
+                _controller.ReportBlocked();
+                return;
+            }
             var job = _jobs.Create(_modelsRoot, _view.Tracks.OutputFolder, _aceIdeaPreview?options.Title+" · "+_l("Music.AceIdeas.PreviewName"):options.Title, totalVariants,
-                initialDuration, _view.Wishes.RequestStyle, lyrics, expert: _view.Generation.ExpertSettings,
+                initialDuration, _view.Wishes.RequestStyle, lyrics, expert: _view.Scores.SongSettings(scores),
                 wishes: MusicWishSnapshot.Capture(_view.Wishes.State), outputSettings: options.Output, artist: options.Artist, comment: options.Comment,
                 durationAutomatic: options.DurationSeconds is null && !options.UsesSourceDuration,
                 cover: _view.Covers.CaptureSelection(options.Artist, options.Title), loras: loras, separateTracks: options.SeparateTracks);
@@ -279,10 +323,40 @@ public sealed class MusicGenerationSession : IDisposable
             if (split) { var choice = ConfirmSeparation(); if (choice is null) return; split = choice.Value; }
             _view.Generation.SeparateTracks = split;
             if (split && !await MusicStemsPreparationWindow.EnsureAsync(_view, _l, ApplicationBackgroundOperations.ExitToken)) return;
+            if (original.Expert.Hybrid is not null)
+            {
+                var token = ApplicationBackgroundOperations.ExitToken;
+                var sound = await MusicHybridTakes.RenderAgainAsync(_jobs, original, track.Variant,
+                    _view.Generation.ExpertSettings, _view.Tracks.OutputFolder, split, token);
+                submitted = _view.Projects.Record(sound, MusicProjectSnapshot.FromJob(sound));
+                await MusicAudioRuntime.Default.PrepareAsync(token);
+                _starting = false;
+                await RunAsync(submitted.Id);
+                return;
+            }
+            if (MusicFlashCatalog.IsFlash(original.Variation))
+            {
+                var token = ApplicationBackgroundOperations.ExitToken;
+                MusicGenerationJob sound;
+                try
+                {
+                    sound = await MusicFlashTakes.CreateAsync(_jobs, original.Id, track.Variant, null, token,
+                        _view.Tracks.OutputFolder, split);
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
+                {
+                    throw new InvalidDataException("Music.Flash.SoundMissing", ex);
+                }
+                submitted = _view.Projects.Record(sound, MusicProjectSnapshot.FromJob(sound));
+                await MusicAudioRuntime.Default.PrepareAsync(token);
+                _starting = false;
+                await RunAsync(submitted.Id);
+                return;
+            }
             var repeat = _jobs.Create(original.ModelsRoot, _view.Tracks.OutputFolder, original.Title, 1, original.DurationSeconds,
                 original.Style, original.Lyrics, variant, original.Expert, original.Wishes, original.Output, original.Artist, original.Comment, original.DurationAutomatic,
                 _view.Covers.CaptureSelection(original.Artist, original.Title), original.Loras.ToArray(), split, repeatSource: original);
-            if (!await MusicAudioTaskPreparationWindow.EnsureAsync(_view, original.AudioTask, original.Variation, _l, ApplicationBackgroundOperations.ExitToken)) return;
+            if (!await MusicAudioTaskPreparationWindow.EnsureAsync(_view, original.AudioTask, original.Variation, _l, ApplicationBackgroundOperations.ExitToken, original.ModelsRoot)) return;
             repeat = await CaptureAudioTaskAsync(repeat, original.AudioTask ?? new(), ApplicationBackgroundOperations.ExitToken);
             repeat = AIHub.Services.MusicMidi.MusicMelodyPipeline.Capture(repeat, original.Melody ?? new());
             submitted = repeat = _view.Projects.Record(repeat, MusicProjectSnapshot.FromJob(repeat));
@@ -302,11 +376,32 @@ public sealed class MusicGenerationSession : IDisposable
         catch (Exception error) { if (submitted is not null) Outcome(submitted, MusicProjectOutcome.Failed, error.Message); ReportFailure(error); }
         finally { _starting = false; if (!_disposed) RefreshButtons(); }
     }
-    private bool CanRepeat(MusicTrack track)
+    private MusicRepeatState RepeatState(MusicTrack? track)
     {
-        if (track.JobId is null) return false;
-        try { var job = _jobs.Load(track.JobId); return job.Resing is null && MusicModelVariants.WorkspaceVariation(job.Variation) == job.Variation; }
-        catch (Exception error) when (error is IOException or JsonException or UnauthorizedAccessException) { return false; }
+        var flash = MusicFlashCatalog.IsFlash(_view.Generation.Variation);
+        if (track is not { IsExample: false, JobId: { } id }) return new(flash, false);
+        var ready = _ready && !_working && !_starting && !_disposed &&
+            _controller?.IsRunning != true && _controller?.BlocksNewWork != true;
+        try
+        {
+            // History can include songs made by another performer. Follow the selected take.
+            var job = _jobs.Load(id);
+            flash = MusicFlashCatalog.IsFlash(job.Variation);
+            if ((uint)track.Variant >= (uint)job.Variants.Length || !MusicGenerationJobs.ResultVisible(job.Variants[track.Variant]))
+                return new(flash, false);
+            if (job.Expert.Hybrid is not null)
+            {
+                var available = MusicHybridWorker.HasCheckpoints(_jobs.HybridRequestPath(id, track.Variant));
+                return new(true, available && ready && MusicHybridCatalog.IsHybrid(_view.Generation.Variation),
+                    !available, Hybrid: true);
+            }
+            if (!flash)
+                return new(false, ready && job.Resing is null && MusicModelVariants.WorkspaceVariation(job.Variation) == job.Variation);
+            var usable = MusicFlashTakes.CanRenderSound(_jobs, job, track.Variant);
+            return new(true, usable && ready, !usable);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+        { return new(flash, false, flash); }
     }
     public Task ResumeAsync(BackgroundOperationState state, CancellationToken token)
     {
@@ -325,22 +420,36 @@ public sealed class MusicGenerationSession : IDisposable
     {
         if (_working) throw new InvalidOperationException("Music generation is already active.");
         var job = _jobs.Load(id);
-        if (!await MusicAudioTaskPreparationWindow.EnsureAsync(_view, job.AudioTask, job.Variation, _l, token)) return;
+        if (!await MusicAudioTaskPreparationWindow.EnsureAsync(_view, job.AudioTask, job.Variation, _l, token, job.ModelsRoot)) return;
         if (job.SeparateTracks && !await MusicStemsPreparationWindow.EnsureAsync(_view, _l, token)) return;
         if (restored is not null) job = _view.Projects.RestoreJob(job);
         _working = true;
         _worker.Log -= NativeLog; if (_worker is MusicYueWorker oldNative) oldNative.HardwareChanged -= HardwareChanged;
         if (_worker is MusicStudioWorker oldStudio) oldStudio.HardwareChanged -= HardwareChanged;
         // Re-evaluate hardware on resume, even for a job originally created on CPU.
-        _worker = MusicFtwCatalog.IsFtw(job.Variation) ? new MusicFtwWorker(job.ModelsRoot, job.Variation, job.RuntimeRevision, job.Expert.Ftw!.Decoder) : MusicHeartMuLaCatalog.IsHeart(job.Variation) ? new MusicHeartMuLaWorker() : MusicDiffRhythmCatalog.IsDiff(job.Variation) ? new MusicDiffRhythmWorker() : MusicAceCatalog.IsAce(job.Variation) ? new MusicAceWorker() : job.Variation == MusicStudioRuntime.Variation ? new MusicStudioWorker()
+        StopPreview();
+        _worker = job.Expert.Hybrid is not null ? new MusicHybridWorker(job.ModelsRoot)
+            : MusicFlashCatalog.IsFlash(job.Variation) ? new MusicFlashWorker(job.ModelsRoot)
+            : MusicFtwCatalog.IsFtw(job.Variation) ? new MusicFtwWorker(job.ModelsRoot, job.Variation, job.RuntimeRevision, job.Expert.Ftw!.Decoder) : MusicHeartMuLaCatalog.IsHeart(job.Variation) ? new MusicHeartMuLaWorker() : MusicDiffRhythmCatalog.IsDiff(job.Variation) ? new MusicDiffRhythmWorker() : MusicAceCatalog.IsAce(job.Variation) ? new MusicAceWorker() : job.Variation == MusicStudioRuntime.Variation ? new MusicStudioWorker()
             : job.Variation == MusicModelVariants.Bf16 ? new MusicBf16Worker() : new MusicYueWorker(MusicYueRuntime.DirectoryPath);
         _worker.Log += NativeLog; if (_worker is MusicYueWorker native) native.HardwareChanged += HardwareChanged;
         if (_worker is MusicStudioWorker studio) studio.HardwareChanged += HardwareChanged;
-        _cancel = CancellationTokenSource.CreateLinkedTokenSource(token); RefreshButtons();
         var runner = new MusicGenerationRunner(_jobs, _worker, synchronizeLyrics: _view.LyricsPlayback.SynchronizeGeneratedAsync, log: NativeLog);
+        if (_worker is MusicHybridWorker hybrid) ConnectHybrid(hybrid, runner, job);
+        if (_worker is IMusicPreviewSource flash && MusicFlashPreviewButton.SupportsPreview(job.Expert))
+        {
+            var preview = new MusicFlashPreview(_view.Dispatcher, key => _view.Status.AppendLog(_l(key)), _view.Player.Volume);
+            _preview = new(id, flash, runner, _view.Player, _view.Tracks, preview);
+            _preview.Enabled = job.Expert.Integer("preview") == 1;
+        }
+        _cancel = CancellationTokenSource.CreateLinkedTokenSource(token); RefreshButtons();
         runner.Stage += stage => _view.Status.Telemetry.Report(_telemetry, stage);
-        runner.TrackReady += track => _view.Dispatcher.Invoke(() => { var present = _view.Tracks.HasTrack(track.Path!); _view.Tracks.AddTrack(track);
-            if (!present) _view.Status.AppendLog(_l("Music.Audio.Saved") + ": " + track.Title); });
+        runner.TrackReady += track => _view.Dispatcher.Invoke(() => {
+            var present = _view.Tracks.HasTrack(track.Path!);
+            if (_preview is { } listening) listening.Publish(track);
+            else _view.Tracks.AddTrack(track);
+            if (!present) _view.Status.AppendLog(_l("Music.Audio.Saved") + ": " + track.Title);
+        }, System.Windows.Threading.DispatcherPriority.Normal);
         try
         {
             _view.Projects.Outcome(job, MusicProjectOutcome.Running);
@@ -362,6 +471,7 @@ public sealed class MusicGenerationSession : IDisposable
             var completed = _jobs.Load(id).Variants.All(MusicGenerationJobs.ResultVisible);
             Outcome(job, completed ? MusicProjectOutcome.Completed : MusicProjectOutcome.Paused);
             _view.Status.Telemetry.Report(_telemetry, completed ? MusicGenerationStage.Completed : MusicGenerationStage.Paused);
+            if (!completed) StopPreview();
             if (completed) {
                 GenerationCompleted?.Invoke(id);
                 if (_jobs.Load(id).Variants.Any(v => v.AudioTask?.Alignment?.Approximate == true))
@@ -371,6 +481,7 @@ public sealed class MusicGenerationSession : IDisposable
         }
         catch (OperationCanceledException error)
         {
+            StopPreview();
             var explicitCancel = _cancelRequested && !ApplicationBackgroundOperations.ExitToken.IsCancellationRequested;
             if (explicitCancel) {
                 _view.LyricsPlayback.GenerationCanceled(job);
@@ -383,8 +494,23 @@ public sealed class MusicGenerationSession : IDisposable
             _view.Status.Telemetry.Report(_telemetry, settled ? MusicGenerationStage.Completed : explicitCancel ? MusicGenerationStage.Cancelled : MusicGenerationStage.Paused);
             if (error is InspectorDeferredException deferred) _view.Status.AppendLog(deferred.Warning);
         }
-        catch (Exception error) { Outcome(job, MusicProjectOutcome.Failed, error.Message); ReportFailure(error); }
-        finally { _cancel.Dispose(); _cancel = null; _working = false; _cancelRequested = false; if (!_disposed) RefreshButtons(); }
+        catch (Exception error) { StopPreview(); Outcome(job, MusicProjectOutcome.Failed, error.Message); ReportFailure(error); }
+        finally {
+            if (_worker is MusicHybridWorker hybridWorker) DisconnectHybrid(hybridWorker);
+            _preview?.Finish();
+            _cancel.Dispose(); _cancel = null; _working = false; _cancelRequested = false; if (!_disposed) RefreshButtons();
+        }
+    }
+    private void PreviewOptionsChanged()
+    {
+        if (!MusicFlashPreviewButton.SupportsPreview(_view.Generation.ExpertSettings)) { StopPreview(); return; }
+        if (_preview is not null) _preview.Enabled = _view.Generation.ExpertSettings.Integer("preview") == 1;
+    }
+    private void WorkspaceUnloaded(object sender, System.Windows.RoutedEventArgs e) => StopPreview();
+    private void StopPreview()
+    {
+        if (_preview is null) return;
+        _preview.Dispose(); _preview = null;
     }
     public void ViewResult(string id)
     { var job = _jobs.Load(id); if (job.ProjectId is not null && !HasPendingOrRunning) _view.Projects.Open(job.ProjectId);
@@ -392,6 +518,7 @@ public sealed class MusicGenerationSession : IDisposable
     private async Task CancelAsync()
     {
         if (_controller?.State?.Kind != MusicGenerationRunner.BackgroundKind && !_working) return;
+        StopPreview();
         if (_cancel is not null) { _cancelRequested = true; RefreshButtons(); _cancel.Cancel(); }
         else if (_controller is { IsRunning: false, State: { } state }) {
             var job = _jobs.Load(state.Input.GetProperty("JobId").GetString()!);
@@ -415,6 +542,7 @@ public sealed class MusicGenerationSession : IDisposable
         _view.Dispatcher.BeginInvoke(() =>
         {
             if (_disposed) return;
+            if (_controller?.State is { Kind: MusicGenerationRunner.BackgroundKind, Phase: BackgroundOperationPhase.Pausing or BackgroundOperationPhase.Paused }) StopPreview();
             if (_controller?.State is { Kind: MusicGenerationRunner.BackgroundKind, Phase: BackgroundOperationPhase.Paused })
                 _view.Status.Telemetry.Report(_telemetry, MusicGenerationStage.Paused);
             if (_controller?.State is { Kind: MusicGenerationRunner.BackgroundKind } state
@@ -452,10 +580,15 @@ public sealed class MusicGenerationSession : IDisposable
                 if (_disposed || _loraWarningOperation == operation) return;
                 _loraWarningOperation = operation; MusicLoraNotices.Show(_view, message, _l);
             });
-        if ((_worker is MusicDiffRhythmWorker or MusicHeartMuLaWorker or MusicFtwWorker) && message.StartsWith("[Hardware]", StringComparison.Ordinal)
+        if ((_worker is MusicDiffRhythmWorker or MusicHeartMuLaWorker or MusicFtwWorker or MusicFlashWorker) && message.StartsWith("[Hardware]", StringComparison.Ordinal)
             && !_view.Dispatcher.HasShutdownStarted)
             _view.Dispatcher.Invoke(() => { if (!_disposed) _view.Generation.SetHardware(MusicModelVariants.Family(_view.Generation.Variation) + " · " + message[10..].Trim()); });
+        if (_worker is MusicFlashWorker && message.StartsWith("[Flash] hardware", StringComparison.Ordinal) && !_view.Dispatcher.HasShutdownStarted)
+            _view.Dispatcher.BeginInvoke(() => { if (!_disposed && MusicFlashCatalog.IsFlash(_view.Generation.Variation)) _view.Generation.SetHardware(MusicFlashCatalog.ModelName + " · BF16 · " + message[16..].Trim(' ', ':')); });
+        if (_worker is MusicHybridWorker && !message.StartsWith("[Stems]", StringComparison.Ordinal)) return;
         MusicGenerationStage? stage = message.StartsWith("[Stems]", StringComparison.Ordinal) ? MusicGenerationStage.Separating
+            : message.StartsWith("[Flash] plan", StringComparison.Ordinal) ? MusicGenerationStage.Planning
+            : message.StartsWith("[Flash] synth", StringComparison.Ordinal) ? MusicGenerationStage.Sound
             : message.StartsWith("[Load]", StringComparison.Ordinal) ? MusicGenerationStage.Loading
             : message.StartsWith("[Plan]", StringComparison.Ordinal) || message.StartsWith("[ABC]", StringComparison.Ordinal) || message.StartsWith("[AR] Score", StringComparison.Ordinal) || message.StartsWith("[Pipeline] The score", StringComparison.Ordinal) ? MusicGenerationStage.Planning
             : message.StartsWith("[AR]", StringComparison.Ordinal) ? MusicGenerationStage.Sequence
@@ -490,6 +623,8 @@ public sealed class MusicGenerationSession : IDisposable
         var reason = error is MusicDurationContextException duration
             ? string.Format(_l("Music.Duration.ContextLimit"), duration.AvailableSeconds)
             : error is MusicStemsException || error.Message.StartsWith("Music.Lora.", StringComparison.Ordinal) ||
+                error.Message.StartsWith("Music.Flash.", StringComparison.Ordinal) ||
+                error.Message.StartsWith("Music.Hybrid.", StringComparison.Ordinal) ||
                 error.Message.StartsWith("Music.Transform.", StringComparison.Ordinal) || error.Message.StartsWith("Music.Midi.", StringComparison.Ordinal)
                 ? _l(error.Message) : error.Message;
         if (error.Message.StartsWith("Music.Ftw.", StringComparison.Ordinal))
@@ -498,7 +633,8 @@ public sealed class MusicGenerationSession : IDisposable
             reason = newline < 0 ? _l(error.Message) : _l(error.Message[..newline]);
             if (newline >= 0) _view.Status.AppendLog(error.Message[(newline + 1)..]);
         }
-        if (GenerationInspectorAttempt.Evidence(error) is { Outcome: not Lopata.Inspector.InspectorOutcome.Failure } diagnosis
+        if (!MusicFlashGpu.IsStatusKey(error.Message) &&
+            GenerationInspectorAttempt.Evidence(error) is { Outcome: not Lopata.Inspector.InspectorOutcome.Failure } diagnosis
             && ApplicationInspector.Explain(diagnosis) is { } explanation)
         {
             _view.Status.AppendLog(reason);
@@ -520,17 +656,23 @@ public sealed class MusicGenerationSession : IDisposable
         var expert = job.Expert.Snapshot();
         if (job.Variation == MusicStudioRuntime.Variation && captured.NeedsSource && captured.UsesGenerator)
             expert.Values["cot"] = captured.KeepHarmony ? 0 : 1;
+        if (MusicFlashCatalog.IsFlash(job.Variation) && captured.UsesGenerator)
+            expert.Values["abc"] = captured.Mode == MusicAudioTaskMode.Cover ? 1 : 0;
         job = job with { AudioTask = captured, Expert = expert,
-            DurationSeconds = captured.NeedsSource && captured.Source?.End is { } end
+            DurationSeconds = captured.UsesSourceDuration && captured.Source?.End is { } end
                 ? Math.Clamp((int)Math.Ceiling(end), 1, MusicDurationPolicy.LegacyMaximumSeconds(job.Variation)) : job.DurationSeconds,
-            DurationAutomatic = captured.NeedsSource ? false : job.DurationAutomatic };
+            DurationAutomatic = captured.UsesSourceDuration ? false : job.DurationAutomatic };
         _jobs.Save(job); return job;
     }
     private bool ConfirmAudioTask(MusicAudioTask task)
     {
-        var summary = _l("Music.Transform.Mode." + task.Mode) + "\n" + _l("Music.Transform.Summary." + task.Mode)
-            + "\n" + _l("Music.Transform.References") + ": " + MusicAudioInputPolicy.ActiveReferences(task, _view.Generation.Variation).Count()
-            + "\n\n" + _l(MusicAudioInputPolicy.ReferenceHintKey(_view.Generation.Variation, task.Mode));
+        var variation = _view.Generation.Variation;
+        var summary = _l("Music.Transform.Mode." + task.Mode) + "\n" + _l("Music.Transform.Summary." + task.Mode);
+        if (!MusicFlashCatalog.IsFlash(variation))
+            summary += "\n" + _l("Music.Transform.References") + ": " + MusicAudioInputPolicy.ActiveReferences(task, variation).Count()
+                + "\n\n" + _l(MusicAudioInputPolicy.ReferenceHintKey(variation, task.Mode));
+        else if (task.Mode == MusicAudioTaskMode.Cover)
+            summary = _l(task.KeepHarmony ? "Music.Transform.FlashMelodyChords" : "Music.Transform.FlashMelody") + "\n" + _l("Music.Transform.FlashHint");
         return System.Windows.MessageBox.Show(System.Windows.Window.GetWindow(_view), summary, _l("Music.Transform.BeforeStart"),
             System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Information) == System.Windows.MessageBoxResult.OK;
     }
@@ -546,6 +688,9 @@ public sealed class MusicGenerationSession : IDisposable
         _view.Generation.PrepareSeparation = null;
         _view.Editor.ValidityChanged -= ValidityChanged; _view.Wishes.Changed -= WishesChanged;
         _view.Player.KaraokeModeChanged -= RefreshButtons;
+        _view.Generation.OptionsChanged -= PreviewOptionsChanged;
+        _view.Unloaded -= WorkspaceUnloaded;
+        StopPreview();
         _view.Generation.OptionsChanged -= RefreshBudget; if (_controller is not null) _controller.Changed -= ControllerChanged;
         _worker.Log -= NativeLog;
         if (_worker is MusicYueWorker native) native.HardwareChanged -= HardwareChanged;

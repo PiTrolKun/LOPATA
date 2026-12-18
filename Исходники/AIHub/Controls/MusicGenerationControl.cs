@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -25,7 +25,7 @@ public sealed record MusicGenerationOptions(string Title, int Variants, int? Dur
     public bool SeparateTracks { get; init; }
     public MusicAudioTask AudioTask { get; init; } = new();
     public MusicMelody Melody { get; init; } = new();
-    internal bool UsesSourceDuration => Melody.Enabled || AudioTask.Enabled && AudioTask.NeedsSource;
+    internal bool UsesSourceDuration => Melody.Enabled || AudioTask.Enabled && AudioTask.UsesSourceDuration;
 }
 
 public sealed class MusicGenerationControl : UserControl
@@ -46,11 +46,18 @@ public sealed class MusicGenerationControl : UserControl
     private readonly DockPanel _layout = new() { Margin = new(12) };
     private readonly Border _toolbar;
     private readonly Button _start, _cancel, _poetry, _expert, _recipes, _video;
+    private readonly MusicFlashPreviewButton _flashPreview = new() { Margin = new(0, 0, 18, 0) };
     private readonly MusicPoetryButtonIndicator _poetryIndicator;
     private MusicExpertSettings _expertSettings = new();
     private Exception? _expertLoadError;
     private ModelExpertWindow? _expertWindow;
     public MusicTuningControl Tuning { get; } = new();
+    private readonly Grid _tuningArea = new();
+    private MusicHybridPanel? _hybrid;
+    private bool _studioAvailable;
+    private bool IsHybrid => MusicHybridCatalog.IsHybrid(Variation);
+    private static bool UsesCircle(string variation) =>
+        !MusicHybridCatalog.IsHybrid(variation) && !MusicHeartMuLaCatalog.NoCircle(variation);
     private readonly DispatcherTimer _saveTuning = new() { Interval = TimeSpan.FromMilliseconds(300) };
     public MusicExpertSettings ExpertSettings => _expertSettings.Snapshot();
     public string Variation => _expertSettings.Variation;
@@ -59,7 +66,7 @@ public sealed class MusicGenerationControl : UserControl
         if (variation == Variation && settings is null) return;
         var next = settings ?? ModelExpertPresets.For(variation).Current(); next.Validate();
         if (next.Variation != variation) throw new System.IO.InvalidDataException("Settings variation mismatch.");
-        FlushTuning(); if (!MusicHeartMuLaCatalog.NoCircle(variation)) Tuning.ConfigureVariation(variation);
+        FlushTuning(); if (UsesCircle(variation)) Tuning.ConfigureVariation(variation);
         SetExpertSettings(next, false);
     }
     private readonly TextBlock _heading = MusicAudioUi.Text(15), _titleLabel = MusicAudioUi.Text(12),
@@ -101,12 +108,14 @@ public sealed class MusicGenerationControl : UserControl
     }
     private readonly TextBlock _audioTaskCount = new() { FontSize = 9, HorizontalAlignment = System.Windows.HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
     private MusicAudioTask _audioTask = new();
-    public MusicAudioTask AudioTask { get => _audioTask.Snapshot(); set { _audioTask = value.Snapshot(); RefreshAudioTask(); OptionsChanged?.Invoke(); } }
+    public MusicAudioTask AudioTask { get => IsHybrid ? _audioTask.Snapshot() with { Enabled = false } : _audioTask.Snapshot(); set { _audioTask = value.Snapshot(); RefreshAudioTask(); UpdateDurationLimit(); OptionsChanged?.Invoke(); } }
     public bool SeparateTracks { get => _output.SeparateTracks; set { _output.SeparateTracks = value; OptionsChanged?.Invoke(); } }
     public bool CanSeparate { set => _output.CanSeparate = value; }
     public Func<Task<bool>>? PrepareSeparation { get => _output.PrepareSeparation; set => _output.PrepareSeparation = value; }
     public MusicGenerationOptions Options => new(_title.Text.Trim(), (int)(_count.SelectedItem ?? 1), _durationSeconds)
-        { Artist = _artistInput.Input.Text.Trim(), Comment = _commentInput.Input.Text, Output = _output.Settings, SeparateTracks = SeparateTracks, Melody = Melody, AudioTask = Variation == MusicAceCatalog.Variation || Variation == MusicStudioRuntime.Variation || AudioTask.Mode == MusicAudioTaskMode.Restore ? AudioTask : AudioTask with { Enabled = false } };
+        { Artist = _artistInput.Input.Text.Trim(), Comment = _commentInput.Input.Text, Output = _output.Settings, SeparateTracks = SeparateTracks,
+            Melody = MusicFlashCatalog.IsFlash(Variation) || IsHybrid ? Melody with { Enabled = false } : Melody,
+            AudioTask = _audioTask.SupportedBy(Variation) ? AudioTask : AudioTask with { Enabled = false } };
 
     public MusicGenerationControl(MusicOutputPreferences? outputPreferences = null)
     {
@@ -157,10 +166,23 @@ public sealed class MusicGenerationControl : UserControl
                 <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.85"/></Trigger></ControlTemplate.Triggers>
             </ControlTemplate>
             """);
-        _cancel = MusicAudioUi.IconButton("CancelGeneration", "M5,5 L19,19 M19,5 L5,19", () => { });
-        _cancel.Width = _cancel.Height = 26; _cancel.Padding = new(5); _cancel.Margin = new(0, 8, 0, 0);
-        var actions = new StackPanel { Orientation = Orientation.Vertical }; actions.Children.Add(_start); actions.Children.Add(_cancel);
-        _cancel.HorizontalAlignment = HorizontalAlignment.Center; Grid.SetColumn(actions, 1); top.Children.Add(actions);
+        _cancel = MusicAudioUi.IconButton("CancelGeneration", "M1,1 L15,15 M15,1 L1,15", () => { });
+        if (_cancel.Content is Viewbox cross) cross.Width = cross.Height = 14;
+        _cancel.HorizontalContentAlignment = HorizontalAlignment.Center;
+        _cancel.Width = _cancel.Height = 26; _cancel.Padding = new(3); _cancel.Margin = new(0);
+        var secondary = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new(0, 8, 0, 0) };
+        secondary.Children.Add(_flashPreview);
+        secondary.Children.Add(_cancel);
+        _flashPreview.ToggledByUser += enabled => {
+            if (!MusicFlashPreviewButton.SupportsPreview(_expertSettings)) return;
+            var settings = ExpertSettings;
+            settings.Values["preview"] = enabled ? 1 : 0;
+            SetExpertSettings(settings);
+        };
+        var actions = new StackPanel { Orientation = Orientation.Vertical };
+        actions.Children.Add(_start); actions.Children.Add(secondary);
+        Grid.SetColumn(actions, 1); top.Children.Add(actions);
         var lower = new Grid(); lower.ColumnDefinitions.Add(new()); lower.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         lower.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         lower.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
@@ -204,7 +226,8 @@ public sealed class MusicGenerationControl : UserControl
         toolbar.SizeChanged+=(_,_)=>lower.MinWidth=Math.Max(0,toolbar.ActualWidth-8);
         DockPanel.SetDock(toolbar, Dock.Bottom);
         root.Children.Insert(0, toolbar);
-        root.Children.Add(Tuning);
+        _tuningArea.Children.Add(Tuning);
+        root.Children.Add(_tuningArea);
         try { _expertSettings = ModelExpertPresets.Default.Current(); }
         catch (Exception e) when (e is System.IO.IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { _expertLoadError = e; }
         Tuning.Refresh(_expertSettings);
@@ -266,6 +289,8 @@ public sealed class MusicGenerationControl : UserControl
         _titleInput.Localize(_l("Music.Output.Title")); _artistInput.Localize(_l("Music.Output.Artist"));
         _commentInput.Localize(_l("Music.Output.Comment")); _output.Localize(localize);
         MusicAudioUi.Label(_poetry, L("Poetry")); MusicAudioUi.Label(_cancel, L("Cancel"));
+        _flashPreview.Localize(localize);
+        _hybrid?.Localize(localize);
         MusicAudioUi.Label(_expert, _l("Music.Expert.Title"));
         MusicAudioUi.Label(_recipes, _l("Music.Tuning.Recipes"));
         Tuning.Localize(localize); RefreshDuration();
@@ -284,6 +309,7 @@ public sealed class MusicGenerationControl : UserControl
         _recipes.IsEnabled = !busy && !paused && !commandsDisabled;
         CharacterButton.IsEnabled = !busy && !paused && !commandsDisabled;
         Tuning.IsEnabled = !busy && !paused && !commandsDisabled;
+        if (_hybrid is not null) _hybrid.IsEnabled = Tuning.IsEnabled;
         RefreshAudioTask();
         AudioTaskButton.IsEnabled = !busy && !paused && !commandsDisabled;
         MelodyButton.IsEnabled = !busy && !paused && !commandsDisabled;
@@ -336,14 +362,20 @@ public sealed class MusicGenerationControl : UserControl
     {
         _durationLabel.Text = L(MusicAceCatalog.IsAce(Variation) ? "Duration" : "DurationCeiling");
         var seconds = _durationSeconds is null ? _displayedDurationLimits.Automatic : _displayedDurationLimits.Manual;
-        _durationLimit.Text = string.Format(L("DurationUpTo"), DurationText(seconds));
-        var help = L(_durationSeconds is null ? "DurationHint" : "DurationManualHint");
+        var flash = MusicFlashCatalog.IsFlash(Variation) && _audioTask.Enabled;
+        var sourceDuration = flash && _audioTask.Mode == MusicAudioTaskMode.Cover;
+        if (flash && _audioTask is { Mode: MusicAudioTaskMode.StyleAndVoice, Source: { End: { } end } sample } &&
+            double.IsFinite(end - sample.Start) && end - sample.Start is >= 5 and <= 30)
+            seconds -= (int)Math.Ceiling(end - sample.Start);
+        _duration.IsEnabled = !sourceDuration;
+        _durationLimit.Text = sourceDuration ? _l("Music.Transform.FlashSourceDuration") : string.Format(L("DurationUpTo"), DurationText(seconds));
+        var help = sourceDuration ? _l("Music.Transform.FlashHint") : L(_durationSeconds is null ? "DurationHint" : "DurationManualHint");
         _duration.ToolTip = help + " " + _durationLimit.Text;
         AutomationProperties.SetName(_duration, _durationLabel.Text);
         AutomationProperties.SetHelpText(_duration, (string)_duration.ToolTip);
     }
 
-    private bool IsDurationValid => _melody.Enabled || _audioTask.Enabled && _audioTask.NeedsSource
+    private bool IsDurationValid => !IsHybrid && (!MusicFlashCatalog.IsFlash(Variation) && _melody.Enabled || _audioTask.Enabled && _audioTask.UsesSourceDuration && _audioTask.SupportedBy(Variation))
         || _durationSeconds is null || _durationSeconds >= 1 && _durationSeconds <= _displayedDurationLimits.Manual;
 
     private void DurationChanged()
@@ -408,7 +440,15 @@ public sealed class MusicGenerationControl : UserControl
     };
     private void RefreshAudioTask()
     {
-        AudioTaskButton.Opacity = _audioTask.Enabled ? 1 : .55;
+        var active = _audioTask.Enabled && _audioTask.SupportedBy(Variation);
+        AudioTaskButton.Opacity = active ? 1 : .55;
+        if (MusicFlashCatalog.IsFlash(Variation))
+        {
+            _audioTaskCount.Text = "";
+            MusicAudioUi.Label(AudioTaskButton, _l("Music.Transform.FlashTitle") + " · " +
+                _l(active ? "Music.Transform.Mode." + _audioTask.Mode : "Music.Transform.Inactive") + " · " + _l("Music.Transform.ButtonHint"));
+            return;
+        }
         var count = MusicAudioInputPolicy.ActiveReferences(_audioTask, Variation).Count(); _audioTaskCount.Text = count > 0 ? count.ToString() : "";
         MusicAudioUi.Label(AudioTaskButton, Variation != MusicAceCatalog.Variation && Variation != MusicStudioRuntime.Variation ? _l("Music.Transform.GenericHint") : _l("Music.Transform.Title") + " · " + _l(_audioTask.Enabled ? "Music.Transform.Active" : "Music.Transform.Inactive")
             + " · " + count + " · " + _l("Music.Transform.ButtonHint"));
@@ -442,25 +482,68 @@ public sealed class MusicGenerationControl : UserControl
         }
         finally {
             _expertWindow = null;
-            if (!accepted) { _expertSettings = before; _expertLoadError = beforeError; if (!MusicHeartMuLaCatalog.NoCircle(before.Variation)) Tuning.Refresh(before); OptionsChanged?.Invoke(); UpdateCaption(); }
+            if (!accepted) {
+                _expertSettings = before; _expertLoadError = beforeError;
+                _flashPreview.Refresh(before);
+                if (UsesCircle(before.Variation)) Tuning.Refresh(before);
+                OptionsChanged?.Invoke(); UpdateCaption();
+            }
         }
     }
     private void FlushTuning() { if (_saveTuning.IsEnabled) { _saveTuning.Stop(); PersistTuning(); } }
     public void SetExpertSettings(MusicExpertSettings settings, bool persist = true)
     {
-        if (settings.Variation != Variation) { settings.Validate(); FlushTuning(); if (!MusicHeartMuLaCatalog.NoCircle(settings.Variation)) Tuning.ConfigureVariation(settings.Variation); }
+        if (settings.Variation != Variation) { settings.Validate(); FlushTuning(); if (UsesCircle(settings.Variation)) Tuning.ConfigureVariation(settings.Variation); }
         settings.Validate(); _expertSettings = settings.Snapshot(); _expertLoadError = null;
         ApplyPanelSpacing();
-        Tuning.Visibility = _recipes.Visibility = MusicHeartMuLaCatalog.NoCircle(settings.Variation) ? Visibility.Collapsed : Visibility.Visible;
+        var flash = MusicFlashCatalog.IsFlash(settings.Variation);
+        _flashPreview.Refresh(_expertSettings);
+        Tuning.Visibility = UsesCircle(settings.Variation) ? Visibility.Visible : Visibility.Collapsed;
+        _recipes.Visibility = flash ? Visibility.Collapsed : Tuning.Visibility;
+        LoraButton.Visibility = MelodyButton.Visibility = flash || IsHybrid ? Visibility.Collapsed : Visibility.Visible;
+        _expert.Visibility = AudioTaskButton.Visibility = ScorePlansButton.Visibility = ResingButton.Visibility =
+            IsHybrid ? Visibility.Collapsed : Visibility.Visible;
+        RefreshHybrid();
         RefreshDuration();
-        if (!MusicHeartMuLaCatalog.NoCircle(settings.Variation)) Tuning.Refresh(_expertSettings); OptionsChanged?.Invoke();
+        if (UsesCircle(settings.Variation)) Tuning.Refresh(_expertSettings);
+        OptionsChanged?.Invoke();
         RefreshScores();
         if (persist) { _saveTuning.Stop(); _saveTuning.Start(); }
     }
 
+    private void RefreshHybrid()
+    {
+        if (!IsHybrid)
+        {
+            if (_hybrid is not null)
+            {
+                _hybrid.SetStep(0, "reset");
+                _tuningArea.Children.Remove(_hybrid);
+                _hybrid = null;
+            }
+            return;
+        }
+        if (_hybrid is null)
+        {
+            _hybrid = new MusicHybridPanel(_l) { IsEnabled = Tuning.IsEnabled };
+            _hybrid.SetStudioAvailable(_studioAvailable);
+            _hybrid.Changed += value => SetExpertSettings(ExpertSettings with { Hybrid = value });
+            _tuningArea.Children.Add(_hybrid);
+        }
+        _hybrid.Refresh(_expertSettings.Hybrid!);
+    }
+
+    internal void SetHybridStudioAvailable(bool available)
+    {
+        _studioAvailable = available;
+        _hybrid?.SetStudioAvailable(available);
+    }
+
+    internal void SetHybridStep(int step, string state) => _hybrid?.SetStep(step, state);
+
     private void ApplyPanelSpacing()
     {
-        var ftw = MusicFtwCatalog.IsFtw(Variation);
+        var ftw = MusicFtwCatalog.IsFtw(Variation) || IsHybrid;
         _layout.Margin = ftw ? new(12, 6, 12, 6) : new(12);
         _toolbar.Margin = new(0, ftw ? 4 : 12, 0, 0);
         _readiness.Margin = new(0, ftw ? 3 : 8, 0, 0);

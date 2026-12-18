@@ -14,13 +14,24 @@ internal sealed class MusicResingWork(MusicGenerationJobs jobs, IMusicStemsWorke
     internal (MusicGenerationJob Job, MusicGenerationVariant Variant) ReadSource(MusicResingSource source)
     {
         var job = jobs.Load(source.JobId);
-        if (source.Variant < 0 || source.Variant >= job.Variants.Length || !MusicFtwCatalog.IsFtw(job.Variation))
+        var flash = MusicFlashCatalog.IsFlash(job.Variation);
+        if (source.Variant < 0 || source.Variant >= job.Variants.Length || (!flash && !MusicFtwCatalog.IsFtw(job.Variation)))
             throw new InvalidDataException("Music.Resing.NoRecipe");
         var variant = job.Variants[source.Variant];
         if (!MusicGenerationJobs.ResultVisible(variant) || !File.Exists(variant.ResultPath)
             || string.IsNullOrWhiteSpace(job.Lyrics) || (job.SeparateTracks && !File.Exists(variant.AudioFile)))
             throw new InvalidDataException("Music.Resing.NoRecipe");
-        _ = MusicResingRecipe.Load(job, variant);
+        if (flash)
+        {
+            if (job.Wishes?.Instrumental == true || variant.FlashAssets is not { } assets ||
+                variant.DurationSeconds is not (>= MusicResingSpan.MinimumSeconds))
+                throw new InvalidDataException("Music.Resing.NoRecipe");
+            assets.Validate();
+            var path = Path.Combine(jobs.Folder(source.JobId), assets.Id);
+            if (!File.Exists(path + ".replay.json") || !File.Exists(path + ".vae"))
+                throw new InvalidDataException("Music.Resing.NoRecipe");
+        }
+        else _ = MusicResingRecipe.Load(job, variant);
         return (job, variant);
     }
 
@@ -31,15 +42,9 @@ internal sealed class MusicResingWork(MusicGenerationJobs jobs, IMusicStemsWorke
         var draft = _store.Load(initial.Source, initial.Id);
         var source = await MusicOutputPublisher.VerifyCompletedAsync(jobs, draft.Source.JobId, draft.Source.Variant, token);
         var sourceVariant = source.Variants[draft.Source.Variant];
-        var recipe = MusicResingRecipe.Load(source, sourceVariant);
+        var renderer = await MusicResingRenderer.PrepareAsync(jobs, source, draft, log, token);
         var root = _store.Folder(draft.Source, draft.Id);
         var sourcePath = Path.Combine(root, "source.wav");
-        var decoderProfile = source.Expert.Ftw!.Decoder;
-        var worker = new MusicFtwWorker(source.ModelsRoot, source.Variation, source.RuntimeRevision, decoderProfile);
-        worker.Log += log;
-        await MusicFtwWorker.VerifyAsync(source.ModelsRoot, source.Variation, token, source.RuntimeRevision, decoderProfile);
-        var model = MusicModelVariants.Artifact(source.ModelsRoot, source.Variation, source.Variation);
-        var decoder = MusicFtwDecoders.PathFor(source.ModelsRoot, decoderProfile);
 
         if (draft.SourceSha256 is null)
         {
@@ -51,15 +56,15 @@ internal sealed class MusicResingWork(MusicGenerationJobs jobs, IMusicStemsWorke
 
         var duration = MusicWaveFile.ReadDuration(sourcePath).TotalSeconds;
         draft.Span.Validate(duration);
-        if (Math.Abs(duration - recipe.Seconds) > 0.05)
+        if (Math.Abs(duration - renderer.Seconds) > 0.05)
             throw new InvalidDataException("Music.Resing.ClockMismatch");
 
-        if (draft.SourceStems is null)
+        if (!renderer.Tail && draft.SourceStems is null)
         {
             draft = draft with { SourceStems = await Separate(sourcePath, draft.SourceSha256!, "source", token) };
             _store.Save(draft);
         }
-        else await VerifyStemAsync(draft.SourceStems, root, draft.SourceSha256!, token);
+        else if (!renderer.Tail) await VerifyStemAsync(draft.SourceStems!, root, draft.SourceSha256!, token);
 
         for (var index = 0; index < draft.Candidates.Length; index++)
         {
@@ -73,43 +78,21 @@ internal sealed class MusicResingWork(MusicGenerationJobs jobs, IMusicStemsWorke
             }
 
             log($"[Re-sing] Candidate {index + 1}/{draft.Candidates.Length}.");
-            if (candidate.DraftReceipt is null)
-            {
-                var body = recipe.Draft(draft.Span, draft.Prompt, candidate.Seed, draft.Guidance);
-                var scratch = NewStage(root, "draft");
-                await worker.RenderPreparedAsync(model, decoder, body, Path.Combine(scratch, "request.json"),
-                    Path.Combine(scratch, "audio.wav"), null, draft.Guidance is not null, token, source.Loras);
-                var receipt = worker.LastRequestReceipt ?? throw new InvalidDataException("Music.Resing.DraftIncomplete");
-                _ = recipe.Replay(draft.Span, draft.Prompt, candidate.Seed, draft.Guidance, receipt);
-                SaveCandidate(candidate with { DraftReceipt = receipt });
-            }
-
             var render = Path.Combine(root, $"render-{index}.wav");
             if (candidate.RenderHash is null)
-            {
-                var replay = recipe.Replay(draft.Span, draft.Prompt, candidate.Seed, draft.Guidance, candidate.DraftReceipt!);
-                var scratch = NewStage(root, "render");
-                var generated = Path.Combine(scratch, "audio.wav");
-                await worker.RenderPreparedAsync(model, decoder, replay, Path.Combine(scratch, "request.json"),
-                    generated, null, draft.Guidance is not null, token, source.Loras);
-                token.ThrowIfCancellationRequested();
-                File.Move(generated, render, overwrite: true);
-                SaveCandidate(candidate with
-                {
-                    RenderHash = await MusicOutputPublisher.HashAsync(render, token),
-                    RenderReceipt = worker.LastRequestReceipt,
-                    Hardware = worker.LastHardware,
-                    RuntimePack = worker.LastRuntimePack
-                });
-            }
+                SaveCandidate(await renderer.RenderAsync(draft, candidate, render, SaveCandidate, token));
             else await MusicOutputPublisher.MatchHashAsync(render, candidate.RenderHash, token);
 
-            if (candidate.Stems is null)
-                SaveCandidate(candidate with { Stems = await Separate(render, candidate.RenderHash!, $"candidate-{index}", token) });
-            else await VerifyStemAsync(candidate.Stems, root, candidate.RenderHash!, token);
-
             var mix = Path.Combine(NewStage(root, "mix"), "audio.wav");
-            await Task.Run(() => MusicResingMix.Write(sourcePath, draft.SourceStems!, candidate.Stems!, draft.Span, mix, token), token);
+            if (renderer.Tail)
+                await Task.Run(() => MusicFlashResingRange.JoinTail(sourcePath, render, draft.Span.Start, mix, token), token);
+            else
+            {
+                if (candidate.Stems is null)
+                    SaveCandidate(candidate with { Stems = await Separate(render, candidate.RenderHash!, $"candidate-{index}", token) });
+                else await VerifyStemAsync(candidate.Stems, root, candidate.RenderHash!, token);
+                await Task.Run(() => MusicResingMix.Write(sourcePath, draft.SourceStems!, candidate.Stems!, draft.Span, mix, token), token);
+            }
             var savedHash = await MusicOutputPublisher.HashAsync(mix, token);
             File.Move(mix, preview, overwrite: true);
             SaveCandidate(candidate with { AudioHash = savedHash });
@@ -165,7 +148,7 @@ internal sealed class MusicResingWork(MusicGenerationJobs jobs, IMusicStemsWorke
         await MusicOutputPublisher.MatchHashAsync(voice, stem.VoiceHash, token);
     }
 
-    private static string NewStage(string root, string stage)
+    internal static string NewStage(string root, string stage)
     {
         var folder = Path.Combine(root, stage + "-" + Guid.NewGuid().ToString("N"));
         SafeUpdatePath.RejectLinks(folder);

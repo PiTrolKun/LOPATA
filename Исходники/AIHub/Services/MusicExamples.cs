@@ -48,6 +48,9 @@ public sealed record MusicExampleMetadata(Dictionary<string, string> Tags, strin
         if (MusicFtwCatalog.IsFtw(variation))
             expert = expert with { Ftw = JsonSerializer.Deserialize<MusicFtwSettings>(Required("LOPATA_FTW_SETTINGS")),
                 StudioSolver = Required("LOPATA_FTW_SOLVER") };
+        if (MusicHybridCatalog.IsHybrid(variation))
+            expert = expert with { Hybrid = JsonSerializer.Deserialize<MusicHybridSettings>(Required("LOPATA_HYBRID_SETTINGS"))
+                ?? throw new InvalidDataException("Music.Hybrid.InvalidSettings") };
         expert.Validate();
         var duration = Required("LOPATA_DURATION_REQUEST_SECONDS");
         var snapshot = new MusicProjectSnapshot {

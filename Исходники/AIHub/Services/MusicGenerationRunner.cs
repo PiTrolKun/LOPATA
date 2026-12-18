@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using AIHub.Models;
@@ -12,6 +12,7 @@ public sealed class MusicGenerationRunner(MusicGenerationJobs jobs, IMusicYueWor
     public const string BackgroundKind = "music.generate";
     public event Action<MusicGenerationStage>? Stage;
     public event Action<MusicTrack>? TrackReady;
+    internal event Action<int>? Synthesizing;
     public async Task RunAsync(string id, CancellationToken token)
     {
         var job = jobs.Load(id);
@@ -39,7 +40,11 @@ public sealed class MusicGenerationRunner(MusicGenerationJobs jobs, IMusicYueWor
                 }
                 var restoration = job.AudioTask is { Enabled: true, Mode: MusicAudioTaskMode.Restore };
                 var ftw = worker as MusicFtwWorker;
-                if (!restoration && ftw is null && job.Expert.Cot != "off" && variant.PlanHash is null)
+                // Flash writes its optional score together with the song unless an existing score is selected.
+                var flash = MusicFlashCatalog.IsFlash(job.Variation);
+                var hybrid = job.Expert.Hybrid is not null;
+                if (hybrid != (worker is MusicHybridWorker)) throw new InvalidDataException("Music.Hybrid.InvalidSettings");
+                if (!restoration && !flash && ftw is null && job.Expert.Cot != "off" && variant.PlanHash is null)
                 {
                     var plan = jobs.StagePath(id, ".abc"); Stage?.Invoke(MusicGenerationStage.Loading);
                     await worker.PlanAsync(Artifact(job.Variation), request, jobs.StagePath(id, ".json"), plan, token);
@@ -55,11 +60,14 @@ public sealed class MusicGenerationRunner(MusicGenerationJobs jobs, IMusicYueWor
                     else {
                     var audio = jobs.StagePath(id, ".wav"); Stage?.Invoke(MusicGenerationStage.Loading);
                     if (variant.PlanFile is { } savedScore) request = request with { Abc = await File.ReadAllTextAsync(savedScore, token) };
+                    if (job.FlashSource is { } source)
+                        request = request with { FlashInput = await MusicFlashTakes.ResolveAsync(jobs, source, token) };
                     await MusicScore.MusicScorePipeline.CheckSchedulingAsync(request,token);
                     var model = Artifact(job.Variation);
                     var decoder = job.Expert.Ftw is { } nativeSettings ? MusicFtwDecoders.PathFor(job.ModelsRoot, nativeSettings.Decoder)
                         : Artifact(MusicModelVariants.Decoder(job.Variation));
-                    var requestPath = jobs.StagePath(id, ".json");
+                    var requestPath = hybrid ? jobs.HybridRequestPath(id, i) : jobs.StagePath(id, ".json");
+                    if (flash || hybrid) Synthesizing?.Invoke(i);
                     if (ftw is null) await worker.SynthesizeAsync(model, decoder, request, requestPath, audio, token);
                     else
                     {
@@ -76,9 +84,12 @@ public sealed class MusicGenerationRunner(MusicGenerationJobs jobs, IMusicYueWor
                         ExecutionReceipt = receipt, EffectiveDurationLimitSeconds = durationResult.EffectiveLimitSeconds,
                         DurationStopReason = durationResult.StopReason };
                     var audioHash = await HashAsync(audio, token);
+                    if (flash)
+                        variant = variant with { FlashAssets = await MusicFlashTakes.CaptureAsync(jobs, id, audio, token) };
                     if (job.AudioTask is { Enabled: true }) {
                         variant = variant with { AudioTask = new() { RenderPath = audio, RenderHash = audioHash } };
-                        Save(variant);
+                        // Flash retains the rendered WAV itself. Commit the WAV hash and replay assets together.
+                        if (!flash) Save(variant);
                         variant = await transform.FinishAsync(job, variant, Save, token);
                     } else {
                         variant = variant with { AudioFile = audio, AudioHash = audioHash,

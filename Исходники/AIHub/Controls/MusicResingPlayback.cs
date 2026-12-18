@@ -13,7 +13,10 @@ internal sealed class MusicResingPlayback : IDisposable
     internal bool Playing => _play;
     internal bool Loop { get; set; }
     internal MusicResingSpan Range { get; set; }
+    internal bool ThroughEnd { get; set; }
+    internal double End => ThroughEnd && _audio.IsReady ? _audio.Duration.TotalSeconds : Range.End;
     internal double Position => _opening ? _seek : _audio.Position.TotalSeconds;
+    internal double TrackPosition => MapTail(Position, End, Range.End);
     internal event Action? Changed;
     internal event Action<string>? Failed;
 
@@ -44,7 +47,7 @@ internal sealed class MusicResingPlayback : IDisposable
         else
         {
             _play = true;
-            if (Position < Range.Start || Position >= Range.End)
+            if (Position < Range.Start || Position >= End)
                 Seek(Math.Max(0, Range.Start - PreviewMargin));
             if (_audio.IsReady && !_audio.IsPlaying) _audio.Toggle();
         }
@@ -52,7 +55,16 @@ internal sealed class MusicResingPlayback : IDisposable
     }
 
     private double PreviewMargin => Loop ? 1.5 : 0;
-    internal void Seek(double position)
+
+    // The selection uses the original clock. A regenerated ending may run longer or shorter.
+    internal void SeekFromTrack(double position) => Seek(MapTail(position, Range.End, End));
+
+    private double MapTail(double position, double fromEnd, double toEnd) =>
+        !ThroughEnd || position <= Range.Start || fromEnd <= Range.Start || fromEnd == toEnd
+            ? position
+            : Range.Start + (position - Range.Start) / (fromEnd - Range.Start) * (toEnd - Range.Start);
+
+    private void Seek(double position)
     {
         _seek = position;
         _audio.Seek(TimeSpan.FromSeconds(position));
@@ -62,7 +74,7 @@ internal sealed class MusicResingPlayback : IDisposable
     private void Tick(object? sender, EventArgs e)
     {
         if (!_audio.IsReady || !_play) return;
-        var end = Math.Min(_audio.Duration.TotalSeconds, Range.End + PreviewMargin);
+        var end = Math.Min(_audio.Duration.TotalSeconds, End + PreviewMargin);
         if (!_audio.IsPlaying || Position >= end)
         {
             if (Loop)

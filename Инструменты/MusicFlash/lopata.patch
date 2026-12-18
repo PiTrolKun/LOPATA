@@ -1,0 +1,431 @@
+diff --git a/src/audio-io.h b/src/audio-io.h
+index ffd7159..042e760 100644
+--- a/src/audio-io.h
++++ b/src/audio-io.h
+@@ -5,6 +5,7 @@
+ // in memory or to file, and MP3 via mp3enc.
+ // All functions use planar stereo float: [L: T samples][R: T samples].
+ 
++#include "ggml.h"
+ #include <chrono>
+ #include <cmath>
+ #include <cstdio>
+@@ -70,7 +71,7 @@ static bool audio_io_ends_with(const char * str, const char * suffix) {
+ // Load entire file into memory. Caller must free() the returned pointer.
+ static uint8_t * audio_io_load_file(const char * path, size_t * size_out) {
+     *size_out = 0;
+-    FILE * fp = fopen(path, "rb");
++    FILE * fp = ggml_fopen(path, "rb");
+     if (!fp) {
+         fprintf(stderr, "[Audio] Cannot open %s\n", path);
+         return NULL;
+@@ -431,7 +432,7 @@ static bool audio_write_wav(const char * path, const float * audio, int T_audio,
+         return false;
+     }
+ 
+-    FILE * fp = fopen(path, "wb");
++    FILE * fp = ggml_fopen(path, "wb");
+     if (!fp) {
+         fprintf(stderr, "[Audio] Cannot open %s for writing\n", path);
+         return false;
+@@ -658,7 +659,7 @@ static bool audio_write_mp3(const char * path, const float * audio, int T_audio,
+         return false;
+     }
+ 
+-    FILE * fp = fopen(path, "wb");
++    FILE * fp = ggml_fopen(path, "wb");
+     if (!fp) {
+         fprintf(stderr, "[Audio] Cannot open %s for writing\n", path);
+         return false;
+diff --git a/src/gguf-weights.h b/src/gguf-weights.h
+index ff6f7d2..1879a12 100644
+--- a/src/gguf-weights.h
++++ b/src/gguf-weights.h
+@@ -86,7 +86,11 @@ static bool gf_load(GGUFModel * gf, const char * path) {
+ 
+     // mmap the file
+ #ifdef _WIN32
+-    gf->fh = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
++    const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, nullptr, 0);
++    if (!count) return false;
++    std::wstring name(count, 0);
++    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, name.data(), count)) return false;
++    gf->fh = CreateFileW(name.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+     if (gf->fh == INVALID_HANDLE_VALUE) {
+         fprintf(stderr, "[GGUF] Cannot open %s\n", path);
+         return false;
+diff --git a/src/request.cpp b/src/request.cpp
+index 444df91..fef6d8a 100644
+--- a/src/request.cpp
++++ b/src/request.cpp
+@@ -1,6 +1,7 @@
+ // request.cpp: ACE Music request JSON read/write (yyjson)
+ 
+ #include "request.h"
++#include "ggml.h"
+ 
+ #include "task-types.h"
+ #include "yyjson.h"
+@@ -177,7 +178,10 @@ bool request_parse_json(AceRequest * r, const char * json) {
+ 
+ bool request_parse(AceRequest * r, const char * path) {
+     request_init(r);
+-    yyjson_doc * doc = yyjson_read_file(path, 0, NULL, NULL);
++    FILE * input = ggml_fopen(path, "rb");
++    if (!input) return false;
++    yyjson_doc * doc = yyjson_read_fp(input, 0, NULL, NULL);
++    fclose(input);
+     if (!doc) {
+         fprintf(stderr, "[Request] ERROR: cannot read %s\n", path);
+         return false;
+diff --git a/tools/am-synth.cpp b/tools/am-synth.cpp
+index 2908e10..228785a 100644
+--- a/tools/am-synth.cpp
++++ b/tools/am-synth.cpp
+@@ -14,6 +14,69 @@
+ #include <cstring>
+ #include <string>
+ #include <vector>
++#include <io.h>
++#include <fcntl.h>
++#include <algorithm>
++#include "lopata-placement.h"
++
++// LOPATA uses the upstream final-window sink. stdout is a binary pipe, never a WAV file.
++static void preview_begin(void * context, int, double seconds) {
++    *static_cast<double *>(context) = seconds;
++}
++
++static void preview_pcm(void * context, int, const float * l, const float * r, size_t frames) {
++    int16_t block[8192];
++    auto sample = [](float v) { return (int16_t)(std::clamp(std::isfinite(v) ? v : 0.f, -1.f, 1.f) * 32767); };
++    for (size_t pos = 0; pos < frames;) {
++        const uint32_t count = (uint32_t)std::min<size_t>(4096, frames - pos);
++        for (size_t i = 0; i < count; ++i) {
++            block[2*i] = sample(l[pos+i]);
++            block[2*i+1] = sample(r[pos+i]);
++        }
++        if (!fwrite(&count, sizeof(count), 1, stdout) || !fwrite(context, sizeof(double), 1, stdout) ||
++            fwrite(block, 4, count, stdout) != count) std::exit(2);
++        pos += count;
++    }
++    fflush(stdout);
++}
++
++// A constrained GPU can still run each BF16 stage. Keep the intermediate codes
++// and latents in host memory and let the upstream store retire idle modules.
++static int choose_device(bool score_only, bool & low_vram, const char * requested = nullptr) {
++    backend_load();
++    flash_placement::Nvml nvml;
++    flash_placement::Choice choice;
++    for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
++        auto d = ggml_backend_dev_get(i);
++        auto kind = ggml_backend_dev_type(d);
++        if (kind != GGML_BACKEND_DEVICE_TYPE_GPU && kind != GGML_BACKEND_DEVICE_TYPE_IGPU) continue;
++        ggml_backend_dev_props props{};
++        ggml_backend_dev_get_props(d, &props);
++        if (requested && _stricmp(requested, props.name)) continue;
++        auto physical = nvml.read(props.device_id);
++        if (!physical.source && kind == GGML_BACKEND_DEVICE_TYPE_GPU)
++            physical = flash_placement::windows_dedicated(props.description);
++        const size_t avail = flash_placement::available(props.memory_free, physical);
++        fprintf(stderr, "[Flash] candidate=%s free=%zu total=%zu budget=%zu source=%s pci=%s",
++                props.name, avail, props.memory_total, props.memory_free,
++                physical.source ? physical.source : "backend", props.device_id ? props.device_id : "-");
++        if (physical.source) fprintf(stderr, " physical_free=%zu", physical.free);
++        fprintf(stderr, "\n");
++        choice.consider(props.name, avail, score_only, kind == GGML_BACKEND_DEVICE_TYPE_IGPU);
++    }
++    if (choice.status() == flash_placement::low_memory) {
++        fprintf(stderr, "[Flash] Insufficient free VRAM: available=%zu MiB required=%zu MiB\n",
++                choice.max_free / flash_placement::mib, flash_placement::required_mib(score_only));
++        return flash_placement::low_memory;
++    }
++    if (!choice.name || !backend_set_device(choice.name)) {
++        fprintf(stderr, "[Flash] No compatible GPU available\n");
++        return flash_placement::no_gpu;
++    }
++    low_vram = low_vram || choice.sequential;
++    fprintf(stderr, "[Flash] device=%s mode=%s\n", choice.name, low_vram ? "sequential" : "resident");
++    return 0;
++}
+ 
+ // song.mp3 -> song12.mp3 for song 1, variation 2
+ static std::string indexed(const std::string & path, int song, int variation) {
+@@ -23,7 +86,7 @@ static std::string indexed(const std::string & path, int song, int variation) {
+ }
+ 
+ static bool write_file(const std::string & path, const void * data, size_t bytes) {
+-    FILE * f = fopen(path.c_str(), "wb");
++    FILE * f = ggml_fopen(path.c_str(), "wb");
+     if (!f || fwrite(data, 1, bytes, f) != bytes) {
+         fprintf(stderr, "[Synth] FATAL: cannot write %s\n", path.c_str());
+         return false;
+@@ -45,8 +108,8 @@ static void print_usage(const char * prog) {
+             "  --request <json>       Input request JSON\n"
+             "\n"
+             "Optional:\n"
+-            "  --device <name>        Compute device: CUDA0, Vulkan0, MTL0, CPU...\n"
+-            "                         (default: best available)\n"
++            "  --device <name>        Restrict placement to this GPU (CUDA0, Vulkan0, ...)\n"
++            "  --require-gpu          Require a suitable GPU (default, also --auto-placement)\n"
+             "  --out <path>           Output audio (default: song.mp3), a batch numbers it\n"
+             "  --source <path>        Latents of the source of a continuation (raw f32, [frames, 128])\n"
+             "  --duration <s>         Target length in seconds\n"
+@@ -54,7 +117,7 @@ static void print_usage(const char * prog) {
+             "  --seed <N>             Flow noise seed\n"
+             "  --steps <N>            Flow matching steps\n"
+             "  --low-vram             Keep one model in VRAM at a time\n"
+-            "                         (default: every model stays resident)\n"
++            "                         (default: automatic based on available GPU memory)\n"
+             "  --vae-chunk <N>        Latent frames per tile of the audio decoder\n"
+             "                         (default: -1, those of the model)\n"
+             "  --vae-overlap <N>      Latent frames two tiles share\n"
+@@ -71,7 +134,19 @@ static void print_usage(const char * prog) {
+             prog);
+ }
+ 
+-int main(int argc, char ** argv) {
++int wmain(int argc, wchar_t ** wide) {
++    std::vector<std::string> args(argc);
++    std::vector<char *> argv(argc);
++    for (int i = 0; i < argc; ++i) {
++        const int n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide[i], -1, nullptr, 0, nullptr, nullptr);
++        if (!n) return 1;
++        args[i].resize(n);
++        if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide[i], -1, args[i].data(), n, nullptr, nullptr)) return 1;
++        argv[i] = args[i].data();
++    }
++    bool low_vram = false;
++    if (argc == 2 && !strcmp(argv[1], "--probe-placement")) return choose_device(false, low_vram);
++    bool preview = false, score_only = false;
+     if (argc < 2) {
+         print_usage(argv[0]);
+         return 1;
+@@ -87,7 +162,6 @@ int main(int argc, char ** argv) {
+     const char *      latent_path  = nullptr;
+     const char *      source_path  = nullptr;
+     const char *      out_path     = nullptr;
+-    bool              low_vram     = false;
+     AcePipelineParams params;
+ 
+     // The request file first, so that the options override its fields
+@@ -101,7 +175,14 @@ int main(int argc, char ** argv) {
+ 
+     for (int i = 1; i < argc; i++) {
+         bool last = i + 1 >= argc;
+-        if (!strcmp(argv[i], "--lm") && !last) {
++        if (!strcmp(argv[i], "--preview-pcm")) {
++            preview = true;
++        } else if (!strcmp(argv[i], "--score-only")) {
++            score_only = true;
++        } else if (!strcmp(argv[i], "--auto-placement") || !strcmp(argv[i], "--require-gpu")) {
++            // GPU-only even for older callers, explicit devices and direct invocations.
++            continue;
++        } else if (!strcmp(argv[i], "--lm") && !last) {
+             lm_path = argv[++i];
+         } else if (!strcmp(argv[i], "--dit") && !last) {
+             dit_path = argv[++i];
+@@ -153,10 +234,8 @@ int main(int argc, char ** argv) {
+         print_usage(argv[0]);
+         return 1;
+     }
+-    if (device && !backend_set_device(device)) {
+-        print_usage(argv[0]);
+-        return 1;
+-    }
++    const int placement = choose_device(score_only, low_vram, device);
++    if (placement) return placement;
+ 
+     request_resolve_seed(&r);
+     params.max_batch = r.lm_batch_size;
+@@ -170,7 +249,7 @@ int main(int argc, char ** argv) {
+     std::string target = out_path ? out_path : ("song." + std::string(is_mp3 ? "mp3" : "wav"));
+ 
+     // Model loads go through the store: NEVER by default (everything
+-    // accumulates), STRICT with --low-vram (the language model leaves VRAM
++    // accumulates), STRICT with --low-vram or automatic sequential placement (the LM leaves VRAM
+     // before the DiT and the decoder load)
+     ModelStore * store = store_create(low_vram ? EVICT_STRICT : EVICT_NEVER);
+ 
+@@ -194,8 +273,26 @@ int main(int argc, char ** argv) {
+     AcePipeline pipeline;
+     pipeline.store = store;
+     std::vector<AceSong> songs;
+-    if (!pipeline_configure(&pipeline, lm_path, dit_path, decoder_path, params) ||
+-        !pipeline_generate(&pipeline, r, &songs, nullptr, nullptr, nullptr, source_path ? &source : nullptr)) {
++    if (!pipeline_configure(&pipeline, lm_path, dit_path, decoder_path, params)) {
++        store_free(store);
++        return 1;
++    }
++    if (score_only) {
++        LMJob job;
++        r.abc = true;
++        const bool valid = score_path && pipeline_job(r, &job);
++        job.music = false;
++        std::vector<LMSong> planned;
++        const bool ok = valid && pipeline_songs(&pipeline, r, job, {}, &planned) &&
++            planned.size() == 1 && planned.front().error.empty() && !planned.front().score.empty() &&
++            write_file(score_path, planned.front().score.data(), planned.front().score.size());
++        store_free(store);
++        return ok ? 0 : 1;
++    }
++    double seconds = 0;
++    AceSink sink{preview_begin, preview_pcm, &seconds};
++    if (preview && _setmode(_fileno(stdout), _O_BINARY) < 0) return 1;
++    if (!pipeline_generate(&pipeline, r, &songs, preview ? &sink : nullptr, nullptr, nullptr, source_path ? &source : nullptr)) {
+         store_free(store);
+         return 1;
+     }
+diff --git a/tools/lopata-placement.h b/tools/lopata-placement.h
+new file mode 100644
+index 0000000..fbec0fd
+--- /dev/null
++++ b/tools/lopata-placement.h
+@@ -0,0 +1,146 @@
++#pragma once
++// The WDDM process budget reported by GGML can remain unchanged while
++// another application occupies most of the adapter's dedicated memory.
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <windows.h>
++#include <dxgi.h>
++#include <pdh.h>
++#include <pdhmsg.h>
++#include <nvml.h>
++#include <algorithm>
++#include <cstdio>
++#include <cstring>
++#include <vector>
++#include <wrl/client.h>
++#pragma comment(lib, "dxgi.lib")
++#pragma comment(lib, "pdh.lib")
++
++namespace flash_placement {
++constexpr size_t mib = 1024 * 1024;
++struct Reading {
++    size_t free = 0;
++    const char * source = nullptr; // A zero reading is valid. Missing is distinct.
++};
++
++inline size_t available(size_t budget, Reading reading) {
++    return reading.source ? std::min(budget, reading.free) : budget;
++}
++
++// Exit codes are consumed by MusicFlashGpu. Never silently dispatch to CPU.
++constexpr int no_gpu = 70;
++constexpr int low_memory = 71;
++inline size_t required_mib(bool score_only) { return score_only ? 4800 : 6400; }
++
++struct Choice {
++    const char * name = nullptr;
++    bool saw_gpu = false;
++    size_t max_free = 0;
++    int status() const { return name ? 0 : (saw_gpu ? low_memory : no_gpu); }
++    unsigned rank = 0;
++    bool sequential = false;
++
++    void consider(const char * candidate, size_t bytes, bool score_only, bool integrated) {
++        saw_gpu = true;
++        max_free = std::max(max_free, bytes);
++        if (bytes < required_mib(score_only) * mib) return;
++        const bool fits = bytes >= 14336 * mib;
++        // An integrated GPU may report shared RAM as a large local heap.
++        const unsigned priority = (integrated ? 0u : 8u) + (fits ? 4u : 0u) + (!strncmp(candidate, "CUDA", 4) ? 2u : 1u);
++        if (priority <= rank) return;
++        rank = priority;
++        name = candidate;
++        sequential = !score_only && !fits;
++    }
++};
++
++// Obtain physical free VRAM from the driver, never by ordinal. Both CUDA
++// and Vulkan may advertise the same PCI device in different orders.
++class Nvml {
++    HMODULE module = LoadLibraryExW(L"nvml.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
++    template<class T> T symbol(const char * name) const {
++        FARPROC p = module ? GetProcAddress(module, name) : nullptr;
++        T result = nullptr;
++        static_assert(sizeof(result) == sizeof(p));
++        memcpy(&result, &p, sizeof(result));
++        return result;
++    }
++    decltype(&nvmlShutdown) shutdown = symbol<decltype(&nvmlShutdown)>("nvmlShutdown");
++    decltype(&nvmlDeviceGetHandleByPciBusId_v2) by_pci =
++        symbol<decltype(&nvmlDeviceGetHandleByPciBusId_v2)>("nvmlDeviceGetHandleByPciBusId_v2");
++    decltype(&nvmlDeviceGetMemoryInfo) memory = symbol<decltype(&nvmlDeviceGetMemoryInfo)>("nvmlDeviceGetMemoryInfo");
++    bool active = false;
++public:
++    Nvml() {
++        auto init = symbol<decltype(&nvmlInit_v2)>("nvmlInit_v2");
++        active = init && shutdown && by_pci && memory && init() == NVML_SUCCESS;
++    }
++    Nvml(const Nvml &) = delete;
++    Nvml & operator=(const Nvml &) = delete;
++    ~Nvml() {
++        if (active) shutdown();
++        if (module) FreeLibrary(module);
++    }
++    Reading read(const char * pci) const {
++        nvmlDevice_t device = nullptr;
++        nvmlMemory_t info{};
++        if (!active || !pci || !*pci || by_pci(pci, &device) != NVML_SUCCESS ||
++            memory(device, &info) != NVML_SUCCESS || !info.total || info.free > info.total) return {};
++        return {size_t(info.free), "NVML"};
++    }
++};
++
++// Vendor-independent fallback, using the same LUID counters as AIHub's
++// GpuAdapterMemoryMonitor. Never guess which of two identically named GPUs.
++inline Reading windows_dedicated(const char * description) {
++    using Microsoft::WRL::ComPtr;
++    wchar_t model[256]{};
++    if (!description || !*description ||
++        !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, description, -1, model, 256)) return {};
++    ComPtr<IDXGIFactory1> factory;
++    if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return {};
++    DXGI_ADAPTER_DESC1 match{};
++    bool found = false;
++    for (UINT i = 0; ; ++i) {
++        ComPtr<IDXGIAdapter1> adapter;
++        HRESULT hr = factory->EnumAdapters1(i, &adapter);
++        if (hr == DXGI_ERROR_NOT_FOUND) break;
++        DXGI_ADAPTER_DESC1 desc{};
++        if (FAILED(hr) || FAILED(adapter->GetDesc1(&desc))) return {};
++        if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) || _wcsicmp(desc.Description, model)) continue;
++        if (found || !desc.DedicatedVideoMemory) return {};
++        match = desc;
++        found = true;
++    }
++    if (!found) return {};
++    wchar_t prefix[64]{};
++    swprintf_s(prefix, L"luid_0x%08x_0x%08x_", unsigned(match.AdapterLuid.HighPart), unsigned(match.AdapterLuid.LowPart));
++    struct Query {
++        PDH_HQUERY h = nullptr;
++        ~Query() { if (h) PdhCloseQuery(h); }
++    } query;
++    PDH_HCOUNTER counter{};
++    if (PdhOpenQueryW(nullptr, 0, &query.h) ||
++        PdhAddEnglishCounterW(query.h, L"\\GPU Adapter Memory(*)\\Dedicated Usage", 0, &counter) ||
++        PdhCollectQueryData(query.h)) return {};
++    DWORD bytes = 0, count = 0;
++    if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_LARGE, &bytes, &count, nullptr) != PDH_MORE_DATA ||
++        !bytes || bytes > 4 * mib) return {};
++    using Item = PDH_FMT_COUNTERVALUE_ITEM_W;
++    std::vector<Item> items((bytes + sizeof(Item) - 1) / sizeof(Item));
++    if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_LARGE, &bytes, &count, items.data()) ||
++        count > items.size()) return {};
++    bool sampled = false;
++    size_t remaining = match.DedicatedVideoMemory;
++    for (DWORD i = 0; i < count; ++i) {
++        const auto & item = items[i];
++        if (!item.szName || _wcsnicmp(item.szName, prefix, wcslen(prefix))) continue;
++        const auto & value = item.FmtValue;
++        if (value.CStatus > PDH_CSTATUS_NEW_DATA || value.largeValue < 0) return {};
++        remaining -= std::min(remaining, size_t(value.largeValue));
++        sampled = true;
++    }
++    return sampled ? Reading{remaining, "DXGI-PDH"} : Reading{};
++}
++} // namespace flash_placement

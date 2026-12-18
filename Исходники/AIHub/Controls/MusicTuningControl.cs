@@ -106,13 +106,14 @@ public sealed partial class MusicTuningControl : UserControl
                 UpdateLayoutMode();
             }
             var ace = MusicAceCatalog.IsAce(settings.Variation);
+            var flash = MusicFlashCatalog.IsFlash(settings.Variation);
             _heading.Text = ace ? _l("Music.Ace.Tuning.Title") : L("Title");
             _bubble.ToolTip = ace ? _l("Music.Ace.Tuning.Hint") : L("MoveHint");
             AutomationProperties.SetName(_bubble, _heading.Text);
             _circleHelp.ToolTip = _bubble.ToolTip;
             _bubble.IsEnabled = !ace || position.CompositionEnabled;
             _reset.IsEnabled = !ace || position.CompositionEnabled;
-            _guidancePanel.Visibility = ace || settings.Ftw is { SeparateLyricsGuidance: true }
+            _guidancePanel.Visibility = ace || flash || settings.Ftw is { SeparateLyricsGuidance: true }
                 ? Visibility.Collapsed : Visibility.Visible;
             _ftw.Refresh(settings, _l);
             var axis = ace ? "Ace" : "Yue";
@@ -129,11 +130,13 @@ public sealed partial class MusicTuningControl : UserControl
                 if (MusicAceTuningProfile.Fields.Any(state.Pins.Contains)) _status.Text += "\n" + _l("Music.Ace.Tuning.PartialPins");
             }
             AutomationProperties.SetHelpText(_bubble, _x.Text + "; " + _y.Text + "; " + _status.Text);
-            _auto.IsChecked = !ace && settings.Get("cfg_scale") == -1; _guidance.IsEnabled = _auto.IsChecked != true;
-            _guidance.Maximum = ftw ? 20 : 3;
-            _guidance.Value = Math.Clamp(settings.Guidance, 0, _guidance.Maximum);
-            _guidanceValue.Text = settings.Guidance.ToString("0.###", CultureInfo.CurrentCulture);
-            _guidance.ToolTip = L("GuidanceHint") + "\nCFG: " + _guidanceValue.Text;
+            if (!flash) {
+                _auto.IsChecked = !ace && settings.Get("cfg_scale") == -1; _guidance.IsEnabled = _auto.IsChecked != true;
+                _guidance.Maximum = ftw ? 20 : 3;
+                _guidance.Value = Math.Clamp(settings.Guidance, 0, _guidance.Maximum);
+                _guidanceValue.Text = settings.Guidance.ToString("0.###", CultureInfo.CurrentCulture);
+                _guidance.ToolTip = L("GuidanceHint") + "\nCFG: " + _guidanceValue.Text;
+            }
             var selectedRecipe = MusicTuningRecipes.For(settings.Variation).FirstOrDefault(r => r.Id == state.SimplePreset);
             var selectedPreset = _userPresets.FirstOrDefault(p => "User:" + p.Name == state.SimplePreset);
             var modified = selectedRecipe is not null ? !selectedRecipe.Matches(settings)

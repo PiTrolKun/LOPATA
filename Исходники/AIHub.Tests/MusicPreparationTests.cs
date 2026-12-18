@@ -213,6 +213,44 @@ public sealed class MusicPreparationTests
     });
 
     [TestMethod]
+    public Task HybridEntryChecksBothInstallationsAndRequiresConsentBeforeWorkspace() => ScenarioNavigationTests.Sta(() =>
+    {
+        var fake = new Preparation { Complete = false };
+        using var files = new MusicProjectTests.Files();
+        using var control = new MusicPreparationControl(fake, () => new MusicWorkspaceControl(
+            new MusicProjects(Path.Combine(files.Root, "projects")), new MusicGenerationJobs(Path.Combine(files.Root, "jobs")),
+            new(Path.Combine(files.Root, "output.json"))));
+        var l = new LocalizationService(); l.Load("ru");
+        control.Configure(l.T, Storage("hybrid-tests"), 1);
+        control.SelectModelAsync(MusicHybridCatalog.Variation, MusicHybridCatalog.Variation).GetAwaiter().GetResult();
+        Assert.AreEqual(MusicHybridCatalog.Variation, fake.Variation);
+        Assert.IsFalse(control.IsModelSelection);
+        Assert.IsFalse(control.CanContinue);
+        Assert.AreEqual(0, fake.Preparations);
+        var labels = ScenarioNavigationTests.LogicalDescendants(control).OfType<TextBlock>().Select(t => t.Text).ToArray();
+        CollectionAssert.Contains(labels, l.T("Music.Models.Hybrid.MissingWeights"));
+        Assert.IsTrue(labels.Any(text => text.Contains(MusicFtwCatalog.Family, StringComparison.Ordinal)));
+        Assert.IsTrue(labels.Any(text => text.Contains(MusicFlashCatalog.ModelName, StringComparison.Ordinal)));
+        fake.Complete = true;
+        control.CheckAsync().GetAwaiter().GetResult();
+        Assert.IsTrue(control.CanContinue);
+        fake.Decline = true;
+        control.ContinueAsync().GetAwaiter().GetResult();
+        Assert.IsFalse(control.IsWorkspace);
+        fake.Decline = false;
+        control.CheckAsync().GetAwaiter().GetResult();
+        control.ContinueAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(2, fake.Preparations);
+        Assert.IsTrue(control.IsWorkspace);
+        var workspace = (MusicWorkspaceControl)control.Content;
+        Assert.AreEqual(MusicHybridCatalog.Variation, workspace.Generation.Variation);
+        Assert.IsNotNull(workspace.Generation.ExpertSettings.Hybrid);
+        Assert.IsTrue(control.GoBack());
+        Assert.IsTrue(control.GoBack());
+        Assert.IsTrue(control.IsModelSelection);
+    });
+
+    [TestMethod]
     public Task ModelSelectionRejectsPlaceholdersAndPreservesWorkspaceOnReturn() => ScenarioNavigationTests.Sta(() =>
     {
         var fake = new Preparation(); using var control = Create(fake);

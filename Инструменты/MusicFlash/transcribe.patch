@@ -1,0 +1,36 @@
+diff --git a/tools/am-transcribe.cpp b/tools/am-transcribe.cpp
+--- a/tools/am-transcribe.cpp
++++ b/tools/am-transcribe.cpp
+@@ -38,7 +38,16 @@ static void print_usage(const char * prog) {
+             prog);
+ }
+ 
+-int main(int argc, char ** argv) {
++int wmain(int argc, wchar_t ** wide) {
++    std::vector<std::string> args(argc);
++    std::vector<char *> argv(argc);
++    for (int i = 0; i < argc; ++i) {
++        const int n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide[i], -1, nullptr, 0, nullptr, nullptr);
++        if (!n) return 1;
++        args[i].resize(n);
++        if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide[i], -1, args[i].data(), n, nullptr, nullptr)) return 1;
++        argv[i] = args[i].data();
++    }
+     if (argc < 2) {
+         print_usage(argv[0]);
+         return 1;
+@@ -99,12 +108,11 @@ int main(int argc, char ** argv) {
+         fprintf(stderr, "[Transcribe] FATAL: %s\n", error.empty() ? "transcription failed" : error.c_str());
+         return 1;
+     }
+-    FILE * f = fopen(out_path, "wb");
+-    if (!f || fwrite(abc.data(), 1, abc.size(), f) != abc.size()) {
++    FILE * f = ggml_fopen(out_path, "wb");
++    if (!f || fwrite(abc.data(), 1, abc.size(), f) != abc.size() || fclose(f) != 0) {
+         fprintf(stderr, "[Transcribe] FATAL: cannot write %s\n", out_path);
+         return 1;
+     }
+-    fclose(f);
+     fprintf(stderr, "[Transcribe] Done: %s -> %s\n", audio_path, out_path);
+     return 0;
+ }

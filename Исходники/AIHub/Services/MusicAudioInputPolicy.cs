@@ -21,6 +21,7 @@ public static class MusicAudioInputPolicy
 
     public static string ReferenceHintKey(string variation, MusicAudioTaskMode mode) =>
         "Music.Transform." + (mode == MusicAudioTaskMode.Restore ? "ReferencesBlockedProcessing"
+            : MusicFlashCatalog.IsFlash(variation) ? mode == MusicAudioTaskMode.StyleAndVoice ? "Summary.StyleAndVoice" : "FlashHint"
             : variation == MusicStudioRuntime.Variation ? mode == MusicAudioTaskMode.NewSong ? "StudioReferenceRole" : "ReferencesBlockedStudioCover"
             : variation == MusicAceCatalog.Variation ? mode == MusicAudioTaskMode.NewSong ? "AceReferenceRole" : "AceCombinedRole"
             : "GenericHint");

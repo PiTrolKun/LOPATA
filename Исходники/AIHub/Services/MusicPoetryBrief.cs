@@ -7,7 +7,7 @@ namespace AIHub.Services;
 
 public sealed record MusicPoetryBrief(string Idea, string Structure, string Music)
 {
-    private static readonly HashSet<string> EngineKeys = MusicExpertCatalog.Parameters.Concat(MusicAceCatalog.Parameters)
+    private static readonly HashSet<string> EngineKeys = MusicExpertCatalog.Parameters.Concat(MusicAceCatalog.Parameters).Concat(MusicFlashCatalog.Parameters)
         .Concat(MusicDiffRhythmCatalog.Parameters).Concat(MusicHeartMuLaCatalog.Parameters).Select(parameter => parameter.Key)
         .Concat(MusicAceCatalog.TextParameters.Select(parameter => parameter.Key)).ToHashSet(StringComparer.OrdinalIgnoreCase);
     public string ToText() => string.Join("\n\n", new[] { ("[Idea]", Idea), ("[Structure]", Structure), ("[Music]", Music) }

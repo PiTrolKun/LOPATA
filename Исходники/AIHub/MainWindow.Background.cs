@@ -273,6 +273,7 @@ public partial class MainWindow
         {
             { Phase: BackgroundOperationPhase.Running, Detail: "VideoGeneration.AutoContinuing" } => state.Detail,
             { Phase: BackgroundOperationPhase.Waiting, Detail: SongClipMontageProtocol.InvalidReply } => state.Detail,
+            { Phase: BackgroundOperationPhase.Waiting, Detail: { } detail } when MusicFlashGpu.IsStatusKey(detail) => detail,
             { Phase: BackgroundOperationPhase.Waiting, Detail: { } detail } when VideoGenerationWorkerCrashException.IsWaitingStatus(detail) => detail,
             { Phase: BackgroundOperationPhase.Waiting, Detail: { } detail } when WorkspaceCapacityException.IsStatusKey(detail) => detail,
             _ => null
@@ -382,6 +383,8 @@ public partial class MainWindow
         if (error is InspectorDeferredException deferred) { StatusText.Text = deferred.Warning; return; }
         if (WorkspaceCapacityException.Find(error) is { } capacity)
         { StatusText.Text = capacity.Localize(L); return; }
+        if (error is BackgroundOperationWaitingException && MusicFlashGpu.IsStatusKey(error.Message))
+        { StatusText.Text = L(error.Message); return; }
         if (error is System.IO.InvalidDataException { Message: SongClipMontageProtocol.InvalidReply }
             || ImageGenerationNativeFiles.IsFileFailure(error.Message))
         { StatusText.Text = L(error.Message); return; }

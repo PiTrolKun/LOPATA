@@ -139,9 +139,13 @@ internal sealed class MusicResingController : IDisposable
                 return;
             }
             var input = _editor.Input();
+            var (job, track) = _work.ReadSource(source);
+            var flash = MusicFlashCatalog.IsFlash(job.Variation);
+            if (flash) MusicFlashResingRange.Validate(input.Span, track.DurationSeconds!.Value);
+            var tail = flash && MusicFlashResingRange.IsTail(input.Span);
             _running = started = true;
             Refresh();
-            if (!await MusicStemsPreparationWindow.EnsureAsync(_view, _l, _lifetime.Token)) return;
+            if (!tail && !await MusicStemsPreparationWindow.EnsureAsync(_view, _l, _lifetime.Token)) return;
             var draft = _store.Create(source, input.Span, input.Lyrics, input.Prompt, input.Guidance, input.Count, input.Seed);
             ShowDraft(draft);
             await RunAsync(draft, null, null, _lifetime.Token);
@@ -166,20 +170,24 @@ internal sealed class MusicResingController : IDisposable
 
     private async Task RunAsync(MusicResingDraft draft, int? candidate, BackgroundOperationState? restored, CancellationToken token)
     {
+        var tail = MusicFlashResingRange.IsTail(draft.Span) &&
+            MusicFlashCatalog.IsFlash(_jobs.Load(draft.Source.JobId).Variation);
         _running = true;
         Refresh();
-        _editor?.Message(_l(candidate is null ? "Music.Resing.Working" : "Music.Resing.Saving"));
+        _editor?.Message(_l(candidate is not null ? "Music.Resing.Saving" :
+            tail ? "Music.Resing.FlashTailWorking" : "Music.Resing.Working"));
         MusicGenerationJob? result = null;
         try
         {
             var operation = new MusicResingOperation(draft.Source, draft.Id, candidate);
-            await ApplicationBackgroundOperations.RunAsync(MusicResingWork.Kind, _l(candidate is null ? "Music.Resing.Open" : "Music.Resing.Saving"),
+            await ApplicationBackgroundOperations.RunAsync(MusicResingWork.Kind, _l(candidate is not null ? "Music.Resing.Saving" :
+                tail ? "Music.Resing.FlashTail" : "Music.Resing.Open"),
                 draft.Source.JobId, operation, async attempt =>
                 {
                     await ApplicationBackgroundOperations.RetireModelsAsync();
                     if (candidate is { } index)
                     {
-                        result = await _publish.FinishAsync(draft, index, _l("Music.Resing.Suffix"),
+                        result = await _publish.FinishAsync(draft, index, _l(tail ? "Music.Resing.FlashTailSuffix" : "Music.Resing.Suffix"),
                             Associate, _view.LyricsPlayback.SynchronizeGeneratedAsync, attempt);
                         return new[] { result.Variants[0].ResultPath };
                     }
@@ -290,7 +298,8 @@ internal sealed class MusicResingController : IDisposable
     private void Describe(Exception error)
     {
         if (error is OperationCanceledException || _disposed) return;
-        var message = error.Message.StartsWith("Music.Resing.", StringComparison.Ordinal) ? _l(error.Message) : error.Message;
+        var message = error.Message.StartsWith("Music.Resing.", StringComparison.Ordinal) || MusicFlashGpu.IsStatusKey(error.Message)
+            ? _l(error.Message) : error.Message;
         _editor?.Message(message);
         Status(message);
     }

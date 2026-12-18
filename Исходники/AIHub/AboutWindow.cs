@@ -78,6 +78,7 @@ public sealed class AboutWindow : Window
         RenderOptions.SetBitmapScalingMode(huggingFaceIcon, BitmapScalingMode.HighQuality);
         AddIconLink("About.HuggingFaceModels", huggingFaceIcon, "https://huggingface.co/LOPATA-AI-Hub");
         AddButton("About.Repository", () => OpenLink("https://github.com/PiTrolKun/LOPATA/releases"), "https://github.com/PiTrolKun/LOPATA/releases");
+        AddButton("About.AceMusic", () => OpenLink("https://acemusic.ai"), "https://acemusic.ai");
         AddButton("Updates.Check", updates);
         foreach (var key in new[] { "Intro", "Choice", "Control" }) panel.Children.Add(Paragraph("About." + key));
         var guideHeading = Paragraph("About.GuideTitle");

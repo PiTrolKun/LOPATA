@@ -84,6 +84,32 @@
     "File": "suno-hard-rock.mp3"
   },
   {
+    "Id": "flash-jpop",
+    "File": "flash-jpop.mp3",
+    "Title": "ACE Flash · J-pop",
+    "Cloud": false,
+    "Sha256": "0818911B9F737692606304DCBE0CF69DDBF7709B158A1498B69BFCCD9DE167CE",
+    "Bytes": 6016599,
+    "DurationSeconds": 117.32,
+    "Request": "",
+    "Genre": "j-pop",
+    "Pair": "ace-jpop",
+    "Variation": "music-ace-flash"
+  },
+  {
+    "Id": "flash-blues",
+    "File": "flash-blues.mp3",
+    "Title": "ACE Flash · Blues",
+    "TitleKey": "Music.Examples.Flash.Blues",
+    "Cloud": false,
+    "Sha256": "CD838958A198953DCBFF53D11B25AD04E6D92D85839CA16BBD4BFB67517F1B8B",
+    "Bytes": 7225132,
+    "DurationSeconds": 147.08,
+    "Request": "",
+    "Genre": "blues",
+    "Variation": "music-ace-flash"
+  },
+  {
     "Id": "ace-xl-jpop",
     "File": "ace-xl-jpop.mp3",
     "Title": "ACE-Step XL Turbo · j-pop",
@@ -197,5 +223,31 @@
   "Request": "",
   "Genre": "russian chanson",
   "Variation": "music-yue2-ftw-q6"
+},
+{
+  "Id": "hybrid-ayy",
+  "File": "hybrid-ayy.mp3",
+  "Title": "Flash → FTW → FTW",
+  "Cloud": false,
+  "Sha256": "C3898B423F000856848726672005133E4C3560BB62B478AC8D229C4868982F6D",
+  "Bytes": 1204767,
+  "DurationSeconds": 29.998667,
+  "GenerationSeconds": 19.6978,
+  "Request": "",
+  "Genre": "synth-pop",
+  "Variation": "music-flash-ftw-hybrid"
+},
+{
+  "Id": "hybrid-yya",
+  "File": "hybrid-yya.mp3",
+  "Title": "FTW → FTW → Flash",
+  "Cloud": false,
+  "Sha256": "8358AA914391C8DCE39CC5D675D3A93BF9A4AC1B0841FC5C945BC9ABB14F2406",
+  "Bytes": 1204766,
+  "DurationSeconds": 30.0,
+  "GenerationSeconds": 25.3039,
+  "Request": "",
+  "Genre": "synth-pop",
+  "Variation": "music-flash-ftw-hybrid"
 }
 ]

@@ -65,6 +65,8 @@ internal static class FirstLaunchFullCatalog
             return VideoModelPreparation.Cards(part.InstallFolder, FirstLaunchPlan.KittenNeed()).Select(card => card.ModelArtifactId);
         if (part.Id == FirstLaunchPlan.Core)
             return [ManagedModelCatalog.CoreArtifactId];
+        if (MusicFlashCatalog.IsFlash(part.Id))
+            return MusicFlashCatalog.Components;
         if (part.Id.StartsWith(EngineSetPrefix, StringComparison.Ordinal))
             return EngineSetService.Shared.GetCatalog().Single(set => set.Id == part.Id[EngineSetPrefix.Length..]).LicenseIds;
         if (ComponentCatalog.Find(part.Id) is { LicenseIds.Count: > 0 } component)
@@ -77,7 +79,7 @@ internal static class FirstLaunchFullCatalog
         string[] musicVariants =
         [
             MusicComponentCatalog.ModelId, MusicModelVariants.Bf16, MusicStudioRuntime.Variation,
-            MusicAceCatalog.Variation, MusicHeartMuLaCatalog.Variation, MusicDiffRhythmCatalog.Variation,
+            MusicFlashCatalog.Variation, MusicAceCatalog.Variation, MusicHeartMuLaCatalog.Variation, MusicDiffRhythmCatalog.Variation,
             .. MusicFtwCatalog.Variations
         ];
         var upscale = new UpscaleProject

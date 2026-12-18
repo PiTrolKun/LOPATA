@@ -1,9 +1,9 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 
 namespace AIHub.Services;
 
-public enum MusicAudioTaskMode { NewSong, Cover, ReplaceVoice, ReplaceMusic, Repaint, Restore }
+public enum MusicAudioTaskMode { NewSong, Cover, ReplaceVoice, ReplaceMusic, Repaint, Restore, StyleAndVoice }
 public enum MusicReferenceRole { Sound, Voice }
 public sealed record MusicAudioInput(string Path)
 {
@@ -41,6 +41,15 @@ public sealed record MusicAudioTask
     public bool Normalize { get; init; }
     public string SourceLyrics { get; init; } = "";
     public bool NeedsSource => Mode != MusicAudioTaskMode.NewSong;
+    internal bool UsesSourceDuration => NeedsSource && Mode != MusicAudioTaskMode.StyleAndVoice;
+    internal static void ValidateFlashSample(double start, double? end)
+    {
+        if (end is not { } finish || !double.IsFinite(start) || start < 0 || !double.IsFinite(finish) || finish - start is < 5 or > 30)
+            throw new InvalidDataException("Music.Transform.FlashSampleRange");
+    }
+    internal bool SupportedBy(string variation) => Mode == MusicAudioTaskMode.Restore ||
+        (MusicFlashCatalog.IsFlash(variation) ? Mode is MusicAudioTaskMode.Cover or MusicAudioTaskMode.StyleAndVoice :
+        Mode != MusicAudioTaskMode.StyleAndVoice && variation is MusicAceCatalog.Variation or MusicStudioRuntime.Variation);
     public bool UsesGenerator => Mode != MusicAudioTaskMode.Restore;
     public bool NeedsSeparation => Mode is MusicAudioTaskMode.ReplaceVoice or MusicAudioTaskMode.ReplaceMusic;
     public MusicAudioTask Snapshot() => this with { References = References.Select(r => r with { }).ToArray(), Source = Source is null ? null : Source with { } };
@@ -58,8 +67,12 @@ public sealed record MusicAudioTask
         foreach (var item in references) item.Validate(staged);
         if (variation == MusicStudioRuntime.Variation && references.Any(r => r.Role == MusicReferenceRole.Voice))
             throw new InvalidDataException("Music.Transform.StudioVoiceReference");
-        if (Mode != MusicAudioTaskMode.Restore && variation is not null && variation != MusicAceCatalog.Variation && variation != MusicStudioRuntime.Variation)
-            throw new InvalidDataException("Music.Transform.Unsupported");
+        if (variation is not null && !SupportedBy(variation)) throw new InvalidDataException("Music.Transform.Unsupported");
+        if (Mode == MusicAudioTaskMode.StyleAndVoice)
+        {
+            ValidateFlashSample(Source!.Start, Source.End);
+            if (string.IsNullOrWhiteSpace(SourceLyrics)) throw new InvalidDataException("Music.Transform.FlashSampleWords");
+        }
     }
     public object PublicReceipt() => new { operation = Mode.ToString(), SourceStrength, KeepHarmony, EditStart, EditEnd, Crossfade,
         ReduceNoise, Normalize, source = Source is null ? null : Identity(Source), references = References.Where(r => r.Enabled).Select(Identity).ToArray() };

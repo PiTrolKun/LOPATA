@@ -68,6 +68,14 @@ internal static partial class AgentProjects
         var choices = new JsonArray(MusicProjectVariations.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray());
         choices.Add((JsonNode?)null);
         variation["enum"] = choices;
+        var hybrid = properties["hybrid"]!;
+        hybrid["description"] = $"Only for {MusicHybridCatalog.Variation}. Select exactly one engine per stage: true = FTW, false = Flash. Defaults: Flash / FTW / FTW. Flash style expands the prompt for FTW. Studio decoder applies to FTW sound only. Preview and flashSteps apply to Flash sound only.";
+        hybrid["properties"]!["flashSteps"]!["enum"] = new JsonArray(-1, 8, 16, 32);
+        var flash = properties["flash"]!;
+        flash["description"] = $"Optional settings for {MusicFlashCatalog.Variation} only. Omit bpm for automatic tempo.";
+        var bpm = flash["properties"]!["bpm"]!;
+        bpm["minimum"] = 1;
+        bpm["maximum"] = MusicFlashCatalog.Parameters.Single(p => p.Key == "bpm").Maximum;
         var limits = MusicProjectVariations.ToDictionary(id => id, id => MusicDurationPolicy.MaximumManualSeconds(id, studioRevision));
         var duration = properties["durationSeconds"]!;
         duration["minimum"] = 1;
@@ -82,14 +90,33 @@ internal static partial class AgentProjects
             var appliesTo = new JsonObject { ["properties"] = new JsonObject
                 { ["variation"] = new JsonObject { ["enum"] = acceptedVariations } } };
             if (id != studioId) appliesTo["required"] = new JsonArray(JsonValue.Create("variation"));
-            modelLimits.Add(new JsonObject
-            {
-                ["if"] = appliesTo,
-                ["then"] = new JsonObject { ["properties"] = new JsonObject
-                    { ["durationSeconds"] = new JsonObject { ["maximum"] = maximum } } }
-            });
+            var constraints = new JsonObject { ["durationSeconds"] = new JsonObject { ["maximum"] = maximum } };
+            if (!MusicHybridCatalog.IsHybrid(id)) constraints["hybrid"] = new JsonObject { ["type"] = "null" };
+            if (!MusicFlashCatalog.IsFlash(id)) constraints["flash"] = new JsonObject { ["type"] = "null" };
+            modelLimits.Add(new JsonObject { ["if"] = appliesTo, ["then"] = new JsonObject { ["properties"] = constraints } });
         }
         schema["allOf"] = modelLimits;
+    }
+
+    private sealed class HybridDraftOptions
+    {
+        public bool PlanFtw { get; init; }
+        public bool PerformanceFtw { get; init; } = true;
+        public bool SoundFtw { get; init; } = true;
+        public bool ShortIntro { get; init; } = true;
+        public bool FlashStyle { get; init; } = true;
+        public bool StudioDecoder { get; init; }
+        public int FlashSteps { get; init; } = -1;
+        public bool Preview { get; init; } = true;
+        public bool Instrumental { get; init; }
+    }
+
+    private sealed class FlashDraftOptions
+    {
+        public bool Instrumental { get; init; }
+        public bool? GenerateScore { get; init; }
+        public bool? Preview { get; init; }
+        public int? Bpm { get; init; }
     }
 
     private sealed class MusicDraft : Draft
@@ -99,6 +126,8 @@ internal static partial class AgentProjects
         public string Comment { get; init; } = "";
         public string? Variation { get; init; }
         public int? DurationSeconds { get; init; }
+        public HybridDraftOptions? Hybrid { get; init; }
+        public FlashDraftOptions? Flash { get; init; }
         public string[] CharacterIds { get; init; } = [];
         internal override object Create(Scenario scenario)
         {
@@ -108,11 +137,36 @@ internal static partial class AgentProjects
             var maximum = MusicDurationPolicy.MaximumManualSeconds(variation, MusicStudioRevisionForAgent());
             if (DurationSeconds is { } seconds && (seconds < 1 || seconds > maximum))
                 throw new InvalidDataException($"durationSeconds must be between 1 and {maximum} for {variation}. Omit it for Automatic.");
+            var expert = MusicModelVariants.Defaults(variation);
             var preferences = new MusicPreferences();
+            if (Hybrid is { } h)
+            {
+                if (!MusicHybridCatalog.IsHybrid(variation))
+                    throw new InvalidDataException($"hybrid settings require {MusicHybridCatalog.Variation}.");
+                expert = expert with { Hybrid = new(h.PlanFtw, h.PerformanceFtw, h.SoundFtw,
+                    h.ShortIntro, h.FlashStyle, h.StudioDecoder, h.FlashSteps) };
+                expert.Values["preview"] = h.Preview ? 1 : 0;
+                preferences.Instrumental = h.Instrumental;
+                expert.Validate();
+            }
+            if (Flash is { } flash)
+            {
+                if (!MusicFlashCatalog.IsFlash(variation))
+                    throw new InvalidDataException($"flash settings require {MusicFlashCatalog.Variation}.");
+                if (flash.Bpm is { } bpm)
+                {
+                    if (bpm < 1 || bpm > MusicFlashCatalog.Parameters.Single(p => p.Key == "bpm").Maximum)
+                        throw new InvalidDataException("Invalid Flash tempo. Omit bpm for automatic tempo.");
+                    expert.Values["bpm"] = bpm;
+                }
+                if (flash.GenerateScore is { } score) expert.Values["abc"] = score ? 1 : 0;
+                if (flash.Preview is { } preview) expert.Values["preview"] = preview ? 1 : 0;
+                preferences.Instrumental = flash.Instrumental;
+            }
             foreach (var id in CharacterIds) CharacterSelection.ApplyPerformer(preferences, CharacterLibrary.Default.Load(id));
             var snapshot = new MusicProjectSnapshot { Title = Title, Artist = Artist, Lyrics = Lyrics, Comment = Comment,
                 DurationSeconds = DurationSeconds, Model = MusicModelVariants.Family(variation), Variation = variation,
-                ModelRevision = MusicModelVariants.Revision(variation), Expert = MusicModelVariants.Defaults(variation),
+                ModelRevision = MusicModelVariants.Revision(variation), Expert = expert,
                 Wishes = MusicWishSnapshot.Capture(preferences) };
             snapshot.Validate();
             var store = MusicProjects.Default;

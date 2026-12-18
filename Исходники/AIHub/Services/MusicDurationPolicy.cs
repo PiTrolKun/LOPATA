@@ -13,6 +13,8 @@ public static class MusicDurationPolicy
     {
         MusicStudioRuntime.Variation when MusicStudioRuntime.SupportsLongDuration(studioRevision ?? MusicStudioRuntime.SelectedProfile.Revision)
             => FallbackSeconds,
+        MusicHybridCatalog.Variation => Math.Min(MusicFtwCatalog.MaximumSeconds, MusicFlashCatalog.MaximumDuration),
+        MusicFlashCatalog.Variation => MusicFlashCatalog.MaximumDuration,
         MusicAceCatalog.Variation or MusicDiffRhythmCatalog.Variation => FallbackSeconds,
         MusicHeartMuLaCatalog.Variation => (HeartMuLaFrames - 1) * HeartMuLaFrameMilliseconds / 1000,
         _ when MusicFtwCatalog.IsFtw(variation) => MusicFtwCatalog.MaximumSeconds,

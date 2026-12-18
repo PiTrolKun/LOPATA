@@ -1,0 +1,85 @@
+diff --git a/tools/lopata-args.h b/tools/lopata-args.h
+new file mode 100644
+--- /dev/null
++++ b/tools/lopata-args.h
+@@ -0,0 +1,21 @@
++#pragma once
++#include <windows.h>
++#include <string>
++#include <vector>
++
++// Convert the original UTF-16 command line exactly once. ggml_fopen and
++// the Windows GGUF loader accept UTF-8 including extended-length paths.
++static int run_utf8(int argc, char ** argv);
++
++int wmain(int argc, wchar_t ** wide) {
++    std::vector<std::string> args(argc);
++    std::vector<char *> argv(argc + 1, nullptr);
++    for (int i = 0; i < argc; ++i) {
++        const int n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide[i], -1, nullptr, 0, nullptr, nullptr);
++        if (!n) return 1;
++        args[i].resize(n);
++        if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide[i], -1, args[i].data(), n, nullptr, nullptr)) return 1;
++        argv[i] = args[i].data();
++    }
++    return run_utf8(argc, argv.data());
++}
+diff --git a/tools/am-tokenize.cpp b/tools/am-tokenize.cpp
+--- a/tools/am-tokenize.cpp
++++ b/tools/am-tokenize.cpp
+@@ -41,5 +41,7 @@
+ }
+ 
+-int main(int argc, char ** argv) {
++#include "lopata-args.h"
++
++static int run_utf8(int argc, char ** argv) {
+     const char *lm_path = nullptr, *tokenizer_path = nullptr, *encoder_path = nullptr, *audio_path = nullptr;
+     const char *latent_path = nullptr, *device = nullptr, *lyrics_path = nullptr, *out_path = "codes.csv";
+@@ -152,10 +154,10 @@
+         csv += (i ? "," : "") + std::to_string(codes[i]);
+     }
+-    FILE * f = fopen(out_path, "w");
+-    if (!f || fwrite(csv.data(), 1, csv.size(), f) != csv.size()) {
++    FILE * f = ggml_fopen(out_path, "w");
++    const bool wrote = f && fwrite(csv.data(), 1, csv.size(), f) == csv.size();
++    if (!f || fclose(f) != 0 || !wrote) {
+         fprintf(stderr, "[Tokenize] FATAL: cannot write %s\n", out_path);
+         return 1;
+     }
+-    fclose(f);
+     fprintf(stderr, "[Tokenize] Wrote %zu codes (%.2f s) to %s\n", codes.size(), (double) codes.size() / LM_CODE_RATE,
+             out_path);
+diff --git a/tools/neural-codec.cpp b/tools/neural-codec.cpp
+--- a/tools/neural-codec.cpp
++++ b/tools/neural-codec.cpp
+@@ -74,5 +74,5 @@
+ 
+ static bool write_latent(const char * path, const float * data, int T_latent, int quant) {
+-    FILE * f = fopen(path, "wb");
++    FILE * f = ggml_fopen(path, "wb");
+     if (!f) {
+         fprintf(stderr, "[Codec] FATAL: cannot write %s\n", path);
+@@ -83,5 +83,5 @@
+         const size_t count = (size_t) T_latent * LATENT_CH;
+         ok                 = fwrite(data, sizeof(float), count, f) == count;
+-        fclose(f);
++        ok = fclose(f) == 0 && ok;
+         if (ok) {
+             log_latent("Wrote", path, "F32", T_latent, count * sizeof(float));
+@@ -110,5 +110,5 @@
+         ok = ok && fwrite(&scale, 2, 1, f) == 1 && fwrite(bytes, 1, n, f) == n;
+     }
+-    fclose(f);
++    ok = fclose(f) == 0 && ok;
+     if (ok) {
+         log_latent(
+@@ -211,5 +211,7 @@
+ }
+ 
+-int main(int argc, char ** argv) {
++#include "lopata-args.h"
++
++static int run_utf8(int argc, char ** argv) {
+     const char * encoder_path = nullptr;
+     const char * decoder_path = nullptr;

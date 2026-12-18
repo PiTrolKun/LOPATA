@@ -88,7 +88,8 @@ public sealed class MusicEditorTests
         editor.Resources["TextSecondaryBrush"] = Brushes.Gray;
         var localizer = new LocalizationService(); localizer.Load("ru"); editor.Localize(localizer.T);
         Pump(editor.LoadTokenizerAsync("test-model"));
-        var box = ScenarioNavigationTests.LogicalDescendants(editor).OfType<System.Windows.Controls.TextBox>().Single();
+        var box = ScenarioNavigationTests.LogicalDescendants(editor).OfType<System.Windows.Controls.TextBox>()
+            .Single(candidate => System.Windows.Automation.AutomationProperties.GetAutomationId(candidate) == "Music.Lyrics");
         var window = new Window { Content = editor, Width = 420, Height = 500, Left = -10000, Top = -10000,
             ShowInTaskbar = false, ShowActivated = false, WindowStyle = WindowStyle.None };
         window.Show(); Drain();

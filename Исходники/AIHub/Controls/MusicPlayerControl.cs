@@ -44,16 +44,17 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
     internal bool KaraokeByResult => _karaokeAvailable && _preferKaraokeResult;
     internal bool CanUseResultLyrics => KaraokeByResult && _karaokeHasLyrics;
     public bool IsPlaying => _audio.IsPlaying;
+    internal double Volume => _volume.Value;
+    internal event Action<double>? VolumeChanged;
+    internal event Action? ManualPlayback;
     public MusicTrack? CurrentTrack => _track;
+    internal bool TryContinue(IMusicAudioContinuation preview, MusicTrack track) =>
+        !_disposed && _surfaceActive && _track == track && !_stemLoading && !_waitingPlay &&
+        _errorKey.Length == 0 && _audio is MusicAudioPlayer player && player.TryContinue(preview, track.Variant);
     public TimeSpan PlaybackPosition => _audio.IsReady && !_disposed ? _audio.Position : TimeSpan.Zero;
     public bool CanHighlightPlayback => !_disposed && _surfaceActive && !_playbackEnded && _errorKey.Length == 0 &&
         _track is { IsExample: false } && (!_track.IsLayered || _stemMode != MusicStemPlaybackMode.Music) && _audio.IsReady && _audio.Duration > TimeSpan.Zero &&
         _audio.Position >= TimeSpan.Zero && _audio.Position < _audio.Duration;
-    private Func<MusicTrack, bool>? _canRepeat;
-    private Action<MusicTrack>? _requestRepeat;
-    public void ConfigureRepeat(Func<MusicTrack, bool> canRepeat, Action<MusicTrack> request)
-    { _canRepeat = canRepeat; _requestRepeat = request; Refresh(); }
-    public void RefreshRepeat() { if (!_disposed) _repeat.IsEnabled = _track is { IsExample: false } && File.Exists(_track.Path) && _canRepeat?.Invoke(_track) == true; }
     public MusicPlayerControl() : this(new MusicAudioPlayer()) { }
     public MusicPlayerControl(IMusicAudioPlayer audio)
     {
@@ -65,13 +66,17 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
         var tools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         _speaker = MusicAudioUi.IconButton("Volume", "M2,9 H6 L12,4 V20 L6,15 H2 Z M16,7 C22,10 22,14 16,17", () => _volumePopup!.IsOpen = !_volumePopup.IsOpen);
         _save = MusicAudioUi.IconButton("Save", "M12,2 V16 M7,11 L12,16 L17,11 M3,17 V22 H21 V17", Save);
-        _repeat = MusicAudioUi.IconButton("Repeat", "M20,7 A9,9 0 1 0 21,16 M20,2 V7 H15 M9,8 L15,12 L9,16 Z", () => { if (_track is { } track && _canRepeat?.Invoke(track) == true) _requestRepeat?.Invoke(track); });
+        _repeat = MusicAudioUi.IconButton("Repeat", RepeatGeometry, RequestRepeat);
+        _ordinaryRepeat = _repeat.Content;
+        _repeat.IsVisibleChanged += (_, _) => UpdateRepeatPulse();
+        _repeat.IsEnabledChanged += (_, _) => UpdateRepeatPulse();
         _repeat.IsEnabled = false; tools.Children.Add(_speaker); tools.Children.Add(_save); tools.Children.Add(_repeat); root.Children.Add(tools);
         var popupBorder = new Border { Child = _volume, Padding = new(12), BorderThickness = new(1), CornerRadius = new(8) };
         popupBorder.SetResourceReference(BackgroundProperty, "PanelBrush"); popupBorder.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
         _volumePopup = new Popup { PlacementTarget = _speaker, Placement = PlacementMode.Bottom, StaysOpen = false, Child = popupBorder, AllowsTransparency = true };
         root.Children.Add(_volumePopup);
-        _volume.Value = audio.Volume; _volume.ValueChanged += (_, _) => _audio.Volume = _volume.Value;
+        _volume.Value = audio.Volume;
+        _volume.ValueChanged += (_, _) => { _audio.Volume = _volume.Value; VolumeChanged?.Invoke(_volume.Value); };
         AutomationProperties.SetAutomationId(_volume, "Music.Audio.VolumeSlider");
         var playback = new Grid(); playback.ColumnDefinitions.Add(new() { Width = new(54) }); playback.ColumnDefinitions.Add(new());
         _play = MusicAudioUi.IconButton("Play", "M7,3 L21,12 L7,21 Z", RequestPlayback);
@@ -97,7 +102,7 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
         _status.TextWrapping = TextWrapping.Wrap;
         _status.TextTrimming = TextTrimming.None;
         AutomationProperties.SetAutomationId(_status, "Music.Audio.Readiness");
-        _seek.ValueChanged += (_, _) => { if (_refreshing) return; _lyricsPreviewEnd = null; _playbackEnded = false; _audio.Seek(TimeSpan.FromSeconds(_seek.Value)); PlaybackSeeked?.Invoke(); RefreshTime(); };
+        _seek.ValueChanged += (_, _) => { if (_refreshing) return; ManualPlayback?.Invoke(); _lyricsPreviewEnd = null; _playbackEnded = false; _audio.Seek(TimeSpan.FromSeconds(_seek.Value)); PlaybackSeeked?.Invoke(); RefreshTime(); };
         AutomationProperties.SetAutomationId(_seek, "Music.Audio.Seek");
         _audio.Changed += AudioChanged; _audio.Failed += Failed;
         _clock.Tick += Tick;
@@ -106,8 +111,9 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
         Content = root; Refresh();
     }
     public void ConfigureFolder(string folder) => _outputFolder = folder;
-    internal void SetKaraokeAvailability(bool available, bool hasLyrics)
+    internal void SetKaraokeAvailability(bool available, bool hasLyrics, bool mostSungLinesChanged = false)
     {
+        SetRepeatWarning(available && hasLyrics && mostSungLinesChanged);
         if (_karaokeAvailable == available && _karaokeHasLyrics == hasLyrics) return;
         _karaokeAvailable = available; _karaokeHasLyrics = hasLyrics;
         UpdateKaraokeSwitch();
@@ -150,7 +156,8 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
     {
         if (_disposed || _track is null || _errorKey.Length > 0) return;
         _lyricsPreviewEnd = null;
-        if (_lyricsPending) _waitingPlay = !_waitingPlay;
+        ManualPlayback?.Invoke();
+        if (_lyricsPending && !_audio.IsPlaying) _waitingPlay = !_waitingPlay;
         else _audio.Toggle();
         Refresh();
     }
@@ -158,6 +165,7 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
     {
         if (_disposed) return;
         ResetStemPlayback();
+        SetRepeatWarning(false);
         _track = track; _errorKey = ""; _previouslyPlaying = _playbackEnded = false;
         _lyricsPreviewEnd = null;
         _lyricsPending = _waitingPlay = _lyricsUnavailable = false;
@@ -170,7 +178,6 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
     public void Localize(Func<string, string> localize)
     {
         _l = localize; MusicAudioUi.Label(_speaker, _l("Music.Audio.Volume")); MusicAudioUi.Label(_save, _l("Music.Audio.Save"));
-        MusicAudioUi.Label(_repeat, _l("Music.Audio.Repeat"));
         AutomationProperties.SetName(_seek, _l("Music.Audio.Seek")); AutomationProperties.SetName(_volume, _l("Music.Audio.Volume")); Refresh();
         UpdateKaraokeSwitch();
         ConfigureStemMenu();
@@ -181,7 +188,7 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
         else if (_previouslyPlaying && _audio.Position == TimeSpan.Zero) _playbackEnded = true;
         _previouslyPlaying = _audio.IsPlaying; Refresh(); PlaybackChanged?.Invoke();
     }
-    public void Clear() { ResetStemPlayback(); _play.ContextMenu = null; _track = null; _errorKey = ""; _lyricsPending = _waitingPlay = _lyricsUnavailable = false; TrackChanged?.Invoke(null); _audio.Open(null); Refresh(); }
+    public void Clear() { SetRepeatWarning(false); ResetStemPlayback(); _play.ContextMenu = null; _track = null; _errorKey = ""; _lyricsPending = _waitingPlay = _lyricsUnavailable = false; TrackChanged?.Invoke(null); _audio.Open(null); Refresh(); }
     private void Failed(string key) { _waitingPlay = false; _errorKey = key; Refresh(); }
     private void Tick(object? sender, EventArgs e)
     {
@@ -239,10 +246,12 @@ public sealed partial class MusicPlayerControl : UserControl, IDisposable
     public void Dispose()
     {
         if (_disposed) return; _disposed = true; _waitingPlay = false; _clock.Stop(); _clock.Tick -= Tick; _volumePopup.IsOpen = false;
+        UpdateRepeatPulse();
         ResetStemPlayback();
         _audio.Changed -= AudioChanged; _audio.Failed -= Failed; _audio.Dispose();
         PositionChanged?.Invoke(); PositionChanged = null;
         PlaybackSeeked = null;
+        ManualPlayback = null;
         TrackChanged = null;
     }
 }

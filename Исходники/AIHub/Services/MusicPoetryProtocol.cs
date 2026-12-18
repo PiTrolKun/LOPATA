@@ -13,7 +13,7 @@ public static class MusicPoetryProtocol
     // This JSON is model input, not HTML. Keep the visible lyrics readable instead of
     // teaching the model a six-character Unicode escape for each Russian letter.
     private static readonly JsonSerializerOptions WorkspaceJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-    public static readonly string[] Variations = [MusicStudioRuntime.Variation, MusicAceCatalog.Variation,
+    public static readonly string[] Variations = [MusicStudioRuntime.Variation, MusicFlashCatalog.Variation, MusicAceCatalog.Variation,
         MusicDiffRhythmCatalog.Variation, MusicHeartMuLaCatalog.Variation];
     // Presentation contract only: artistic choices are left to the conversation.
     public const string Instructions = "You are a creative songwriting partner. " +

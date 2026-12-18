@@ -23,6 +23,7 @@ public sealed record MusicYueRequest(string Style, string Lyrics, int LanguageSe
     public string? StudioRuntimeRevision { get; init; }
     public string? StudioRuntimePack { get; init; }
     public MusicAudioTask? AudioTask { get; init; }
+    internal MusicFlashInput? FlashInput { get; init; }
     public MusicAceIdeas.MusicAceIdeaUse? AceIdea {get;init;}
     public MusicExpertSettings EffectiveExpert => Expert ?? new();
     public int EffectivePlanLimit => FittedDurationBudget?.Score ?? MusicDurationPolicy.ScoreTokens(this);
@@ -75,6 +76,11 @@ public sealed record MusicYueRequest(string Style, string Lyrics, int LanguageSe
         if (LanguageSeed < 0 || SoundSeed < 0 || DurationSeconds < 1 || DurationSeconds > maximum || PlanTokenLimit is < 32 or > 4096)
             throw new ArgumentOutOfRangeException(nameof(DurationSeconds), "YuE2 seeds and duration must be fixed before execution.");
     }
+}
+
+internal interface IMusicPreviewSource
+{
+    event Action<byte[], double, bool>? Preview;
 }
 
 /// <summary>One owned CLI process per stage. Completed plan files can survive a cancelled synthesis.</summary>

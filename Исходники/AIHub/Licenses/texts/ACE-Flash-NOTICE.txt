@@ -1,0 +1,11 @@
+ACE Music v1 Flash is licensed under the ACE Music v1 Flash Community License Agreement, Copyright © 2026 TimeDomain, Inc. All Rights Reserved.
+
+Modified files. Every ACE-Music-V1-Flash-*.gguf file of this repository is a modified version of the ACE Music v1 Flash weights published at https://huggingface.co/ACE-Music/ACE-Music-V1-Flash: the tensors are converted to the GGUF container, and the Q8_0, Q6_K and Q5_K_M files are quantized. The changes are made by Serveurperso for acemusic.cpp (https://github.com/ServeurpersoCom/acemusic.cpp). These files are based on ACE Music v1 Flash by ACE Music, https://acemusic.ai.
+
+Third-party components.
+
+The language model of ACE Music v1 Flash is derived from Qwen3.5-2B-Base (https://huggingface.co/Qwen/Qwen3.5-2B-Base) by the Qwen team, licensed under the Apache License 2.0, see Exhibit B of LICENSE and LICENSE-APACHE-2.0.txt.
+
+The ACE-Music-V1-Flash-dit-*.gguf files embed the language identification model of py3langid 0.3.0, restricted to the languages the DiT was trained with. langid.py: Copyright (c) 2011 Marco Lui. py3langid: Copyright (c) 2021 Adrien Barbaresi. BSD license, see LICENSE-py3langid.txt.
+
+MERT-v2-FullSong-*.gguf and SheetSage2-*.gguf are not part of ACE Music v1 Flash and are not covered by its license. They are GGUF conversions of MERT-v2-FullSong (https://huggingface.co/m-a-p/MERT-v2-FullSong) and SheetSage2 (https://huggingface.co/m-a-p/SheetSage2) by MAP, licensed under Creative Commons Attribution-NonCommercial 4.0 International, see LICENSE-CC-BY-NC-4.0.txt. The Q8_0 files are quantized.

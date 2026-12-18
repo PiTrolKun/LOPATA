@@ -34,13 +34,21 @@ public sealed partial class MusicAudioTaskWindow
         head.Children.Add(MusicWishUi.Button(T("Remove"), "Music.Transform.Reference.Remove", () => { _rows.Remove(row); _references.Children.Remove(panel); }));
         panel.Children.Add(head); panel.Children.Add(Range("ReferenceRange", start, end)); _references.Children.Add(panel);
     }
-    private void Preview(string path)
+    private void Preview(string path, MusicAudioInput? sample = null)
     {
         if (!File.Exists(path)) { _status.Text = T("MissingInput"); return; }
         var player = new MusicPlayerControl(); player.Localize(_l);
         var window = new Window { Title = T("Listen"), Owner = this, Content = player, Width = 600, Height = 260, ShowInTaskbar = false };
         MusicWishUi.PrepareWindow(window, T("Listen"), "Music.Transform.Preview", 600);
         window.Closed += (_, _) => player.Dispose(); window.Show();
-        player.Select(new(path, Path.GetFileName(path), TimeSpan.Zero, DateTime.Now), true);
+        if (sample is not null) player.PlaybackChanged += StartSample;
+        player.Select(new(path, Path.GetFileName(path), TimeSpan.Zero, DateTime.Now), sample is null);
+
+        void StartSample()
+        {
+            if (sample is null || !player.CanHighlightPlayback) return;
+            player.PlaybackChanged -= StartSample;
+            player.PlayLyricRange(sample.Start, sample.End);
+        }
     }
 }

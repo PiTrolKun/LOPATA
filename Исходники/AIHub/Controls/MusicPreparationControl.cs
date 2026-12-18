@@ -43,7 +43,7 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
     public void ShowModelMenu(Button anchor)
     {
         var menu = new ContextMenu { PlacementTarget = anchor };
-        var selections = new List<string> { MusicStudioRuntime.Variation, MusicAceCatalog.Variation, MusicDiffRhythmCatalog.Variation, MusicHeartMuLaCatalog.Variation };
+        var selections = new List<string> { MusicFlashCatalog.Variation, MusicHybridCatalog.Variation, MusicStudioRuntime.Variation, MusicAceCatalog.Variation, MusicDiffRhythmCatalog.Variation, MusicHeartMuLaCatalog.Variation };
         if (_workspace?.Generation.Variation is { } current && MusicFtwCatalog.IsFtw(current)) selections.AddRange(MusicFtwCatalog.Variations);
         else if (MusicFtwCatalog.Recommended(MusicFtwCatalog.DedicatedMemory()) is { } recommended) selections.Add(recommended);
         foreach (var id in selections) {
@@ -51,7 +51,8 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
             var cards = MusicModelVariants.Cards(_root, id);
             var installed = cards.All(c => c.Files.All(f => System.IO.File.Exists(System.IO.Path.Combine(c.InstallDirectory, f.RelativePath))));
             if (!experimental && !installed || id == MusicStudioRuntime.Variation && !MusicStudioRuntime.Available) continue;
-            var label = experimental ? MusicFtwCatalog.Family + " · " + MusicAudioUi.FtwWeightLabel(id, _l)
+            var label = MusicHybridCatalog.IsHybrid(id) ? _l("Music.Models.Hybrid.Title")
+                : experimental ? MusicFtwCatalog.Family + " · " + MusicAudioUi.FtwWeightLabel(id, _l)
                 : MusicModelVariants.Name(id);
             var item = new MenuItem { Header = label + (experimental && !installed ? " · " + _l("Music.Missing") : ""), IsCheckable = true,
                 IsChecked = _workspace?.Generation.Variation == id, IsEnabled = CanChangeModel };
@@ -61,7 +62,9 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
                 var previous = _variation; IsBusy = true; WorkspaceChanged?.Invoke();
                 try {
                     _preparation.Variation = id;
-                    var checkedCards = await _preparation.CheckAsync(_root, null, ApplicationBackgroundOperations.ExitToken);
+                    var checkedCards = MusicFlashCatalog.IsFlash(id) || MusicHybridCatalog.IsHybrid(id)
+                        ? await _preparation.PrepareAsync(_root, false, null, ApplicationBackgroundOperations.ExitToken)
+                        : await _preparation.CheckAsync(_root, null, ApplicationBackgroundOperations.ExitToken);
                     if (!checkedCards.All(c => c.Status == ManagedModelStatuses.Installed) || !_preparation.LyricsComponentsReady) throw new System.IO.IOException(_l("Music.Preparation.Missing"));
                     var hardware = id == MusicModelVariants.Bf16 ? await MusicBf16Worker.ProbeAsync(_root, ApplicationBackgroundOperations.ExitToken,
                         line => _workspace!.Status.AppendLog(line)) : null;
@@ -120,6 +123,7 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
         (ComponentCatalog.ResolveDependencies([MusicLyricsComponentCatalog.ModelId]).Any(entry => entry.Id == id)
             || MusicComponentCatalog.ComponentIds.Contains(id) || MusicModelVariants.Components(MusicModelVariants.Bf16).Contains(id)
             || MusicModelVariants.Components(MusicStudioRuntime.Variation).Contains(id) || MusicAceCatalog.Components.Contains(id) || MusicDiffRhythmCatalog.Components.Contains(id) || MusicHeartMuLaCatalog.Components.Contains(id)
+            || MusicFlashCatalog.Components.Contains(id)
             || MusicFtwCatalog.IsFtw(id) || id == MusicFtwCatalog.RuntimeId || MusicFtwDecoders.Profiles.Any(profile => profile.Id == id));
     public Task OpenAsync()
     {
@@ -180,7 +184,7 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
                 var work=AIHub.Services.MusicScore.MusicScorePlanWork.Load(plans.State.Input.GetProperty("Id").GetString()!);
                 EnsureWorkspace();_pendingExample=null;_applySelection=false;
                 if(_workspace!.Projects.Current.Id!=work.ProjectId)_workspace.Projects.Open(work.ProjectId);
-                _variation=MusicStudioRuntime.Variation;_preparation.Variation=_variation;ShowWorkspace();
+                _variation=work.Input.Variation;_preparation.Variation=_variation;ShowWorkspace();
             }catch(Exception error){ShowPreparationError(error);Render();}
             return true;
         }
@@ -259,7 +263,7 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
         try
         {
             var filesWatch = System.Diagnostics.Stopwatch.StartNew();
-            if (_preparation.HasRetiredLyricsModel && (!MusicFtwCatalog.IsFtw(_variation) || download))
+            if (_preparation.HasRetiredLyricsModel && ((!MusicFtwCatalog.IsFtw(_variation) && !MusicHybridCatalog.IsHybrid(_variation)) || download))
             {
                 _showLyricsMigration(_l("Music.Preparation.LyricsMigration"), _l("Music.Preparation.LyricsMigrationTitle"));
                 operation.Token.ThrowIfCancellationRequested();
@@ -268,12 +272,14 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
             }
             // External pipelines delegate complete verification to their worker.
             // Previous status is a UI hint only; the worker applies the common component-audit policy before execution.
-            if (!(open && MusicModelVariants.ExternalPipeline(_variation))) _cards = acknowledge
+            var verifyOnOpen = open && MusicModelVariants.ExternalPipeline(_variation)
+                && !MusicFlashCatalog.IsFlash(_variation) && !MusicHybridCatalog.IsHybrid(_variation);
+            if (!verifyOnOpen) _cards = acknowledge
                 ? await _preparation.PrepareAsync(_root, download, progress, operation.Token)
                 : await _preparation.CheckAsync(_root, progress, operation.Token);
             else if (_progress is not null) _progress.IsIndeterminate = true;
             OwnedProcessRegistry.Log("music_ui_preparation", "Music.Preparation", detail:
-                $"variation={_variation}; stage={(open && MusicModelVariants.ExternalPipeline(_variation) ? "worker-verifies" : "files")}; elapsedMs={filesWatch.ElapsedMilliseconds}");
+                $"variation={_variation}; stage={(verifyOnOpen ? "worker-verifies" : "files")}; elapsedMs={filesWatch.ElapsedMilliseconds}");
             operation.Token.ThrowIfCancellationRequested();
             _ready = _preparation.LyricsComponentsReady && _cards.Count == MusicModelVariants.Cards(_root, _variation).Count && _cards.All(c => c.Status == ManagedModelStatuses.Installed);
             _statusKey = _ready ? "Music.Preparation.Ready" : "Music.Preparation.Missing";
@@ -305,7 +311,9 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
                 EnsureWorkspace();
                 _workspace!.ConfigureOutput(_outputFolder, _saveOutputFolder);
                 _workspace.Localize(_l);
-                _workspace.ConfigureGeneration(_root, _l);
+                // Render configures the selected model. Do not start a previous YuE2 runtime en route.
+                if (!_applySelection || (!MusicFlashCatalog.IsFlash(_preparation.Variation) && !MusicHybridCatalog.IsHybrid(_preparation.Variation)))
+                    _workspace.ConfigureGeneration(_root, _l);
                 if (_applySelection) {
                     _workspace.Projects.SwitchModel(_preparation.Variation, _preparedHardware);
                     _variation = _workspace.Generation.Variation; _applySelection = false; _preparedHardware = null;
@@ -380,7 +388,22 @@ public sealed partial class MusicPreparationControl : UserControl, IDisposable
             panel.Children.Add(Text(_l("Music.Ftw.Title"), true));
             panel.Children.Add(Text(MusicFtwCatalog.Attribution));
         }
-        panel.Children.Add(Text(_l(MusicHeartMuLaCatalog.IsHeart(_variation) ? "Music.HeartMuLa.PreparationTitle" : MusicDiffRhythmCatalog.IsDiff(_variation) ? "Music.DiffRhythm.PreparationTitle" : MusicAceCatalog.IsAce(_variation) ? "Music.Ace.PreparationTitle" : "Music.Preparation.Title"), true));
+        if (MusicHybridCatalog.IsHybrid(_variation))
+        {
+            panel.Children.Add(Text(_l("Music.Models.Hybrid.Title"), true));
+            panel.Children.Add(Text(_l("Music.Models.Hybrid.Requirement")));
+            panel.Children.Add(Text(MusicFtwCatalog.Attribution));
+            if (!IsBusy && _cards.Count > 0)
+            {
+                var missing = _cards.Where(card => card.Status != ManagedModelStatuses.Installed).ToArray();
+                if (missing.Any(card => card.ModelArtifactId is MusicFlashCatalog.Variation or MusicFtwCatalog.Bf16))
+                    panel.Children.Add(Text(_l("Music.Models.Hybrid.MissingWeights")));
+                var extra = missing.Where(card => card.ModelArtifactId is MusicFtwCatalog.DecoderId
+                    or MusicFtwCatalog.RuntimeId or MusicComponentCatalog.DecoderId).Sum(card => card.TotalBytes);
+                if (extra > 0) panel.Children.Add(Text(string.Format(_l("Music.Models.Hybrid.Extra"), extra / 1e9)));
+            }
+        }
+        else panel.Children.Add(Text(_l(MusicFlashCatalog.IsFlash(_variation) ? "Music.Flash.PreparationTitle" : MusicHeartMuLaCatalog.IsHeart(_variation) ? "Music.HeartMuLa.PreparationTitle" : MusicDiffRhythmCatalog.IsDiff(_variation) ? "Music.DiffRhythm.PreparationTitle" : MusicAceCatalog.IsAce(_variation) ? "Music.Ace.PreparationTitle" : "Music.Preparation.Title"), true));
         panel.Children.Add(Text(_l("Music.Preparation.Hint")));
         foreach (var card in MusicModelVariants.Cards(_root, _variation))
         {

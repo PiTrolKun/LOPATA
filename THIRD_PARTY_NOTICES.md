@@ -1,3 +1,9 @@
+## 2026-12-19 — ACE Music V1 Flash and the Flash / YuE2 FTW hybrid
+
+LOPATA offers [ACE Music](https://acemusic.ai) V1 Flash BF16 as an optional download. [GGUF files](https://huggingface.co/Serveurperso/ACE-Music-V1-Flash-GGUF/tree/ecafd84bdfeb3335ef97736c56b1cd21bada8000) by Serveurperso are covered by the [community license](Исходники/AIHub/Licenses/texts/ACE-Flash-LICENSE.txt) and [notice](Исходники/AIHub/Licenses/texts/ACE-Flash-NOTICE.txt). The hybrid reuses the installed Flash and YuE2 FTW components.
+
+The Windows runtime includes [acemusic.cpp](https://github.com/ServeurpersoCom/acemusic.cpp/tree/83c10ad23774d71cc6796581c319b613bd7d42c3) with the [LOPATA build scripts and patches](Инструменты/MusicFlash/prepare.ps1). See the [component list and associated license texts](Исходники/AIHub/Licenses/music-flash-entries.json) for the runtime, GGML, CUDA, Microsoft Visual C++ runtime, OpenMP and other dependencies.
+
 ## 2026-12-13 — Chinese song lyrics in Song to Clip
 
 LOPATA downloads [Qwen3-ASR-1.7B-hf](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf/blob/bcd2b5b7f32b480ab5790554cfa8347f246a14f3/README.md) for transcription and [Qwen3-ForcedAligner-0.6B-hf](https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B-hf/blob/c07281df297b9905d24a508279258cccf987a064/README.md) for alignment on demand from the Qwen Team’s repositories. Both pinned model cards declare [Apache-2.0](Исходники/AIHub/Licenses/texts/Apache-2.0.txt). Neither revision lists a separate NOTICE file. Rights to recordings and lyrics remain separate.

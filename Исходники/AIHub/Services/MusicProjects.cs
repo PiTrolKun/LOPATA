@@ -1,6 +1,8 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using AIHub.Models;
+using Lopata.Updates;
 
 namespace AIHub.Services;
 
@@ -28,6 +30,51 @@ public sealed class MusicProjects(string directory)
     public IReadOnlyList<MusicProject> List() => !Directory.Exists(directory) ? []
         : Directory.EnumerateFiles(directory, "*.project.json").Select(path => Load(Path.GetFileName(path)[..^13]))
             .OrderByDescending(p => p.Number).ToArray();
+
+    // The opening model lives in Saved. Historical steps, their jobs and audio stay with XL Turbo.
+    internal (int Migrated, int Failed) MigrateAceToFlash()
+    {
+        SafeUpdatePath.RejectLinks(Path.Combine(directory, "write.lock"));
+        if (!Directory.Exists(directory)) return (0, 0);
+        using var gate = Lock();
+        int migrated = 0, failed = 0;
+        foreach (var path in Directory.EnumerateFiles(directory, "*.project.json")) {
+            try {
+                SafeUpdatePath.RejectLinks(path);
+                var document = Read<JsonObject>(path);
+                if (document[nameof(MusicProject.Saved)] is not JsonObject saved)
+                    throw new InvalidDataException("Missing music project snapshot.");
+                if (saved[nameof(MusicProjectSnapshot.Variation)]?.GetValue<string>() != MusicAceCatalog.Variation) continue;
+
+                var id = Path.GetFileName(path)[..^13];
+                if (!Guid.TryParseExact(id, "N", out _) || document[nameof(MusicProject.Id)]?.GetValue<string>() != id
+                    || document[nameof(MusicProject.Schema)]?.GetValue<int>() is not (1 or 2)
+                    || document[nameof(MusicProject.Persistent)]?.GetValue<bool>() != true)
+                    throw new InvalidDataException("Unsupported music project.");
+
+                const string flash = MusicFlashCatalog.Variation;
+                var preset = saved[nameof(MusicProjectSnapshot.ModelSettings)]?[flash];
+                saved[nameof(MusicProjectSnapshot.Variation)] = flash;
+                saved[nameof(MusicProjectSnapshot.Model)] = MusicModelVariants.Family(flash);
+                saved[nameof(MusicProjectSnapshot.ModelRevision)] = MusicModelVariants.Revision(flash);
+                saved[nameof(MusicProjectSnapshot.Expert)] = preset?.DeepClone() ?? JsonSerializer.SerializeToNode(MusicFlashCatalog.Defaults());
+                saved.Deserialize<MusicProjectSnapshot>()!.Validate();
+
+                // Keep the original schema and unknown fields. Save() would rewrite the entire history.
+                var backup = path + ".ace-flash.bak";
+                SafeUpdatePath.RejectLinks(backup);
+                if (!File.Exists(backup)) File.Copy(path, backup);
+                Write(path, document);
+                migrated++;
+            }
+            catch (Exception error) when (error is JsonException or IOException or InvalidDataException
+                or UnauthorizedAccessException or InvalidOperationException or ArgumentException or FormatException) {
+                failed++;
+            }
+        }
+        return (migrated, failed);
+    }
+
     public MusicProject Fix(MusicProject project, MusicProjectSnapshot snapshot)
     {
         snapshot.Validate(); using var gate = Lock();

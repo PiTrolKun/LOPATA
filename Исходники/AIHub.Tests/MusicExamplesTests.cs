@@ -81,7 +81,7 @@ public sealed class MusicExamplesTests
     [TestMethod]
     public async Task PackagedAudioIsExactAndRestoresItsActualTags()
     {
-        Assert.HasCount(16, MusicExamples.All);
+        Assert.HasCount(20, MusicExamples.All);
         foreach (var item in MusicExamples.All) await MusicExamples.VerifyAsync(item, default);
         var local = MusicExamples.All.Single(e => !e.Cloud && e.Variation == MusicComponentCatalog.ModelId);
         var metadata = await MusicExamples.ReadAsync(local, default);
@@ -130,6 +130,84 @@ public sealed class MusicExamplesTests
         });
     }
 
+    [TestMethod]
+    public async Task HybridSamplesRestoreDifferentRolesAndSharePinnedComponents()
+    {
+        var id = MusicHybridCatalog.Variation;
+        Assert.IsTrue(MusicModelSelectionCatalog.CanOpen(id, id));
+        Assert.IsFalse(MusicModelSelectionCatalog.CanOpen(id, MusicFlashCatalog.Variation));
+        Assert.IsFalse(MusicModelSelectionCatalog.CanOpen(MusicFtwCatalog.SelectionId, id));
+        var cards = MusicModelVariants.Cards("models", id);
+        var originals = MusicFlashCatalog.Cards("models").Concat(MusicFtwCatalog.Cards("models", MusicFtwCatalog.Bf16))
+            .Concat(MusicComponentCatalog.CreateCards("models").Where(card => card.ModelArtifactId == MusicComponentCatalog.DecoderId));
+        CollectionAssert.AreEquivalent(originals.Select(card => card.InstallDirectory).ToArray(),
+            cards.Select(card => card.InstallDirectory).ToArray());
+        CollectionAssert.AreEquivalent(cards.Select(c => c.ModelArtifactId).Append(MusicFlashCatalog.RuntimeId).ToArray(),
+            MusicHybridCatalog.Components);
+        var examples = MusicExamples.ForVariation(id, false);
+        Assert.HasCount(2, examples);
+        foreach (var example in examples)
+        {
+            var metadata = await MusicExamples.ReadAsync(example, default);
+            var snapshot = metadata.Restore();
+            var yya = example.Id == "hybrid-yya";
+            Assert.AreEqual(id, snapshot.Variation);
+            Assert.AreEqual(new MusicHybridSettings(yya, true, !yya, yya, false), snapshot.Expert.Hybrid);
+            Assert.AreEqual(30, snapshot.DurationSeconds);
+            Assert.AreEqual(190713, snapshot.Expert.Integer("lm_seed"));
+            Assert.AreEqual(82463, snapshot.Expert.Integer("seed"));
+            StringAssert.Contains(snapshot.Lyrics, "Едет город за окном");
+            StringAssert.Contains(metadata.Tags["LOPATA_PROVENANCE"], MusicFtwCatalog.Bf16);
+            StringAssert.Contains(metadata.Tags["LOPATA_PROVENANCE"], MusicFlashCatalog.Variation);
+        }
+    }
+
+    [TestMethod, DataRow("ru", true, 1500), DataRow("en", false, 1500),
+        DataRow("ru", false, 860), DataRow("en", true, 860)]
+    public Task HybridRowSeparatesFlashAndStudioAndOpensItsOwnRoute(string language, bool dark, int width) =>
+        ScenarioNavigationTests.Sta(() => {
+            var l = new LocalizationService(); l.Load(language);
+            using var cards = new MusicModelSelectionControl(); cards.Localize(l.T);
+            var host = new Window { Content = cards, Width = width, Height = 700 };
+            Theme(host, dark);
+            host.Resources["PanelBrush"] = dark ? new SolidColorBrush(Color.FromRgb(23, 32, 51)) : Brushes.White;
+            host.Resources["WindowBackgroundBrush"] = dark ? new SolidColorBrush(Color.FromRgb(17, 24, 39)) : Brushes.WhiteSmoke;
+            Modal(host, () => {
+                var elements = ScenarioNavigationTests.LogicalDescendants(cards).OfType<FrameworkElement>().ToArray();
+                FrameworkElement Find(string id) => elements.Single(e => AutomationProperties.GetAutomationId(e) == "Music.Models." + id);
+                var scroll = (ScrollViewer)Find("List");
+                var panel = (StackPanel)scroll.Content;
+                var band = (Border)Find("Hybrid");
+                Assert.AreSame(panel.Children[1], band);
+                Assert.IsTrue(Find("Open." + MusicFlashCatalog.Variation).IsDescendantOf(panel.Children[0]));
+                Assert.IsTrue(Find("Open.yue2").IsDescendantOf(panel.Children[2]));
+                Assert.HasCount(2, ScenarioNavigationTests.LogicalDescendants(band).OfType<MusicExamplePlayerControl>().ToArray());
+                var open = (Button)Find("Hybrid.Open");
+                var opened = new List<(string Model, string Variant)>();
+                cards.OpenRequested += (model, variant) => { opened.Add((model, variant)); return Task.CompletedTask; };
+                open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.AreEqual((MusicHybridCatalog.Variation, MusicHybridCatalog.Variation), opened.Single());
+                Assert.AreEqual(l.T("Music.Models.Hybrid.Title"), ((TextBlock)Find("Hybrid.Title")).Text);
+                var parts = new[] { "Up", "Open", "Example1", "Example2", "Down" }.Select(id => Find("Hybrid." + id)).ToArray();
+                var right = 0d;
+                foreach (var part in parts) {
+                    var bounds = part.TransformToAncestor(band).TransformBounds(new Rect(part.RenderSize));
+                    Assert.IsTrue(bounds.Left >= right && bounds.Width > 0);
+                    right = bounds.Right;
+                    Assert.IsTrue(right <= band.ActualWidth);
+                    Assert.AreEqual(band.ActualHeight / 2, bounds.Top + bounds.Height / 2, 1);
+                }
+                Assert.IsTrue(band.ActualHeight is > 30 and <= 60);
+                Assert.IsTrue(Find("Hybrid.Title").ActualHeight <= 30, "Keep the title on one line.");
+                scroll.ScrollToVerticalOffset(band.TranslatePoint(new Point(), panel).Y - 112);
+                Capture(host, $"hybrid-{language}-{width}");
+                cards.IsExperimental = true;
+                cards.Localize(l.T);
+                Assert.IsFalse(ScenarioNavigationTests.LogicalDescendants(cards)
+                    .Any(e => AutomationProperties.GetAutomationId(e) == "Music.Models.Hybrid"));
+            });
+        });
+
     [TestMethod, DataRow("ru", true), DataRow("en", false)]
     public async Task CardsAndExternalParametersAreLocalizedAndBounded(string language, bool dark)
     {
@@ -143,10 +221,11 @@ public sealed class MusicExamplesTests
             Theme(host, dark);
             Modal(host, () => {
                 var players = ScenarioNavigationTests.LogicalDescendants(cards).OfType<MusicExamplePlayerControl>().ToArray();
-                Assert.HasCount(10, players);
+                Assert.HasCount(13, players);
                 CollectionAssert.AreEquivalent(new[] { "Music.Examples.Player.yue2-studio-opera", "Music.Examples.Player.yue2-studio-hard-rock",
+                    "Music.Examples.Player.hybrid-ayy", "Music.Examples.Player.hybrid-yya",
                     "Music.Examples.Player.suno-opera", "Music.Examples.Player.suno-hard-rock",
-                    "Music.Examples.Player.ace-xl-jpop", "Music.Examples.Player.suno-jpop",
+                    "Music.Examples.Player.flash-jpop", "Music.Examples.Player.flash-blues", "Music.Examples.Player.suno-jpop",
                     "Music.Examples.Player.diffrhythm2-zh", "Music.Examples.Player.diffrhythm2-en",
                     "Music.Examples.Player.diffrhythm2-ru", "Music.Examples.Player.heartmula-blues-jazz" }, players.Select(AutomationProperties.GetAutomationId).ToArray());
                 Assert.IsFalse(ScenarioNavigationTests.LogicalDescendants(cards).OfType<FrameworkElement>()
@@ -165,7 +244,7 @@ public sealed class MusicExamplesTests
                 Assert.IsTrue(titles.All(b => b.IsEnabled));
                 Assert.IsFalse(ScenarioNavigationTests.LogicalDescendants(cards).OfType<ComboBox>()
                     .Any(c => AutomationProperties.GetAutomationId(c).StartsWith("Music.Models.Variants.", StringComparison.Ordinal)));
-                foreach (var (model, variant) in new[] { ("yue2", "studio-q8"), ("ace-step", "xl-turbo"), ("diffrhythm", "diff2"), ("heartmula", "heart3b") }) {
+                foreach (var (model, variant) in new[] { ("yue2", "studio-q8"), (MusicFlashCatalog.Variation, MusicFlashCatalog.Variation), ("diffrhythm", "diff2"), ("heartmula", "heart3b") }) {
                     var elements = ScenarioNavigationTests.LogicalDescendants(cards).ToArray();
                     Assert.IsFalse(elements.OfType<ComboBox>().Any(c => AutomationProperties.GetAutomationId(c) == "Music.Models.Variants." + model));
                     var title = elements.OfType<Button>().Single(b => AutomationProperties.GetAutomationId(b) == "Music.Models.Open." + model);
@@ -179,14 +258,25 @@ public sealed class MusicExamplesTests
                 Assert.IsFalse(MusicModelSelectionCatalog.All.Any(c => c.Id is "regrind" or "mothersuperior" or "yue2-lora"));
                 Capture(host, language + "-cards");
                 cards.Localize(l.T);
-                Assert.HasCount(10, ScenarioNavigationTests.LogicalDescendants(cards).OfType<MusicExamplePlayerControl>().ToArray());
-                var ace = ScenarioNavigationTests.LogicalDescendants(cards).OfType<Button>()
-                    .Single(c => AutomationProperties.GetAutomationId(c) == "Music.Models.Open.ace-step");
+                Assert.HasCount(13, ScenarioNavigationTests.LogicalDescendants(cards).OfType<MusicExamplePlayerControl>().ToArray());
+                Assert.IsFalse(titles.Any(t => AutomationProperties.GetAutomationId(t) == "Music.Models.Open.ace-step"));
+                var flash = ScenarioNavigationTests.LogicalDescendants(cards).OfType<Button>()
+                    .Single(c => AutomationProperties.GetAutomationId(c) == "Music.Models.Open." + MusicFlashCatalog.Variation);
                 host.UpdateLayout();
                 var scroll = ScenarioNavigationTests.LogicalDescendants(cards).OfType<ScrollViewer>().Single(s => AutomationProperties.GetAutomationId(s) == "Music.Models.List");
-                var position = ace.TransformToAncestor((Visual)scroll.Content).Transform(new Point());
+                var position = flash.TransformToAncestor((Visual)scroll.Content).Transform(new Point());
                 scroll.ScrollToVerticalOffset(Math.Max(0, position.Y - 20));
-                Capture(host, language + "-ace-cards");
+                host.UpdateLayout();
+                Capture(host, language + "-flash-cards");
+                var flashPlayers = ScenarioNavigationTests.LogicalDescendants(cards).OfType<MusicExamplePlayerControl>().ToArray();
+                Point Position(string id) => flashPlayers.Single(p => AutomationProperties.GetAutomationId(p) == "Music.Examples.Player." + id)
+                    .TransformToAncestor(host).Transform(new Point());
+                var pop = Position("flash-jpop");
+                var blues = Position("flash-blues");
+                var suno = Position("suno-jpop");
+                Assert.AreEqual(pop.Y, suno.Y, .1);
+                Assert.AreEqual(pop.X, blues.X, .1);
+                Assert.IsTrue(pop.X < suno.X && pop.Y < blues.Y);
                 var diff = ScenarioNavigationTests.LogicalDescendants(cards).OfType<Button>()
                     .Single(c => AutomationProperties.GetAutomationId(c) == "Music.Models.Open.diffrhythm");
                 host.UpdateLayout();
@@ -212,8 +302,13 @@ public sealed class MusicExamplesTests
                 var labels = ScenarioNavigationTests.LogicalDescendants(cards).OfType<TextBlock>().Select(t => t.Text).ToArray();
                 CollectionAssert.Contains(labels, l.T("Music.Models.diffrhythm.Memory"));
                 Assert.AreNotEqual("Music.Models.diffrhythm.Memory", l.T("Music.Models.diffrhythm.Memory"));
-                foreach (var key in new[] { "Description", "Pros", "Cons", "Memory" })
-                    CollectionAssert.Contains(labels, l.T("Music.Models.ace-step.xl-turbo." + key));
+                CollectionAssert.Contains(labels, l.T("Music.Models.Description." + MusicFlashCatalog.Variation));
+                CollectionAssert.Contains(labels, l.T("Music.Examples.Flash.Blues"));
+                foreach (var key in new[] { "Pros", "Cons", "Memory", "Mode", "Resident", "Sequential", "Requirement" }) {
+                    var resource = "Music.Models.Flash." + key;
+                    Assert.AreNotEqual(resource, l.T(resource));
+                    CollectionAssert.Contains(labels, l.T(resource));
+                }
             });
             foreach (var entry in MusicExamples.All) {
                 var metadata = entry.Cloud ? null : allMetadata[entry.Id];
@@ -263,6 +358,48 @@ public sealed class MusicExamplesTests
             });
         }
     }
+    [TestMethod]
+    public async Task FlashExamplesKeepOriginalAudioSettingsAndOnlyPairJpopWithSuno()
+    {
+        var local = MusicExamples.ForVariation(MusicFlashCatalog.Variation, false);
+        var suno = MusicExamples.ForVariation(MusicFlashCatalog.Variation, true).Single();
+        CollectionAssert.AreEqual(new[] { "flash-jpop", "flash-blues" }, local.Select(e => e.Id).ToArray());
+        Assert.AreEqual("suno-jpop", suno.Id);
+        Assert.AreEqual(suno.Pair, local[0].Pair);
+        Assert.AreEqual("", local[1].Pair);
+        foreach (var entry in local)
+        {
+            var jpop = entry.Id == "flash-jpop";
+            var restored = (await MusicExamples.ReadAsync(entry, default)).Restore();
+            Assert.AreEqual(MusicFlashCatalog.Variation, restored.Variation);
+            Assert.AreEqual(MusicFlashCatalog.ModelName, restored.Model);
+            Assert.IsNull(restored.DurationSeconds);
+            Assert.AreEqual(jpop ? 1108693710d : 2139861076d, restored.Expert.Get("lm_seed"));
+            Assert.AreEqual(jpop ? 1108693710d : 1293871178d, restored.Expert.Get("seed"));
+            Assert.AreEqual(jpop ? 0d : 1d, restored.Expert.Get("abc"));
+            Assert.AreEqual(jpop ? 1d : 0d, restored.Expert.Get("preview"));
+            CollectionAssert.AreEqual(new[] { entry.Genre }, restored.Wishes.Selections["genres"]);
+            if (jpop) {
+                Assert.AreEqual(suno.Genre, entry.Genre);
+                Assert.AreEqual(suno.Request.ReplaceLineEndings().Trim(), restored.Lyrics.ReplaceLineEndings().Trim());
+            }
+            await ScenarioNavigationTests.Sta(() => {
+                using var files = new Files();
+                using var view = new MusicWorkspaceControl(new MusicProjects(Path.Combine(files.Root, "projects")),
+                    new MusicGenerationJobs(Path.Combine(files.Root, "jobs")), new(Path.Combine(files.Root, "output.json")));
+                view.Tracks.SetOutputFolder(files.Root);
+                var id = view.Projects.Current.Id;
+                view.Projects.ApplyExample(restored);
+                Assert.AreEqual(id, view.Projects.Current.Id);
+                Assert.HasCount(0, view.Projects.Current.Steps);
+                Assert.AreEqual(files.Root, view.Tracks.OutputFolder);
+                Assert.AreEqual(restored.Lyrics, view.Editor.Lyrics);
+                Assert.AreEqual(MusicFlashCatalog.Variation, view.Generation.Variation);
+                Assert.IsTrue(restored.Expert.SameAs(view.Generation.ExpertSettings), entry.Id);
+            });
+        }
+    }
+
     [TestMethod]
     public async Task AceExampleRestoresNumbersTextAndAutomaticDurationWithoutChangingProject()
     {

@@ -211,12 +211,12 @@ public sealed class MusicModelRemovalTests
                 cards.Localize(l.T);
                 var icons = ScenarioNavigationTests.LogicalDescendants(cards).OfType<Button>()
                     .Where(b => AutomationProperties.GetAutomationId(b).StartsWith("Music.Models.Remove.")).ToArray();
-                Assert.AreEqual(MusicModelSelectionCatalog.All.Count, icons.Length);
+                Assert.AreEqual(MusicModelSelectionCatalog.Cards.Count, icons.Length);
                 foreach (var icon in icons) {
                     Assert.IsInstanceOfType<Viewbox>(icon.Content);
                     Assert.AreEqual(HorizontalAlignment.Left, icon.HorizontalAlignment); Assert.AreEqual(1, Grid.GetRow(icon));
                     var id = AutomationProperties.GetAutomationId(icon)["Music.Models.Remove.".Length..];
-                    Assert.AreEqual(MusicModelSelectionCatalog.All.Single(c => c.Id == id).Variants.Any(v => v.Connected), icon.IsEnabled);
+                    Assert.AreEqual(MusicModelSelectionCatalog.Cards.Single(c => c.Id == id).Variants.Any(v => v.Connected), icon.IsEnabled);
                     Assert.IsFalse(AutomationProperties.GetName(icon).StartsWith("Music."));
                 }
                 cards.CanApplyExample = () => false; cards.Localize(l.T);

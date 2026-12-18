@@ -19,10 +19,21 @@ public interface IMusicAudioPlayer : IDisposable
     void Seek(TimeSpan position);
 }
 
+// An existing audio device can finish the current play-through using the player's
+// decoded file. After a pause or seek, MediaPlayer takes over at the requested time.
+internal interface IMusicAudioContinuation : IDisposable
+{
+    TimeSpan Position { get; }
+    double Volume { set; }
+    event Action? Ended;
+    bool TryAttach(string wavePath, int variant);
+}
+
 /// <summary>Music playback owns the decoder, never the source file.</summary>
 public sealed class MusicAudioPlayer : IMusicAudioPlayer
 {
     private MediaPlayer? _player;
+    private IMusicAudioContinuation? _continuation;
     private bool _playWhenReady, _disposed;
     private CancellationTokenSource? _opening;
     private string? _temporary;
@@ -38,13 +49,50 @@ public sealed class MusicAudioPlayer : IMusicAudioPlayer
     public bool IsReady { get; private set; }
     public bool IsPlaying { get; private set; }
     public TimeSpan Duration => IsReady && _player!.NaturalDuration.HasTimeSpan ? _player.NaturalDuration.TimeSpan : TimeSpan.Zero;
-    public TimeSpan Position => IsReady ? _player!.Position : TimeSpan.Zero;
-    public double Volume { get => _volume; set { _volume = Math.Clamp(value, 0, 1); if (_player is not null) _player.Volume = _volume; } }
+    public TimeSpan Position => IsReady ? _continuation?.Position ?? _player!.Position : TimeSpan.Zero;
+    public double Volume {
+        get => _volume;
+        set {
+            _volume = Math.Clamp(value, 0, 1);
+            if (_player is not null) _player.Volume = _volume;
+            if (_continuation is not null) _continuation.Volume = _volume;
+        }
+    }
+
+    internal bool TryContinue(IMusicAudioContinuation source, int variant)
+    {
+        if (_disposed || !IsReady || IsPlaying || _playWhenReady || _continuation is not null ||
+            (_temporary ?? _notificationPath) is not { } path || !source.TryAttach(path, variant)) return false;
+        _continuation = source;
+        source.Volume = _volume;
+        source.Ended += ContinuationEnded;
+        IsPlaying = true;
+        NotifyPlaybackChanged();
+        return true;
+    }
+
+    private void DropContinuation(bool dispose = true)
+    {
+        if (_continuation is not { } source) return;
+        _continuation = null;
+        source.Ended -= ContinuationEnded;
+        if (dispose) source.Dispose();
+    }
+
+    private void ContinuationEnded()
+    {
+        // At natural EOF the source closes its own file and may have another buffered take.
+        DropContinuation(dispose: false);
+        if (_player is not null) _player.Position = TimeSpan.Zero;
+        IsPlaying = false;
+        NotifyPlaybackChanged();
+    }
     public event Action? Changed;
     public event Action<string>? Failed;
     public void Open(string? path)
     {
         if (_disposed) return;
+        DropContinuation();
         _notificationPath = path;
         _opening?.Cancel(); _opening = null;
         var previous = _player; _player = null; previous?.Close();
@@ -98,7 +146,7 @@ public sealed class MusicAudioPlayer : IMusicAudioPlayer
         player.MediaEnded += (_, _) =>
         { if (_player != player) return; player.Pause(); player.Position = TimeSpan.Zero; IsPlaying = false; NotifyPlaybackChanged(); };
         player.MediaFailed += (_, _) =>
-        { if (_player != player) return; _player = null; player.Close(); IsReady = IsPlaying = _playWhenReady = false; Failed?.Invoke("Music.Audio.Error"); NotifyPlaybackChanged(); };
+        { if (_player != player) return; DropContinuation(); _player = null; player.Close(); IsReady = IsPlaying = _playWhenReady = false; Failed?.Invoke("Music.Audio.Error"); NotifyPlaybackChanged(); };
         try { player.Open(new Uri(Path.GetFullPath(path), UriKind.Absolute)); }
         catch (Exception e) when (e is IOException or ArgumentException or InvalidOperationException or NotSupportedException)
         { _player = null; player.Close(); Failed?.Invoke("Music.Audio.Error"); }
@@ -109,15 +157,32 @@ public sealed class MusicAudioPlayer : IMusicAudioPlayer
         if (_opening is not null) { _playWhenReady = !_playWhenReady; return; }
         if (_player is null) return;
         if (!IsReady) { _playWhenReady = !_playWhenReady; return; }
-        if (IsPlaying) _player.Pause(); else _player.Play();
-        IsPlaying = !IsPlaying; NotifyPlaybackChanged();
+        if (IsPlaying) { Pause(); return; }
+        _player.Play();
+        IsPlaying = true; NotifyPlaybackChanged();
     }
     public void Pause()
-    { _playWhenReady = false; _player?.Pause(); IsPlaying = false; NotifyPlaybackChanged(); }
+    {
+        _playWhenReady = false;
+        _player?.Pause();
+        if (_continuation is not null) {
+            var position = Position;
+            DropContinuation();
+            Seek(position);
+        }
+        IsPlaying = false;
+        NotifyPlaybackChanged();
+    }
     public void Seek(TimeSpan position)
-    { if (IsReady) _player!.Position = TimeSpan.FromSeconds(Math.Clamp(position.TotalSeconds, 0, Duration.TotalSeconds)); }
+    {
+        if (!IsReady) return;
+        var resume = _continuation is not null && IsPlaying;
+        DropContinuation();
+        _player!.Position = TimeSpan.FromSeconds(Math.Clamp(position.TotalSeconds, 0, Duration.TotalSeconds));
+        if (resume) _player.Play();
+    }
     public void Dispose()
-    { if (_disposed) return; _disposed = true; _opening?.Cancel(); _opening = null; _player?.Close(); _player = null;
+    { if (_disposed) return; _disposed = true; DropContinuation(); _opening?.Cancel(); _opening = null; _player?.Close(); _player = null;
         DeleteTemporary(_temporary); _temporary = null; IsReady = IsPlaying = false; VoiceNotifications.VoicePlaybackHub.MediaState(this, false); Changed = null; Failed = null; }
     private static void DeleteTemporary(string? path)
     { if (string.IsNullOrEmpty(path)) return; try { if (File.Exists(path)) File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { } }

@@ -12,6 +12,7 @@ internal sealed record MusicResingCandidate(int Seed)
     public string? DraftReceipt { get; init; }
     public string? RenderReceipt { get; init; }
     public string? RenderHash { get; init; }
+    public MusicFlashAssets? FlashAssets { get; init; }
     public MusicStemReceipt? Stems { get; init; }
     public string? AudioHash { get; init; }
     public string? Hardware { get; init; }
@@ -88,7 +89,7 @@ internal sealed class MusicResingStore(MusicGenerationJobs jobs)
 
     private static void Validate(MusicResingDraft draft)
     {
-        draft.Span.Validate(MusicFtwCatalog.MaximumSeconds + 0.05);
+        draft.Span.Validate(Math.Max(MusicFtwCatalog.MaximumSeconds, MusicFlashCatalog.MaximumDuration) + 0.05);
         if (draft.Candidates is not { Length: >= 1 and <= 3 }
             || draft.Candidates.Any(candidate => candidate is null || candidate.Seed <= 0)
             || draft.Lyrics is not { Length: > 0 and <= 262144 } || draft.Prompt is null
@@ -97,6 +98,7 @@ internal sealed class MusicResingStore(MusicGenerationJobs jobs)
             || draft.ResultJobId is { } id && (!Guid.TryParseExact(id, "N", out _) ||
                 draft.ChosenCandidate is not { } index || index < 0 || index >= draft.Candidates.Length))
             throw new InvalidDataException("Music.Resing.DraftIncomplete");
+        foreach (var candidate in draft.Candidates) candidate.FlashAssets?.Validate();
     }
 
     private static void WriteJson<T>(string path, T data)

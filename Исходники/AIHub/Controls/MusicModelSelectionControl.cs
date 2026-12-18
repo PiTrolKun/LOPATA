@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using AIHub.Services;
+using Media = System.Windows.Media;
 using AIHub.Models;
 using Button = System.Windows.Controls.Button;
 using ComboBox = System.Windows.Controls.ComboBox;
@@ -63,7 +64,14 @@ public sealed class MusicModelSelectionControl : UserControl, IDisposable
             panel.Children.Add(Card(new(MusicFtwCatalog.SelectionId, MusicFtwCatalog.Family, "Music.Ftw.Description",
                 MusicFtwCatalog.Variations.Select(id => new MusicModelVariant(id, MusicFtwCatalog.Format(id), true)).ToArray())));
         }
-        else foreach (var model in MusicModelSelectionCatalog.All) panel.Children.Add(Card(model));
+        else
+        {
+            foreach (var model in MusicModelSelectionCatalog.Cards)
+            {
+                panel.Children.Add(Card(model));
+                if (MusicFlashCatalog.IsFlash(model.Id)) panel.Children.Add(HybridCard());
+            }
+        }
         var scroll = new ScrollViewer { Content = panel, Margin = new(0, 0, 0, 6), ClipToBounds = true,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
@@ -74,6 +82,7 @@ public sealed class MusicModelSelectionControl : UserControl, IDisposable
     private Grid Card(MusicModelCandidate model)
     {
         var ftw = model.Id == MusicFtwCatalog.SelectionId;
+        var flash = MusicFlashCatalog.IsFlash(model.Id);
         var row = new Grid { Margin = new(0, 8, 0, 12) };
         row.ColumnDefinitions.Add(new() { Width = new(2, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
@@ -108,7 +117,8 @@ public sealed class MusicModelSelectionControl : UserControl, IDisposable
         }
         MusicModelVariant CurrentVariant() => selector?.SelectedItem is ComboBoxItem item
             ? (MusicModelVariant)item.Tag : model.Variants[0];
-        var description = Text(_l(model.DescriptionKey)); body.Children.Add(description);
+        var description = Text(_l(model.DescriptionKey));
+        body.Children.Add(description);
         if (ftw)
         {
             var recommended = MusicFtwCatalog.Recommended(MusicFtwCatalog.DedicatedMemory());
@@ -125,11 +135,12 @@ public sealed class MusicModelSelectionControl : UserControl, IDisposable
             body.Children.Add(Text(_l("Music.Models.heartmula.Memory")));
         }
         var assessment = new StackPanel();
-        if (model.Id == "yue2")
+        if (flash)
         {
-            assessment.Children.Add(Text(_l("Music.Models.yue2.q8.Pros")));
-            assessment.Children.Add(Text(_l("Music.Models.yue2.q8.Cons")));
-            assessment.Children.Add(Text(_l("Music.Models.yue2.q8.Memory")));
+            foreach (var key in new[] { "Pros", "Cons", "Memory" })
+                assessment.Children.Add(Text(_l("Music.Models.Flash." + key)));
+            assessment.Children.Add(FlashMeasurements());
+            assessment.Children.Add(Text(_l("Music.Models.Flash.Requirement")));
         }
         body.Children.Add(assessment);
         var status = Text(""); status.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush"); body.Children.Add(status);
@@ -142,21 +153,13 @@ public sealed class MusicModelSelectionControl : UserControl, IDisposable
             _choices[model.Id] = variant.Id;
             remove.IsEnabled = variant.Connected && CanApplyExample() && CanRemoveModel(MusicModelVariants.Normalize(variant.Id));
             MusicAudioUi.Label(remove, _l(remove.IsEnabled ? "Music.Models.Remove.Tooltip" : "Music.Models.Remove.Unavailable"));
-            assessment.Visibility = (model.Id == "yue2" && variant.Id is "q8" or "bf16" or "studio-q8")
-                || model.Id == "ace-step" && variant.Id == "xl-turbo"
+            assessment.Visibility = flash || (model.Id == "yue2" && variant.Id is "q8" or "bf16" or "studio-q8")
                 ? Visibility.Visible : Visibility.Collapsed;
             if (model.Id == "yue2") {
                 var prefix = "Music.Models.yue2." + variant.Id + ".";
                 assessment.Children.Clear();
                 foreach (var key in new[] { "Pros", "Cons", "Memory" }) assessment.Children.Add(Text(_l(prefix + key)));
                 description.Text = _l(variant.Id is "bf16" or "studio-q8" ? prefix + "Description" : model.DescriptionKey);
-            }
-            if (model.Id == "ace-step") {
-                assessment.Children.Clear();
-                description.Text = _l(variant.Id == "xl-turbo" ? "Music.Models.ace-step.xl-turbo.Description" : model.DescriptionKey);
-                if (variant.Id == "xl-turbo")
-                    foreach (var key in new[] { "Pros", "Cons", "Memory" })
-                        assessment.Children.Add(Text(_l("Music.Models.ace-step.xl-turbo." + key)));
             }
             status.Text = _l(variant.Connected ? "Music.Models.Connected" : "Music.Models.Planned");
             open.Content = singleConnected ? model.Name + " · " + _l("Music.Models.Variant." + variant.LabelKey)
@@ -210,19 +213,16 @@ public sealed class MusicModelSelectionControl : UserControl, IDisposable
                 if (examplePlayers.Remove(border, out var previous))
                     foreach (var old in previous) { old.Dispose(); _players.Remove(old); }
                 var entries = ftw ? MusicFtwCatalog.Variations.SelectMany(id => MusicExamples.ForVariation(id, false)).ToArray()
-                    : model.Id is "yue2" or "diffrhythm" or "heartmula" || model.Id == "ace-step" && variant.Id == "xl-turbo"
-                    ? MusicExamples.ForVariation(MusicModelVariants.Normalize(variant.Id), Grid.GetColumn(border) == 2)
-                    : Array.Empty<MusicExample>();
+                    : MusicExamples.ForVariation(MusicModelVariants.Normalize(variant.Id), Grid.GetColumn(border) == 2);
                 if (model.Id == "diffrhythm") entries = entries.Where(e =>
                     (e.Id == "diffrhythm2-ru") == (Grid.GetColumn(border) == 0)).ToArray();
                 if (entries.Count > 0) {
                     var group = new StackPanel();
                     var owned = new List<MusicExamplePlayerControl>();
                     foreach (var entry in entries) {
-                        var player = new MusicExamplePlayerControl(entry, _l, () => CanApplyExample()) { Margin = new(0, 0, 0, 12) };
-                        player.Playing += () => { foreach (var other in _players.Where(p => p != player)) other.Pause(); };
-                        player.ApplyRequested += snapshot => ExampleRequested?.Invoke(snapshot) ?? Task.CompletedTask;
-                        _players.Add(player); owned.Add(player); group.Children.Add(player);
+                        var player = ExamplePlayer(entry);
+                        player.Margin = new(0, 0, 0, 12);
+                        owned.Add(player); group.Children.Add(player);
                     }
                     examplePlayers.Add(border, owned); border.Child = group;
                 }
@@ -231,6 +231,111 @@ public sealed class MusicModelSelectionControl : UserControl, IDisposable
                     pending.Children.Add(Text(_l(Grid.GetColumn(border) == 1 ? "Music.Models.LocalExample" : "Music.Models.CloudExample"), true));
                     pending.Children.Add(Text("♫")); pending.Children.Add(Text(_l("Music.Models.ExamplePending"))); border.Child = pending;
                 }
+            }
+        }
+    }
+
+    private MusicExamplePlayerControl ExamplePlayer(MusicExample entry)
+    {
+        var player = new MusicExamplePlayerControl(entry, _l, () => CanApplyExample());
+        player.Playing += () => { foreach (var other in _players.Where(p => p != player)) other.Pause(); };
+        player.ApplyRequested += snapshot => ExampleRequested?.Invoke(snapshot) ?? Task.CompletedTask;
+        _players.Add(player);
+        return player;
+    }
+
+    private Border HybridCard()
+    {
+        var green = new Media.SolidColorBrush(Media.Color.FromRgb(35, 166, 100));
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new() { Width = new(2, GridUnitType.Star), MinWidth = 380 });
+        row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+
+        void Place(FrameworkElement element, int column, string id)
+        {
+            AutomationProperties.SetAutomationId(element, "Music.Models.Hybrid." + id);
+            Grid.SetColumn(element, column);
+            row.Children.Add(element);
+        }
+
+        System.Windows.Shapes.Path Arrow(bool down) => new()
+        {
+            Data = Media.Geometry.Parse("M12,23 V3 M3,12 L12,3 L21,12"),
+            Stroke = green, StrokeThickness = 2.8, StrokeLineJoin = Media.PenLineJoin.Round,
+            StrokeStartLineCap = Media.PenLineCap.Round, StrokeEndLineCap = Media.PenLineCap.Round,
+            Width = 24, Height = 26, Margin = new(16, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center,
+            RenderTransformOrigin = new(.5, .5), RenderTransform = new Media.RotateTransform(down ? 180 : 0)
+        };
+
+        Place(Arrow(false), 0, "Up");
+        var title = Text(_l("Music.Models.Hybrid.Title"));
+        title.FontWeight = FontWeights.SemiBold;
+        title.FontSize = 18;
+        title.VerticalAlignment = VerticalAlignment.Center;
+        title.Margin = new(0);
+        AutomationProperties.SetAutomationId(title, "Music.Models.Hybrid.Title");
+        var open = new Button
+        {
+            Content = title, Margin = new(0, 0, 10, 0), Padding = new(8, 4, 8, 4),
+            IsEnabled = CanApplyExample(), ToolTip = _l("Music.Models.Hybrid.Requirement"),
+            HorizontalContentAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center
+        };
+        AutomationProperties.SetName(open, title.Text);
+        open.Click += async (_, _) =>
+        {
+            if (!CanApplyExample() || OpenRequested is not { } action) return;
+            PauseExamples();
+            await action(MusicHybridCatalog.Variation, MusicHybridCatalog.Variation);
+        };
+        Place(open, 1, "Open");
+        var examples = MusicExamples.ForVariation(MusicHybridCatalog.Variation, false);
+        for (var i = 0; i < examples.Count; i++)
+        {
+            Place(new Border {
+                BorderThickness = new(1, 0, 0, 0), BorderBrush = green,
+                Child = ExamplePlayer(examples[i])
+            }, i + 2, "Example" + (i + 1));
+        }
+        Place(Arrow(true), 4, "Down");
+        var card = new Border {
+            Child = row, CornerRadius = new(10), Margin = new(0, 2, 0, 6), Padding = new(0, 6, 0, 6),
+            BorderThickness = new(1), BorderBrush = green,
+            Background = new Media.SolidColorBrush(Media.Color.FromArgb(65, 24, 178, 94))
+        };
+        AutomationProperties.SetAutomationId(card, "Music.Models.Hybrid");
+        AutomationProperties.SetName(card, title.Text);
+        return card;
+    }
+
+    private Grid FlashMeasurements()
+    {
+        var table = new Grid { Margin = new(0, 0, 0, 6) };
+        AutomationProperties.SetAutomationId(table, "Music.Models.Flash.Measurements");
+        foreach (var width in new[] { 1.65, 1.2, 1.0, 0.8 })
+            table.ColumnDefinitions.Add(new() { Width = new(width, GridUnitType.Star) });
+        string Label(string key) => _l("Music.Models.Flash." + key);
+        string Memory(double gib) => string.Format(Label("GiB"), gib);
+        string Time(int seconds) => string.Format(Label("Seconds"), seconds);
+        AddRow(Label("Mode"), Label("VRAM"), Label("RAM"), Label("Time"));
+        AddRow(Label("Resident"), Memory(11.7), Memory(8.6), Time(44));
+        AddRow(Label("Sequential"), Memory(5.1), Memory(5.3), Time(46));
+        return table;
+
+        void AddRow(params string[] cells)
+        {
+            var row = table.RowDefinitions.Count;
+            table.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            for (var column = 0; column < cells.Length; column++)
+            {
+                var cell = Text(cells[column]);
+                cell.Margin = new(0, 2, 6, 2);
+                if (row == 0) cell.FontWeight = FontWeights.SemiBold;
+                Grid.SetRow(cell, row);
+                Grid.SetColumn(cell, column);
+                table.Children.Add(cell);
             }
         }
     }

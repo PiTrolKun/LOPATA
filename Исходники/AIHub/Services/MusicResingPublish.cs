@@ -6,10 +6,16 @@ using Lopata.Updates;
 namespace AIHub.Services;
 
 public sealed record MusicResingProvenance(string SourceJobId, int SourceVariant, double Start, double End,
-    string SeparatorRevision, string? SeparatorProvider, double? LyricsGuidance)
+    string? SeparatorRevision, string? SeparatorProvider, double? LyricsGuidance)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TitleSuffix { get; init; }
+
+    // Keep the chosen mode in history, independent of future changes to the Flash selection limit.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? RecreateTail { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? SourceCutSeconds { get; init; }
 
     // Older resinging jobs persisted the localized result label in the song title.
     internal static string WithoutLegacyTitleSuffix(string title)
@@ -39,6 +45,10 @@ internal sealed class MusicResingPublish(MusicGenerationJobs jobs, IMusicAudioEn
         SafeUpdatePath.RejectLinks(preview);
         await MusicOutputPublisher.MatchHashAsync(preview, sha, token);
         var (source, previous) = new MusicResingWork(jobs).ReadSource(draft.Source);
+        var flash = MusicFlashCatalog.IsFlash(source.Variation);
+        var tail = flash && MusicFlashResingRange.IsTail(draft.Span);
+        if (flash)
+            await MusicFlashResingPublish.ValidateAsync(jobs, draft, previous, candidate, preview, tail, token);
         var jobId = draft.ResultJobId ?? Guid.NewGuid().ToString("N");
         if (draft.ResultJobId is null)
         {
@@ -47,18 +57,25 @@ internal sealed class MusicResingPublish(MusicGenerationJobs jobs, IMusicAudioEn
         }
 
         var edit = new MusicResingProvenance(source.Id, draft.Source.Variant, draft.Span.Start, draft.Span.End,
-            candidate.Stems?.ModelRevision ?? MusicStemsCatalog.ModelRevision, candidate.Stems?.Provider, draft.Guidance)
-        { TitleSuffix = titleSuffix.Trim() };
+            tail ? null : candidate.Stems?.ModelRevision ?? MusicStemsCatalog.ModelRevision, candidate.Stems?.Provider, draft.Guidance)
+        {
+            TitleSuffix = titleSuffix.Trim(),
+            RecreateTail = flash ? tail : null,
+            SourceCutSeconds = flash ? MusicFlashTakes.Cut(draft.Span.Start) : null
+        };
         var job = File.Exists(Path.Combine(jobs.Folder(jobId), "job.json")) ? jobs.Load(jobId)
             : CreateResult(source, previous, draft, candidate, jobId, edit);
-        if (job.Resing != (edit with { TitleSuffix = job.Resing?.TitleSuffix }) || job.Variants.Length != 1)
+        if (job.Resing != (edit with { TitleSuffix = job.Resing?.TitleSuffix }) || job.Variants.Length != 1 ||
+            job.Variation != source.Variation || job.Variants[0].AudioHash is { } recorded && recorded != sha)
             throw new InvalidDataException("Music.Resing.DraftIncomplete");
         var variant = job.Variants[0];
+        if (flash)
+            variant = await MusicFlashResingPublish.AttachAsync(jobs, store.Folder(draft.Source, draft.Id),
+                job, variant, candidate, token);
         if (!variant.Completed)
         {
             var master = Path.Combine(jobs.Folder(job.Id), "resing-master.wav");
-            SafeUpdatePath.RejectLinks(master);
-            await CopyMasterAsync(preview, master, sha, token);
+            await CopyVerifiedAsync(preview, master, sha, token);
             variant = variant with
             {
                 AudioFile = master,
@@ -107,6 +124,8 @@ internal sealed class MusicResingPublish(MusicGenerationJobs jobs, IMusicAudioEn
         MusicResingDraft draft, MusicResingCandidate candidate, string jobId, MusicResingProvenance edit)
     {
         var snapshot = source.Expert.Snapshot();
+        // Flash creates the new ending without the original ABC score.
+        if (edit.RecreateTail == true) snapshot.Values["abc"] = 0;
         if (draft.Guidance is { } guidance && snapshot.Ftw is { } ftw)
             snapshot = snapshot with { Ftw = ftw with { SeparateLyricsGuidance = true, LyricsGuidance = guidance } };
         return jobs.Create(source.ModelsRoot, source.OutputFolder, source.EditorTitle, 1, source.DurationSeconds,
@@ -116,8 +135,10 @@ internal sealed class MusicResingPublish(MusicGenerationJobs jobs, IMusicAudioEn
             requestedJobId: jobId, resing: edit, ftwPrompt: draft.Prompt);
     }
 
-    private static async Task CopyMasterAsync(string preview, string master, string sha, CancellationToken token)
+    internal static async Task CopyVerifiedAsync(string preview, string master, string sha, CancellationToken token)
     {
+        SafeUpdatePath.RejectLinks(preview);
+        SafeUpdatePath.RejectLinks(master);
         if (File.Exists(master))
         {
             await MusicOutputPublisher.MatchHashAsync(master, sha, token);

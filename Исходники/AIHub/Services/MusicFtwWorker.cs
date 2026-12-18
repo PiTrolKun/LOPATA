@@ -64,6 +64,10 @@ internal sealed class MusicFtwWorker(string modelsRoot, string variation,
         IReadOnlyList<MusicLoraUse>? loras = null)
     {
         var useLora = loras is { Count: > 0 };
+        // Ruach writes a zero-sample placeholder in plan-only mode. Only the ABC and
+        // its matching receipt are results. Never publish that placeholder as audio.
+        var planOnly = request["plan_only"]?.GetValue<bool>() == true;
+        if (planOnly && (useLora || scorePath is null)) throw new InvalidDataException("Music.Ftw.InvalidSettings");
         if (useLora && runtimeRevision != MusicFtwCatalog.RuntimeRevision)
             throw new InvalidDataException("Music.Lora.Local.ServerRequired");
         var backend = ChooseBackend();
@@ -108,14 +112,15 @@ internal sealed class MusicFtwWorker(string modelsRoot, string variation,
             {
                 File.Copy(requestPath, nativeRequestPath);
                 var info = CreateStartInfo(stage, executable);
-                foreach (var argument in new[] { "--model", model, "--vae", decoder, "--request", nativeRequestPath,
-                    "--device", backend.Device, "--out", rawAudio, "--score", rawScore,
+                static string Native(string path) => path.Length >= 248 ? MusicFlashWorker.NativePath(path) : path;
+                foreach (var argument in new[] { "--model", Native(model), "--vae", Native(decoder), "--request", Native(nativeRequestPath),
+                    "--device", backend.Device, "--out", Native(rawAudio), "--score", Native(rawScore),
                     "--max-seq", MusicTextBudget.ContextSize.ToString(CultureInfo.InvariantCulture), "--vae-halo", "60" })
                     info.ArgumentList.Add(argument);
                 actualScoreSeed = await RunAsync(info, backend, forceSeparation, token);
             }
             token.ThrowIfCancellationRequested();
-            _ = MusicWaveFile.ReadDuration(rawAudio);
+            if (!planOnly) _ = MusicWaveFile.ReadDuration(rawAudio);
             if (!useLora && scorePath is not null && (!File.Exists(rawScore) || new FileInfo(rawScore).Length is <= 0 or > 1_048_576))
                 throw new InvalidDataException("Music.Ftw.MissingScore");
             var resultReceipt = Path.ChangeExtension(outputPath, ".json");
@@ -135,7 +140,7 @@ internal sealed class MusicFtwWorker(string modelsRoot, string variation,
                 if (!replay.ContainsKey(key) && request[key] is { } option) replay[key] = option.DeepClone();
             await File.WriteAllTextAsync(resultReceipt, replay.ToJsonString(), token);
             if (scorePath is not null) File.Move(rawScore, scorePath);
-            File.Move(rawAudio, outputPath);
+            if (!planOnly) File.Move(rawAudio, outputPath);
             LastRequestReceipt = replay.ToJsonString();
         }
         finally

@@ -56,6 +56,7 @@ public sealed class MusicPreparationService : IMusicPreparation
             { /* The preparation page offers a repair download. Execution never bypasses verification. */ }
         }
         if (Variation == MusicStudioRuntime.Variation) await MusicStudioRuntime.VerifyAsync(token);
+        if (MusicFlashCatalog.IsFlash(Variation) || MusicHybridCatalog.IsHybrid(Variation)) await MusicFlashRuntime.VerifyAsync(token);
         if (MusicDiffRhythmCatalog.IsDiff(Variation)) await MusicDiffRhythmSource.VerifyAsync(token);
         if (MusicAceCatalog.IsAce(Variation)) await MusicAceSource.VerifyAsync(token);
         var result = new List<ManagedModelArtifactCard>();
@@ -77,6 +78,7 @@ public sealed class MusicPreparationService : IMusicPreparation
         if (MusicDiffRhythmCatalog.IsDiff(Variation)) await MusicDiffRhythmSource.VerifyAsync(token);
         if (MusicAceCatalog.IsAce(Variation)) await MusicAceSource.VerifyAsync(token);
         if (Variation == MusicStudioRuntime.Variation) await MusicStudioRuntime.VerifyAsync(token);
+        if (MusicFlashCatalog.IsFlash(Variation) || MusicHybridCatalog.IsHybrid(Variation)) await MusicFlashRuntime.VerifyAsync(token);
         var result = new List<ManagedModelArtifactCard>();
         foreach (var card in cards)
         {

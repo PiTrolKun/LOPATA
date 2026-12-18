@@ -20,14 +20,22 @@ public static class MusicScorePlanWork
     public static void Save(MusicScorePlanRequest work)=>Default.Save(work);
     public static MusicScorePlanRequest Load(string id)=>Default.Load(id);
     internal static void Validate(MusicScorePlanRequest work) {
-        if(work.Candidates.Length is <1 or >8 || !Guid.TryParseExact(work.ProjectId,"N",out _) || work.Input.Variation!=MusicStudioRuntime.Variation
-            || !MusicStudioRuntime.IsSupported(work.RuntimeRevision,work.RuntimePack)) throw new InvalidDataException("Music.Score.Invalid");
+        var supported = MusicFlashCatalog.IsFlash(work.Input.Variation)
+            ? work.RuntimeRevision == MusicFlashCatalog.SourceRevision && work.RuntimePack == MusicFlashCatalog.RuntimeRevision &&
+                work.Input.ModelRevision == MusicFlashCatalog.Revision && work.Loras.Length == 0
+            : work.Input.Variation == MusicStudioRuntime.Variation && MusicStudioRuntime.IsSupported(work.RuntimeRevision, work.RuntimePack);
+        if(work.Candidates.Length is <1 or >8 || !Guid.TryParseExact(work.ProjectId,"N",out _) || !supported)
+            throw new InvalidDataException("Music.Score.Invalid");
         work.Input.Validate();foreach(var c in work.Candidates) {if(c.Seed<0)throw new InvalidDataException("Music.Score.Invalid");c.Version?.Validate();}
+        if (MusicFlashCatalog.IsFlash(work.Input.Variation) && work.Input.Expert.Cot != "full")
+            throw new InvalidDataException("Music.Score.NeedCot");
     }
     public static async Task RunAsync(MusicScorePlanRequest work,IMusicYueWorker worker,Action<MusicScorePlanRequest> changed,
         CancellationToken token,BackgroundOperationState? restored=null,Func<bool>? stopAfterCurrent=null,MusicScorePlanStore? storage=null) {
         var store=storage??Default;store.Save(work);
-        await ApplicationBackgroundOperations.RunAsync(Kind,"YuE2 Studio · ABC",work.ProjectId,new {work.Id},async attempt=> {
+        var flash = MusicFlashCatalog.IsFlash(work.Input.Variation);
+        var label = flash ? MusicFlashCatalog.ModelName + " · ABC" : "YuE2 Studio · ABC";
+        await ApplicationBackgroundOperations.RunAsync(Kind,label,work.ProjectId,new {work.Id},async attempt=> {
             await ApplicationBackgroundOperations.RetireModelsAsync();
             for(var index=0;index<work.Candidates.Length;index++) {
                 attempt.ThrowIfCancellationRequested();var candidate=work.Candidates[index];
@@ -38,20 +46,24 @@ public static class MusicScorePlanWork
                 }
                 var plan=Path.Combine(store.Folder(work.Id),Guid.NewGuid().ToString("N")+".abc");
                 try {
-                    var request=new MusicYueRequest(work.Style,work.Input.Lyrics,candidate.Seed,candidate.Seed,8) {
+                    var duration = flash ? work.Input.DurationSeconds ?? MusicDurationPolicy.AutomaticSeconds(work.Input.Variation) : 8;
+                    var request=new MusicYueRequest(work.Style,work.Input.Lyrics,candidate.Seed,candidate.Seed,duration) {
                         Expert=work.Input.Expert.Snapshot(),Wishes=work.Input.Wishes.Snapshot(),Loras=work.Loras.ToArray(),
-                        StudioRuntimeRevision=work.RuntimeRevision,StudioRuntimePack=work.RuntimePack,
+                        DurationAutomatic=flash && work.Input.DurationSeconds is null, UseNativeDurationPolicy=flash,
+                        StudioRuntimeRevision=flash ? null : work.RuntimeRevision,StudioRuntimePack=flash ? null : work.RuntimePack,
                         FollowScoreSections=work.Input.Scores.FollowSections };
-                    await worker.PlanAsync(MusicModelVariants.Artifact(work.ModelsRoot,MusicStudioRuntime.Variation,MusicComponentCatalog.ModelId),
+                    await worker.PlanAsync(MusicModelVariants.Artifact(work.ModelsRoot,work.Input.Variation,flash ? work.Input.Variation : MusicComponentCatalog.ModelId),
                         request,Path.ChangeExtension(plan,".json"),plan,attempt);
                     var abc=await File.ReadAllTextAsync(plan,attempt);
                     _=await MusicScoreNative.InspectAsync(abc,attempt);
-                    abc=await MusicScoreNative.MarkAsync(abc,MusicLora.MusicLoraCatalog.EffectiveStyle(work.Style,work.Loras),work.Input.Lyrics,work.Input.Expert.Cot,false,attempt);
+                    if (!flash)
+                        abc=await MusicScoreNative.MarkAsync(abc,MusicLora.MusicLoraCatalog.EffectiveStyle(work.Style,work.Loras),work.Input.Lyrics,work.Input.Expert.Cot,false,attempt);
                     var version=new MusicScoreVersion {Name=(index+1).ToString(),Origin="generated",Abc=abc,Hash=MusicScoreVersion.Stamp(abc),
                         InputHash=MusicScoreVersion.Bind(work.Style,work.Input.Lyrics,work.Input.Expert.Cot,work.Loras),Cot=work.Input.Expert.Cot,
                         RuntimeRevision=work.RuntimeRevision,RuntimePack=work.RuntimePack,ModelRevision=work.Input.ModelRevision,Seed=candidate.Seed,WorkId=work.Id,WorkIndex=index};
                     candidate=candidate with {Version=version};
                 } catch(OperationCanceledException) {throw;}
+                catch(BackgroundOperationWaitingException error) when (MusicFlashGpu.IsStatusKey(error.Message)) {throw;}
                 catch(Exception error) {candidate=candidate with {Error=error.Message};}
                 var candidates=work.Candidates.ToArray();candidates[index]=candidate;work=work with {Candidates=candidates};
                 store.Save(work);changed(work);

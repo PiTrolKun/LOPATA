@@ -292,7 +292,8 @@ public sealed partial class MusicLyricsPlaybackController : IDisposable
             try { _karaokeText = MusicKaraokeText.Build(timing, editor, bindsDraft); }
             catch (InvalidDataException) { /* Existing authored karaoke remains usable for oversize lyrics. */ }
         }
-        _view.Player.SetKaraokeAvailability(_karaokeText is not null, _karaokeText?.Cues.Any(cue => cue.Line.IsSpoken) == true);
+        _view.Player.SetKaraokeAvailability(_karaokeText is not null, _karaokeText?.Cues.Any(cue => cue.Line.IsSpoken) == true,
+            _karaokeText?.MostSungLinesChanged() == true);
         ApplyKaraokeMode();
     }
 

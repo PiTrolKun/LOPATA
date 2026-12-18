@@ -77,6 +77,9 @@ public sealed class MusicProjectController
             if (restoreBank) foreach (var pair in snapshot.ModelSettings) _modelSettings[pair.Key] = pair.Value.Snapshot();
             _modelSettings[snapshot.Variation] = snapshot.Expert.Snapshot();
             var active = MusicModelVariants.WorkspaceSettings(snapshot.Expert);
+            if (MusicFlashCatalog.IsFlash(_view.Generation.Variation) != MusicFlashCatalog.IsFlash(active.Variation)
+                || MusicHybridCatalog.IsHybrid(_view.Generation.Variation) != MusicHybridCatalog.IsHybrid(active.Variation))
+                _view.Scores.CloseForModelChange();
             _view.Generation.ConfigureVariation(active.Variation, active);
             _view.Generation.SetOptions(new(EditorTitle(snapshot.Title, lyricsJobId), snapshot.Variants, snapshot.DurationSeconds) {
                 Artist = snapshot.Artist, Comment = snapshot.Comment, Output = snapshot.Output, SeparateTracks = snapshot.SeparateTracks, AudioTask = snapshot.AudioTask, Melody = snapshot.Melody });
@@ -203,14 +206,25 @@ public sealed class MusicProjectController
         if (!MusicModelVariants.Supported(variation)) throw new InvalidDataException("Unsupported model variation.");
         _modelSettings[_view.Generation.Variation] = _view.Generation.ExpertSettings;
         var previous = _view.Generation.ExpertSettings;
+        var changeScoreFormat = MusicFlashCatalog.IsFlash(previous.Variation) != MusicFlashCatalog.IsFlash(variation)
+            || MusicHybridCatalog.IsHybrid(previous.Variation) != MusicHybridCatalog.IsHybrid(variation);
+        if (changeScoreFormat) _view.Scores.CloseForModelChange();
+        var scores = _view.Generation.Scores;
         try {
             var next = MusicFtwCatalog.IsFtw(previous.Variation) && MusicFtwCatalog.IsFtw(variation)
                 ? MusicModelVariants.Transfer(previous, variation)
                 : MusicFtwCatalog.IsFtw(variation) ? MusicModelVariants.Defaults(variation) : _modelSettings.GetValueOrDefault(variation);
+            // Preserve editable scores, but never silently submit a previous engine’s score or timing controls.
+            if (changeScoreFormat)
+                _view.Generation.Scores = scores with { Enabled = false, Selected = [], Keep = false, FollowSections = false, LyricTiming = false };
             _view.Generation.ConfigureVariation(variation, next);
             Current = _store.SaveWorkspace(Current, Capture()); _view.Session.ModelChanged(verifiedHardware); _view.Lora.Refresh(); History.Refresh();
         }
-        catch { _view.Generation.ConfigureVariation(previous.Variation, previous); _view.Session.ModelChanged(); throw; }
+        catch {
+            _view.Generation.ConfigureVariation(previous.Variation, previous);
+            if (changeScoreFormat) _view.Generation.Scores = scores;
+            _view.Session.ModelChanged(); throw;
+        }
     }
     public MusicGenerationJob RestoreJob(MusicGenerationJob job)
     {

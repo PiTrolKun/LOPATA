@@ -74,6 +74,7 @@ public partial class MainWindow
         if (finishingUpdate && System.Windows.Application.Current is App application) application.StartRecoveryMonitoring();
         EnableStorageMaintenanceAfterStartup(finishingUpdate);
         ScheduleRetiredSongClipCleanup();
+        ScheduleRetiredMusicAceCleanup();
         await CheckAutomaticUpdateAsync();
     }
 
