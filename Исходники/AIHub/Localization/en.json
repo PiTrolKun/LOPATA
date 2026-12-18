@@ -1,4 +1,7 @@
 {
+  "SongClip.Ultra.Hands": "Scene {0} · Added a prompt to keep moving hands in focus.",
+  "SongClip.Ultra.NoGesture": "Scene {0} · No fast hand gesture in the description. Prompt unchanged.",
+  "SongClip.Ultra.MotionSteps": "Scene {0} · Steps {1} + 3 · {2}.",
   "MaterialLinks.Telegram": "Discuss on Telegram",
   "About.TelegramGroup": "LOPATA group on Telegram",
   "VideoPrep.H3DenoTurboLegacyActive": "Deno RTX · turbo acceleration · SOL and 12 steps per segment",
@@ -16192,8 +16195,8 @@
   "SongClip.Ultra.Balance": "Balance",
   "SongClip.Ultra.Detail": "Detail",
   "SongClip.Ultra.DetailPlus": "Detail+",
-  "SongClip.Ultra.Speed.Help": "The fastest option in our tests. A good starting point for a preview.",
-  "SongClip.Ultra.Balance.Help": "The default option. Checks the frame and corrects individual areas when needed before the final pass.",
+  "SongClip.Ultra.Speed.Help": "The fastest option in our tests. In new clips, LOPATA asks H3 to keep hands and forearms in sharp focus during fast gestures.",
+  "SongClip.Ultra.Balance.Help": "The default option includes local corrections. In new clips, LOPATA adds four steps for performer close-ups, singing, fast motion and shots with an unclear pace.",
   "SongClip.Ultra.Detail.Help": "Redraws textures more extensively. Facial features, clothing and objects may change.",
   "SongClip.Ultra.DetailPlus.Help": "Combines stronger refinement with local corrections. Appearance and objects may still change.",
   "SongClip.Ultra.Finish": "Each option includes processing. RTX reduces noise at 1080p and also upscales for 4K. A longer render may not improve every scene.",
@@ -16214,7 +16217,7 @@
   "SongClip.Ultra.Failed": "Could not complete the timing test.",
   "SongClip.Ultra.SageRequired": "Speed and the timing test require a version of SageAttention that supports your GPU. Check the engine set or choose another generation profile.",
   "SongClip.Ultra.Title": "ULTRA LOPATA",
-  "SongClip.Ultra.Tag": "Four music video options with built-in processing and render time estimates based on song length.",
+  "SongClip.Ultra.Tag": "Four music video options with built-in processing and time estimates. Speed refines the prompt for hand movements. Balance adjusts the step count for each shot.",
   "SongClip.Ultra.TimingTag": "ULTRA LOPATA timing test",
   "SongClip.Ultra.TimingDescription": "One sample scene on Speed estimates the render time for all four slider positions."
 }

@@ -67,7 +67,7 @@ internal static class H3MontageRunner
 
     private static async Task<SongClipResult> RenderAsync(SongClipAttempt attempt, SongClipStore store, string job,
         Action<double, string> progress, CancellationToken token, Func<double> elapsed, bool measureWarmOverlap, string? plannerId,
-        Action<SongClipPreviewFrame>? preview, bool preserveUltraPin)
+        Action<SongClipPreviewFrame>? preview, string? preserveUltraPin)
     {
         progress(0, "SongClip.Preparing");
         await ApplicationBackgroundOperations.RetireModelsAsync();
@@ -119,7 +119,7 @@ internal static class H3MontageRunner
             throw new IOException("SongClip.DenoTurboUnavailable", error);
         }
         using var receipt = JsonDocument.Parse(await File.ReadAllTextAsync(receiptPath, token));
-        await H3MontageReceipt.ValidateAsync(receipt.RootElement, request, attempt, store, plan, token);
+        var ultraMotion = await H3MontageReceipt.ValidateAsync(receipt.RootElement, request, attempt, store, plan, token);
         var models = H3MusicRunner.Facts(environment.Cards).Concat(plan.Assistants)
             .Concat(attempt.ApprovedScript?.SceneModels ?? []).Distinct()
             .Append(new(H3MontageComponents.SourceId, "H3 Any Song montage", H3MontageComponents.SourceRevision, "beat analysis and montage routing"));
@@ -138,7 +138,7 @@ internal static class H3MontageRunner
                 new OutputModelUse(card.ModelArtifactId, card.DisplayName, card.Revision, $"ULTRA LOPATA {ultra} final pass")));
         if (kandinsky is not null) models = models.Append(KandinskyVsr.Model);
         var expectedModels = models.ToArray();
-        if (File.Exists(final)) return await H3MusicRunner.CheckResult(final, attempt, store, expectedModels, token);
+        if (File.Exists(final)) return await H3MusicRunner.CheckResult(final, attempt, store, expectedModels, token, ultraMotion);
         var raw = receipt.RootElement.GetProperty("output").GetString() ?? throw new InvalidDataException("Missing montage output.");
         raw = RuntimeFileAudit.Contained(job, Path.GetRelativePath(job, Path.GetFullPath(raw)));
         if (deno is not null && kandinsky is not null)
@@ -174,7 +174,7 @@ internal static class H3MontageRunner
                 : deno is null ? "recorded-inference; montage" : "recorded-inference; deno", Models = expectedModels
         };
         if (ultra is not null)
-            facts = facts with { ModelHistory = SongClipUltra.Provenance(attempt.Settings.Deno!) };
+            facts = facts with { ModelHistory = SongClipUltra.Provenance(attempt.Settings.Deno!, ultraMotion) };
         else if (turbo)
             facts = facts with { ModelHistory = facts.ModelHistory + (attempt.DenoRevision == 0
                 ? "; turbo schedule 8+2+2 (12 steps)" : "; turbo schedule 8+3 (11 steps, s9 omitted)") };
@@ -187,9 +187,9 @@ internal static class H3MontageRunner
             "-map", "0:v:0", "-map", "0:a:0", "-c", "copy", "-metadata", "encoded_by=LOPATA " + facts.ProgramVersion,
             "-metadata", "LOPATA_VIDEO=" + facts.Json(), "-metadata", "LOPATA_OPERATION=" + attempt.Id,
             "-metadata", "creation_time=" + facts.ExportedUtc.ToString("O"), "-movflags", "+faststart+use_metadata_tags", staging], token);
-        _ = await H3MusicRunner.CheckResult(staging, attempt, store, facts.Models, token);
+        _ = await H3MusicRunner.CheckResult(staging, attempt, store, facts.Models, token, ultraMotion);
         token.ThrowIfCancellationRequested(); File.Move(staging, final, true);
-        return await H3MusicRunner.CheckResult(final, attempt, store, facts.Models, token);
+        return await H3MusicRunner.CheckResult(final, attempt, store, facts.Models, token, ultraMotion);
     }
 
     internal static async Task<SongClipMontagePlan> PrepareWorkerRequestAsync(string job, JsonObject payload,
@@ -228,6 +228,7 @@ internal static class H3MontageRunner
             return Matches(compatible);
         }
 
+        SongClipUltraMotion.Bind(payload, plan);
         payload["montagePlan"] = JsonSerializer.SerializeToNode(plan);
         var matchesOriginal = MatchesPrevious();
         // The worker binds started scenes and receipts to the saved request.
@@ -248,6 +249,7 @@ internal static class H3MontageRunner
             shots = shots.Select(shot => SongClipVocalDirection.ForRender(vocalSource, shot)).ToArray();
         }
         var exact = plan with { Shots = shots };
+        SongClipUltraMotion.Bind(payload, exact);
         payload["montagePlan"] = JsonSerializer.SerializeToNode(exact);
 
         if (comparable is not null)
@@ -256,6 +258,7 @@ internal static class H3MontageRunner
             if (matchesExact && relocated is null) return exact;
             if ((!matchesExact && !matchesOriginal) || HasMontageOutput(job))
                 throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+            SongClipUltraMotion.Bind(comparable, exact);
             comparable["montagePlan"] = payload["montagePlan"]!.DeepClone();
             payload = comparable;
         }
@@ -396,7 +399,7 @@ internal static class H3MontageRunner
     }
 
     internal static JsonObject Request(SongClipAttempt attempt, SongClipStore store, string job, H3MontageEnvironment environment,
-        SongClipDenoEnvironment? deno, bool preserveUltraPin = false)
+        SongClipDenoEnvironment? deno, string? preserveUltraPin = null)
     {
         SongClipUltra.Validate(attempt);
         var h3 = environment.Motion.H3; var settings = attempt.Settings;
@@ -459,8 +462,10 @@ internal static class H3MontageRunner
                 request["pins"]!["lopata-ultra-profile"] = profile;
                 foreach (var adapter in H3MontageBinding.UltraAdapters(attempt))
                     request["pins"]!["lopata-" + adapter.Path] = adapter.Sha256;
-                if (preserveUltraPin)
-                    request["pins"]!["lopata-" + SongClipUltra.Worker] = H3MontageBinding.PreLongPathUltraSha;
+                if (attempt.UltraMotionRevision != 0)
+                    request["pins"]![SongClipUltraMotion.RevisionPin] = attempt.UltraMotionRevision.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (preserveUltraPin is not null)
+                    request["pins"]!["lopata-" + SongClipUltra.Worker] = preserveUltraPin;
                 if (profile != "SS12") request["ultraFl2va"] = SongClipUltraComponents.Fl2vaPath(attempt.ModelsRoot);
                 if (profile is "RG91" or "RV91") request["ultraAdapter"] = SongClipUltraComponents.AdapterPath(attempt.ModelsRoot);
             }

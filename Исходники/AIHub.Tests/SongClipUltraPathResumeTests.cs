@@ -12,7 +12,8 @@ namespace AIHub.Tests;
 [TestClass]
 public sealed class SongClipUltraPathResumeTests
 {
-    private const string OldSha = "6F20D12BDC99ECEA2CDC3D96A78B661AF0BAF451D3A4262B9D3B70BBC05A6CD9";
+    private const string PreLongPathSha = "6F20D12BDC99ECEA2CDC3D96A78B661AF0BAF451D3A4262B9D3B70BBC05A6CD9";
+    private const string LongPathSha = "D7E80BE6FD3D550C41F0CCDF059DAD8BF614D45787955CA24AB52E3769500F88";
     private const string Pin = "lopata-" + SongClipUltra.Worker;
 
     [TestMethod]
@@ -36,11 +37,15 @@ public sealed class SongClipUltraPathResumeTests
     }
 
     [TestMethod]
-    [DataRow("SS12")]
-    [DataRow("RV91C")]
-    [DataRow("RG91")]
-    [DataRow("RV91")]
-    public async Task OnlyVerifiedPreFixJobKeepsOriginalRequest(string profile)
+    [DataRow("SS12", 13265, PreLongPathSha)]
+    [DataRow("RV91C", 13265, PreLongPathSha)]
+    [DataRow("RG91", 13265, PreLongPathSha)]
+    [DataRow("RV91", 13265, PreLongPathSha)]
+    [DataRow("SS12", 14990, LongPathSha)]
+    [DataRow("RV91C", 14990, LongPathSha)]
+    [DataRow("RG91", 14990, LongPathSha)]
+    [DataRow("RV91", 14990, LongPathSha)]
+    public async Task OnlyVerifiedPreFixJobKeepsOriginalRequest(string profile, int oldSize, string oldSha)
     {
         using var files = new VideoPreparationTests.TestFiles();
         var store = new SongClipStore(files.Root);
@@ -59,8 +64,8 @@ public sealed class SongClipUltraPathResumeTests
         var h3 = new VideoH3Environment(python, "libs", "comfy", "timeline", "upscaler", "", "", models);
         var montage = new H3MontageEnvironment(new(h3, "motion", []), "any-song", "analysis", cards);
         var env = new SongClipDenoEnvironment(montage, "vfx", "attention", "torch");
-        Task<bool> Bind() => H3MontageBinding.EnsureAsync(attempt, store, job, cards, default);
-        JsonObject Request(bool preserve) => H3MontageRunner.Request(attempt, store, job, montage, env, preserve);
+        Task<string?> Bind() => H3MontageBinding.EnsureAsync(attempt, store, job, cards, default);
+        JsonObject Request(string? preserve) => H3MontageRunner.Request(attempt, store, job, montage, env, preserve);
 
         var fresh = Request(await Bind());
         if (profile != "SS12")
@@ -68,25 +73,41 @@ public sealed class SongClipUltraPathResumeTests
         if (profile is "RG91" or "RV91")
             Assert.AreEqual(SongClipUltraComponents.AdapterPath(modelsRoot), fresh["ultraAdapter"]!.GetValue<string>());
         var current = H3MontageBinding.UltraAdapters(attempt).Single(file => file.Path == SongClipUltra.Worker);
-        Assert.AreNotEqual(OldSha, current.Sha256);
+        Assert.AreNotEqual(oldSha, current.Sha256);
         Assert.AreEqual(current.Sha256, fresh["pins"]![Pin]!.GetValue<string>());
-        Assert.IsFalse(await Bind());
+        Assert.IsNull(await Bind());
 
-        // Recreate the 0.10.102-dev binding independently of the compatibility decision.
+        // Recreate both historical bindings independently of the compatibility decision.
         var song = await H3MontageBinding.HashAsync(audio, default);
-        var adapters = H3MontageBinding.IdentityAdapters(attempt).Select(file => file.Path == SongClipUltra.Worker
-            ? new PinnedTreeFile(file.Path, 13265, OldSha) : file).ToArray();
         var pins = cards.OrderBy(c => c.ModelArtifactId, StringComparer.Ordinal).Select(c => new {
             c.ModelArtifactId, c.Revision, files = c.Files.OrderBy(f => f.RelativePath, StringComparer.Ordinal)
                 .Select(f => new { f.RelativePath, f.SizeBytes, f.Sha256 }) });
-        var hash = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
-            new { attempt, song, references = "", adapters, pins })));
         var binding = Path.Combine(job, "montage-input-binding.json");
-        SongClipStore.Atomic(binding, new { Schema = 1, Mode = SongClipDeno.Mode, Hash = hash });
+        void WriteHistoricalBinding(SongClipAttempt snapshot, int size)
+        {
+            var adapters = H3MontageBinding.IdentityAdapters(snapshot).Select(file => file.Path == SongClipUltra.Worker
+                ? new PinnedTreeFile(file.Path, size, oldSha) : file).ToArray();
+            var hash = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+                new { attempt = snapshot, song, references = "", adapters, pins })));
+            SongClipStore.Atomic(binding, new { Schema = 1, Mode = SongClipDeno.Mode, Hash = hash });
+        }
+
+        if (profile is "SS12" or "RV91C")
+        {
+            // Even a matching snapshot with the new motion policy cannot adopt a historical worker.
+            var motion = attempt with { UltraMotionRevision = 1 };
+            WriteHistoricalBinding(motion, oldSize);
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                H3MontageBinding.EnsureAsync(motion, store, job, cards, default));
+        }
+        WriteHistoricalBinding(attempt, oldSize + 1);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(Bind);
+        WriteHistoricalBinding(attempt, oldSize);
+        Assert.AreEqual(oldSha, await Bind());
         var savedBinding = File.ReadAllText(binding);
         var (analysis, plan) = SongClipUltraBenchmark.SamplePlan(attempt);
         var saved = fresh.DeepClone().AsObject();
-        saved["pins"]![Pin] = OldSha;
+        saved["pins"]![Pin] = oldSha;
         saved["montagePlan"] = JsonSerializer.SerializeToNode(plan);
         var path = Path.Combine(job, "request.json");
         SongClipStore.Atomic(path, saved);

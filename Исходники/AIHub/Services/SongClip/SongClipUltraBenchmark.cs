@@ -96,6 +96,7 @@ internal static class SongClipUltraBenchmark
             "", "", settings, root, connections)
         {
             Model = H3MusicRunner.ModelId, References = [], PlanningVersion = 1, DenoRevision = 1,
+            UltraMotionRevision = SongClipUltraMotion.RevisionFor("SS12"),
             MaintenanceComfy = VideoH3RuntimeCatalog.UsesMaintenanceComfy
         };
         var (analysis, plan) = SamplePlan(attempt);

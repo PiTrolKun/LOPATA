@@ -31,7 +31,7 @@ internal static class SongClipUltra
         };
     }
 
-    internal static string Provenance(SongClipDenoSettings settings)
+    internal static string Provenance(SongClipDenoSettings settings, string[]? actions = null)
     {
         var final = settings.UltraProfile switch
         {
@@ -42,12 +42,18 @@ internal static class SongClipUltra
             _ => throw new InvalidDataException("SongClip.InvalidSettings")
         };
         var finish = Math.Min(settings.Width, settings.Height) == 2160 ? "RTX denoise and upscale" : "RTX denoise";
-        return $"recorded-inference; {Title} {settings.UltraProfile} v{settings.UltraRevision}; 8+3; {final}; {finish}";
+        var schedule = actions is null ? "8+3" : settings.UltraProfile == "SS12"
+            ? $"8+3; hand focus prompt {actions.Count(action => action == "hands")}/{actions.Length}"
+            : $"12+3 on {actions.Count(action => action != "calm")}/{actions.Length} shots, 8+3 otherwise";
+        return $"recorded-inference; {Title} {settings.UltraProfile} v{settings.UltraRevision}; {schedule}; {final}; {finish}";
     }
 
     internal static void Validate(SongClipAttempt attempt)
     {
         var settings = attempt.Settings.Deno;
+        if (attempt.UltraMotionRevision != 0
+            && attempt.UltraMotionRevision != SongClipUltraMotion.RevisionFor(settings?.UltraProfile))
+            throw new InvalidDataException("SongClip.InvalidSettings");
         if (settings is null || settings is { UltraProfile: null, UltraRevision: 0 }) return;
         if (!SongClipUltraSwitch.Supported(settings) || !SongClipModes.IsDeno(attempt)
             || attempt.DenoRevision != 1 || attempt.CodecOpsd || attempt.ManagedCodecOpsd)

@@ -76,7 +76,11 @@ internal static class SongClipDeno
     internal static SongClipAttempt ForNewAttempt(SongClipAttempt attempt, bool? managed = null)
     {
         if (!SongClipModes.IsDeno(attempt)) return attempt;
-        return SongClipDenoCodecOpsd.SelectForNewAttempt(attempt with { DenoRevision = 1 }, managed);
+        return SongClipDenoCodecOpsd.SelectForNewAttempt(attempt with
+        {
+            DenoRevision = 1,
+            UltraMotionRevision = SongClipUltraMotion.RevisionFor(attempt.Settings.Deno?.UltraProfile)
+        }, managed);
     }
 
     internal static SongClipMontageSettings Generation(SongClipSettings settings, int revision = 1)

@@ -251,6 +251,13 @@ public sealed partial class SongClipControl
                 "cached" => value.TryGetProperty("windows", out _) ? Format("InfiniteCached", Number("windows"))
                     : Format("MotionCached", Number("index"), Number("total")),
                 "complete" => _l("SongClip.MotionVerify"),
+                "deno-ultra-motion" => Text("action") switch
+                {
+                    "hands" => Format("Ultra.Hands", Number("index")),
+                    "standard" => Format("Ultra.NoGesture", Number("index")),
+                    _ => Format("Ultra.MotionSteps", Number("index"), Number("steps"),
+                        _l("SongClip.DenoSceneReason." + Text("action")))
+                },
                 "deno-pass" => Format("DenoPass", Number("index"), Number("width"), Number("height"), Number("steps")),
                 "deno-quality" when Text("key").StartsWith("DenoQuality.", StringComparison.Ordinal) => _l(Text("key")),
                 "deno-lip-sync" => Format("LipSyncApplied", Number("index"),

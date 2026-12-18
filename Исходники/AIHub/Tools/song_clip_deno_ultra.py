@@ -5,6 +5,7 @@ import faulthandler
 import json
 import logging
 import os
+import re
 from pathlib import Path
 import sys
 import time
@@ -90,6 +91,56 @@ def validate_ultra(request):
         if not Path(path).is_file():
             raise FileNotFoundError("Missing ULTRA weight: " + key)
     return profile
+
+
+def motion_actions(request):
+    """The host binds one scene decision to each shot. An absent policy is a pre-motion job."""
+    pins = request["pins"]
+    if "lopata-ultra-motion" not in pins and "lopata-ultra-actions" not in pins:
+        return None
+    profile = request["ultraProfile"]
+    shots = request["montagePlan"]["shots"]
+    choices = pins.get("lopata-ultra-actions")
+    allowed = {"SS12": ("hands", "standard"), "RV91C": ("calm", "articulation", "motion", "uncertain")}
+    if pins.get("lopata-ultra-motion") != "1" or not isinstance(choices, str) or profile not in allowed:
+        raise ValueError("Invalid ULTRA motion policy.")
+    actions = choices.split(",")
+    if len(actions) != len(shots) or any(
+            action not in allowed[profile] or shot["index"] != i
+            or (action == "hands" and not shot["performerVisible"])
+            for i, (action, shot) in enumerate(zip(actions, shots), 1)):
+        raise ValueError("ULTRA motion policy and montage shots disagree.")
+    return actions
+
+
+def hand_focus(prompt, shot):
+    # Apply before the montage hashes the actual H3 text, also on read-only resume.
+    marker = "\n\noverall_soundscape:\n"
+    body, boundary, sound = prompt.rpartition(marker)
+    if not boundary or "detailed_description:\n" not in body or not shot["performerVisible"]:
+        raise ValueError("Invalid ULTRA hand focus prompt.")
+    action = shot["prompt"]
+    if len(re.findall(r"[а-яё]", action, re.I)) > len(re.findall(r"[a-z]", action, re.I)):
+        addition = ("Сохранить быстрый темп и полный размах движения. Кисти и предплечья остаются "
+                    "в резком фокусе даже при смене направления, с чётким контуром без шлейфа.")
+    else:
+        addition = ("Keep the fast tempo and full range of motion. Hands and forearms stay in sharp "
+                    "focus even at direction changes, with crisp contours and no trailing blur.")
+    return prompt if addition in body else body + " " + addition + boundary + sound
+
+
+def motion_grid(segment, lock):
+    """Subdivide four intervals without changing the lip-sync step or the refinement boundary."""
+    grid = segment.tolist()
+    if len(grid) != 9 or not 0 <= lock < 8:
+        raise ValueError("Unexpected ULTRA first pass or lip-sync step.")
+    for _ in range(4):
+        i = max(range(lock, len(grid) - 1), key=lambda k: grid[k] - grid[k + 1])
+        grid.insert(i + 1, (grid[i] + grid[i + 1]) / 2)
+    result = segment.new_tensor(grid)
+    if not (result[:-1] > result[1:]).all().item():
+        raise ValueError("Invalid ULTRA motion grid.")
+    return result
 
 
 def shifted_sigmas(segment):
@@ -237,14 +288,21 @@ class UltraDeno(TurboDeno, _UltraDenseAttention):
         sampler = self.sampler_select.get_sampler("res_multistep")[0]
         if sampler.sampler_function.__name__ != "sample_res_multistep" or len(sigmas) != 13:
             raise RuntimeError("Unexpected ULTRA base scheduler or solver.")
-        montage.emit("deno-pass", index=shot["index"], offset=0, steps=8, width=width // 4, height=height // 4)
-        latent = sample_deno_pass(self, lipsync, noise, guider, sampler, sigmas[:9], latent, shot, 0)
+        first = sigmas[:9]
+        actions = motion_actions(self.request)
+        if actions is not None:
+            action = actions[shot["index"] - 1]
+            if self.profile == "RV91C" and action != "calm":
+                first = motion_grid(first, lipsync.step if lipsync is not None else 0)
+            montage.emit("deno-ultra-motion", index=shot["index"], action=action, steps=len(first) - 1)
+        montage.emit("deno-pass", index=shot["index"], offset=0, steps=len(first) - 1, width=width // 4, height=height // 4)
+        latent = sample_deno_pass(self, lipsync, noise, guider, sampler, first, latent, shot, 0)
         if self.sage_patch is not None and self.sage_calls == start_sage:
             raise RuntimeError("SageAttention did not run during ULTRA sampling.")
         latent = self.upscale(latent, shot)
         # Reuse the original seed and AV latent. Start a fresh 3-step solver from x0.
         segment = sigmas[[8, 10, 11, 12]]
-        montage.emit("deno-pass", index=shot["index"], offset=8, steps=3, width=width, height=height)
+        montage.emit("deno-pass", index=shot["index"], offset=len(first) - 1, steps=3, width=width, height=height)
         if self.profile == "SS12":
             result, stats = refine_speed(self, lipsync, noise, guider, sampler, segment, latent, shot)
         else:
@@ -260,6 +318,13 @@ class UltraDeno(TurboDeno, _UltraDenseAttention):
 
 def run_ultra_montage(request, source, verify_only=False, worker=UltraDeno):
     profile = validate_ultra(request)
+    actions = motion_actions(request)
+    compose = montage.compose_prompt
+
+    def effective_prompt(composer, plan, shot, *args, **kwargs):
+        prompt = compose(composer, plan, shot, *args, **kwargs)
+        return hand_focus(prompt, shot) if actions[shot["index"] - 1] == "hands" else prompt
+
     original = montage.NativeMontage
     receipt = montage.reference_receipt
     assemble = montage.assemble
@@ -271,6 +336,8 @@ def run_ultra_montage(request, source, verify_only=False, worker=UltraDeno):
     def reference_facts(payload):
         nonlocal facts
         facts = dict(receipt(payload), ultraProfile=profile, ultraRevision=1)
+        if actions is not None:
+            facts["ultraMotion"] = actions
         return facts
 
     class TimedWorker(worker):
@@ -293,12 +360,15 @@ def run_ultra_montage(request, source, verify_only=False, worker=UltraDeno):
         return output
 
     begin = time.monotonic()
+    if actions is not None and profile == "SS12":
+        montage.compose_prompt = effective_prompt
     montage.NativeMontage = TimedWorker
     montage.reference_receipt = reference_facts
     montage.assemble = measured_assembly
     try:
         return montage.run(_runtime_request(request), source, verify_only=verify_only)
     finally:
+        montage.compose_prompt = compose
         montage.NativeMontage = original
         montage.reference_receipt = receipt
         montage.assemble = assemble

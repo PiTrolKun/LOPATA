@@ -382,8 +382,10 @@ internal static class H3MusicRunner
     }
 
     internal static async Task<SongClipResult> CheckResult(string file, SongClipAttempt attempt, SongClipStore store,
-        IReadOnlyList<OutputModelUse> expected, CancellationToken token)
+        IReadOnlyList<OutputModelUse> expected, CancellationToken token, string[]? ultraMotion = null)
     {
+        if ((attempt.UltraMotionRevision != 0) != (ultraMotion is { Length: > 0 }))
+            throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
         using var output = await VideoRuntime.ProbeAsync(file, token);
         using var source = await VideoRuntime.ProbeAsync(store.Resolve(attempt.ProjectId, attempt.Song), token);
         var settings = attempt.Settings;
@@ -392,7 +394,7 @@ internal static class H3MusicRunner
             var size = SongClipDeno.Output(settings);
             settings = settings with { Width = size.Width, Height = size.Height };
         }
-        var seconds = H3MusicResultValidation.Validate(output.RootElement, source.RootElement, settings, attempt.Id, expected);
+        var seconds = H3MusicResultValidation.Validate(output.RootElement, source.RootElement, settings, attempt.Id, expected, ultraMotion: ultraMotion);
         return new(attempt.Id, "attempts/" + attempt.Id + "/clip.mp4", ModelId, seconds, DateTimeOffset.UtcNow) {
             Mode = SongClipModes.Normalize(attempt.Settings.Motion.Mode),
             UltraProfile = settings.Deno?.UltraProfile,

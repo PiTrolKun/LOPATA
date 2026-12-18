@@ -226,6 +226,43 @@ class UltraContract(unittest.TestCase):
         self.assertIs(m.NativeMontage, renderer)
         self.assertIs(m.reference_receipt, original)
 
+    def test_motion_prompt_bound_before_hashing_and_read_only_verification(self):
+        q = request()
+        shots = [dict(index=1, performerVisible=True, prompt="She quickly raises her arms."),
+                 dict(index=2, performerVisible=False, prompt="An empty road.")]
+        q["montagePlan"] = {"shots": shots}
+        q["pins"].update({"lopata-ultra-motion": "1", "lopata-ultra-actions": "hands,standard"})
+        original = "detailed_description:\nOne shot.\n\noverall_soundscape:\nKeep the song."
+        m = ultra.montage
+        before = m.compose_prompt
+
+        def run(payload, source, verify_only):
+            compose = lambda shot: m.compose_prompt(None, q["montagePlan"], shot, [], {}, preserve_legacy_text_rules=False)
+            text = compose(shots[0])
+            self.assertIn("One shot. Keep the fast tempo", text)
+            self.assertTrue(text.endswith("no trailing blur.\n\noverall_soundscape:\nKeep the song."))
+            self.assertEqual(ultra.hand_focus(text, shots[0]), text)
+            self.assertEqual(compose(shots[1]), original)
+            return m.reference_receipt(payload)
+
+        for verify in (True, False):
+            with patch.object(m, "run", run), patch.object(m, "compose_prompt", return_value=original) as compose:
+                facts = ultra.run_ultra_montage(q, "source", verify_only=verify)
+                self.assertEqual(facts["ultraMotion"], ["hands", "standard"])
+                self.assertIs(m.compose_prompt, compose)
+        self.assertIs(m.compose_prompt, before)
+        ru = ultra.hand_focus(original, dict(performerVisible=True, prompt="Она быстро машет рукой."))
+        self.assertIn("Кисти и предплечья", ru)
+
+    def test_reject_cross_profile_or_partial_policy(self):
+        for profile, choice in (("SS12", "hands"), ("SS12", "calm"), ("RV91C", "hands"),
+                                ("RV91C", "motion,calm"), ("RG91", "motion"), ("RV91", "standard")):
+            q = request(profile)
+            q["montagePlan"] = dict(shots=[dict(index=1, performerVisible=False)])
+            q["pins"].update({"lopata-ultra-motion": "1", "lopata-ultra-actions": choice})
+            with self.assertRaises(ValueError):
+                ultra.motion_actions(q)
+
     def test_adapter_layout(self):
         state = {}
         for layer in range(52):
@@ -269,10 +306,29 @@ class TensorChecks(unittest.TestCase):
                 with self.subTest(profile=profile, vertical=vertical):
                     self.exercise_profile(profile, vertical)
 
-    def exercise_profile(self, profile, vertical):
+    def test_motion_subdivides_only_after_lip_lock(self):
+        initial = torch.tensor([1., .98, .93, .90, .85, .79, .70, .52, .33])
+        for lock in (0, 3, 5):
+            grid = ultra.motion_grid(initial, lock)
+            self.assertEqual(len(grid), 13)
+            self.assertTrue(torch.equal(grid[:lock + 1], initial[:lock + 1]))
+            self.assertTrue(torch.isin(initial, grid).all().item())
+            self.assertEqual(grid[-1], initial[-1])
+
+    def test_motion_with_substitute_models(self):
+        for action in ("motion", "uncertain", "articulation", "calm"):
+            self.exercise_profile("RV91C", False, action)
+        self.exercise_profile("RV91C", True, "motion")
+        self.exercise_profile("SS12", False, "hands")
+        self.exercise_profile("SS12", True, "standard")
+
+    def exercise_profile(self, profile, vertical, action=None):
         cfg = request(profile, vertical)
         cfg.update(model="ref", encoder="encoder")
-        scene = dict(index=1, durationSeconds=4.375, startSeconds=0)
+        scene = dict(index=1, durationSeconds=4.375, startSeconds=0, performerVisible=True)
+        if action:
+            cfg["montagePlan"] = dict(shots=[scene])
+            cfg["pins"].update({"lopata-ultra-motion": "1", "lopata-ultra-actions": action})
         worker = ultra.UltraDeno.__new__(ultra.UltraDeno)
         worker.profile, worker.request = profile, cfg
         worker.device = "cpu"
@@ -337,6 +393,8 @@ class TensorChecks(unittest.TestCase):
         worker.sampler_select = SimpleNamespace(get_sampler=lambda name: [
             SimpleNamespace(sampler_function=SimpleNamespace(__name__="sample_" + name))])
         sigmas = torch.tensor([1.] * 8 + [.85750967264, .79, .70638000965, .52390849590, 0.])
+        if action:
+            sigmas[:8] = torch.linspace(1., .875, 8)
         worker.scheduler = SimpleNamespace(get_sigmas=lambda *args: [sigmas])
         worker.sampler = SimpleNamespace(sample=sample)
         worker.upscaler = SimpleNamespace(UpscaleMode=SimpleNamespace(TARGET_DIMENSIONS=0),
@@ -358,7 +416,13 @@ class TensorChecks(unittest.TestCase):
             stack.enter_context(patch.object(ultra.fl, "observe_operations", observe))
             events = stack.enter_context(patch.object(ultra.montage, "emit"))
             output = worker.sample_shot(scene, audio, [1, 2, 3], "test", 54)
-        self.assertEqual(calls[0], ("ref", "sample_res_multistep", sigmas[:9].tolist()))
+        extra = action in ("motion", "uncertain", "articulation")
+        first = ultra.motion_grid(sigmas[:9], 0) if extra else sigmas[:9]
+        self.assertEqual(calls[0], ("ref", "sample_res_multistep", first.tolist()))
+        passes = [event.kwargs for event in events.call_args_list if event.args[0] == "deno-pass"]
+        self.assertEqual([(p["offset"], p["steps"]) for p in passes], [(0, len(first)-1), (len(first)-1, 3)])
+        actions = [e.kwargs["action"] for e in events.call_args_list if e.args[0] == "deno-ultra-motion"]
+        self.assertEqual(actions, [action] if action else [])
         grid = (ultra.shifted_sigmas(sigmas[[8, 10, 11, 12]]) if profile == "SS12"
                 else torch.tensor(ultra.fl.FINAL_GRID))
         expected = ("ref", "sample_res_multistep") if profile == "SS12" else ("fl", "sample_euler")

@@ -149,6 +149,9 @@ internal sealed record SongClipAttempt(string Id, string ProjectId, string Song,
     // Missing in snapshots made before the 8+3 and optional SOL profiles.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int DenoRevision { get; init; }
+    // A project may use the new policy, but an existing attempt must keep its original sampling path.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int UltraMotionRevision { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool MaintenanceComfy { get; init; }
 

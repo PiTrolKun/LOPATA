@@ -7,13 +7,14 @@ namespace AIHub.Services.SongClip;
 /// <summary>The host accepts actual worker routes and artifacts, never just a successful exit code.</summary>
 internal static class H3MontageReceipt
 {
-    internal static async Task ValidateAsync(JsonElement receipt, string request, SongClipAttempt attempt,
+    internal static async Task<string[]?> ValidateAsync(JsonElement receipt, string request, SongClipAttempt attempt,
         SongClipStore store, SongClipMontagePlan plan, CancellationToken token)
     {
         string Text(string key) => receipt.GetProperty(key).GetString() ?? "";
         if (attempt.Settings.Deno?.UltraProfile is { } profile
             && (Text("ultraProfile") != profile || receipt.GetProperty("ultraRevision").GetInt32() != SongClipUltra.Revision))
             throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+        var actions = SongClipUltraMotion.ValidateReceipt(receipt, attempt, plan);
         var adapter = Text("actualAdapterSha256");
         var currentAdapter = H3MontageBinding.AdapterFiles().Single(file => file.Path == "song_clip_montage.py").Sha256.ToLowerInvariant();
         var legacyAdapter = adapter == H3MontageBinding.PriorWorkerSha.ToLowerInvariant()
@@ -70,5 +71,6 @@ internal static class H3MontageReceipt
         if (new FileInfo(output).Length != receipt.GetProperty("outputBytes").GetInt64()
             || await H3MontageBinding.HashAsync(output, token) != Text("outputSha256"))
             throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+        return actions;
     }
 }

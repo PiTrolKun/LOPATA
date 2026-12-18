@@ -77,6 +77,29 @@ public sealed class H3MusicTests
     }
 
     [TestMethod]
+    [DataRow("SS12", "hands", "standard")]
+    [DataRow("RV91C", "motion", "calm")]
+    public void UltraFinalCheckRequiresTheVerifiedSceneCounts(string profile, string apply, string skip)
+    {
+        var deno = SongClipUltra.Create(profile, 3840, 2160);
+        var attempt = Attempt() with { Settings = SongClipProject.DefaultDenoSettings() with
+            { Deno = deno, Width = 3840, Height = 2160 } };
+        var models = H3MusicRunner.Facts(H3MusicComponents.Cards(Path.GetTempPath()));
+        double Check(string history, string[]? actions) => H3MusicResultValidation.Validate(
+            Output(attempt, models, history: history), Source(), attempt.Settings, attempt.Id, models, ultraMotion: actions);
+        var legacy = SongClipUltra.Provenance(deno);
+        foreach (var actions in new[] { new[] { skip, skip }, new[] { apply, skip }, new[] { apply, apply } })
+        {
+            var history = SongClipUltra.Provenance(deno, actions);
+            Assert.AreEqual(6, Check(history, actions));
+            Assert.ThrowsExactly<InvalidDataException>(() => Check(legacy, actions));
+            Assert.ThrowsExactly<InvalidDataException>(() => Check(history, null));
+            Assert.ThrowsExactly<InvalidDataException>(() => Check(history, [apply]));
+        }
+        Assert.AreEqual(6, Check(legacy, null));
+    }
+
+    [TestMethod]
     [DataRow("video-tail")]
     [DataRow("audio-tail")]
     [DataRow("revision")]
@@ -231,10 +254,10 @@ public sealed class H3MusicTests
     private static JsonElement Source() => JsonSerializer.SerializeToElement(new
     { streams = new[] { new { codec_type = "audio", duration = "6.000000" } }, format = new { duration = "6.000000" } });
 
-    private static JsonElement Output(SongClipAttempt attempt, OutputModelUse[] expected, string problem = "")
+    private static JsonElement Output(SongClipAttempt attempt, OutputModelUse[] expected, string problem = "", string history = "not-applicable")
     {
         var models = expected.Select(m => problem == "revision" ? m with { Revision = "unrelated" } : m).ToArray();
-        var facts = new OutputProvenance { Scenario = "song-to-clip/h3_music_context", GenerationSeconds = 42, Models = models };
+        var facts = new OutputProvenance { Scenario = "song-to-clip/h3_music_context", GenerationSeconds = 42, Models = models, ModelHistory = history };
         return JsonSerializer.SerializeToElement(new
         {
             streams = new object[]

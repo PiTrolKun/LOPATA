@@ -7,7 +7,8 @@ namespace AIHub.Services.SongClip;
 internal static class H3MusicResultValidation
 {
     internal static double Validate(JsonElement output, JsonElement source, SongClipSettings settings,
-        string operationId, IReadOnlyList<OutputModelUse> expected, string scenario = "song-to-clip/h3_music_context")
+        string operationId, IReadOnlyList<OutputModelUse> expected, string scenario = "song-to-clip/h3_music_context",
+        string[]? ultraMotion = null)
     {
         var streams = output.GetProperty("streams").EnumerateArray().ToArray();
         var video = streams.SingleOrDefault(s => s.GetProperty("codec_type").GetString() == "video");
@@ -25,7 +26,7 @@ internal static class H3MusicResultValidation
         string? Tag(string name) => tags.EnumerateObject().FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
             .Value is { ValueKind: JsonValueKind.String } tag ? tag.GetString() : null;
         if (facts is null || facts.Program != "LOPATA" || facts.Scenario != scenario
-            || settings.Deno?.UltraProfile is not null && facts.ModelHistory != SongClipUltra.Provenance(settings.Deno)
+            || settings.Deno?.UltraProfile is not null && facts.ModelHistory != SongClipUltra.Provenance(settings.Deno, ultraMotion)
             || facts.GenerationSeconds is not >= 0 || Tag("LOPATA_OPERATION") != operationId
             || expected.Any(e => !facts.Models.Any(m => m.Id == e.Id && m.Revision == e.Revision && m.Role == e.Role)))
             throw new InvalidDataException("Missing H3 music video provenance.");

@@ -38,6 +38,13 @@ public sealed class SongClipUltraTests
             H3MontageRunner.ValidateSettings(attempt);
             var req = H3MontageRunner.Request(attempt, store, files.Root, montage, env);
             Assert.AreEqual(profile, req["ultraProfile"]!.GetValue<string>());
+            Assert.IsNull(req["pins"]![SongClipUltraMotion.RevisionPin]);
+            var fresh = SongClipDeno.ForNewAttempt(attempt);
+            var active = H3MontageRunner.Request(fresh, store, files.Root, montage, env);
+            Assert.AreEqual(profile is "SS12" or "RV91C" ? "1" : null,
+                active["pins"]![SongClipUltraMotion.RevisionPin]?.GetValue<string>());
+            active["pins"]!.AsObject().Remove(SongClipUltraMotion.RevisionPin);
+            Assert.IsTrue(System.Text.Json.Nodes.JsonNode.DeepEquals(req, active));
             Assert.AreEqual(1, req["ultraRevision"]!.GetValue<int>());
             Assert.AreEqual(11, req["steps"]!.GetValue<int>());
             Assert.AreEqual(size.Width < size.Height ? 1152 : 2048, req["width"]!.GetValue<int>());

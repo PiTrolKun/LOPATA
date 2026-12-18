@@ -25,10 +25,11 @@ internal static class H3MontageBinding
         new(SongClipDeno.Worker, 7472, "73C27E88BB701AF986BD9C6C5F56D19DB9F360DA8C75466614A7E8424F513BE3"),
         new(SongClipDeno.TurboWorker, 4664, "7104E38CC27D600429F6F5D978F4D283EB110F9C9C9A396C5C48B9FD000BF61C")];
     internal const string LipSyncAdapterPin = "lopata-deno-lipsync-adapter";
-    // Only the Windows path handling changed between these two ULTRA workers.
-    internal const string PreLongPathUltraSha = "6F20D12BDC99ECEA2CDC3D96A78B661AF0BAF451D3A4262B9D3B70BBC05A6CD9";
-    private const string LongPathUltraSha = "D7E80BE6FD3D550C41F0CCDF059DAD8BF614D45787955CA24AB52E3769500F88";
-    private static readonly PinnedTreeFile PreLongPathUltra = new(SongClipUltra.Worker, 13265, PreLongPathUltraSha);
+    // Both earlier workers used the original ULTRA sampling path. The second added MAX_PATH support.
+    private const string MotionUltraSha = "E96DF480C55E09CE42385F4A890FD1DF7C68F99BE747D35A724D8669718A5C25";
+    private static readonly PinnedTreeFile[] PriorUltraWorkers = [
+        new(SongClipUltra.Worker, 13265, "6F20D12BDC99ECEA2CDC3D96A78B661AF0BAF451D3A4262B9D3B70BBC05A6CD9"),
+        new(SongClipUltra.Worker, 14990, "D7E80BE6FD3D550C41F0CCDF059DAD8BF614D45787955CA24AB52E3769500F88")];
     internal const string PreLipSyncGridSha = "B99B3B9167E00119CF1D92DAEF0475B54BBEE3F8037365EA803637A9581DC5CD";
     private static readonly PinnedTreeFile PreLipSyncGridAdapter = new(SongClipDeno.LipSyncWorker, 6355, PreLipSyncGridSha);
     internal static readonly PinnedTreeFile PriorMedia = new("song_clip_montage_media.py", 3741,
@@ -105,8 +106,8 @@ internal static class H3MontageBinding
         return [.. adapters, .. QualityAdapters(attempt.Settings.Deno.Quality), .. UltraAdapters(attempt)];
     }
 
-    /// <returns>True only for a verified ULTRA binding that must keep its pre-fix request pin.</returns>
-    internal static async Task<bool> EnsureAsync(SongClipAttempt attempt, SongClipStore store, string job,
+    /// <returns>The exact ULTRA pin to preserve for a verified historical job, otherwise null.</returns>
+    internal static async Task<string?> EnsureAsync(SongClipAttempt attempt, SongClipStore store, string job,
         IReadOnlyList<ManagedModelArtifactCard> cards, CancellationToken token)
     {
         var song = await HashAsync(store.Resolve(attempt.ProjectId, attempt.Song), token);
@@ -124,14 +125,17 @@ internal static class H3MontageBinding
         var path = Path.Combine(job, "montage-input-binding.json");
         if (File.Exists(path)) {
             var recorded = JsonSerializer.Deserialize<Binding>(await File.ReadAllTextAsync(path, token));
-            if (recorded == expected) return false;
+            if (recorded == expected) return null;
             if (attempt.Settings.Deno?.UltraProfile is not null)
             {
-                // ULTRA never used older montage or lip-sync revisions. Match the entire old
-                // binding with exactly one substitution, including the original file length.
-                if (attempt.Settings.Deno.UltraRevision == 1
-                    && adapters.Any(file => file.Path == SongClipUltra.Worker && file.Sha256 == LongPathUltraSha)
-                    && recorded == Identity(WithAdapters(adapters, [PreLongPathUltra]))) return true;
+                // Compare the entire original binding with only the ULTRA worker replaced.
+                // Never let an earlier worker pin authorize a new sampling policy.
+                if (attempt.UltraMotionRevision == 0 && attempt.Settings.Deno.UltraRevision == 1
+                    && adapters.Any(file => file.Path == SongClipUltra.Worker && file.Sha256 == MotionUltraSha))
+                {
+                    foreach (var prior in PriorUltraWorkers)
+                        if (recorded == Identity(WithAdapters(adapters, [prior]))) return prior.Sha256;
+                }
                 throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
             }
             PinnedTreeFile[][] compatible = deno
@@ -144,12 +148,12 @@ internal static class H3MontageBinding
                     && recorded == Identity(WithAdapters(scripts, [PreLipSyncGridAdapter])));
             if (!Matches(adapters) && !compatible.Any(previous => Matches(WithAdapters(adapters, previous))))
                 throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
-            return false;
+            return null;
         }
         if (new[] { "montage-analysis.json", "request.json", "motion-state.json", "montage-state.json", "worker-result.json", "clip.mp4" }
             .Any(name => File.Exists(Path.Combine(job, name)))) throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
         token.ThrowIfCancellationRequested(); SongClipStore.Atomic(path, expected);
-        return false;
+        return null;
     }
     internal static PinnedTreeFile[] WithAdapters(PinnedTreeFile[] current, PinnedTreeFile[] prior) =>
         current.Select(file => prior.FirstOrDefault(item => item.Path == file.Path) ?? file).ToArray();
