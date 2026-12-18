@@ -28,11 +28,13 @@ public sealed class AgentModelPlanTests
     [TestMethod]
     public void MusicAndSpeechOnlyPublishModelsAvailableInTheNativePicker()
     {
-        var music = MusicModelSelectionCatalog.All.SelectMany(model => model.Variants)
+        var music = MusicModelSelectionCatalog.Cards.SelectMany(model => model.Variants)
             .Where(v => v.Connected).Select(v => MusicModelVariants.Normalize(v.Id))
+            .Append(MusicHybridCatalog.Variation)
             .Concat(MusicFtwCatalog.Variations.Where(id => MusicModelSelectionCatalog.CanOpen(MusicFtwCatalog.SelectionId, id)))
             .Distinct().Order().ToArray();
         CollectionAssert.Contains(music, MusicFlashCatalog.Variation);
+        CollectionAssert.DoesNotContain(music, MusicAceCatalog.Variation);
         CollectionAssert.AreEqual(music, AgentModelPlan.Operations[ScenarioNavigationCatalog.Music].Order().ToArray());
         var voices = VideoNarratorCatalog.Models.Where(v => v.Blocked is null).Select(v => "speech/" + v.Id).Order().ToArray();
         foreach (var scenario in new[] { ScenarioNavigationCatalog.SpeechAssets, ScenarioNavigationCatalog.OfficeEditor, ScenarioNavigationCatalog.VideoEditor })

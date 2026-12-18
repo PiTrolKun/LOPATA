@@ -18,7 +18,11 @@ public sealed class ExternalAgentMusicDurationTests
             item => item.GetProperty("then").GetProperty("properties").GetProperty("durationSeconds").GetProperty("maximum").GetInt32());
         Assert.AreEqual(MusicDurationPolicy.MaximumManualSeconds(MusicStudioRuntime.Variation, AgentProjects.MusicStudioRevisionForAgent()),
             variants[MusicStudioRuntime.Variation]);
-        Assert.AreEqual(600, variants[MusicAceCatalog.Variation]);
+        Assert.IsFalse(variants.ContainsKey(MusicAceCatalog.Variation));
+        var options = schema.GetProperty("properties").GetProperty("variation").GetProperty("enum").EnumerateArray().ToArray();
+        Assert.IsFalse(options.Any(item => item.ValueEquals(MusicAceCatalog.Variation)));
+        Assert.IsTrue(options.Any(item => item.ValueEquals(MusicHybridCatalog.Variation)));
+        Assert.IsTrue(options.Any(item => item.ValueEquals(MusicFlashCatalog.Variation)));
         Assert.AreEqual(600, variants[MusicFlashCatalog.Variation]);
         var flash = schema.GetProperty("properties").GetProperty("flash").GetProperty("properties");
         Assert.AreEqual(300, flash.GetProperty("bpm").GetProperty("maximum").GetInt32());

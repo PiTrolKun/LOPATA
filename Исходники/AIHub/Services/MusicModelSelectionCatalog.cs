@@ -17,8 +17,11 @@ public static class MusicModelSelectionCatalog
     });
 
     // Keep legacy ACE available for existing projects. The hybrid has a compact row, not a removable package.
+    internal static IReadOnlyList<MusicModelCandidate> ForNewProjects { get; } =
+        Array.AsReadOnly(All.Where(model => model.Id != "ace-step").ToArray());
+
     public static IReadOnlyList<MusicModelCandidate> Cards { get; } =
-        Array.AsReadOnly(All.Where(model => model.Id != "ace-step" && !MusicHybridCatalog.IsHybrid(model.Id))
+        Array.AsReadOnly(ForNewProjects.Where(model => !MusicHybridCatalog.IsHybrid(model.Id))
             .OrderByDescending(model => MusicFlashCatalog.IsFlash(model.Id)).ToArray());
 
     public static bool CanOpen(string modelId, string variantId) => modelId == MusicFtwCatalog.SelectionId
