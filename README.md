@@ -755,6 +755,7 @@ Experiments, bug reports, careful improvements and attempts to continue the proj
 
 ## История публикаций
 
+- 20.12.2026. [0.10.125-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.125-beta) — исправлена установка сценариста Qwen4 WaveCut. Для весов и таблицы PLE доступны резервные адреса. Исправный прежний комплект продолжает работать.
 - 19.12.2026. [0.10.124-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.124-beta) — «Мастерская звука» с 38 инструментами, раздельной громкостью и рисованием затухания. Повтор в два слоя автоматически создаёт проект.
 - 19.12.2026. [0.10.119-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.119-beta) — ACE Music V1 Flash, гибрид с YuE2 FTW и переход прежних проектов ACE на Flash. [Проверки выпуска](Документы_проекта/Релизы/0.10.119-beta.md#проверки-выпуска).
 - 18.12.2026. [0.10.105-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.105-beta) — быстрые жесты в «Скорости» и «Балансе», исправление сохранения готового клипа. [Проверки выпуска](Документы_проекта/Релизы/0.10.105-beta.md#проверки-выпуска).
