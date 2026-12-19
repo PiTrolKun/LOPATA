@@ -16,6 +16,7 @@ public sealed class MusicOutputPublisher(IMusicAudioEncoder encoder)
                     throw new InvalidDataException("Music variant is not completed.");
                 var variant = current.Variants[index];
                 Match(variant.ResultPath, variant.ResultHash ?? (current.Output is null ? variant.AudioHash : null));
+                if (variant.WorkshopMixHash is { } mixHash) Match(MusicStemPublisher.MixPath(variant), mixHash);
                 if (variant.AdditionalPath is { } additional) Match(additional, variant.AdditionalHash);
                 if (variant.Stems is { } stems) {
                     Match(MusicStemBundle.MusicPath(variant), stems.MusicHash);

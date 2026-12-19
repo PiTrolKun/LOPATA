@@ -88,7 +88,7 @@ public sealed class AboutWindow : Window
                  {
                      "Start", "Navigation", "Images", "Generation", "Vector", "Video",
                      "Music", "GameSounds", "OneC", "Literary", "Import", "Sending",
-                     "Sources", "Memory", "Prompts", "Office", "SpeechAssets", "FileTools",
+                     "Sources", "Memory", "Prompts", "Office", "SpeechAssets", "SoundWorkshop", "FileTools",
                      "ImageUtility", "Capture", "Shell", "Voice", "Experiments", "Finance",
                      "Background", "Updates"
                  })

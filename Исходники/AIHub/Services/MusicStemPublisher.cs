@@ -6,7 +6,7 @@ using AIHub.Models;
 
 namespace AIHub.Services;
 
-/// <summary>Recoverable two-role publication. No original full mix is published as a third result.</summary>
+/// <summary>Recoverable two-role publication. Only an explicit workshop repeat also keeps its full mix.</summary>
 public sealed class MusicStemPublisher(IMusicStemsWorker worker, IMusicAudioEncoder encoder, Action<string>? log = null)
 {
     internal const string TimingHeading = "Тайминги / Timings — seconds from song start";
@@ -25,6 +25,10 @@ public sealed class MusicStemPublisher(IMusicStemsWorker worker, IMusicAudioEnco
             await MusicOutputPublisher.MatchHashAsync(r.VoicePcm, r.VoiceHash, token);
             await MusicOutputPublisher.MatchHashAsync(r.MusicPcm, r.MusicHash, token);
             var output = job.Output!;
+            if (job.WorkshopOrigin is not null) {
+                await MusicOutputPublisher.MatchHashAsync(variant.AudioFile!, variant.AudioHash!, token);
+                await Publish(MixPath(variant), variant.AudioFile!, output.Format, output.Bitrate, false, false, mix: true);
+            }
             await Publish(variant.ResultPath, r.VoicePcm, output.Format, output.Bitrate, false, false);
             await Publish(MusicStemBundle.MusicPath(variant), r.MusicPcm, output.Format, output.Bitrate, true, false);
             if (output.AdditionalFormat is { } extra) {
@@ -39,9 +43,9 @@ public sealed class MusicStemPublisher(IMusicStemsWorker worker, IMusicAudioEnco
             throw new MusicStemsException(error);
         }
 
-        async Task Publish(string destination, string source, MusicAudioFormat format, int bitrate, bool music, bool additional)
+        async Task Publish(string destination, string source, MusicAudioFormat format, int bitrate, bool music, bool additional, bool mix = false)
         {
-            var known = music ? additional ? variant.Stems!.AdditionalMusicHash : variant.Stems!.MusicHash : additional ? variant.AdditionalHash : variant.ResultHash;
+            var known = mix ? variant.WorkshopMixHash : music ? additional ? variant.Stems!.AdditionalMusicHash : variant.Stems!.MusicHash : additional ? variant.AdditionalHash : variant.ResultHash;
             if (File.Exists(destination)) {
                 if (known is null) throw new IOException("An unrelated file occupies the song bundle.");
                 await MusicOutputPublisher.MatchHashAsync(destination, known, token);
@@ -50,9 +54,10 @@ public sealed class MusicStemPublisher(IMusicStemsWorker worker, IMusicAudioEnco
             }
             var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".partial";
             try {
-                await encoder.EncodeAsync(source, temporary, format, bitrate, Metadata(job, variant, index, music ? "music" : "voice"), job.Cover, token);
+                await encoder.EncodeAsync(source, temporary, format, bitrate, Metadata(job, variant, index, mix ? "mix" : music ? "music" : "voice"), job.Cover, token);
                 var hash = await MusicOutputPublisher.HashAsync(temporary, token);
-                variant = music ? variant with { Stems = additional ? variant.Stems! with { AdditionalMusicHash = hash } : variant.Stems! with { MusicHash = hash } }
+                variant = mix ? variant with { WorkshopMixHash = hash }
+                    : music ? variant with { Stems = additional ? variant.Stems! with { AdditionalMusicHash = hash } : variant.Stems! with { MusicHash = hash } }
                     : additional ? variant with { AdditionalHash = hash } : variant with { ResultHash = hash };
                 save(variant); token.ThrowIfCancellationRequested(); File.Move(temporary, destination, false);
                 CollectionExportJournal.Record(destination, "music/separate");
@@ -71,6 +76,8 @@ public sealed class MusicStemPublisher(IMusicStemsWorker worker, IMusicAudioEnco
             ["LOPATA_SEPARATOR_PROVIDER"] = v.Stems?.Receipt?.Provider ?? "unknown",
             ["LOPATA_SEPARATOR_SHARED_GAIN"] = (v.Stems?.Receipt?.Gain ?? 1).ToString("R", CultureInfo.InvariantCulture)
         };
+        if (job.WorkshopOrigin is { } origin)
+            tags["LOPATA_REPEAT_SOURCE"] = origin.JobId + ":" + origin.Variant;
         tags["LOPATA_OUTPUT_SETTINGS"] = JsonSerializer.Serialize(job.Output);
         tags["LOPATA_DURATION_ACTUAL_SECONDS"] = (v.DurationSeconds ?? 0).ToString("R", CultureInfo.InvariantCulture);
         return tags;
@@ -141,9 +148,13 @@ public sealed class MusicStemPublisher(IMusicStemsWorker worker, IMusicAudioEnco
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
+    internal static string MixPath(MusicGenerationVariant v) =>
+        Path.Combine(Path.GetDirectoryName(v.ResultPath)!, "mix" + Path.GetExtension(v.ResultPath));
     public static IEnumerable<string> Files(MusicGenerationVariant v) => new[] { v.ResultPath, MusicStemBundle.MusicPath(v),
+        v.WorkshopMixHash is null ? null : MixPath(v),
         v.AdditionalPath, v.AdditionalPath is null ? null : MusicStemBundle.MusicPath(v, true) }.OfType<string>();
     public static async Task VerifyAudioAsync(MusicGenerationVariant v, CancellationToken token) {
+        if (v.WorkshopMixHash is { } mixHash) await MusicOutputPublisher.MatchHashAsync(MixPath(v), mixHash, token);
         await MusicOutputPublisher.MatchHashAsync(MusicStemBundle.MusicPath(v), v.Stems!.MusicHash!, token);
         if (v.AdditionalPath is not null) await MusicOutputPublisher.MatchHashAsync(MusicStemBundle.MusicPath(v, true), v.Stems.AdditionalMusicHash!, token);
     }

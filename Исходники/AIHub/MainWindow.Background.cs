@@ -100,6 +100,7 @@ public partial class MainWindow
             Task.FromException(new BackgroundOperationFailedException("Reader.Translation.Expired")));
         RegisterBookSmartBackgroundOperation();
         RegisterLyricLibraryBackgroundOperation();
+        SoundWorkshopAudio.RegisterBackground(_backgroundOperations);
         _backgroundOperations.Register(MusicGenerationRunner.BackgroundKind, (state, token) =>
         { ConfigureMusic(); return MusicPage.ResumeGenerationAsync(state, token); });
         _backgroundOperations.Register(MusicLoraTrainingWork.Kind, MusicLoraTrainingWork.RestoreAsync);
@@ -402,6 +403,24 @@ public partial class MainWindow
         if (notice is null) return;
         try
         {
+            if (notice.Kind == SoundWorkshopAudio.SeparationKind && notice.Project is { } workshopId)
+            {
+                RestoreFromTray();
+                if (SoundWorkshopStore.Get(workshopId)?.Source is not { } source ||
+                    !System.IO.File.Exists(source.VoicePath) || !System.IO.File.Exists(source.MusicPath))
+                    throw new System.IO.InvalidDataException(L("SoundWorkshop.Audio.Invalid"));
+                if (_soundWorkshop is { } editor && WorkStartPage.Visibility == System.Windows.Visibility.Visible)
+                {
+                    if (editor.TryShowResult(source)) _backgroundOperations!.Acknowledge(notice.Id);
+                    return;
+                }
+                ShowWorkStartPage();
+                if (WorkStartPage.Visibility != System.Windows.Visibility.Visible) return;
+                PrepareScenarioNavigation(ScenarioNavigationCatalog.SoundWorkshop);
+                OpenSoundWorkshop(source);
+                _backgroundOperations!.Acknowledge(notice.Id);
+                return;
+            }
             if (notice.Kind == Services.NeuroConstructor.NeuroService.PackageKindId)
             {
                 var operation=_backgroundOperations!.LoadResult(notice.Id) ?? _backgroundOperations.State!;

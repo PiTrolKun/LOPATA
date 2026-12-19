@@ -55,6 +55,7 @@ public static class ScenarioNavigationCatalog
     public const string ThrowingGamesLayoutHistory = "throwing_games_layout_history";
     public const string VibeCoding = "creation_vibe_coding";
     public const string SpeechAssets = "speech_assets";
+    public const string SoundWorkshop = "sound_workshop";
     public const string Literary = "literary";
     public const string Images = "image_analysis";
     public const string ImageLayers = "image_layers";
@@ -104,6 +105,8 @@ public static class ScenarioNavigationCatalog
         Node(Utilities, ScenarioNavigationKind.Direction, null, "Navigation.Utilities", "Navigation.UtilitiesHint", "tools", tags: ["audio_convert", "audio_shell", "background_pause", "component_audit", "local_storage", "pc_inspector", "header_resources", "voice_notifications"]),
         Node("utilities_audio", ScenarioNavigationKind.Group, Utilities, "SpeechAssets.Group", "", "tools"),
         Node(SpeechAssets, ScenarioNavigationKind.Scenario, "utilities_audio", "SpeechAssets.Title", "SpeechAssets.Description", "tools", tags: ["speech_assets"]),
+        Node(SoundWorkshop, ScenarioNavigationKind.Scenario, "utilities_audio", "SoundWorkshop.Title", "SoundWorkshop.Description", "tools",
+            tags: [SoundWorkshop, "workshop_notes", "workshop_character", "workshop_rhythm", "workshop_repair", "workshop_mix"], related: [Music]),
         Node(MusicLoraTraining, ScenarioNavigationKind.Scenario, "utilities_audio", "Music.Training.Title", "Music.Training.Description", "tools",
             tags: [MusicLoraTraining], related: [Music]),
         Node("utilities_text", ScenarioNavigationKind.Group, Utilities, "BookConverter.Group", "", "tools"),
@@ -284,6 +287,12 @@ public static class ScenarioNavigationCatalog
         new ScenarioNavigationTag("game_sound_projects", "GameSounds.Projects", "GameSounds.ProjectsDescription", GameSounds),
         new ScenarioNavigationTag("game_sound_export", "GameSounds.SaveAudio", "GameSounds.ExportDescription", GameSounds),
         new ScenarioNavigationTag("speech_assets", "SpeechAssets.Title", "SpeechAssets.Description", SpeechAssets),
+        new ScenarioNavigationTag(SoundWorkshop, "SoundWorkshop.Title", "SoundWorkshop.Description", SoundWorkshop),
+        new ScenarioNavigationTag("workshop_notes", "SoundWorkshop.NotesTag", "SoundWorkshop.DetectHelp", SoundWorkshop),
+        new ScenarioNavigationTag("workshop_character", "SoundWorkshop.ColorTag", "SoundWorkshop.ColorHelp", SoundWorkshop),
+        new ScenarioNavigationTag("workshop_rhythm", "SoundWorkshop.RhythmTag", "SoundWorkshop.RhythmHelp", SoundWorkshop),
+        new ScenarioNavigationTag("workshop_repair", "SoundWorkshop.RepairTag", "SoundWorkshop.RepairHelp", SoundWorkshop),
+        new ScenarioNavigationTag("workshop_mix", "SoundWorkshop.MixTag", "SoundWorkshop.MixHelp", SoundWorkshop),
         new ScenarioNavigationTag("living_arcade", "Arcade.Title", "Arcade.Description", LivingArcade),
         new ScenarioNavigationTag("external_agents", "ExternalAgents.Title", "ExternalAgents.Description", ExternalAgents),
         new ScenarioNavigationTag("external_agent_activity", "ExternalAgents.Activity.Title", "ExternalAgents.Activity.Help", ExternalAgents),

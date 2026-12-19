@@ -43,6 +43,9 @@ public sealed partial class MusicGenerationSession : IDisposable
         _worker.Log += NativeLog;
         if (_worker is MusicYueWorker native) native.HardwareChanged += HardwareChanged;
         _view.Player.ConfigureTake(RepeatState, track => { _ = RepeatAsync(track); });
+        _view.Tracks.OpenWorkshop += OpenWorkshop;
+        _view.Tracks.RepeatLayers += RepeatLayers;
+        _view.Loaded += WorkspaceLoaded;
     }
     public void Configure(string modelsRoot, Func<string, string> localize)
     {
@@ -465,6 +468,10 @@ public sealed partial class MusicGenerationSession : IDisposable
                     await MusicFtwDecoders.PrepareAsync(job.ModelsRoot, ftw.Decoder, NativeLog, attempt);
                 }
                 await runner.RunAsync(id, attempt);
+                if (job.WorkshopOrigin is not null) {
+                    var result = _jobs.Load(id).Variants.Single();
+                    return MusicStemPublisher.Files(result).ToArray();
+                }
                 return _jobs.Load(id).Variants.Where(MusicGenerationJobs.ResultVisible)
                     .SelectMany(v => v.AdditionalPath is { } extra ? new[] { v.ResultPath, extra } : [v.ResultPath]).ToArray();
             }, _cancel.Token, restored);
@@ -473,6 +480,7 @@ public sealed partial class MusicGenerationSession : IDisposable
             _view.Status.Telemetry.Report(_telemetry, completed ? MusicGenerationStage.Completed : MusicGenerationStage.Paused);
             if (!completed) StopPreview();
             if (completed) {
+                if (job.WorkshopOrigin is not null) await RegisterWorkshopAsync(id);
                 GenerationCompleted?.Invoke(id);
                 if (_jobs.Load(id).Variants.Any(v => v.AudioTask?.Alignment?.Approximate == true))
                     _view.Dispatcher.Invoke(() => System.Windows.MessageBox.Show(System.Windows.Window.GetWindow(_view), _l("Music.Transform.ApproximateFit"), _l("Music.Transform.Title"),
@@ -506,7 +514,16 @@ public sealed partial class MusicGenerationSession : IDisposable
         if (!MusicFlashPreviewButton.SupportsPreview(_view.Generation.ExpertSettings)) { StopPreview(); return; }
         if (_preview is not null) _preview.Enabled = _view.Generation.ExpertSettings.Integer("preview") == 1;
     }
-    private void WorkspaceUnloaded(object sender, System.Windows.RoutedEventArgs e) => StopPreview();
+    private void WorkspaceLoaded(object sender, System.Windows.RoutedEventArgs e)
+    {
+        MusicWorkshopBridge.CopyAdded -= WorkshopCopyAdded;
+        MusicWorkshopBridge.CopyAdded += WorkshopCopyAdded;
+    }
+    private void WorkspaceUnloaded(object sender, System.Windows.RoutedEventArgs e)
+    {
+        MusicWorkshopBridge.CopyAdded -= WorkshopCopyAdded;
+        StopPreview();
+    }
     private void StopPreview()
     {
         if (_preview is null) return;
@@ -686,6 +703,10 @@ public sealed partial class MusicGenerationSession : IDisposable
     {
         if (_disposed) return; _disposed = true; _cancel?.Cancel();
         _view.Generation.PrepareSeparation = null;
+        _view.Tracks.OpenWorkshop -= OpenWorkshop;
+        _view.Tracks.RepeatLayers -= RepeatLayers;
+        _view.Loaded -= WorkspaceLoaded;
+        MusicWorkshopBridge.CopyAdded -= WorkshopCopyAdded;
         _view.Editor.ValidityChanged -= ValidityChanged; _view.Wishes.Changed -= WishesChanged;
         _view.Player.KaraokeModeChanged -= RefreshButtons;
         _view.Generation.OptionsChanged -= PreviewOptionsChanged;

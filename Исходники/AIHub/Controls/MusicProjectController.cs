@@ -145,7 +145,11 @@ public sealed class MusicProjectController
         foreach (var step in Current.Steps) {
             try {
                 var job = _jobs.Load(step.JobId);
-                foreach (var track in _jobs.Tracks(step.JobId)) _view.Tracks.AddTrack(track);
+                foreach (var track in _jobs.Tracks(step.JobId)) {
+                    _view.Tracks.AddTrack(track);
+                    foreach (var copy in MusicWorkshopBridge.Copies(_jobs, step.JobId, track.Variant))
+                        _view.Tracks.AddCopy(track, copy);
+                }
                 var active = ApplicationBackgroundOperations.Current is { HasPending: true, State.Kind: MusicGenerationRunner.BackgroundKind } controller
                     && controller.State!.Input.TryGetProperty("JobId", out var savedId) && savedId.GetString() == step.JobId;
                 if (job.Variants.All(MusicGenerationJobs.ResultVisible) && step.Outcome != MusicProjectOutcome.Completed)
@@ -176,7 +180,7 @@ public sealed class MusicProjectController
         var source = _jobs.Load(sourceJobId);
         var project = source.ProjectId is { } id && id != Current.Id ? _store.Load(id) : Named();
         if (!project.Steps.Any(step => step.JobId == job.Id))
-            project = _store.AddRequest(project, job.Id, MusicProjectSnapshot.FromJob(job));
+            project = _store.AddRequest(project, job.Id, MusicProjectSnapshot.FromJob(job), preserveWorkspace: job.WorkshopOrigin is not null);
         var linked = job with { ProjectId = project.Id, ProjectName = Name(project), ProjectStep = project.Steps.Single(step => step.JobId == job.Id).Number };
         _jobs.Save(linked);
         if (Current.Id == project.Id)
@@ -240,7 +244,9 @@ public sealed class MusicProjectController
         if (job.ProjectId is { } id) {
             Current = _store.Load(id); _cursor = Array.FindIndex(Current.Steps, s => s.JobId == job.Id);
             if (_cursor < 0) throw new InvalidDataException("Music project request link is missing.");
-            _view.Player.Clear(); _view.Tracks.ClearTracks(); Apply(Current.Steps[_cursor].Snapshot, true, true, lyricsJobId: job.Id);
+            _view.Player.Clear(); _view.Tracks.ClearTracks();
+            if (job.WorkshopOrigin is not null) Apply(Current.Saved, true, true, lyricsJobId: job.WorkshopOrigin.JobId);
+            else Apply(Current.Steps[_cursor].Snapshot, true, true, lyricsJobId: job.Id);
             LoadTracks();
         }
         else Apply(MusicProjectSnapshot.FromJob(job), true, true, lyricsJobId: job.Id);

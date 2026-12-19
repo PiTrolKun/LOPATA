@@ -58,6 +58,11 @@ internal static partial class AgentProjects
         new(ScenarioNavigationCatalog.Shorts, ["Shorts.Projects.Manage"], "Prepare a description for a vertical video. Duration in seconds is 1–179. Optional characters copy the main image and selected additional images from the local character library.", typeof(ShortDraft)),
         new(ScenarioNavigationCatalog.VisualScenario, ["Visual.Projects"], "Provide the final image prompt for review before drawing. Optional characters add the selected reference images and descriptions.", typeof(VisualDraft)),
         new(ScenarioNavigationCatalog.GameSounds, ["GameSounds.Projects"], "Describe a sound effect and whether it loops.", typeof(SoundDraft)),
+        new(ScenarioNavigationCatalog.SoundWorkshop, ["SoundWorkshop.Voices"],
+            "Create a new named effect preset in My Voices. Use a unique title and list effects in playback order, once per id. " +
+            "Values are percentages except pitch (semitones) and gain (dB). Use up to three decimals for value, speed and bpm. Speed applies to tune and vibrato. Key applies to tune and harmony. " +
+            "The user opens a recording and applies the preset in Sound Workshop. This command accepts no files and performs no generation, processing or export.",
+            typeof(WorkshopPresetDraft)),
         new(ScenarioNavigationCatalog.ThrowingGames, ["ThrowingGames.Start.ContinueProject"],
             "Prepare a throwing-game project with optional projectile, top-view thrower, round target and assembled parts. Target diameter uses shovel lengths, center softness is a percentage, and points are per hit. Supply up to 64 parts with 1–64 primitives each. Part mass is in kilograms. Primitive dimensions and offsets within the part are in metres and rotation is in degrees. Part and primitive softness use percentages. A null primitive softness inherits the part's softness. Place and decorate the target in LOPATA. Set the optional music volume to 0–100 percent and choose a music era. Add or generate tracks in LOPATA. Sound effects use defaults unless a procedural recipe is supplied. Optional effects flyby, aimLock and domino can be disabled. Import sound files in LOPATA.", typeof(ThrowingGameDraft), ".LOPATAGUN"),
         new(ScenarioNavigationCatalog.SpeechAssets, ["SpeechAssets.Projects"], "Provide one utterance per line. Takes are generated on user request.", typeof(SpeechDraft)),
@@ -111,6 +116,8 @@ internal static partial class AgentProjects
         var schema = Json.GetJsonSchemaAsNode(type.Input, new() { TreatNullObliviousAsNonNullable = true });
         if (type.Id == ScenarioNavigationCatalog.Music)
             DescribeMusicDuration(schema, musicStudioRevision ?? MusicStudioRevisionForAgent());
+        else if (type.Id == ScenarioNavigationCatalog.SoundWorkshop)
+            DescribeWorkshopPreset(schema);
         else
             DescribeVideoOptions(type.Id, schema);
         return schema;

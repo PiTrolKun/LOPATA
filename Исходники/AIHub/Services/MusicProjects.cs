@@ -88,14 +88,14 @@ public sealed class MusicProjects(string directory)
         using var gate = Lock(); var current = project.Persistent ? Load(project.Id) : project;
         var saved = current with { Name = name }; if (saved.Persistent) Save(saved); return saved;
     }
-    public MusicProject AddRequest(MusicProject project, string jobId, MusicProjectSnapshot snapshot)
+    public MusicProject AddRequest(MusicProject project, string jobId, MusicProjectSnapshot snapshot, bool preserveWorkspace = false)
     {
         snapshot.Validate(); if (!Guid.TryParseExact(jobId, "N", out _)) throw new InvalidDataException("Invalid music job identifier.");
         using var gate = Lock(); var current = project.Persistent ? Load(project.Id) : project;
         // Recovery/retry of an existing job must not append a second history step.
         if (current.Steps.Any(s => s.JobId == jobId)) return current;
         var step = new MusicProjectStep(current.Steps.Length + 1, jobId, DateTimeOffset.Now, snapshot.Snapshot());
-        var saved = current with { Persistent = true, Saved = snapshot.Snapshot(), Steps = [.. current.Steps, step] };
+        var saved = current with { Persistent = true, Saved = preserveWorkspace ? current.Saved : snapshot.Snapshot(), Steps = [.. current.Steps, step] };
         Save(saved); return saved;
     }
     public MusicProject SetOutcome(string id, string jobId, MusicProjectOutcome outcome, string message = "")

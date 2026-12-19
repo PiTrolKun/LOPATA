@@ -16,6 +16,8 @@ public sealed record MusicGenerationVariant(int LanguageSeed, int SoundSeed, str
     public string? AudioFile { get; init; }
     public string? AudioHash { get; init; }
     public string? ResultHash { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WorkshopMixHash { get; init; }
     public string? AdditionalPath { get; init; }
     public string? AdditionalHash { get; init; }
     public double? DurationSeconds { get; init; }
@@ -37,6 +39,7 @@ public sealed record MusicGenerationVariant(int LanguageSeed, int SoundSeed, str
     // Null preserves legacy jobs. Pending audio exists durably but is not yet exposed in the scenario.
     public MusicKaraokeReadiness? KaraokeReadiness { get; init; }
 }
+public sealed record MusicWorkshopOrigin(string JobId, int Variant);
 public sealed record MusicGenerationJob(string Id, string ModelsRoot, string OutputFolder, string Title,
     string Style, string Lyrics, int DurationSeconds, DateTime CreatedAt, MusicGenerationVariant[] Variants)
 {
@@ -63,6 +66,8 @@ public sealed record MusicGenerationJob(string Id, string ModelsRoot, string Out
     // Missing in saved jobs predating model-specific duration. They keep their original worker contract.
     public bool UseNativeDurationPolicy { get; init; }
     public bool SeparateTracks { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MusicWorkshopOrigin? WorkshopOrigin { get; init; }
     public MusicAudioTask? AudioTask { get; init; }
     public MusicMelody? Melody { get; init; }
     public MusicScoreWorkspace? Scores { get; init; }
@@ -234,6 +239,9 @@ public sealed class MusicGenerationJobs(string? directory)
     }
     private void Validate(MusicGenerationJob job)
     {
+        if (job.WorkshopOrigin is { } origin && (!job.SeparateTracks || job.Variants.Length != 1 ||
+            !Guid.TryParseExact(origin.JobId, "N", out _) || origin.JobId == job.Id || origin.Variant is < 0 or > 7))
+            throw new InvalidDataException("Music.Workshop.MissingHistory");
         if (job.EngineSetId is not null) EngineSetSelection.ValidateId(job.EngineSetId);
         if (job.Expert is null) throw new InvalidDataException("Missing music settings snapshot.");
         job.Expert.Validate(); MusicLora.MusicLoraCatalog.Validate(job.Loras, job.Variation);
@@ -307,6 +315,10 @@ public sealed class MusicGenerationJobs(string? directory)
             throw new InvalidDataException("Unsupported music job.");
         foreach (var v in job.Variants)
         {
+            if (v.WorkshopMixHash is { } mixHash
+                ? job.WorkshopOrigin is null || mixHash.Length != 64 || !mixHash.All(Uri.IsHexDigit)
+                : job.WorkshopOrigin is not null && v.Completed)
+                throw new InvalidDataException("Music.Workshop.MissingMix");
             if (v.FlashAssets is { } assets) {
                 if (!flash || v.AudioHash is null) throw new InvalidDataException("Unexpected Flash artifacts.");
                 assets.Validate();

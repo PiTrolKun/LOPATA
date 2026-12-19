@@ -8,6 +8,99 @@ namespace AIHub.Tests;
 public sealed class MusicStemsTests
 {
     [TestMethod]
+    public async Task WorkshopRepeatPublishesMixAndPairAndRetriesOnlyRegistration()
+    {
+        using var files = new MusicProjectTests.Files();
+        var jobs = new MusicGenerationJobs(Path.Combine(files.Root, "jobs"));
+        var output = Path.Combine(files.Root, "out");
+        var pending = Path.Combine(files.Root, "pending");
+        var store = Path.Combine(files.Root, "workshop");
+        var song = jobs.Create(files.Root, output, "Original", 2, 1, "rock", "Words",
+            outputSettings: new() { Format = MusicAudioFormat.Wav }, artist: "Singer");
+        var synth = new Synth(); var stems = new Stems(); var encoder = new Encoder();
+        var runner = new MusicGenerationRunner(jobs, synth, encoder, stemsWorker: stems);
+        await runner.RunAsync(song.Id, default);
+        var original = MusicWorkshopRepeat.ReadSource(jobs, song.Id, 1);
+        await MusicWorkshopRepeat.VerifyInputsAsync(jobs, original, 1, default);
+        var repeat = await MusicWorkshopRepeat.CreateAsync(jobs, original, 1, output, default);
+        Assert.AreEqual(new MusicWorkshopOrigin(song.Id, 1), repeat.WorkshopOrigin);
+        Assert.AreEqual(original.Variants[1].LanguageSeed, repeat.Variants.Single().LanguageSeed);
+        Assert.AreEqual(original.Variants[1].SoundSeed, repeat.Variants.Single().SoundSeed);
+        Assert.IsTrue(repeat.SeparateTracks);
+        Assert.IsFalse(jobs.Load(song.Id).SeparateTracks);
+        await MusicWorkshopBridge.RegisterAsync(jobs, repeat.Id, _ => Assert.Fail(), pending);
+        await runner.RunAsync(repeat.Id, default);
+        CollectionAssert.AreEquivalent(new[] { "mix", "voice", "music" }, encoder.Roles.ToArray());
+        var failed = await Assert.ThrowsAsync<IOException>(() =>
+            MusicWorkshopBridge.RegisterAsync(jobs, repeat.Id, _ => throw new IOException("offline"), pending));
+        Assert.AreEqual("offline", failed.Message);
+        Assert.AreEqual(1, Directory.GetFiles(pending).Length);
+        void Register(SoundWorkshopSource s) => SoundWorkshopStore.Register(s, store);
+        MusicWorkshopBridge.RetryPending(pending, Register);
+        var source = SoundWorkshopStore.Get(repeat.Id, root: store)!.Source;
+        Assert.AreEqual(song.Id, source.OriginalJobId);
+        Assert.AreEqual(1, source.OriginalVariant);
+        Assert.AreEqual("Singer", source.Artist);
+        Assert.IsTrue(File.Exists(source.MixPath) && File.Exists(source.VoicePath) && File.Exists(source.MusicPath));
+        Assert.AreEqual(0, Directory.GetFiles(pending).Length);
+        await MusicWorkshopBridge.RegisterAsync(jobs, repeat.Id, Register, pending);
+        Assert.AreEqual(1, SoundWorkshopStore.List<SoundProject>(out _, store).Count);
+        Assert.AreEqual(3, synth.Count);
+        Assert.AreEqual(1, stems.Count);
+        var next = await MusicWorkshopRepeat.CreateAsync(jobs, original, 1, output, default);
+        Assert.AreNotEqual(next.Id, repeat.Id);
+        File.Delete(source.MusicPath!);
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            MusicWorkshopBridge.RegisterAsync(jobs, repeat.Id, Register, pending));
+        Assert.AreEqual(0, Directory.GetFiles(pending).Length);
+    }
+
+    [TestMethod]
+    public async Task WorkshopRepeatPreservesSeedsAcrossPerformersAndRejectsMissingSeed()
+    {
+        using var files = new MusicProjectTests.Files();
+        var jobs = new MusicGenerationJobs(Path.Combine(files.Root, "jobs"));
+        foreach (var variation in new[] { MusicFlashCatalog.Variation, MusicFtwCatalog.Bf16,
+            MusicFtwCatalog.Q8, MusicFtwCatalog.Q6, MusicStudioRuntime.Variation,
+            MusicHeartMuLaCatalog.Variation, MusicDiffRhythmCatalog.Variation, MusicModelVariants.Bf16 }) {
+            var expert = MusicModelVariants.Defaults(variation);
+            var job = jobs.Create(files.Root, files.Root, "Replay", 2, 60, "jazz", "Lyrics", expert: expert);
+            var take = job.Variants[1] with { Completed = true, ExecutionReceipt = "{\"plan_seed\":37}" };
+            jobs.Save(job with { Variants = [job.Variants[0], take] });
+            var source = MusicWorkshopRepeat.ReadSource(jobs, job.Id, 1);
+            var repeat = await MusicWorkshopRepeat.CreateAsync(jobs, source, 1, files.Root, default);
+            Assert.AreEqual(variation, repeat.Variation);
+            Assert.AreEqual(take.LanguageSeed, repeat.Variants.Single().LanguageSeed);
+            Assert.AreEqual(take.SoundSeed, repeat.Variants.Single().SoundSeed);
+            if (expert.Ftw is not null) Assert.AreEqual(37, repeat.Expert.Ftw!.ScoreSeed);
+            var file = Path.Combine(jobs.Folder(job.Id), "job.json");
+            var raw = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!;
+            raw["Variants"]![1]!.AsObject().Remove("SoundSeed");
+            File.WriteAllText(file, raw.ToJsonString());
+            Assert.Throws<InvalidDataException>(() => MusicWorkshopRepeat.ReadSource(jobs, job.Id, 1));
+        }
+    }
+
+    [TestMethod]
+    public async Task WorkshopHybridRepeatUsesSelectedVariantAndPreservesThreeRoles()
+    {
+        using var files = new MusicProjectTests.Files();
+        var jobs = new MusicGenerationJobs(Path.Combine(files.Root, "jobs"));
+        var settings = MusicModelVariants.Defaults(MusicHybridCatalog.Variation) with {
+            Hybrid = new(true, false, true, false, true, true, 16) };
+        settings.Values["lm_seed"] = 132;
+        settings.Values["seed"] = 300;
+        var job = jobs.Create(files.Root, files.Root, "Original", 3, 60, "jazz", "Lyrics", expert: settings);
+        var repeat = await MusicWorkshopRepeat.CreateAsync(jobs, job, 2, files.Root, default);
+        var submitted = MusicGenerationRunner.BuildRequest(jobs.Load(repeat.Id), repeat.Variants.Single());
+        Assert.AreEqual(134, submitted.LanguageSeed);
+        Assert.AreEqual(302, submitted.SoundSeed);
+        Assert.AreEqual(settings.Hybrid, submitted.EffectiveExpert.Hybrid);
+        Assert.AreEqual("Lyrics", submitted.Lyrics);
+        Assert.IsNull(repeat.Variants.Single().PlanFile);
+    }
+
+    [TestMethod]
     public async Task SeparateVariantsPublishOneBundleEachAndPreserveRoles()
     {
         using var files = new MusicProjectTests.Files();

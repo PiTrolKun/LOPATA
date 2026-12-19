@@ -163,13 +163,29 @@ public sealed partial class SongClipControl:UserControl
                 if(ExternalSongImportWindow.Open(owner,source,_l) is not { } prepared)return;
                 source=prepared.Path;
             }
-            var next=await SongClipImport.AddSongAsync(_store,_project,source,ApplicationBackgroundOperations.ExitToken);
-            var metadata=await SongClipSourceMetadata.ReadAsync(_store.Resolve(next.Id,next.Song),ApplicationBackgroundOperations.ExitToken);
-            if(next.Lyrics.Length==0)next.Lyrics=metadata.Lyrics;
-            if(next.Timings.Length==0)next.Timings=metadata.Timings;
-            AdoptImportedSong(next);_status.Text=_l("SongClip.SongReady");
+            await ImportPreparedSongAsync(_project, source);
         }catch(Exception error){_status.Text=error.Message;}
         finally{_busy=false;SetInputs(true);LoadFields();}
+    }
+    internal async Task ImportWorkshopSongAsync(string source)
+    {
+        if (_busy || OwnOperation) { _status.Text = _l("SongClip.OtherOperation"); return; }
+        if (!Checkpoint()) return;
+        _busy = true; SetInputs(false); RefreshActions();
+        try { await ImportPreparedSongAsync(FreshProject(), source); }
+        catch (Exception error) { _status.Text = error.Message; }
+        finally { _busy = false; SetInputs(true); LoadFields(); }
+    }
+
+    private async Task ImportPreparedSongAsync(SongClipProject project, string source)
+    {
+        var token = ApplicationBackgroundOperations.ExitToken;
+        var next = await SongClipImport.AddSongAsync(_store, project, source, token);
+        var metadata = await SongClipSourceMetadata.ReadAsync(_store.Resolve(next.Id, next.Song), token);
+        if (next.Lyrics.Length == 0) next.Lyrics = metadata.Lyrics;
+        if (next.Timings.Length == 0) next.Timings = metadata.Timings;
+        AdoptImportedSong(next);
+        _status.Text = _l("SongClip.SongReady");
     }
     private void ImportLrc(){if(_busy)return;var d=new Microsoft.Win32.OpenFileDialog{Filter="Lyrics|*.lrc;*.txt"};if(d.ShowDialog(Window.GetWindow(this))==true){try{_timings.Text=File.ReadAllText(d.FileName);Checkpoint();}catch(Exception e){_status.Text=e.Message;}}}
     private SongClipResult? SelectedResult()=>(_results.SelectedItem as ListBoxItem)?.Tag as SongClipResult;

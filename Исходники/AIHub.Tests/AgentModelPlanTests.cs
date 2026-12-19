@@ -9,14 +9,27 @@ namespace AIHub.Tests;
 public sealed class AgentModelPlanTests
 {
     [TestMethod]
+    public void WorkshopPresetDoesNotOfferModelDownloads()
+    {
+        const string scenario = ScenarioNavigationCatalog.SoundWorkshop;
+        var description = JsonSerializer.SerializeToElement(AgentProjects.Describe(scenario), AgentProtocol.Json);
+        Assert.AreEqual(0, description.GetProperty("modelOperations").GetArrayLength());
+        Assert.IsFalse(AgentModelPlan.Operations.ContainsKey(scenario));
+    }
+
+    [TestMethod]
     public void EveryScenarioWithANativeModelDownloadPublishesOperations()
     {
         var projects = JsonSerializer.SerializeToElement(AgentProjects.List()).EnumerateArray()
             .Select(p => p.GetProperty("scenario").GetString()!)
             .Where(id => id is not (ScenarioNavigationCatalog.CharacterKnowledge
-                or ScenarioNavigationCatalog.NeuroConstructor or ScenarioNavigationCatalog.VideoConverter))
+                or ScenarioNavigationCatalog.NeuroConstructor or ScenarioNavigationCatalog.VideoConverter
+                or ScenarioNavigationCatalog.SoundWorkshop))
             .Order().ToArray();
-        CollectionAssert.AreEqual(projects, AgentModelPlan.Operations.Keys.Order().ToArray());
+        var published = AgentModelPlan.Operations.Keys.Order().ToArray();
+        CollectionAssert.AreEqual(projects, published,
+            $"Missing operations for: {string.Join(", ", projects.Except(published))}. " +
+            $"Unexpected operations for: {string.Join(", ", published.Except(projects))}.");
         foreach (var (id, operations) in AgentModelPlan.Operations)
         {
             Assert.IsTrue(operations.Length > 0, id);

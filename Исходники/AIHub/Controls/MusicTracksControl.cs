@@ -31,6 +31,8 @@ public sealed class MusicTracksControl : UserControl
     public bool HasTrack(string path) => _tracks.Any(t => string.Equals(t.Path, path, StringComparison.OrdinalIgnoreCase));
     public event Action<MusicTrack, bool>? Selected;
     public event Action<string>? FolderChanged;
+    internal event Action<MusicTrack>? OpenWorkshop;
+    internal event Action<MusicTrack>? RepeatLayers;
     public MusicTracksControl()
     {
         AutomationProperties.SetAutomationId(this, "Music.Audio.Tracks");
@@ -59,6 +61,13 @@ public sealed class MusicTracksControl : UserControl
         UpdateFolder(); Rebuild();
     }
     public void AddTrack(MusicTrack track) => AddTrack(track, select: true);
+    internal void AddCopy(MusicTrack source, MusicTrack copy)
+    {
+        var index = _tracks.IndexOf(source);
+        if (index < 0 || !File.Exists(copy.Path) || HasTrack(copy.Path!)) return;
+        _tracks.Insert(index + 1, copy);
+        Rebuild(SelectedTrack, fallback: false);
+    }
     internal void AddTrack(MusicTrack track, bool select)
     {
         if (track.IsExample || !File.Exists(track.Path)) throw new ArgumentException("A completed audio file is required.", nameof(track));
@@ -133,7 +142,22 @@ public sealed class MusicTracksControl : UserControl
             row.Children.Add(labels);
             var copy = MusicAudioUi.IconButton("Copy", "M8,7 H21 V22 H8 Z M16,7 V2 H3 V17 H8", () => Copy(track));
             copy.IsEnabled = !track.IsExample && File.Exists(track.Path); MusicAudioUi.Label(copy, _l("Music.Audio.Copy"));
-            Grid.SetColumn(copy, 1); row.Children.Add(copy); card.Child = row;
+            var actions = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center };
+            if (!track.IsExample && OpenWorkshop is not null) {
+                var edit = MusicAudioUi.IconButton("Workshop", "M3,6 H7 M12,6 H21 M3,17 H12 M17,17 H21 M7,3 H12 V9 H7 Z M12,14 H17 V20 H12 Z",
+                    () => OpenWorkshop?.Invoke(track));
+                MusicAudioUi.Label(edit, _l("Music.Workshop.Open"));
+                actions.Children.Add(edit);
+                var repeat = MusicAudioUi.IconButton("RepeatLayers", "M2,8 L12,3 22,8 12,13 Z M2,13 L12,18 22,13 M4,18 L12,22 20,18",
+                    () => RepeatLayers?.Invoke(track));
+                repeat.IsEnabled = track.JobId is not null;
+                MusicAudioUi.Label(repeat, _l(repeat.IsEnabled ? "Music.Workshop.RepeatHint" : "Music.Workshop.EditOnly"));
+                AutomationProperties.SetName(repeat, _l("Music.Workshop.Repeat"));
+                actions.Children.Add(repeat);
+            }
+            actions.Children.Add(copy);
+            Grid.SetColumn(actions, 1); row.Children.Add(actions); card.Child = row;
             var item = new ListBoxItem { Tag = track, Content = card, Padding = new(0), MinWidth = 0, HorizontalContentAlignment = HorizontalAlignment.Stretch };
             var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
             item.Template = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = presenter };

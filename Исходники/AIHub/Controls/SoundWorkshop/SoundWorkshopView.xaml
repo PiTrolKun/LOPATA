@@ -1,0 +1,163 @@
+<UserControl x:Class="AIHub.Controls.SoundWorkshopView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:AIHub.Controls"
+    Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" AllowDrop="True"
+    Background="{DynamicResource WindowBackgroundBrush}" AutomationProperties.AutomationId="SoundWorkshop">
+    <UserControl.Resources>
+        <Style TargetType="Slider">
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Background" Value="#F6FAFF"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid>
+                            <Border Height="5" Margin="4,0" Background="{DynamicResource LineBrush}" CornerRadius="3"/>
+                            <Track x:Name="PART_Track">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="Slider.DecreaseLarge">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="5" Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Slider}}" CornerRadius="3"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="Slider.IncreaseLarge">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Background="Transparent"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Width="18" Height="18" Cursor="Hand">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Ellipse Fill="{Binding Background, RelativeSource={RelativeSource AncestorType=Slider}}"
+                                                         Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Slider}}" StrokeThickness="1.5"/>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource SecondaryButtonBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+            <Setter Property="Padding" Value="11,5"/>
+            <Setter Property="Margin" Value="3,2"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="MinWidth" Value="30"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Frame" CornerRadius="7" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}"
+                            Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value=".72"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Shell" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Margin" Value="0,3"/>
+            <Setter Property="Padding" Value="6"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
+            <Grid x:Name="Body" MinHeight="620" MinWidth="580" TextOptions.TextFormattingMode="Display">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                    <RowDefinition Height="1.1*" MinHeight="112" MaxHeight="188"/>
+                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                    <RowDefinition Height="2.6*" MinHeight="155"/>
+                </Grid.RowDefinitions>
+                <DockPanel Margin="2,0">
+                    <Button DockPanel.Dock="Left" x:Name="Back" Content="‹" FontSize="19" Padding="8,1"/>
+                    <TextBlock x:Name="Heading" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="21" Margin="8,0,20,0"/>
+                    <WrapPanel x:Name="Files" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="Title" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,6,0"/>
+                </DockPanel>
+                <Border Grid.Row="1" Style="{StaticResource Shell}">
+                    <StackPanel>
+                        <DockPanel Margin="6,0,6,3">
+                            <TextBlock x:Name="Active" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold"/>
+                            <Button x:Name="StopRender" DockPanel.Dock="Right" Content="×" Padding="3,0" MinHeight="20" Visibility="Collapsed"/>
+                            <TextBlock x:Name="Status" TextAlignment="Right" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                Foreground="{DynamicResource TextSecondaryBrush}" Margin="12,0"/>
+                        </DockPanel>
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" x:Name="Chains">
+                            <StackPanel x:Name="Chain" Orientation="Horizontal" MinHeight="54"/>
+                        </ScrollViewer>
+                    </StackPanel>
+                </Border>
+                <Grid Grid.Row="2" Margin="0,2">
+                    <local:SoundWave x:Name="Wave" Cursor="Cross" AutomationProperties.AutomationId="SoundWorkshop.Wave"/>
+                    <Button x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center"
+                        Padding="18,9" Background="{DynamicResource AccentBrush}" Foreground="White" FontSize="16"/>
+                </Grid>
+                <Border Grid.Row="3" Style="{StaticResource Shell}">
+                    <StackPanel>
+                        <WrapPanel x:Name="Transport" VerticalAlignment="Center"/>
+                        <WrapPanel x:Name="Mixer" Margin="0,3,0,0" Visibility="Collapsed"/>
+                        <TextBlock x:Name="FadeHint" TextWrapping="Wrap" Margin="7,3" Visibility="Collapsed"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Row="4" Style="{StaticResource Shell}">
+                    <WrapPanel x:Name="Editor" VerticalAlignment="Center"/>
+                </Border>
+                <WrapPanel Grid.Row="5" x:Name="Regions" Margin="0,0,0,2"/>
+                <DockPanel Grid.Row="6" Margin="5,4">
+                    <TextBlock x:Name="All" FontWeight="SemiBold" FontSize="17" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <WrapPanel DockPanel.Dock="Right" x:Name="Looks"/>
+                    <Grid>
+                        <TextBox x:Name="Search" MinWidth="55" MinHeight="30" Padding="12,3,28,3" VerticalContentAlignment="Center"
+                            Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource LineBrush}"/>
+                        <TextBlock x:Name="SearchHint" Margin="12,0,28,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                            Foreground="{DynamicResource TextSecondaryBrush}" IsHitTestVisible="False"/>
+                        <Button x:Name="Clear" HorizontalAlignment="Right" Content="×" Padding="4,0" MinHeight="23" MinWidth="23"/>
+                    </Grid>
+                </DockPanel>
+                <ScrollViewer Grid.Row="7" x:Name="Shelf" VerticalScrollBarVisibility="Auto">
+                    <UniformGrid x:Name="Catalog" Columns="4" VerticalAlignment="Top"/>
+                </ScrollViewer>
+            </Grid>
+        </ScrollViewer>
+        <Border x:Name="WaitPane" Visibility="Collapsed" Background="#99081120">
+            <Border Style="{StaticResource Shell}" Padding="24" Width="380" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <StackPanel>
+                    <TextBlock x:Name="Reason" TextWrapping="Wrap" FontSize="16" HorizontalAlignment="Center"/>
+                    <ProgressBar Height="6" Margin="0,18" IsIndeterminate="True"/>
+                    <Button x:Name="Cancel" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+        </Border>
+    </Grid>
+</UserControl>
