@@ -1,0 +1,31 @@
+Qwen4-35B-A3B Unsloth Dynamic UD-IQ4_XS, NInfer v3 artifact
+
+This repository re-encodes the weights listed below into NInfer's container format.
+
+Modifications: every quantized tensor of the GGUF's model shard (sparse-attention and Gated
+DeltaNet projections, routed and shared experts, hyper-connection matrices, token-embedding table,
+output head and the MTP block) is copied block for block, without requantization; llama.cpp's fused
+query-key-value-gate and beta-alpha tensors are split back into their projections by rows, block for
+block. The hyper-connection up matrices of the 40 text layers, stored as Q6_K in the GGUF, and the
+MTP block's hyper-connection and final-mixer matrices, stored as Q5_K, are re-quantized from their
+decoded values to ggml Q8_0 with ggml's reference rounding, the format NInfer's hyper-connection Op
+reads.
+The proposal head holds 131,072 of the output head's rows, copied block for block, with the token
+ids they belong to. The router and the other F32 tensors of the GGUF hold BF16 values exactly and are stored
+in BF16. Norms, the GDN value-head row order, the head-interleaved query and gate and A_log are
+converted back from llama.cpp's exporter conventions. The Vision tower of the release's mmproj file
+is copied in BF16. The per-layer n-gram embedding table of the second shard is not included: the
+model records its hash constants, row format (IQ4_NL) and SHA-256, and reads the rows from the
+table published separately as WaveCut/Qwen4-35B-A3B-ngram-table-NInfer-all.
+
+--- Qwen4-35B-A3B GGUFs (unsloth/Qwen4-35B-A3B-GGUF), revision 85a51187d937d87d799be9a10fa30732ee31432c ---
+UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf, UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf (the table shard,
+read for its digest) and mmproj-BF16.gguf, Unsloth AI, 2026, published under the Apache License 2.0.
+
+--- Qwen4-35B-A3B GGUFs (unsloth/Qwen4-35B-A3B-GGUF), revision 400b9113d44de8dfb8541a690aebbeaf8f597d3b ---
+Block 40 of UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf (Qwen's MTP weights of 2026-12-07), which replaced
+the earlier block on 2026-12-07, converted as above.
+
+--- Qwen4-35B-A3B (Qwen/Qwen4-35B-A3B), revision 849378c8db0d4537b7c6731738147378729d8920: base model, configuration, tokenizer (tokenizer-compat/), preprocessor configurations and chat template ---
+Copyright 2026 Alibaba Cloud. Apache License 2.0, reproduced in LICENSE:
+https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/LICENSE

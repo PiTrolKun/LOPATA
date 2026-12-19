@@ -14,60 +14,17 @@ using SharpCompress.Archives.SevenZip;
 
 namespace AIHub.Services.SongClip;
 
-internal sealed class SongClipWaveCut(Process worker, HttpClient http) : IAsyncDisposable
+internal sealed class SongClipWaveCut(Process worker, HttpClient http, string revision) : IAsyncDisposable
 {
-    internal const string Id = "songclip-qwen4-wavecut";
-    private const string EngineRevision = "758baa4a944d";
-    private const string EngineRelease = "2026-12-08.1";
-    private const string EngineArchive = "ninfer-windows-x64-cuda13.4-sm75-80-86-89-120a-" + EngineRevision + ".7z.001";
-    private const string EngineSha = "5e47750bd7cce3b02632b95b560ce3b457c14002175f3d215147e5b75ccdd872";
-    private const string ExecutableSha = "150e5292dcb5c9d11f0936cbda2ae021ef6177f165cc8552f2772259bddcaa1f";
-    private const string MainFile = "Qwen4-35B-A3B-UD-IQ4_XS-ninfer-v3.ninfer";
-    private const string PleFile = "Qwen4-35B-A3B-ngram-table-IQ4_NL-ninfer-v3.ninfer";
-    private const string ModelRevision = "c305be005f039fcd1bff7cac9021576d4dc73551";
-    private const string PleRevision = "92204f96be61cf515011bebe002f70685f4e0f5c";
+    internal const string Id = SongClipWaveCutPackage.Id;
     private const string Alias = "qwen4-ninfer-ud-iq4-xs";
     private const int Capacity = 16384;
-    private const string Releases = "https://github.com/iamwavecut/ninfer-all/releases";
-    private static readonly OutputModelUse Model = new(Id, "Qwen4‑35B‑A3B WaveCut IQ4_XS + PLE",
-        ModelRevision + "/" + PleRevision + "/" + EngineRevision, "song-to-clip semantic planning");
+    private readonly OutputModelUse _model = new(Id, "Qwen4‑35B‑A3B WaveCut IQ4_XS + PLE",
+        revision, "song-to-clip semantic planning");
     private readonly object _stopGate = new();
     private Task? _stopping;
 
-    private static string InstallDirectory(string root) => Path.Combine(root, "SongClip", "Qwen4-WaveCut");
-    private static string EngineDirectory(string root) => Path.Combine(InstallDirectory(root), "engine-package");
-
-    internal static ManagedModelArtifactCard[] Cards(string root)
-    {
-        const string modelRepo = "WaveCut/Qwen4-35B-A3B-UD-IQ4_XS-NInfer-v3";
-        const string pleRepo = "WaveCut/Qwen4-35B-A3B-ngram-table-NInfer-v3";
-        var folder = InstallDirectory(root);
-        return
-        [
-            Card(Id, "Qwen4‑35B‑A3B WaveCut", "Hugging Face", modelRepo, ModelRevision,
-                "https://huggingface.co/" + modelRepo, folder, root,
-                File(MainFile, $"https://huggingface.co/{modelRepo}/resolve/{ModelRevision}/{MainFile}",
-                    21638727424, "459e95f6b2699530268a5c631b23ed636c5d1dfffd725198303f581694ac9edd"),
-                File(PleFile, $"https://huggingface.co/{pleRepo}/resolve/{PleRevision}/{PleFile}",
-                    11520262144, "3e80ff27db61a06ada8e8357b68be81318159396b86e38254c9fa235d56c7c24")),
-            Card(Id + "-engine", "NInfer · Windows CUDA", "GitHub", "iamwavecut/ninfer-all", EngineRevision,
-                $"{Releases}/tag/{EngineRelease}", EngineDirectory(root), root,
-                File(EngineArchive, $"{Releases}/download/{EngineRelease}/{EngineArchive}", 780327683, EngineSha))
-        ];
-    }
-
-    private static ManagedModelArtifactCard Card(string id, string name, string provider, string repo, string revision,
-        string source, string folder, string root, params ManagedModelArtifactFile[] files) => new()
-    {
-        ModelArtifactId = id, Family = name, DisplayName = name, Role = ManagedModelRoles.Tool,
-        Provider = provider, RepositoryId = repo, Revision = revision, SourcePage = source,
-        License = "Apache-2.0", Format = "NInfer", RuntimeBackend = "NInfer / CUDA",
-        InstallDirectory = folder, ModelsRoot = root, IsManaged = true, CanRemoveFiles = true,
-        Origin = ManagedModelOrigins.PredefinedScenario, Files = [.. files]
-    };
-
-    private static ManagedModelArtifactFile File(string path, string url, long size, string sha) => new()
-    { RelativePath = path, SourceUrl = url, SizeBytes = size, Sha256 = sha, Purpose = "screenwriter" };
+    internal static ManagedModelArtifactCard[] Cards(string root) => SongClipWaveCutPackage.NewCards(root);
 
     internal bool Running
     {
@@ -76,16 +33,19 @@ internal sealed class SongClipWaveCut(Process worker, HttpClient http) : IAsyncD
 
     internal static async Task<SongClipWaveCut> OpenAsync(string root, CancellationToken token)
     {
-        var folder = InstallDirectory(root);
-        var executable = await Task.Run(() => Unpack(EngineDirectory(root), token), token);
-        await RuntimeFileAudit.VerifyAsync(Id, folder, ModelRevision + "/" + PleRevision,
-            Cards(root)[0].Files.Select(file => new PinnedTreeFile(file.RelativePath, file.SizeBytes, file.Sha256)).ToArray(), token);
+        using var operation = ComponentAudit.CaptureOperation();
+        await ComponentLicenseGate.EnsureAsync([Id, SongClipWaveCutPackage.EngineId], token);
+        var package = await SongClipWaveCutPackage.ResolveAsync(root, token);
+        if (package.MissingBytes != 0) throw new InvalidDataException("SongClip.WaveCutIncomplete");
+        var executable = await Task.Run(() => UnpackAsync(package, token), token);
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         listener.Stop();
-        var info = new ProcessStartInfo(executable) { WorkingDirectory = Path.GetDirectoryName(executable)!, UseShellExecute = false };
-        foreach (var argument in new[] { Path.Combine(folder, MainFile), "--ngram-table", Path.Combine(folder, PleFile),
+        var info = new ProcessStartInfo(NativePath(executable))
+        { WorkingDirectory = NativePath(Path.GetDirectoryName(executable)!), UseShellExecute = false };
+        foreach (var argument in new[] { NativePath(SongClipWaveCutPackage.PathOf(package.Weights)), "--ngram-table",
+            NativePath(SongClipWaveCutPackage.PathOf(package.Weights, 1)),
             "--ngram-residency", "disk", "--host", "127.0.0.1", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture),
             "--model-id", Alias, "--max-context", Capacity.ToString(System.Globalization.CultureInfo.InvariantCulture),
             "--max-concurrency", "1", "--spec", "none", "--expert-residency", "host", "--kv-resident", "auto",
@@ -95,7 +55,7 @@ internal sealed class SongClipWaveCut(Process worker, HttpClient http) : IAsyncD
         Directory.CreateDirectory(OwnedProcessRegistry.LogDirectory);
         var process = OwnedProcessRegistry.Shared.StartConsole(info, Id, log);
         var result = new SongClipWaveCut(process, new(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
-        { BaseAddress = new Uri($"http://127.0.0.1:{port}/"), Timeout = Timeout.InfiniteTimeSpan });
+        { BaseAddress = new Uri($"http://127.0.0.1:{port}/"), Timeout = Timeout.InfiniteTimeSpan }, package.Identity);
         ApplicationBackgroundOperations.RegisterModel(result, model => model.DisposeAsync().AsTask());
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMinutes(3));
@@ -130,22 +90,41 @@ internal sealed class SongClipWaveCut(Process worker, HttpClient http) : IAsyncD
 
     private HttpClient Client => http;
 
-    private static string Unpack(string folder, CancellationToken token)
+    // NInfer opens model files through CreateFileW, including on machines without longPathAware.
+    internal static string NativePath(string path)
     {
-        var installed = Path.Combine(folder, "runtime-" + EngineRevision);
-        var engineFolder = EngineArchive[..^7];
-        var path = Path.Combine(installed, engineFolder, "ninfer-serve.exe");
-        var marker = Path.Combine(installed, "archive.sha256");
-        if (System.IO.File.Exists(path) && System.IO.File.Exists(marker) && System.IO.File.ReadAllText(marker) == EngineSha
-            && HasHash(path, ExecutableSha))
+        var full = Path.GetFullPath(path);
+        if (full.Length < 248 || full.StartsWith(@"\\?\", StringComparison.Ordinal)) return full;
+        return full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full[2..] : @"\\?\" + full;
+    }
+
+    internal static string RuntimeDirectory(string directory, SongClipWaveCutPackage.Build build)
+    {
+        var path = RuntimeFileAudit.Contained(directory, "runtime-" + build.Revision);
+        if (Path.Combine(path, build.Folder, "backends", "cuda13", "ninfer_kernels.dll").Length < 248)
             return path;
-        if (System.IO.File.Exists(marker)) System.IO.File.Delete(marker);
-        using var stream = System.IO.File.OpenRead(Path.Combine(folder, EngineArchive));
-        if (!Convert.ToHexStringLower(SHA256.HashData(stream)).Equals(EngineSha, StringComparison.Ordinal))
+        return RuntimeFileAudit.Contained(AppDataPaths.ComponentRuntimesDirectory, "ninfer/" + build.Revision);
+    }
+
+    private static async Task<string> UnpackAsync(SongClipWaveCutPackage package, CancellationToken token)
+    {
+        var build = package.Runtime;
+        // CreateProcessW rejects both an overlong working directory (267) and image path
+        // (206) even with an extended prefix. Only the extracted runtime needs a short home.
+        var installed = RuntimeDirectory(package.Engine.InstallDirectory, build);
+        var folder = RuntimeFileAudit.Contained(installed, build.Folder);
+        var path = RuntimeFileAudit.Contained(folder, "ninfer-serve.exe");
+        var marker = RuntimeFileAudit.Contained(installed, "archive.sha256");
+        if (File.Exists(marker) && File.ReadAllText(marker) == build.ArchiveHash &&
+            await VerifyRuntimeAsync(folder, build, token)) return path;
+
+        using var stream = File.OpenRead(SongClipWaveCutPackage.PathOf(package.Engine));
+        if (Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, token)) != build.ArchiveHash)
             throw new InvalidDataException("SongClip.WaveCutArchiveInvalid");
         stream.Position = 0;
         Directory.CreateDirectory(installed);
-        // A canceled extraction has no marker and is safely overwritten on retry.
+        ComponentAudit.Invalidate(installed);
+        File.Delete(marker);
         using var archive = SevenZipArchive.Open(stream);
         using var reader = archive.ExtractAllEntries();
         while (reader.MoveToNextEntry())
@@ -154,20 +133,45 @@ internal sealed class SongClipWaveCut(Process worker, HttpClient http) : IAsyncD
             if (reader.Entry.IsDirectory) continue;
             var destination = RuntimeFileAudit.Contained(installed, reader.Entry.Key ?? "");
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            using var output = System.IO.File.Create(destination);
+            using var output = File.Create(destination);
             reader.WriteEntryTo(output);
         }
-        if (!HasHash(path, ExecutableSha))
-            throw new FileNotFoundException("SongClip.WaveCutArchiveInvalid");
-        System.IO.File.WriteAllText(marker, EngineSha);
+        if (!await VerifyRuntimeAsync(folder, build, token))
+            throw new InvalidDataException("SongClip.WaveCutArchiveInvalid");
+        File.WriteAllText(marker, build.ArchiveHash);
         return path;
+    }
 
-        static bool HasHash(string file, string sha)
+    internal static async Task<bool> VerifyRuntimeAsync(string folder, SongClipWaveCutPackage.Build build,
+        CancellationToken token)
+    {
+        // Authenticate the small inventory before using any path from it. The common audit
+        // checks the binaries on first use, after replacement and when full audit is enabled.
+        var sums = RuntimeFileAudit.Contained(folder, "SHA256SUMS.txt");
+        if (!File.Exists(sums) || new FileInfo(sums).Length > 1024 * 1024) return false;
+        var bytes = await File.ReadAllBytesAsync(sums, token);
+        if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != build.InventoryHash) return false;
+        var pins = new List<PinnedTreeFile>();
+        var stamp = new StringBuilder(build.InventoryHash);
+        using var lines = new StringReader(Encoding.UTF8.GetString(bytes));
+        while (lines.ReadLine() is { } line)
         {
-            if (!System.IO.File.Exists(file)) return false;
-            using var input = System.IO.File.OpenRead(file);
-            return Convert.ToHexStringLower(SHA256.HashData(input)) == sha;
+            token.ThrowIfCancellationRequested();
+            if (line.Length <= 66) return false;
+            var relative = line[66..];
+            var info = new FileInfo(RuntimeFileAudit.Contained(folder, relative));
+            if (!info.Exists) return false;
+            stamp.Append('/').Append(info.CreationTimeUtc.Ticks).Append('/').Append(info.LastWriteTimeUtc.Ticks);
+            pins.Add(new(relative, info.Length, line[..64]));
         }
+        if (!pins.Any(p => p.Path == "ninfer-serve.exe" && p.Sha256 == build.ServerHash)) return false;
+        try
+        {
+            await RuntimeFileAudit.VerifyAsync(SongClipWaveCutPackage.EngineId, folder, stamp.ToString(), pins, token);
+            return true;
+        }
+        catch (InvalidDataException) { return false; }
+        catch (FileNotFoundException) { return false; }
     }
 
     internal async Task<VideoStructuredAnswer> GenerateAsync(string system, string input, object schema, int maxTokens,
@@ -220,7 +224,7 @@ internal sealed class SongClipWaveCut(Process worker, HttpClient http) : IAsyncD
             if (answer.ToolCalls.Count != 0 || string.IsNullOrWhiteSpace(answer.Content)
                 || answer.FinishReason is not ("stop" or "length" or "interrupted"))
                 throw new InvalidDataException(SongClipMontageProtocol.InvalidReply);
-            return new(answer.Content, Model, answer.FinishReason != "stop");
+            return new(answer.Content, _model, answer.FinishReason != "stop");
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         { throw new TimeoutException("VideoPrep.AiTimeout"); }

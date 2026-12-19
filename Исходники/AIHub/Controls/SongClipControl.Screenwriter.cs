@@ -64,14 +64,26 @@ public sealed partial class SongClipControl
     private async Task<bool> EnsureScreenwriterModelAsync(SongClipScreenwriterChoice choice, SongClipAttempt attempt)
     {
         if (string.IsNullOrWhiteSpace(attempt.ModelsRoot)) throw new InvalidDataException("SongClip.PlannerModelMissing");
-        if (await choice.IsReadyAsync(attempt, ApplicationBackgroundOperations.ExitToken)) return true;
+        var token = ApplicationBackgroundOperations.ExitToken;
+        SongClipWaveCutPackage? package = null;
+        if (choice.Id == SongClipWaveCut.Id)
+        {
+            var previous = _status.Text;
+            var checking = _l("SongClip.WaveCutChecking");
+            _status.Text = checking;
+            try { package = await SongClipWaveCutPackage.ResolveAsync(attempt.ModelsRoot, token); }
+            finally { if (_status.Text == checking) _status.Text = previous; }
+            if (package.MissingBytes == 0) return true;
+        }
+        else if (await choice.IsReadyAsync(attempt, token)) return true;
         if (ApplicationBackgroundOperations.Current is { BlocksNewWork: true } background)
         {
             background.ReportBlocked();
             return false;
         }
         return new SongClipDownloadWindow(Window.GetWindow(this), _l, attempt.ModelsRoot, attempt.Connections,
-            attempt.Model, SongClipDeno.Mode, autoDownload: true, requestedCards: choice.Cards(attempt.ModelsRoot)).ShowDialog() == true;
+            attempt.Model, SongClipDeno.Mode, autoDownload: true, requestedCards: package?.Cards ?? choice.Cards(attempt.ModelsRoot),
+            missingBytes: package?.MissingBytes).ShowDialog() == true;
     }
 
     private async Task StartFromWorkspaceAsync()

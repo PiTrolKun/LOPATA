@@ -27,9 +27,7 @@ internal sealed record SongClipScreenwriterChoice(string Id, string Name, string
     internal async Task<bool> IsReadyAsync(SongClipAttempt attempt, CancellationToken token)
     {
         if (Id == SongClipWaveCut.Id)
-            return Cards(attempt.ModelsRoot).All(card => card.Files.All(file =>
-                new FileInfo(RuntimeFileAudit.Contained(card.InstallDirectory, file.RelativePath)) is { Exists: true } info
-                && info.Length == file.SizeBytes));
+            return (await SongClipWaveCutPackage.ResolveAsync(attempt.ModelsRoot, token)).MissingBytes == 0;
         try
         {
             var request = await SongClipPlannerModel.ResolveAsync(attempt, token, Id);

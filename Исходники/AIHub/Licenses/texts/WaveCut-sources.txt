@@ -1,0 +1,18 @@
+WaveCut Qwen4-35B-A3B · LOPATA · 2026-12-20
+Original conversion and verified preservation mirror, respectively
+https://huggingface.co/WaveCut/Qwen4-35B-A3B-UD-IQ4_XS-NInfer-all/tree/8b9b81171545662df45815b77aed3d28c6fd16ab
+https://huggingface.co/LOPATA-AI-Hub/WaveCut-Qwen4-35B-A3B-UD-IQ4_XS-NInfer-all/tree/cbaff3542a69a1190ac0859ee465c7a41ad61170
+
+https://huggingface.co/WaveCut/Qwen4-35B-A3B-ngram-table-NInfer-all/tree/f11ba7adcab2d13907ca6d264c7428484bf76ff3
+https://huggingface.co/LOPATA-AI-Hub/WaveCut-Qwen4-35B-A3B-ngram-table-NInfer-all/tree/34ab9a1e0238c355fbc398c58a02ac8220361c4b
+
+Original NInfer-all releases for Windows
+https://github.com/iamwavecut/ninfer-all/releases/tag/2026-12-19.9
+https://github.com/iamwavecut/ninfer-all/tree/2a09a2a47c817749c933f63f0f14568b1c89aaac
+https://github.com/iamwavecut/ninfer-all/tree/758baa4a944deba61e605e0ac7211f5a0e672d32
+https://docs.nvidia.com/cuda/eula/index.html
+https://ffmpeg.org/legal.html
+
+NInfer-all is obtained directly from the upstream publisher. See LICENSE,
+LICENSE-*.txt and backends/cuda13/NVIDIA-CUDA-EULA.txt in that package.
+This update contains no model weights, CUDA libraries or NInfer binaries.

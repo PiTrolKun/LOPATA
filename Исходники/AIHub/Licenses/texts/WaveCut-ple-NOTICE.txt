@@ -1,0 +1,20 @@
+Qwen4-35B-A3B n-gram table, NInfer v3 artifact
+
+This repository re-encodes the weights listed below into NInfer's container format.
+
+Modifications: the per-layer n-gram embedding table (`per_layer_token_embd`) of the second shard is
+copied row for row, in its IQ4_NL or Q8_0 blocks or BF16 words, as the artifact's `ngram` component, with the
+hash constants the rows were written for and the SHA-256 of the rows. The second shard is the same
+file in every Unsloth Dynamic release up to UD-Q4_K_XL (IQ4_NL rows); the Q8_0 release has its own
+(Q8_0 rows). The BF16 rows are those of ISTA-DASLab's BF16 table GGUF.
+
+--- Qwen4-35B-A3B GGUFs (unsloth/Qwen4-35B-A3B-GGUF), revision 85a51187d937d87d799be9a10fa30732ee31432c ---
+UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00002-of-00002.gguf and Q8_0/Qwen4-35B-A3B-Q8_0-00002-of-00002.gguf,
+Unsloth AI, 2026, published under the Apache License 2.0.
+
+--- Qwen4-35B-A3B GSQ-RCO GGUFs (ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF), revision 59927ab1c064e8e822557d052bc92023ec7e26c3 ---
+ngram/Qwen4-35B-A3B-ngram-BF16.gguf, IST Austria DASLab, 2026, published under the Apache License 2.0.
+
+--- Qwen4-35B-A3B (Qwen/Qwen4-35B-A3B), revision 849378c8db0d4537b7c6731738147378729d8920: base model, configuration, tokenizer (tokenizer-compat/), preprocessor configurations and chat template ---
+Copyright 2026 Alibaba Cloud. Apache License 2.0, reproduced in LICENSE:
+https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/LICENSE

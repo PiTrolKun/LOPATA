@@ -319,6 +319,8 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
         SetBusy(true);
         try
         {
+            using var audit = ComponentAudit.CaptureOperation();
+            if (choice.Id == SongClipWaveCut.Id) Append(_modelLog, _l("SongClip.WaveCutChecking"));
             if (!await _ensureComponents(choice)) return;
             using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(_l("SongClip.OtherOperation"));
             Append(_modelLog, T("Warming") + " " + choice.Name);

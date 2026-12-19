@@ -1,3 +1,9 @@
+## 2026-12-20 — WaveCut screenwriter downloads
+
+The optional [WaveCut Qwen4 weights](https://huggingface.co/WaveCut/Qwen4-35B-A3B-UD-IQ4_XS-NInfer-all/tree/8b9b81171545662df45815b77aed3d28c6fd16ab) and [PLE table](https://huggingface.co/WaveCut/Qwen4-35B-A3B-ngram-table-NInfer-all/tree/f11ba7adcab2d13907ca6d264c7428484bf76ff3) use the Apache 2.0 license. LOPATA-AI-Hub maintains byte-identical copies for recovery. See the [sources](Исходники/AIHub/Licenses/texts/WaveCut-sources.txt), [model notice](Исходники/AIHub/Licenses/texts/WaveCut-model-NOTICE.txt) and [PLE notice](Исходники/AIHub/Licenses/texts/WaveCut-ple-NOTICE.txt).
+
+[NInfer-all for Windows](https://github.com/iamwavecut/ninfer-all/releases/tag/2026-12-19.9) is downloaded from the original release. Its Apache 2.0 code, NVIDIA CUDA libraries, FFmpeg and other dependencies retain their respective licenses in the upstream package.
+
 ## 2026-12-19 — ACE Music V1 Flash and the Flash / YuE2 FTW hybrid
 
 LOPATA offers [ACE Music](https://acemusic.ai) V1 Flash BF16 as an optional download. [GGUF files](https://huggingface.co/Serveurperso/ACE-Music-V1-Flash-GGUF/tree/ecafd84bdfeb3335ef97736c56b1cd21bada8000) by Serveurperso are covered by the [community license](Исходники/AIHub/Licenses/texts/ACE-Flash-LICENSE.txt) and [notice](Исходники/AIHub/Licenses/texts/ACE-Flash-NOTICE.txt). The hybrid reuses the installed Flash and YuE2 FTW components.

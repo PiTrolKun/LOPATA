@@ -1,0 +1,40 @@
+[
+  {
+    "Id": "songclip-qwen4-wavecut",
+    "Name": "Qwen4-35B-A3B WaveCut IQ4_XS + PLE IQ4_NL",
+    "Version": "8b9b81171545662df45815b77aed3d28c6fd16ab / f11ba7adcab2d13907ca6d264c7428484bf76ff3",
+    "Author": "Qwen team (Alibaba Cloud), Unsloth, WaveCut",
+    "License": "Apache-2.0",
+    "Source": "https://huggingface.co/WaveCut/Qwen4-35B-A3B-UD-IQ4_XS-NInfer-all/tree/8b9b81171545662df45815b77aed3d28c6fd16ab",
+    "Checked": "2026-12-20",
+    "Ru": "Сценарист использует веса Qwen4 и таблицу PLE в формате NInfer. Конвертация WaveCut. ЛОПАТА скачивает их отдельно, при недоступности оригинала использует проверенные копии LOPATA-AI-Hub. Для распространения сохраняйте лицензию, уведомления об авторстве и сведения об изменениях. Ранее установленные веса можно продолжать использовать.",
+    "En": "Screenwriter uses Qwen4 weights and the PLE table converted by WaveCut to NInfer. LOPATA downloads them separately and can use verified LOPATA-AI-Hub mirrors if the original source fails. Keep the license, attribution notices and change information when redistributing. Previously installed weights remain supported.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "",
+    "Texts": [
+      "texts/WaveCut-LICENSE.txt",
+      "texts/WaveCut-model-NOTICE.txt",
+      "texts/WaveCut-ple-NOTICE.txt",
+      "texts/WaveCut-sources.txt"
+    ]
+  },
+  {
+    "Id": "songclip-qwen4-wavecut-engine",
+    "Name": "NInfer-all · Windows x64 CUDA 13.4",
+    "Version": "2026-12-19.9 / 2a09a2a47c81 (2026-12-08.1 / 758baa4a944d local)",
+    "Author": "WaveCut, NInfer contributors, NVIDIA, FFmpeg and dependency authors",
+    "License": "Apache-2.0 / NVIDIA CUDA Toolkit EULA / LGPL-2.1 / third-party licenses",
+    "Source": "https://github.com/iamwavecut/ninfer-all/releases/tag/2026-12-19.9",
+    "Checked": "2026-12-20",
+    "Ru": "Движок загружается отдельно из выпуска автора для Windows и запускается на этом компьютере. Библиотеки NVIDIA cuBLAS поставляются для использования с NInfer по условиям CUDA Toolkit. У FFmpeg и других библиотек свои лицензии. Условия и уведомления находятся в архиве, в том числе в backends/cuda13/NVIDIA-CUDA-EULA.txt и LICENSE-ffmpeg.txt.",
+    "En": "The Windows runtime is downloaded separately from the author's release and runs locally. NVIDIA cuBLAS is provided for use with NInfer under the CUDA Toolkit terms. FFmpeg and other libraries have their own licenses. See the archive for terms and notices, including backends/cuda13/NVIDIA-CUDA-EULA.txt and LICENSE-ffmpeg.txt.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "",
+    "Texts": [
+      "texts/Apache-2.0.txt",
+      "texts/WaveCut-sources.txt"
+    ]
+  }
+]

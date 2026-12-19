@@ -3,6 +3,7 @@ using System.Net.Http;
 using Lopata.Network;
 using System.Security.Cryptography;
 using AIHub.Models;
+using AIHub.Services.SongClip;
 
 namespace AIHub.Services;
 
@@ -41,6 +42,7 @@ public sealed class ManagedModelAcquisitionService : IDisposable
         var card = _store.Load(modelArtifactId)
             ?? throw new InvalidOperationException("The model card is not registered in the LOPATA library.");
         await ComponentLicenseGate.EnsureAsync(modelArtifactId, cancellationToken);
+        card = await RefreshScreenwriterAsync(card, cancellationToken);
         EnsureDownloadable(card);
         var installRoot = Path.GetFullPath(card.InstallDirectory);
         Directory.CreateDirectory(installRoot);
@@ -112,6 +114,7 @@ public sealed class ManagedModelAcquisitionService : IDisposable
         var card = _store.Load(modelArtifactId)
             ?? throw new InvalidOperationException("The model card is not registered in the LOPATA library.");
         await ComponentLicenseGate.EnsureAsync(modelArtifactId, cancellationToken);
+        card = await RefreshScreenwriterAsync(card, cancellationToken, reinstall: true);
         EnsureDownloadable(card);
         var installRoot = Path.GetFullPath(card.InstallDirectory);
         Directory.CreateDirectory(installRoot);
@@ -170,6 +173,7 @@ public sealed class ManagedModelAcquisitionService : IDisposable
         using var work = await ModelStorageWorkGate.Current.EnterWorkAsync(cancellationToken);
         var card = _store.Load(modelArtifactId)
             ?? throw new InvalidOperationException("The model card is not registered in the LOPATA library.");
+        card = await RefreshScreenwriterAsync(card, cancellationToken);
         EnsureManagedPath(card);
         var root = Path.GetFullPath(card.InstallDirectory);
         var identity = RuntimeFileAudit.Revision(card.Revision, card.Files.Where(f => f.IsRequired)
@@ -277,14 +281,48 @@ public sealed class ManagedModelAcquisitionService : IDisposable
         IProgress<ManagedModelDownloadProgress>? progress,
         CancellationToken cancellationToken)
     {
-        EnsureEnoughSpaceForFile(file, targetPath);
-        var partialPath = targetPath + ".part";
+        var mirror = SongClipWaveCutPackage.Mirror(card, file);
+        if (mirror is null)
+        {
+            await DownloadFromAsync(card, file, targetPath, targetPath, completedBytes, progress, cancellationToken);
+            return;
+        }
+        // Never mix byte ranges across origins. Prefer an interrupted backup if the primary has no progress.
+        var backupPath = targetPath + ".mirror";
+        var resumeBackup = SegmentedModelFileDownloader.GetPartialStoredBytes(backupPath, file.SizeBytes) > 0
+            && SegmentedModelFileDownloader.GetPartialStoredBytes(targetPath, file.SizeBytes) == 0;
+        var firstPath = resumeBackup ? backupPath : targetPath;
+        var secondPath = resumeBackup ? targetPath : backupPath;
+        try
+        {
+            await DownloadFromAsync(card, resumeBackup ? mirror : file, targetPath, firstPath,
+                completedBytes, progress, cancellationToken);
+        }
+        catch (Exception error) when (!cancellationToken.IsCancellationRequested
+            && error is HttpRequestException or InvalidDataException or EndOfStreamException or TaskCanceledException)
+        {
+            OwnedProcessRegistry.Log("wavecut_retry", card.ModelArtifactId,
+                detail: $"{file.RelativePath} · {error.GetType().Name} {(error as HttpRequestException)?.StatusCode} · mirror={!resumeBackup}");
+            await DownloadFromAsync(card, resumeBackup ? file : mirror, targetPath, secondPath,
+                completedBytes, progress, cancellationToken);
+            DeletePartialArtifacts(firstPath);
+            return;
+        }
+        DeletePartialArtifacts(secondPath);
+    }
+
+    private async Task DownloadFromAsync(ManagedModelArtifactCard card, ManagedModelArtifactFile file,
+        string targetPath, string transferPath, long completedBytes, IProgress<ManagedModelDownloadProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        EnsureEnoughSpaceForFile(file, transferPath);
+        var partialPath = transferPath + ".part";
         progress?.Report(new(card.ModelArtifactId, file.RelativePath,
-            completedBytes + SegmentedModelFileDownloader.GetPartialStoredBytes(targetPath, file.SizeBytes),
+            completedBytes + SegmentedModelFileDownloader.GetPartialStoredBytes(transferPath, file.SizeBytes),
             card.TotalBytes, 0, "connecting"));
         try
         {
-            await _downloader.DownloadAsync(card, file, targetPath, completedBytes, progress, cancellationToken);
+            await _downloader.DownloadAsync(card, file, transferPath, completedBytes, progress, cancellationToken);
         }
         catch (HttpRequestException error)
         {
@@ -292,14 +330,17 @@ public sealed class ManagedModelAcquisitionService : IDisposable
             throw new HttpRequestException(error.HttpRequestError,
                 $"{card.DisplayName} · {file.RelativePath} · {host}: {error.Message}", error, error.StatusCode);
         }
+        if (card.ModelArtifactId is SongClipWaveCutPackage.Id or SongClipWaveCutPackage.EngineId)
+            progress?.Report(new(card.ModelArtifactId, file.RelativePath, completedBytes + file.SizeBytes,
+                card.TotalBytes, 0, "verifying"));
         if (!await IsFileValidAsync(partialPath, file, cancellationToken))
         {
-            DeletePartialArtifacts(targetPath);
+            DeletePartialArtifacts(transferPath);
             throw new InvalidDataException($"SHA-256 verification failed: {file.RelativePath}");
         }
         File.Move(partialPath, targetPath, overwrite: true);
         ComponentAudit.Invalidate(card.InstallDirectory);
-        DeletePartialArtifacts(targetPath);
+        DeletePartialArtifacts(transferPath);
     }
 
     private static async Task<bool> IsFileValidAsync(
@@ -318,9 +359,14 @@ public sealed class ManagedModelAcquisitionService : IDisposable
     }
 
     private static long CountStoredBytes(ManagedModelArtifactCard card, string installRoot) => card.Files.Sum(file =>
-        SegmentedModelFileDownloader.GetStoredBytes(
-            GetContainedPath(installRoot, file.RelativePath),
-            file.SizeBytes));
+        StoredBytes(card, file, GetContainedPath(installRoot, file.RelativePath)));
+
+    private static long StoredBytes(ManagedModelArtifactCard card, ManagedModelArtifactFile file, string path)
+    {
+        var primary = SegmentedModelFileDownloader.GetStoredBytes(path, file.SizeBytes);
+        return SongClipWaveCutPackage.Mirror(card, file) is null ? primary : Math.Max(primary,
+            SegmentedModelFileDownloader.GetPartialStoredBytes(path + ".mirror", file.SizeBytes));
+    }
 
     private static void DeletePartialArtifacts(string targetPath)
     {
@@ -358,6 +404,26 @@ public sealed class ManagedModelAcquisitionService : IDisposable
             or ManagedModelCatalog.ImageLayerTextId or ThrowingGames.ThrowingGameTerrainRuntime.MogeId
             or ThrowingGames.ThrowingGameTerrainRuntime.SkyId)
         && card.Role is (ManagedModelRoles.Vision or ManagedModelRoles.Localizer);
+
+    // A card saved by 0.10.124 can still point to removed repositories. Migrate the pins
+    // before contacting the network, including when started from the model library.
+    private async Task<ManagedModelArtifactCard> RefreshScreenwriterAsync(ManagedModelArtifactCard card,
+        CancellationToken token, bool reinstall = false)
+    {
+        if (card.ModelArtifactId is not (SongClipWaveCutPackage.Id or SongClipWaveCutPackage.EngineId))
+            return card;
+        EnsureManagedPath(card);
+        var index = card.ModelArtifactId == SongClipWaveCutPackage.Id ? 0 : 1;
+        var current = SongClipWaveCutPackage.NewCards(card.ModelsRoot, _store.Addresses)[index];
+        if (!reinstall && card.Revision != current.Revision)
+            current = (await SongClipWaveCutPackage.ResolveAsync(card.ModelsRoot, token, _store.Addresses)).Cards[index];
+        if (current.Revision == card.Revision && current.RepositoryId == card.RepositoryId
+            && current.SourcePage == card.SourcePage && ManagedModelPathIdentity.SameDirectory(current.InstallDirectory, card.InstallDirectory)
+            && current.Files.Select(f => (f.RelativePath, f.SourceUrl, f.SizeBytes, f.Sha256, f.IsRequired))
+                .SequenceEqual(card.Files.Select(f => (f.RelativePath, f.SourceUrl, f.SizeBytes, f.Sha256, f.IsRequired))))
+            return card;
+        return _store.Upsert(current);
+    }
 
     private static void EnsureDownloadable(ManagedModelArtifactCard card)
     {
@@ -405,7 +471,7 @@ public sealed class ManagedModelAcquisitionService : IDisposable
         var missingBytes = forceFullDownload ? card.TotalBytes : card.Files.Sum(file =>
         {
             var target = GetContainedPath(installRoot, file.RelativePath);
-            var existing = SegmentedModelFileDownloader.GetStoredBytes(target, file.SizeBytes);
+            var existing = StoredBytes(card, file, target);
             return Math.Max(0, file.SizeBytes - existing);
         });
         var driveRoot = Path.GetPathRoot(installRoot);
