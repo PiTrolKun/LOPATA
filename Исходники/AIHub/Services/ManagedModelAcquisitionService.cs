@@ -111,10 +111,12 @@ public sealed class ManagedModelAcquisitionService : IDisposable
     {
         using var work = await ModelStorageWorkGate.Current.EnterWorkAsync(cancellationToken);
         using var auditInstallation = ComponentAudit.Installation();
-        var card = _store.Load(modelArtifactId)
+        var original = _store.Load(modelArtifactId)
             ?? throw new InvalidOperationException("The model card is not registered in the LOPATA library.");
         await ComponentLicenseGate.EnsureAsync(modelArtifactId, cancellationToken);
-        card = await RefreshScreenwriterAsync(card, cancellationToken, reinstall: true);
+        var card = await RefreshScreenwriterAsync(original, cancellationToken, reinstall: true);
+        // Keep the installed revision visible while a replacement is still a partial download.
+        var replacing = !ReferenceEquals(card, original) && original.Status == ManagedModelStatuses.Installed;
         EnsureDownloadable(card);
         var installRoot = Path.GetFullPath(card.InstallDirectory);
         Directory.CreateDirectory(installRoot);
@@ -124,7 +126,7 @@ public sealed class ManagedModelAcquisitionService : IDisposable
         var previousRuntimeVerifiedAt = card.RuntimeVerifiedAt;
         card.Status = ManagedModelStatuses.Downloading;
         card.LastError = string.Empty;
-        _store.Upsert(card);
+        if (!replacing) _store.Upsert(card);
         try
         {
             long completedBytes = 0;
@@ -136,7 +138,14 @@ public sealed class ManagedModelAcquisitionService : IDisposable
                 await DownloadFileAsync(card, file, targetPath, completedBytes, progress, cancellationToken);
                 completedBytes += file.SizeBytes;
             }
+            if (replacing) _store.Upsert(card);
             return await VerifyAsync(card.ModelArtifactId, progress, cancellationToken);
+        }
+        catch (Exception ex) when (replacing)
+        {
+            if (ex is not OperationCanceledException) original.LastError = ex.Message;
+            _store.Upsert(original);
+            throw;
         }
         catch (OperationCanceledException)
         {
@@ -422,7 +431,7 @@ public sealed class ManagedModelAcquisitionService : IDisposable
             && current.Files.Select(f => (f.RelativePath, f.SourceUrl, f.SizeBytes, f.Sha256, f.IsRequired))
                 .SequenceEqual(card.Files.Select(f => (f.RelativePath, f.SourceUrl, f.SizeBytes, f.Sha256, f.IsRequired))))
             return card;
-        return _store.Upsert(current);
+        return reinstall ? current : _store.Upsert(current);
     }
 
     private static void EnsureDownloadable(ManagedModelArtifactCard card)

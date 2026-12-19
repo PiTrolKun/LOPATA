@@ -117,6 +117,41 @@ public sealed class SongClipWaveCutPackageTests
         Assert.AreEqual(SongClipWaveCutPackage.Current, store.Load(card.ModelArtifactId)!.Revision);
     }
 
+    [TestMethod, DataRow(0, false), DataRow(1, false), DataRow(0, true), DataRow(1, true)]
+    public async Task ReinstallFailureKeepsTheInstalledWaveCutRevision(int index, bool cancel)
+    {
+        using var files = new MusicProjectTests.Files();
+        using var audit = ComponentAudit.UseTestStore(Path.Combine(files.Root, "receipts"), false);
+        var store = new ManagedModelLibraryStore(Path.Combine(files.Root, "library"));
+        var card = SongClipWaveCutPackage.NewCards(files.Root, store.Addresses)[index];
+        card.Revision = index == 0 ? SongClipWaveCutPackage.Previous : SongClipWaveCutPackage.Legacy.Revision;
+        card.Files[0].RelativePath = index == 0 ? SongClipWaveCutPackage.MainFile : "engine-package/" + SongClipWaveCutPackage.Legacy.Archive;
+        card.Files[0].SourceUrl = "https://example.invalid/stale";
+        card.Status = ManagedModelStatuses.Installed;
+        card.StoredBytes = card.TotalBytes;
+        card.LastVerifiedAt = DateTimeOffset.UtcNow;
+        store.Upsert(card);
+        var path = SongClipWaveCutPackage.PathOf(card);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, "retained");
+        using var stop = new CancellationTokenSource();
+        var handler = new MissingSource { Cancel = cancel ? stop : null };
+        using var http = new HttpClient(handler);
+        using var acquisition = new ManagedModelAcquisitionService(store, http) { MaximumParallelConnections = 1 };
+        Task Reinstall() => acquisition.ReinstallAsync(card.ModelArtifactId, null, stop.Token);
+        if (cancel) await Assert.ThrowsAsync<OperationCanceledException>(Reinstall);
+        else await Assert.ThrowsAsync<HttpRequestException>(Reinstall);
+        Assert.IsTrue(handler.Requests.Count > 0);
+        Assert.IsFalse(handler.Requests.Any(r => r.Url.Contains("example.invalid")));
+        var restored = store.Load(card.ModelArtifactId)!;
+        Assert.AreEqual(card.Revision, restored.Revision);
+        Assert.AreEqual(ManagedModelStatuses.Installed, restored.Status);
+        Assert.AreEqual(card.StoredBytes, restored.StoredBytes);
+        Assert.AreEqual(card.LastVerifiedAt, restored.LastVerifiedAt);
+        Assert.AreEqual(path, SongClipWaveCutPackage.PathOf(restored));
+        Assert.AreEqual("retained", await File.ReadAllTextAsync(path));
+    }
+
     [TestMethod]
     public async Task FirstUseChecksContentAndDoesNotTrustEqualLengthAfterReplacementOrReinstall()
     {
@@ -228,10 +263,13 @@ public sealed class SongClipWaveCutPackageTests
 
     private sealed class MissingSource : HttpMessageHandler
     {
+        public CancellationTokenSource? Cancel { get; init; }
         public List<(string Url, long? Offset)> Requests { get; } = [];
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Requests.Add((request.RequestUri!.AbsoluteUri, request.Headers.Range?.Ranges.First().From));
+            Cancel?.Cancel();
+            token.ThrowIfCancellationRequested();
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
         }
     }
