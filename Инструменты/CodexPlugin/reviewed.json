@@ -1,0 +1,133 @@
+{
+  "from": "0.10.125-beta",
+  "to": "0.10.126-beta",
+  "projects": {
+    "animated_assets": {
+      "before": "ce8d8e22762e06b7e16cc554ef75682e640a9ad23d00b546362446809a01428b",
+      "after": "e03f4e7e5713d05f18f0a55516e2e08064f93bb3c2d3184b6ec83a39e4eaddf9",
+      "reason": "Title limits, reaction motion and duration, exclusive character or reference"
+    },
+    "character_knowledge": {
+      "before": "d0159f73f57d7be932f35a8ad481af732cb302b83ee9ceb028ad6578cdc31bec",
+      "after": "90490c991c3ec49e4f9faf755dd8b9d460433be7cb7fe78ab1de89213bb4b708",
+      "reason": "Title limits, entry kinds and nonempty input and output"
+    },
+    "game_sounds": {
+      "before": "f588538cf833d0678fdcc9e9aec6b48368c5b1f0a1cca8e472a0104ffc8fc347",
+      "after": "95b22ac620cd413ff139d2098cda552a4fb4a99bbe43d9efcabd32c3059162d6",
+      "reason": "Title limits"
+    },
+    "image_layers": {
+      "before": "88b2fd0efec2bcf5b27f194cdb4d20a87a38a89536ba7766b4116be9ef214e7a",
+      "after": "5bc329adbc654b84e9194ab8fbf24869f455ccea1a8ef65415b139cb90362f86",
+      "reason": "Title limits"
+    },
+    "literary": {
+      "before": "0aa0f36283eb673a193bb1e3c8bfa2a0199b60c0e8bd9428239431b45da7775d",
+      "after": "392073b1277601157825755af9548245f6514eb37c40fabdd791065c25aad3af",
+      "reason": "Filename length"
+    },
+    "music": {
+      "before": "19ce58f6fe9e2c35e37aff31b2e2dbb86977a67fee0c7100ceb150fea3b4da7a",
+      "after": "c102daba0cd88ab024bf0d584d5b2c04cb2e74a81f2f4b771a2419f6060b065a",
+      "reason": "Title limits"
+    },
+    "neuro_constructor": {
+      "before": "75f3da1a00f2fb53fcc6b89d8ac1226423fb8af8bffe060c1639b0a3220755ac",
+      "after": "23882632bae89bc12ecba9fa2c161b854f89b05827e757596a765bdde6e846e0",
+      "reason": "Title limits, minimum cycles and attempts, pair or trio composition"
+    },
+    "office_editor": {
+      "before": "b3632aaa97ae3507f3ff2f8abcb2242d8247642a4f0b141394577107c771d136",
+      "after": "9217b5b8078f9c1f56e16205fc6affe7d58676ff6ad195518773440d47ff5a5f",
+      "reason": "Title limits"
+    },
+    "onec": {
+      "before": "dd6cb496ed2d05e15f532104353b00904ce67082f113b9fa13ed471caca4f34b",
+      "after": "15e32809db3fccc43b7348d5bb79cbc1c714bfbc51c5bf2f3db1fda384663bc4",
+      "reason": "Filename length"
+    },
+    "shorts": {
+      "before": "3e405ec5854d47d19f9a34edff806d27c515897d2ee2756fa0aab550b5d96a1e",
+      "after": "67375ec1e7f9aa09db961e3734fc8a72bf2282738d877b7e879f1e0665c53853",
+      "reason": "Title limits, 1-179 seconds, optional fadeEnding, prompt required only outside song mode"
+    },
+    "song_clip": {
+      "before": "68203c0c5f80f25545b98f0380638fe5001c27aa9c9ee07c3303a4a71805041e",
+      "after": "bdc6aa073f74e18a0e04d9961e03b7ff8446d8ed1c232084f7dc6dc349003059",
+      "reason": "Title limits"
+    },
+    "speech_assets": {
+      "before": "30f07ac4ae55098f13792598bcc6c8e93e40ab0e4cfc153a495d6ae44102969f",
+      "after": "4f57d08c392d233ad7107120a0daeb05cc762b13c7454e5177336a185ed1a64e",
+      "reason": "Title limits and nonempty text lines"
+    },
+    "throwing_games": {
+      "before": "040afb0c91d722bb24765091d431891869ee6e87d77cccb2b3dc8721756bd2cd",
+      "after": "0256a141813d31b889c3c863897f35acf4b973ee2ca7789d22a4a3b48b5ded9c",
+      "reason": "Title, launcher, music volume and part count limits"
+    },
+    "vector_editor": {
+      "before": "0d699bb9937ddbbdb11c2efbaf01e401449db9c911dc6476dacd47f7baf44041",
+      "after": "85e9ba4a15080213d99bc17dbba859efe45d972b7c90c78487cbdd133599a479",
+      "reason": "Title limits"
+    },
+    "video_converter": {
+      "before": "4f91c482aa4233b369611e21d8f351b74b83898b47c82aca2eb0a9532915622c",
+      "after": "b0cd2e22e5ebaafc84b8c71dd6361be22bdb1d1dc4f1e938fe0259b598bba16a",
+      "reason": "Title, input count and path length, supported conversion ranges"
+    },
+    "video_editor": {
+      "before": "05fcf67f5a990787c3669c52cbe85faaded5568cfb5b3d2fabb44c5e1af37d75",
+      "after": "76d10ca8c1b79d954bfae1e61042ef9f27695e39d1a544feac878b4bad9ecaf8",
+      "reason": "Title, dimensions and frame rate, narration start and language"
+    },
+    "video_generation": {
+      "before": "4a159796a1323246524e79f6e6e3dd7b7afb6bb12f047d1637165f9053bf563a",
+      "after": "d3ec9de0af204d0a916854493582e3749b722cc9a041178d16a73de3791c7f63",
+      "reason": "Title limits, story or imagery form"
+    },
+    "video_upscale": {
+      "before": "cbfbf0db91fe25659d092472b1c15a8e192a5788c313b38cc73184afa37ee661",
+      "after": "000a7eb7689f7c51f79c346e559abd6d96778954e27957ef384302fe9f0e00af",
+      "reason": "Title and even output dimensions from 128 to 16384"
+    },
+    "visual_scenario": {
+      "before": "e2c640523bf9ecd2d78332027adf4f1c89154161ebcef33b52f1e9934c12be4d",
+      "after": "b265192566797bebe2eb25555f8f207bb4ada267ed8cf279539faf4728abf8e2",
+      "reason": "Title limits"
+    }
+  },
+  "operations": {
+    "throwing_games/JoyType": {
+      "before": "ea1b07784e67cfcea7fefc45807796a23224bb21e59a2ea3bdfbb7146a49e582",
+      "after": "3b147390d1cf02beeed11c10b82912323ff4c24b82638718af1231ed6536a65e",
+      "reason": "Prepare JoyType for throwing games"
+    },
+    "throwing_games/qwen-image-21-base-gguf": {
+      "before": "92a6b421cbf1c96553bbc9ca82fc5e0e4ab89ca76a973ead282616c6f93358b4",
+      "after": "b43395eecb9ad49a0ca7cf3b748f2be6a3e1bb324c4b07212c845c639e4c1231",
+      "reason": "Prepare Qwen Image base for throwing games"
+    },
+    "throwing_games/qwen-image-21-turbo-int8": {
+      "before": "6b1113783959bebbfff08738935c1275b1effb6160c1fee8cbf10b1232339b4d",
+      "after": "b76a8af23ac51bc14fb065f22bd999bbe14723bd48403eb932a15d7134ea3195",
+      "reason": "Prepare Qwen Image turbo for throwing games"
+    },
+    "throwing_games/SAM": {
+      "before": "805c7f53663d283b31534f12c633f43cc9947280416792946c2a42277ee32640",
+      "after": "02f06467f62156fcdf982641dad5211a533b5b225d8349a336d52fef81e6446a",
+      "reason": "Prepare segmentation for throwing games"
+    },
+    "throwing_games/ThrowingGameMusic": {
+      "before": "a0878628b52ce0d1a05dc67c559aa2848044fc840315d57208e3c89b6ea59f4e",
+      "after": "44f34327a443ec4844b9d02466dc55191c727b14beec6fb9d554300e0fa232e8",
+      "reason": "Prepare music for throwing games"
+    },
+    "throwing_games/ThrowingGameTerrain": {
+      "before": "34ae849ebaf7b574391e8f102089ed2c9a56b63ef44f31f17d0f988b8b9011e8",
+      "after": "643f6c4e662ec97bddf3c3ee6e81b20769fa0684c4b44b72f633092df9e066fc",
+      "reason": "Prepare terrain for throwing games"
+    }
+  }
+}

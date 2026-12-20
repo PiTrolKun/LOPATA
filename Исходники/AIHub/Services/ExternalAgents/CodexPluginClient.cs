@@ -24,7 +24,7 @@ internal static class CodexPluginClient
 
     internal static void Open(Uri link) => Process.Start(new ProcessStartInfo(link.OriginalString) { UseShellExecute = true });
 
-    private static async Task<string> FindCliAsync(CancellationToken cancellation)
+    internal static async Task<string> FindCliAsync(CancellationToken cancellation)
     {
         // The Store app bundles the CLI, but does not necessarily add it to Explorer's PATH.
         var powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
@@ -50,19 +50,27 @@ internal static class CodexPluginClient
         throw new FileNotFoundException("codex.exe");
     }
 
-    private static async Task<string> RunAsync(string executable, string[] args, CancellationToken cancellation, bool allowFailure = false)
+    internal static async Task<string> RunAsync(string executable, string[] args, CancellationToken cancellation,
+        bool allowFailure = false, string? input = null)
     {
         var start = new ProcessStartInfo(executable) {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
+            RedirectStandardInput = true, StandardInputEncoding = new UTF8Encoding(false),
             RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
         foreach (var arg in args) start.ArgumentList.Add(arg);
+        cancellation.ThrowIfCancellationRequested();
         using var process = Process.Start(start) ?? throw new Win32Exception();
         var stdout = process.StandardOutput.ReadToEndAsync(cancellation);
         var stderr = process.StandardError.ReadToEndAsync(cancellation);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         deadline.CancelAfter(TimeSpan.FromSeconds(40));
-        try { await process.WaitForExitAsync(deadline.Token); }
+        try
+        {
+            if (input != null) await process.StandardInput.WriteAsync(input.AsMemory(), deadline.Token);
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(deadline.Token);
+        }
         catch (OperationCanceledException)
         {
             if (!process.HasExited) process.Kill(entireProcessTree: true);

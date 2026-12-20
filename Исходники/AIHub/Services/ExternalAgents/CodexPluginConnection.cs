@@ -27,11 +27,11 @@ internal static class CodexPluginConnection
             if (enabled != true) return enabled;
             var cache = Path.Combine(profile, "plugins", "cache", market, plugin);
             if (!Directory.Exists(cache)) return false;
-            var manifests = Directory.EnumerateDirectories(cache)
-                .Select(dir => new FileInfo(Path.Combine(dir, ".mcp.json"))).Where(f => f.Exists)
-                .OrderByDescending(f => f.LastWriteTimeUtc);
-            var manifest = manifests.FirstOrDefault();
-            if (manifest == null) return false;
+            // This lightweight hint is not a health check. Only the CLI can select a version.
+            var folders = Directory.EnumerateDirectories(cache).Take(2).ToArray();
+            if (folders.Length != 1) return folders.Length == 0 ? false : null;
+            var manifest = new FileInfo(Path.Combine(folders[0], ".mcp.json"));
+            if (!manifest.Exists) return false;
             using var file = JsonDocument.Parse(File.ReadAllText(manifest.FullName));
             return file.RootElement.GetProperty("mcpServers").GetProperty(plugin).GetProperty("command").GetString()
                 is { } command && Path.IsPathFullyQualified(command) && string.Equals(
@@ -41,11 +41,11 @@ internal static class CodexPluginConnection
             or InvalidOperationException or KeyNotFoundException or ArgumentException) { return null; }
     }
 
-    internal static bool? ReadCurrent()
-    {
-        var profile = Environment.GetEnvironmentVariable("CODEX_HOME");
-        if (string.IsNullOrWhiteSpace(profile))
-            profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
-        return Read(profile, Path.Combine(AppContext.BaseDirectory, "Lopata.Agent.exe"));
-    }
+    internal static string Profile =>
+        Environment.GetEnvironmentVariable("CODEX_HOME") is { } path && !string.IsNullOrWhiteSpace(path)
+            ? Path.GetFullPath(path)
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
+
+    internal static bool? ReadCurrent() =>
+        Read(Profile, Path.Combine(AppContext.BaseDirectory, "Lopata.Agent.exe"));
 }

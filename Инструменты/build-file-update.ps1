@@ -49,15 +49,11 @@ try {
 }
 finally { Remove-Item -LiteralPath $probePath; [IO.Directory]::Delete($probeDirectory, $false) }
 if (!$StandBuild) {
-    $agentPath = Join-Path $PublishDir 'Lopata.Agent.exe'
-    $agentInfoJson = '{}' | & $agentPath --call lopata_info
-    if ($LASTEXITCODE -ne 0) { throw 'The packaged LOPATA agent could not report its capabilities.' }
-    $agentInfo = $agentInfoJson | ConvertFrom-Json
-    if ($agentInfo.version -cne $Version -or $agentInfo.capabilitiesRevision -cnotmatch '^[0-9a-f]{64}$' -or
-        !@($agentInfo.mechanics).Count -or $agentInfo.developmentTools -ne $false) {
-        throw 'Packaged LOPATA agent version or capability catalog does not match this release.'
-    }
-    Write-Host "Verified packaged agent $($agentInfo.version), capabilities $($agentInfo.capabilitiesRevision)."
+    # Keep the report outside the payload. Probes include --call lopata_info,
+    # the exported local marketplace and the actual --codex-plugin MCP session.
+    $pluginReport = Join-Path $packaging 'codex-plugin-report.json'
+    & (Join-Path $PSScriptRoot 'CodexPlugin/Test-CodexDelivery.ps1') -Version $Version -PublishDir $roots.app -ReportPath $pluginReport `
+        -SourceAssets (Join-Path $root 'Исходники/AIHub/Assets/ExternalAgents')
 }
 if ((Test-Path -LiteralPath (Join-Path $PublishDir 'lopata-stand-build.marker')) -and !$StandBuild) {
     throw 'Stand payload cannot be packaged as a public update.'
@@ -116,6 +112,10 @@ $engineSetArtifacts = @(& (Join-Path $PSScriptRoot 'prepare-engine-set-assets.ps
     -VerifierPath (Join-Path $root 'Исходники/LOPATA.UpdateTool/bin/Release/net10.0/LOPATA.UpdateTool.dll'))
 & dotnet (Join-Path $root 'Исходники/LOPATA.UpdateTool/bin/Release/net10.0/LOPATA.UpdateTool.dll') pack $configPath
 if ($LASTEXITCODE -ne 0) { throw 'Signed package build failed.' }
+if (!$StandBuild) {
+    . (Join-Path $PSScriptRoot 'CodexPlugin/FileUpdate.ps1')
+    Assert-CodexFileUpdate -ReportPath $pluginReport -Directory $out
+}
 $sourceChanges = & git -C $root status --porcelain --untracked-files=all -- 'Исходники' 'Инструменты' 'VERSION' 'Каталоги' 'LICENSE' 'NOTICE.md' 'THIRD_PARTY_NOTICES.md'
 if ($LASTEXITCODE -ne 0) { throw 'Cannot verify source state.' }
 @{ schemaVersion = 1; version = $Version; sourceCommit = $commit; sourceDirty = [bool]$sourceChanges; standBuild = [bool]$StandBuild;

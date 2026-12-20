@@ -34,6 +34,13 @@ internal static class AgentProtocol
             {
                 object result;
                 if (args is ["--tools"]) result = AgentTools.List();
+                else if (args is ["--export-codex-plugin", var destination])
+                {
+                    var language = new LocalizationService();
+                    language.Load("ru");
+                    AgentConnectionSetup.Current().ExportMarketplace(destination, language.T("ExternalAgents.PluginSummary"));
+                    result = new { marketplace = destination };
+                }
                 else if (args is ["--relay"])
                 {
                     using var relay = JsonDocument.Parse(await Console.In.ReadToEndAsync());
@@ -111,7 +118,7 @@ internal static class AgentProtocol
                             protocolVersion = requested is "2024-11-05" or "2025-03-26" or "2025-06-18" ? requested : ProtocolVersion,
                             capabilities = new { tools = new { listChanged = true } },
                             serverInfo = new { name = "lopata", version = advertisedBuild.Version },
-                            instructions = "Call lopata_info for the current installed build and capabilities revision. Ask project_instructions for the current fields before creating a project. After tools/list_changed, refresh the tools and scenario instructions. Use logs_search and logs_read for failures."
+                            instructions = "Call lopata_info for the current installed build and capabilities revision. Ask project_instructions for the current fields before creating a project. After tools/list_changed, refresh the tools, lopata_info and scenario instructions. Use logs_search and logs_read for failures, environment_check for model operations and media_link_inspect for public media URLs."
                         };
                         initialized = true;
                         break;

@@ -20,6 +20,9 @@ internal sealed class ExternalAgentConnectionWindow : Window
     private readonly WrapPanel _actions = new();
     private readonly TextBlock _status;
     private readonly Button _start;
+    private readonly Button _connect;
+    private readonly Button _later;
+    private CodexPluginStatus? _state;
 
     internal ExternalAgentConnectionWindow(Window owner, Func<string, string> text)
     {
@@ -41,6 +44,12 @@ internal sealed class ExternalAgentConnectionWindow : Window
         AutomationProperties.SetAutomationId(this, "ExternalAgents.Connection");
         var frame = new DockPanel { Margin = new Thickness(24) };
         var body = new StackPanel();
+#if DEBUG
+        var channel = Label(text("ExternalAgents.DevChannel"));
+        channel.FontWeight = FontWeights.SemiBold;
+        channel.Margin = new Thickness(0, 0, 0, 10);
+        body.Children.Add(channel);
+#endif
         body.Children.Add(Label(text("ExternalAgents.Description")));
         AddSection("ExternalAgents.ProjectTitle", "ExternalAgents.ProjectExample");
         body.Children.Add(ScenarioList());
@@ -50,8 +59,13 @@ internal sealed class ExternalAgentConnectionWindow : Window
         privacy.Margin = new Thickness(0, 10, 0, 2);
         privacy.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
         body.Children.Add(privacy);
-        var connect = Action("ExternalAgents.ConnectCodex", "ExternalAgents.Codex");
-        connect.Click += async (_, _) => await ConnectCodexAsync();
+        _connect = Action("ExternalAgents.ConnectCodex", "ExternalAgents.Codex");
+        _connect.Click += async (_, _) => await ConnectCodexAsync();
+        var check = Action("ExternalAgents.Check", "ExternalAgents.Check");
+        check.Click += async (_, _) => await CheckAsync();
+        _later = Action("ExternalAgents.Later", "ExternalAgents.Later");
+        _later.Click += (_, _) => Close();
+        _later.Visibility = Visibility.Collapsed;
         var other = Action("ExternalAgents.Other", "ExternalAgents.Other");
         other.Click += (_, _) => RunAction(CopyInstructions);
         _start = Action("ExternalAgents.StartCodex", "ExternalAgents.Start");
@@ -68,7 +82,7 @@ internal sealed class ExternalAgentConnectionWindow : Window
         frame.Children.Add(footer);
         frame.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         Content = frame;
-        RunAction(() => { if (_setup.HasRegistration) _start.Visibility = Visibility.Visible; });
+        Loaded += async (_, _) => await CheckAsync();
         Closed += (_, _) => _closing.Cancel();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
 
@@ -135,18 +149,53 @@ internal sealed class ExternalAgentConnectionWindow : Window
         return button;
     }
 
+    private async Task CheckAsync(bool update = false)
+    {
+        _actions.IsEnabled = false;
+        ShowStatus(_text(update ? "ExternalAgents.Refreshing" : "ExternalAgents.Checking"));
+        try
+        {
+            var summary = _text("ExternalAgents.PluginSummary");
+            var status = await Task.Run(() => CodexPluginMaintenance.CheckAsync(_setup, summary, update, _closing.Token));
+            if (_closing.IsCancellationRequested) return;
+            _state = status;
+            var ready = status is CodexPluginStatus.Current or CodexPluginStatus.Updated;
+            _start.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+            _later.Visibility = status is CodexPluginStatus.Outdated or CodexPluginStatus.Manual
+                ? Visibility.Visible : Visibility.Collapsed;
+            _connect.Visibility = ready || status is CodexPluginStatus.Conflict ? Visibility.Collapsed : Visibility.Visible;
+            _connect.Content = _text(status switch
+            {
+                CodexPluginStatus.Outdated => "ExternalAgents.Update",
+                CodexPluginStatus.Absent or CodexPluginStatus.Unknown => "ExternalAgents.ConnectCodex",
+                _ => "ExternalAgents.Card"
+            });
+            ShowStatus(string.Format(_text("ExternalAgents.Status." + status), AgentConnectionSetup.DisplayName));
+        }
+        catch (OperationCanceledException) when (_closing.IsCancellationRequested) { }
+        catch (Exception error) { ShowError(error); }
+        finally { _actions.IsEnabled = true; }
+    }
+
     private async Task ConnectCodexAsync()
     {
         _actions.IsEnabled = false;
+        if (_state == CodexPluginStatus.Outdated)
+        {
+            await CheckAsync(update: true);
+            return;
+        }
         ShowStatus(_text("ExternalAgents.Registering"));
         try
         {
-            _setup.PrepareMarketplace(_text("ExternalAgents.PluginSummary"));
-            await CodexPluginClient.RegisterAsync(_setup, _closing.Token);
+            if (_state is CodexPluginStatus.Absent or CodexPluginStatus.Unknown or null)
+            {
+                _setup.PrepareMarketplace(_text("ExternalAgents.PluginSummary"));
+                await CodexPluginClient.RegisterAsync(_setup, _closing.Token);
+            }
             _closing.Token.ThrowIfCancellationRequested();
             CodexPluginClient.Open(CodexPluginClient.PluginCard(_setup));
             _setup.RecordRegistration();
-            _start.Visibility = Visibility.Visible;
             ShowStatus(_text("ExternalAgents.ConfirmInstall"));
         }
         catch (OperationCanceledException) when (_closing.IsCancellationRequested) { }

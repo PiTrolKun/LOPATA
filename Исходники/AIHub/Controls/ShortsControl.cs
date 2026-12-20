@@ -210,7 +210,11 @@ internal sealed partial class ShortsControl : UserControl
         _binding = true;
         _mode.ItemsSource = new[] { _localize("Shorts.FromDescription"), _localize("Shorts.FromSong") };
         _mode.SelectedIndex = _draft.FromSong ? 1 : 0;
-        var durations = ShortsJob.DurationPresets.Select(seconds => new ComboBoxItem
+        // A saved project can have a valid duration between the quick choices.
+        var choices = ShortsJob.DurationPresets.AsEnumerable();
+        if (_draft.Seconds is >= 1 and <= ShortsJob.MaximumSeconds && !ShortsJob.DurationPresets.Contains(_draft.Seconds))
+            choices = choices.Append(_draft.Seconds).Order();
+        var durations = choices.Select(seconds => new ComboBoxItem
         {
             Content = seconds < 60 ? Format("Shorts.Seconds", seconds)
                 : TimeSpan.FromSeconds(seconds).ToString(@"m\:ss", CultureInfo.InvariantCulture),

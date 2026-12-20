@@ -1,5 +1,4 @@
 using System.IO;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -25,25 +24,45 @@ internal sealed class AgentConnectionSetup(string applicationDirectory, string p
     internal string MarketplaceManifest => Path.Combine(MarketplaceRoot, ".agents", "plugins", "marketplace.json");
     private string RegistrationFile => Path.Combine(_root, "registered.txt");
 
-    internal bool HasRegistration => File.Exists(MarketplaceManifest) && File.Exists(RegistrationFile)
+    internal bool HasRegistration => File.Exists(MarketplaceManifest) && RegisteredHere;
+
+    internal bool RegisteredHere => File.Exists(RegistrationFile)
         && string.Equals(File.ReadAllText(RegistrationFile), _agent, StringComparison.OrdinalIgnoreCase);
 
     internal void RecordRegistration() => ReplaceFile(RegistrationFile, Encoding.UTF8.GetBytes(_agent));
 
     internal static AgentConnectionSetup Current() => new(AppContext.BaseDirectory, AppDataPaths.BaseDirectory);
 
-    internal void PrepareMarketplace(string description)
+    internal string Agent => _agent;
+    internal string PluginDirectory => Path.Combine(MarketplaceRoot, "plugins", PluginName);
+    internal string StateDirectory => _root;
+
+    internal void ExportMarketplace(string destination, string description)
+    {
+        if (!Path.IsPathFullyQualified(destination)
+            || (Directory.Exists(destination) && Directory.EnumerateFileSystemEntries(destination).Any()))
+            throw new ArgumentException("Expected an empty, absolute marketplace directory.");
+        CodexPluginPackage.Write(destination, Package(description));
+    }
+
+    internal void PrepareMarketplace(string description) =>
+        CodexPluginPackage.Publish(this, Package(description));
+
+    internal Dictionary<string, byte[]> Package(string description, string? version = null, bool legacy = false)
     {
         EnsureAgent();
-        var plugin = Path.Combine(MarketplaceRoot, "plugins", PluginName);
-        var version = typeof(AgentConnectionSetup).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
-        WriteAsset(plugin, "SKILL.md", "skills", "lopata");
-        WriteAsset(plugin, "emblem.png", "assets");
-        WriteJson(Path.Combine(plugin, ".mcp.json"), new
+        version ??= ApplicationBuildVersion.Value;
+        var prefix = "plugins/" + PluginName + "/";
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal)
         {
-            mcpServers = new Dictionary<string, object> { [PluginName] = new { command = _agent, args = new[] { "--codex-plugin" } } }
+            [prefix + "skills/lopata/SKILL.md"] = File.ReadAllBytes(Path.Combine(_assets, "SKILL.md")),
+            [prefix + "assets/emblem.png"] = File.ReadAllBytes(Path.Combine(_assets, "emblem.png"))
+        };
+        files[prefix + ".mcp.json"] = Encode(new
+        {
+            mcpServers = new Dictionary<string, object> { [PluginName] = new { command = _agent, args = legacy ? Array.Empty<string>() : ["--codex-plugin"] } }
         });
-        WriteJson(Path.Combine(plugin, ".codex-plugin", "plugin.json"), new
+        files[prefix + ".codex-plugin/plugin.json"] = Encode(new
         {
             name = PluginName, version, description, author = new { name = "LOPATA" },
             skills = "./skills/", mcpServers = "./.mcp.json",
@@ -53,7 +72,7 @@ internal sealed class AgentConnectionSetup(string applicationDirectory, string p
                 developerName = "LOPATA", composerIcon = "./assets/emblem.png", logo = "./assets/emblem.png"
             }
         });
-        WriteJson(MarketplaceManifest, new
+        files[".agents/plugins/marketplace.json"] = Encode(new
         {
             name = MarketName, @interface = new { displayName = DisplayName },
             plugins = new[] { new {
@@ -61,7 +80,10 @@ internal sealed class AgentConnectionSetup(string applicationDirectory, string p
                 policy = new { installation = "AVAILABLE", authentication = "ON_INSTALL" }, category = "Productivity"
             } }
         });
+        return files;
     }
+
+    private static byte[] Encode(object value) => JsonSerializer.SerializeToUtf8Bytes(value, Json);
 
     internal string CreateInstructions()
     {
@@ -102,15 +124,6 @@ internal sealed class AgentConnectionSetup(string applicationDirectory, string p
     {
         if (!File.Exists(_agent)) throw new FileNotFoundException(Path.GetFileName(_agent), _agent);
     }
-
-    private void WriteAsset(string plugin, string name, params string[] directories)
-    {
-        var directory = Path.Combine([plugin, .. directories]);
-        ReplaceFile(Path.Combine(directory, name), File.ReadAllBytes(Path.Combine(_assets, name)));
-    }
-
-    private static void WriteJson(string path, object value) =>
-        ReplaceFile(path, JsonSerializer.SerializeToUtf8Bytes(value, Json));
 
     private static void ReplaceFile(string path, byte[] content)
     {

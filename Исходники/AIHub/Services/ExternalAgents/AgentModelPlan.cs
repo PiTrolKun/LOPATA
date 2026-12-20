@@ -1,6 +1,8 @@
 using AIHub.Models;
 using AIHub.Services.AnimatedAssets;
+using AIHub.Services.ProfessionalImages;
 using AIHub.Services.SongClip;
+using AIHub.Services.ThrowingGames;
 using AIHub.Services.VideoPreparation;
 using AIHub.Services.VisualScenario;
 
@@ -18,6 +20,7 @@ internal static partial class AgentModelPlan
             .. VideoGeneratorPlan.AvailableCandidates.SelectMany(model => new[]
                 { model.Id + "/deno", model.Id + "/" + AgentProjects.AcceleratedDenoOperation, model.Id + "/" + AgentProjects.TurboDenoOperation })],
         [ScenarioNavigationCatalog.AnimatedAssets] = ["advisor", "artist"],
+        [ScenarioNavigationCatalog.ThrowingGames] = [.. ThrowingGameItems(new(), 1).Select(item => item.Id)],
         [ScenarioNavigationCatalog.VisualScenario] = [.. VisualComponents.Advisors.Select(id => "advisor/" + id),
             .. VisualComponents.Artists.Select(id => "artist/" + id)],
         [ScenarioNavigationCatalog.SongClip] = [.. SongClipVariantCatalog.VisibleVariants.Where(v => v.Available).Select(v => v.Id),
@@ -27,6 +30,12 @@ internal static partial class AgentModelPlan
         AddAssistantOperations(catalog);
         return catalog;
     }
+
+    // Enumerating the desktop requirements does not prepare them. Only the selected
+    // Prepare delegate is invoked. The agent has no removal operation.
+    private static IEnumerable<ProfessionalImagePreparationItem> ThrowingGameItems(StorageSettings storage, int connections) =>
+        ThrowingGamePreparation.Items(storage, connections, new DelegateModelUsageGuard(_ => true),
+            () => new ThrowingGameExpansion(new VisualComponents(storage, connections)));
 
     internal static void Validate(string scenario, string operation)
     {
@@ -43,6 +52,10 @@ internal static partial class AgentModelPlan
         using var audit = ComponentAudit.CaptureOperation();
         switch (scenario)
         {
+            case ScenarioNavigationCatalog.ThrowingGames:
+                token.ThrowIfCancellationRequested();
+                var requirement = ThrowingGameItems(storage, connections).Single(item => item.Id == operation);
+                return await requirement.Prepare(download, progress, token) == ProfessionalImagePreparationState.Ready;
             case ScenarioNavigationCatalog.AnimatedAssets:
                 var animation = new AnimationModelService(storage, connections, key => key);
                 return await animation.PrepareSelectedModelAsync(operation == "artist", download, progress, token);

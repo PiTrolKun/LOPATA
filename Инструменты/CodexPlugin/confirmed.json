@@ -1,0 +1,3032 @@
+{
+  "format": 1,
+  "version": "0.10.125-beta",
+  "capabilitiesRevision": "d92c9fd244f276e99a9ed3159e83affa6d0a755f1319efadc169d1966b529ce8",
+  "files": {
+    "app/Lopata.Agent.exe": {
+      "size": 338944,
+      "sha256": "707764c627477cd92e3afd036ac9c759671bd12d03a9513d2343c28f50a3923d"
+    },
+    "app/AIHub.dll": {
+      "size": 176105984,
+      "sha256": "500917b79fa87d6c407251023b0e7f28bff84228f56763b8a2e1cd43a41938c8"
+    },
+    "app/Assets/ExternalAgents/emblem.png": {
+      "size": 16377,
+      "sha256": "a256534bb3d1baf7e11ee3074871c46216b8ac19d27bbfe247dbd78005edac0f"
+    },
+    "app/Assets/ExternalAgents/emblem.svg": {
+      "size": 2622,
+      "sha256": "d490d9db5441ed47a1a9614f573d6a42abfbcba4d43318c1988a79c4dce51164"
+    },
+    "app/Assets/ExternalAgents/SKILL.md": {
+      "size": 2192,
+      "sha256": "255b4537a041979a1c8ea4897b29fa956589b9fd5ea6e84e69ac80c81a77d96f"
+    },
+    "market/.agents/plugins/marketplace.json": {
+      "size": 408,
+      "sha256": "797b8c17bd7ed06d331321691ddb6e613dea5629ee049c27e3f8e4298e21261c"
+    },
+    "market/plugins/lopata/.codex-plugin/plugin.json": {
+      "size": 1011,
+      "sha256": "d4023989795677aa75b3bba5ebfab5674f9ba342ea4ae6224e109e6a60709338"
+    },
+    "market/plugins/lopata/.mcp.json": {
+      "size": 194,
+      "sha256": "8f5dd41e977d38542c8030f1feea21340dd749003e5ecbd6dd1ad0a1f1c8b514"
+    },
+    "market/plugins/lopata/assets/emblem.png": {
+      "size": 16377,
+      "sha256": "a256534bb3d1baf7e11ee3074871c46216b8ac19d27bbfe247dbd78005edac0f"
+    },
+    "market/plugins/lopata/skills/lopata/SKILL.md": {
+      "size": 2192,
+      "sha256": "255b4537a041979a1c8ea4897b29fa956589b9fd5ea6e84e69ac80c81a77d96f"
+    }
+  },
+  "settings": {
+    ".agents/plugins/marketplace.json#$.interface.displayName": "ЛОПАТА",
+    ".agents/plugins/marketplace.json#$.name": "lopata-local",
+    ".agents/plugins/marketplace.json#$.plugins[0].category": "Productivity",
+    ".agents/plugins/marketplace.json#$.plugins[0].name": "lopata",
+    ".agents/plugins/marketplace.json#$.plugins[0].policy.authentication": "ON_INSTALL",
+    ".agents/plugins/marketplace.json#$.plugins[0].policy.installation": "AVAILABLE",
+    ".agents/plugins/marketplace.json#$.plugins[0].source.path": "./plugins/lopata",
+    ".agents/plugins/marketplace.json#$.plugins[0].source.source": "local",
+    "plugins/lopata/.codex-plugin/plugin.json#$.author.name": "LOPATA",
+    "plugins/lopata/.codex-plugin/plugin.json#$.description": "4f1b2a5c4482e386f44625537d22ae4670ab3f18b0bcb711df407c4610750a52",
+    "plugins/lopata/.codex-plugin/plugin.json#$.interface.category": "Productivity",
+    "plugins/lopata/.codex-plugin/plugin.json#$.interface.composerIcon": "./assets/emblem.png",
+    "plugins/lopata/.codex-plugin/plugin.json#$.interface.developerName": "LOPATA",
+    "plugins/lopata/.codex-plugin/plugin.json#$.interface.displayName": "ЛОПАТА",
+    "plugins/lopata/.codex-plugin/plugin.json#$.interface.logo": "./assets/emblem.png",
+    "plugins/lopata/.codex-plugin/plugin.json#$.interface.shortDescription": "4f1b2a5c4482e386f44625537d22ae4670ab3f18b0bcb711df407c4610750a52",
+    "plugins/lopata/.codex-plugin/plugin.json#$.mcpServers": "./.mcp.json",
+    "plugins/lopata/.codex-plugin/plugin.json#$.name": "lopata",
+    "plugins/lopata/.codex-plugin/plugin.json#$.skills": "./skills/",
+    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.10.125-beta",
+    "plugins/lopata/.mcp.json#$.mcpServers.lopata.args[0]": "--codex-plugin",
+    "plugins/lopata/.mcp.json#$.mcpServers.lopata.command": "<app>/Lopata.Agent.exe"
+  },
+  "skills": {
+    "lopata": "255b4537a041979a1c8ea4897b29fa956589b9fd5ea6e84e69ac80c81a77d96f"
+  },
+  "tools": {
+    "lopata_info": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "digest": "c96cf59d1ec0cf8cb6f93e949195b67a3dd8a950872fe1225038137e0ca83fb0"
+    },
+    "project_scenarios": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "digest": "d4ad39ea5cd990d3cffbb1c66b0a77d7f8f3fcc9a66ff49c139720d56aaf52c6"
+    },
+    "project_instructions": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "scenario": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario"
+        ],
+        "type": "object"
+      },
+      "digest": "5640c05587354a79c413ab68603b821af7504070de7d9db8801d89efa40ae2cf"
+    },
+    "project_create": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "object"
+          },
+          "scenario": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario",
+          "data"
+        ],
+        "type": "object"
+      },
+      "digest": "7ca21e1291ebacdc261d0b6d1ac04d5cc2483301926584b755fec946bb2c1ada"
+    },
+    "logs_search": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "component": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "includeInfo": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "scenario": {
+            "type": "string"
+          },
+          "session": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "until": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "digest": "3a6a63d314cb50f45a8f1db3522f8fe4a14a03cf0fdabf623f7c28a0a197c84e"
+    },
+    "logs_read": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "eventId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "eventId"
+        ],
+        "type": "object"
+      },
+      "digest": "891def219b4103e0b4f300e6b061bcc373f9d31907fbb0ebc3da190518f3e9b8"
+    },
+    "environment_check": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "operation": {
+            "type": "string"
+          },
+          "scenario": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario"
+        ],
+        "type": "object"
+      },
+      "digest": "4944bdb7177375b3b29aaeb60e923f9e3c4caa628d105a3b202b0c385f27e82a"
+    },
+    "environment_prepare": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "operation": {
+            "type": "string"
+          },
+          "scenario": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario"
+        ],
+        "type": "object"
+      },
+      "digest": "bb16b28a55a12f6c5921dcb5fd4328a0fe5642b3b1b02a187c6488ab61d4a00d"
+    },
+    "environment_status": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "operation": {
+            "type": "string"
+          },
+          "scenario": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario"
+        ],
+        "type": "object"
+      },
+      "digest": "bf057912e9d43f5a97eaabb2855b19719199d42ed83311eca22b7a4a6c06b1a3"
+    },
+    "environment_cancel": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "operation": {
+            "type": "string"
+          },
+          "scenario": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario"
+        ],
+        "type": "object"
+      },
+      "digest": "0b4e7b746533ed12562c7de851b626cd4adef1e4ae5a8f8ff408b96f560c9a9f"
+    },
+    "media_link_inspect": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "links": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "links"
+        ],
+        "type": "object"
+      },
+      "digest": "829e8b4857a8b05d2f5d45e06154d9e1ab031bddffc6dfb425e92144a92c080c"
+    },
+    "media_link_status": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobId"
+        ],
+        "type": "object"
+      },
+      "digest": "998cda197e3244768a5ccf692bfcda74dc53cd597aca72903de34513deefb954"
+    },
+    "media_link_start": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "jobId": {
+            "type": "string"
+          },
+          "materials": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "jobId",
+          "materials"
+        ],
+        "type": "object"
+      },
+      "digest": "137b3201b80893fb5139774e929ae93ac9b2aa9aa385bf6fd499beb7ea1053ec"
+    },
+    "media_link_control": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "jobId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobId",
+          "action"
+        ],
+        "type": "object"
+      },
+      "digest": "8046df1537e4a414c4d9a7fec425d7f346e919656a81ad6edb3cb760f29520f2"
+    }
+  },
+  "projects": {
+    "video_generation": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "characters": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "additionalImageIds": {
+                  "default": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "characterId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "characterId"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "deno": {
+            "additionalProperties": false,
+            "properties": {
+              "accelerate": {
+                "type": "boolean"
+              },
+              "background": {
+                "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+                "type": "boolean"
+              },
+              "denseFinish": {
+                "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+                "type": "boolean"
+              },
+              "kandinsky": {
+                "type": "boolean"
+              },
+              "motion": {
+                "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+                "type": "boolean"
+              },
+              "orientation": {
+                "enum": [
+                  "landscape",
+                  "portrait"
+                ],
+                "type": "string"
+              },
+              "primary": {
+                "type": "boolean"
+              },
+              "resolution": {
+                "enum": [
+                  1080,
+                  2160
+                ],
+                "type": "integer"
+              },
+              "turbo": {
+                "type": "boolean"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "development": {
+            "type": "string"
+          },
+          "englishDevelopment": {
+            "type": "string"
+          },
+          "englishIdea": {
+            "type": "string"
+          },
+          "form": {
+            "type": "string"
+          },
+          "idea": {
+            "type": "string"
+          },
+          "model": {
+            "enum": [
+              "minimax-h3",
+              "minimax-h3-w4a8",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "references": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "default": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+                  "type": "string"
+                },
+                "englishPrompt": {
+                  "default": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "prompt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "prompt"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "scenes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "shots": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "camera": {
+                        "default": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+                        "type": "string"
+                      },
+                      "composition": {
+                        "default": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+                        "type": "string"
+                      },
+                      "end": {
+                        "default": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+                        "type": "string"
+                      },
+                      "light": {
+                        "default": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "seconds": {
+                        "default": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+                        "type": "number"
+                      },
+                      "start": {
+                        "default": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "splitReferenceDescriptions": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "idea",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "05b06b3165c713c4dafcfdaeb1a8467328e880f5cc0ccd1300db0ebde66598c1"
+    },
+    "literary": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "genre": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "premise": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "premise",
+          "genre",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "ab61f4dbdbe4577fda55a4f099340e9c4a5c17b37bcd487b738e6c2576954f0c"
+    },
+    "music": {
+      "schema": {
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "variation": {
+                  "enum": [
+                    "music-yue2-studio-q8",
+                    null
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "durationSeconds": {
+                  "maximum": 600
+                },
+                "flash": {
+                  "type": "null"
+                },
+                "hybrid": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "variation": {
+                  "enum": [
+                    "music-ace-flash"
+                  ]
+                }
+              },
+              "required": [
+                "variation"
+              ]
+            },
+            "then": {
+              "properties": {
+                "durationSeconds": {
+                  "maximum": 600
+                },
+                "hybrid": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "variation": {
+                  "enum": [
+                    "music-flash-ftw-hybrid"
+                  ]
+                }
+              },
+              "required": [
+                "variation"
+              ]
+            },
+            "then": {
+              "properties": {
+                "durationSeconds": {
+                  "maximum": 480
+                },
+                "flash": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "variation": {
+                  "enum": [
+                    "music-diffrhythm2"
+                  ]
+                }
+              },
+              "required": [
+                "variation"
+              ]
+            },
+            "then": {
+              "properties": {
+                "durationSeconds": {
+                  "maximum": 600
+                },
+                "flash": {
+                  "type": "null"
+                },
+                "hybrid": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "variation": {
+                  "enum": [
+                    "music-heartmula3b"
+                  ]
+                }
+              },
+              "required": [
+                "variation"
+              ]
+            },
+            "then": {
+              "properties": {
+                "durationSeconds": {
+                  "maximum": 655
+                },
+                "flash": {
+                  "type": "null"
+                },
+                "hybrid": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "variation": {
+                  "enum": [
+                    "music-yue2-ftw-bf16"
+                  ]
+                }
+              },
+              "required": [
+                "variation"
+              ]
+            },
+            "then": {
+              "properties": {
+                "durationSeconds": {
+                  "maximum": 480
+                },
+                "flash": {
+                  "type": "null"
+                },
+                "hybrid": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "variation": {
+                  "enum": [
+                    "music-yue2-ftw-q8"
+                  ]
+                }
+              },
+              "required": [
+                "variation"
+              ]
+            },
+            "then": {
+              "properties": {
+                "durationSeconds": {
+                  "maximum": 480
+                },
+                "flash": {
+                  "type": "null"
+                },
+                "hybrid": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "variation": {
+                  "enum": [
+                    "music-yue2-ftw-q6"
+                  ]
+                }
+              },
+              "required": [
+                "variation"
+              ]
+            },
+            "then": {
+              "properties": {
+                "durationSeconds": {
+                  "maximum": 480
+                },
+                "flash": {
+                  "type": "null"
+                },
+                "hybrid": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ],
+        "properties": {
+          "artist": {
+            "type": "string"
+          },
+          "characterIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "durationSeconds": {
+            "maximum": 655,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "flash": {
+            "additionalProperties": false,
+            "properties": {
+              "bpm": {
+                "maximum": 300,
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "generateScore": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "instrumental": {
+                "type": "boolean"
+              },
+              "preview": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "hybrid": {
+            "additionalProperties": false,
+            "properties": {
+              "flashSteps": {
+                "enum": [
+                  -1,
+                  8,
+                  16,
+                  32
+                ],
+                "type": "integer"
+              },
+              "flashStyle": {
+                "type": "boolean"
+              },
+              "instrumental": {
+                "type": "boolean"
+              },
+              "performanceFtw": {
+                "type": "boolean"
+              },
+              "planFtw": {
+                "type": "boolean"
+              },
+              "preview": {
+                "type": "boolean"
+              },
+              "shortIntro": {
+                "type": "boolean"
+              },
+              "soundFtw": {
+                "type": "boolean"
+              },
+              "studioDecoder": {
+                "type": "boolean"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "lyrics": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variation": {
+            "default": "87f01bc8d1d18c259f9492f5acbf4dac8579efe6a533f2eadad792954cffad1e",
+            "enum": [
+              "music-yue2-studio-q8",
+              "music-ace-flash",
+              "music-flash-ftw-hybrid",
+              "music-diffrhythm2",
+              "music-heartmula3b",
+              "music-yue2-ftw-bf16",
+              "music-yue2-ftw-q8",
+              "music-yue2-ftw-q6",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "lyrics",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "9dd8c9b21db128df848876570bf09b0623138c49bb59ba7810d2c9c6452bdded"
+    },
+    "song_clip": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "characters": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "additionalImageIds": {
+                  "default": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "characterId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "characterId"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "deno": {
+            "additionalProperties": false,
+            "properties": {
+              "accelerate": {
+                "type": "boolean"
+              },
+              "background": {
+                "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+                "type": "boolean"
+              },
+              "denseFinish": {
+                "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+                "type": "boolean"
+              },
+              "kandinsky": {
+                "type": "boolean"
+              },
+              "lightDetail": {
+                "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+                "type": "boolean"
+              },
+              "lipSync": {
+                "default": "10f63390228fd34e71749f9a2ffca4d6718ef3f3d25bbf6f33922c11756b671e",
+                "enum": [
+                  "gentle",
+                  "enhanced",
+                  "maximum",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "motion": {
+                "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+                "type": "boolean"
+              },
+              "orientation": {
+                "enum": [
+                  "landscape",
+                  "portrait"
+                ],
+                "type": "string"
+              },
+              "primary": {
+                "type": "boolean"
+              },
+              "resolution": {
+                "enum": [
+                  1080,
+                  2160
+                ],
+                "type": "integer"
+              },
+              "situationalTurbo": {
+                "type": "boolean"
+              },
+              "turbo": {
+                "type": "boolean"
+              },
+              "ultraProfile": {
+                "enum": [
+                  "SS12",
+                  "RV91C",
+                  "RG91",
+                  "RV91",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "introEnabled": {
+            "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+            "type": "boolean"
+          },
+          "lyrics": {
+            "type": "string"
+          },
+          "piH3Steps": {
+            "enum": [
+              2,
+              4,
+              null
+            ],
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "screenwriterModel": {
+            "enum": [
+              "model-gemma4-26b-a4b-it-qat-udq4kxl",
+              "executor",
+              "songclip-qwen4-wavecut",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timings": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variant": {
+            "default": "fc3aff4251e78279cc852affc6b1c0311abaebade69eca28e895b7fa1ffe4245",
+            "enum": [
+              "deno",
+              "pi-h3-dwd"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "32083d858532484fa576b6d9bae2f3be14e02deae77e86a5bf5d57dfeb932a6b"
+    },
+    "shorts": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "accelerate": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "characters": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "additionalImageIds": {
+                  "default": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "characterId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "characterId"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "denoBackground": {
+            "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+            "type": "boolean"
+          },
+          "denoDenseFinish": {
+            "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+            "type": "boolean"
+          },
+          "denoKandinsky": {
+            "type": "boolean"
+          },
+          "denoLightDetail": {
+            "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+            "type": "boolean"
+          },
+          "denoMotion": {
+            "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+            "type": "boolean"
+          },
+          "denoPrimary": {
+            "type": "boolean"
+          },
+          "fromSong": {
+            "type": "boolean"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "turbo": {
+            "type": "boolean"
+          },
+          "variant": {
+            "enum": [
+              "standard",
+              "deno",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "prompt",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "099f0ef95057f50622007a3baf8d6a10152134366be860a66f158e450f92a000"
+    },
+    "visual_scenario": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "characters": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "additionalImageIds": {
+                  "default": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "characterId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "characterId"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "c95a50dd8e1ef6b023d811081c4789aa11e1c88db5c3df6a3d7f01c642e185fc"
+    },
+    "game_sounds": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "loop": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "3d2aa64d265231a94de146c28a79fc6ede6344d8cde26369ad15fa99cc0a6145"
+    },
+    "sound_workshop": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "effects": {
+            "items": {
+              "additionalProperties": false,
+              "not": {
+                "properties": {
+                  "key": {
+                    "type": "integer"
+                  },
+                  "notes": {
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "notes",
+                  "key"
+                ]
+              },
+              "oneOf": [
+                {
+                  "properties": {
+                    "beats": {
+                      "type": "null"
+                    },
+                    "bpm": {
+                      "type": "null"
+                    },
+                    "id": {
+                      "enum": [
+                        "tune"
+                      ]
+                    },
+                    "mainsHz": {
+                      "type": "null"
+                    },
+                    "speed": {
+                      "maximum": 100
+                    },
+                    "value": {
+                      "maximum": 200,
+                      "minimum": 0,
+                      "multipleOf": 0.001
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "beats": {
+                      "type": "null"
+                    },
+                    "bpm": {
+                      "type": "null"
+                    },
+                    "id": {
+                      "enum": [
+                        "pitch"
+                      ]
+                    },
+                    "key": {
+                      "type": "null"
+                    },
+                    "mainsHz": {
+                      "type": "null"
+                    },
+                    "notes": {
+                      "type": "null"
+                    },
+                    "speed": {
+                      "type": "null"
+                    },
+                    "value": {
+                      "maximum": 24,
+                      "minimum": -24,
+                      "multipleOf": 0.001
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "beats": {
+                      "type": "null"
+                    },
+                    "bpm": {
+                      "type": "null"
+                    },
+                    "id": {
+                      "enum": [
+                        "vibrato"
+                      ]
+                    },
+                    "key": {
+                      "type": "null"
+                    },
+                    "mainsHz": {
+                      "type": "null"
+                    },
+                    "notes": {
+                      "type": "null"
+                    },
+                    "speed": {
+                      "maximum": 200
+                    },
+                    "value": {
+                      "maximum": 200,
+                      "minimum": 0,
+                      "multipleOf": 0.001
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "beats": {
+                      "type": "null"
+                    },
+                    "bpm": {
+                      "type": "null"
+                    },
+                    "id": {
+                      "enum": [
+                        "harmony"
+                      ]
+                    },
+                    "mainsHz": {
+                      "type": "null"
+                    },
+                    "speed": {
+                      "type": "null"
+                    },
+                    "value": {
+                      "maximum": 200,
+                      "minimum": 0,
+                      "multipleOf": 0.001
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "beats": {
+                      "type": "null"
+                    },
+                    "bpm": {
+                      "type": "null"
+                    },
+                    "id": {
+                      "enum": [
+                        "choir",
+                        "robot",
+                        "drive",
+                        "density",
+                        "breath",
+                        "rasp",
+                        "amp",
+                        "radio",
+                        "vinyl",
+                        "tape",
+                        "double",
+                        "echo",
+                        "reverb",
+                        "compressor",
+                        "denoise",
+                        "deess",
+                        "clicks",
+                        "breaths",
+                        "plosive",
+                        "lowcut",
+                        "peaks",
+                        "declip"
+                      ]
+                    },
+                    "key": {
+                      "type": "null"
+                    },
+                    "mainsHz": {
+                      "type": "null"
+                    },
+                    "notes": {
+                      "type": "null"
+                    },
+                    "speed": {
+                      "type": "null"
+                    },
+                    "value": {
+                      "maximum": 200,
+                      "minimum": 0,
+                      "multipleOf": 0.001
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "beats": {
+                      "enum": [
+                        0.25,
+                        0.5,
+                        1,
+                        2,
+                        4,
+                        8,
+                        null
+                      ]
+                    },
+                    "id": {
+                      "enum": [
+                        "tremolo",
+                        "autopan",
+                        "phaser",
+                        "flanger"
+                      ]
+                    },
+                    "key": {
+                      "type": "null"
+                    },
+                    "mainsHz": {
+                      "type": "null"
+                    },
+                    "notes": {
+                      "type": "null"
+                    },
+                    "speed": {
+                      "type": "null"
+                    },
+                    "value": {
+                      "maximum": 200,
+                      "minimum": 0,
+                      "multipleOf": 0.001
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "beats": {
+                      "type": "null"
+                    },
+                    "bpm": {
+                      "type": "null"
+                    },
+                    "id": {
+                      "enum": [
+                        "brightness",
+                        "formant",
+                        "attack"
+                      ]
+                    },
+                    "key": {
+                      "type": "null"
+                    },
+                    "mainsHz": {
+                      "type": "null"
+                    },
+                    "notes": {
+                      "type": "null"
+                    },
+                    "speed": {
+                      "type": "null"
+                    },
+                    "value": {
+                      "maximum": 200,
+                      "minimum": -200,
+                      "multipleOf": 0.001
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "beats": {
+                      "type": "null"
+                    },
+                    "bpm": {
+                      "type": "null"
+                    },
+                    "id": {
+                      "enum": [
+                        "width"
+                      ]
+                    },
+                    "key": {
+                      "type": "null"
+                    },
+                    "mainsHz": {
+                      "type": "null"
+                    },
+                    "notes": {
+                      "type": "null"
+                    },
+                    "speed": {
+                      "type": "null"
+                    },
+                    "value": {
+                      "maximum": 200,
+                      "minimum": -100,
+                      "multipleOf": 0.001
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "beats": {
+                      "type": "null"
+                    },
+                    "bpm": {
+                      "type": "null"
+                    },
+                    "id": {
+                      "enum": [
+                        "pan"
+                      ]
+                    },
+                    "key": {
+                      "type": "null"
+                    },
+                    "mainsHz": {
+                      "type": "null"
+                    },
+                    "notes": {
+                      "type": "null"
+                    },
+                    "speed": {
+                      "type": "null"
+                    },
+                    "value": {
+                      "maximum": 100,
+                      "minimum": -100,
+                      "multipleOf": 0.001
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "beats": {
+                      "enum": [
+                        0.25,
+                        0.5,
+                        1,
+                        null
+                      ]
+                    },
+                    "id": {
+                      "enum": [
+                        "pingpong"
+                      ]
+                    },
+                    "key": {
+                      "type": "null"
+                    },
+                    "mainsHz": {
+                      "type": "null"
+                    },
+                    "notes": {
+                      "type": "null"
+                    },
+                    "speed": {
+                      "type": "null"
+                    },
+                    "value": {
+                      "maximum": 200,
+                      "minimum": 0,
+                      "multipleOf": 0.001
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "beats": {
+                      "type": "null"
+                    },
+                    "bpm": {
+                      "type": "null"
+                    },
+                    "id": {
+                      "enum": [
+                        "gain"
+                      ]
+                    },
+                    "key": {
+                      "type": "null"
+                    },
+                    "mainsHz": {
+                      "type": "null"
+                    },
+                    "notes": {
+                      "type": "null"
+                    },
+                    "speed": {
+                      "type": "null"
+                    },
+                    "value": {
+                      "maximum": 24,
+                      "minimum": -60,
+                      "multipleOf": 0.001
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "beats": {
+                      "type": "null"
+                    },
+                    "bpm": {
+                      "type": "null"
+                    },
+                    "id": {
+                      "enum": [
+                        "hum"
+                      ]
+                    },
+                    "key": {
+                      "type": "null"
+                    },
+                    "notes": {
+                      "type": "null"
+                    },
+                    "speed": {
+                      "type": "null"
+                    },
+                    "value": {
+                      "maximum": 200,
+                      "minimum": 0,
+                      "multipleOf": 0.001
+                    }
+                  }
+                }
+              ],
+              "properties": {
+                "beats": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "bpm": {
+                  "default": "2abaca4911e68fa9bfbf3482ee797fd5b9045b841fdff7253557c5fe15de6477",
+                  "maximum": 360,
+                  "minimum": 20,
+                  "multipleOf": 0.001,
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "enabled": {
+                  "default": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+                  "type": "boolean"
+                },
+                "id": {
+                  "enum": [
+                    "tune",
+                    "pitch",
+                    "vibrato",
+                    "harmony",
+                    "choir",
+                    "robot",
+                    "tremolo",
+                    "brightness",
+                    "drive",
+                    "density",
+                    "breath",
+                    "formant",
+                    "rasp",
+                    "amp",
+                    "radio",
+                    "vinyl",
+                    "tape",
+                    "width",
+                    "double",
+                    "echo",
+                    "reverb",
+                    "pan",
+                    "pingpong",
+                    "autopan",
+                    "phaser",
+                    "flanger",
+                    "gain",
+                    "compressor",
+                    "denoise",
+                    "deess",
+                    "clicks",
+                    "breaths",
+                    "plosive",
+                    "attack",
+                    "hum",
+                    "lowcut",
+                    "peaks",
+                    "declip"
+                  ],
+                  "type": "string"
+                },
+                "key": {
+                  "maximum": 23,
+                  "minimum": -1,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "locked": {
+                  "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+                  "type": "boolean"
+                },
+                "mainsHz": {
+                  "default": "1a6562590ef19d1045d06c4055742d38288e9e6dcd71ccde5cee80f1d5a774eb",
+                  "enum": [
+                    50,
+                    60,
+                    null
+                  ],
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "notes": {
+                  "items": {
+                    "maximum": 11,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "maxItems": 12,
+                  "minItems": 1,
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "uniqueItems": true
+                },
+                "speed": {
+                  "maximum": 200,
+                  "minimum": 0,
+                  "multipleOf": 0.001,
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "id",
+                "value"
+              ],
+              "type": "object"
+            },
+            "maxItems": 38,
+            "minItems": 1,
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 110,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "effects",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "c282f135f7c25b767e543d186e07d3ffcc403515e35c589ec581b64dfedf33e3"
+    },
+    "throwing_games": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "launcher": {
+            "additionalProperties": false,
+            "properties": {
+              "forceKgf": {
+                "type": "number"
+              },
+              "runBoostPercent": {
+                "type": "number"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "musicEra": {
+            "enum": [
+              "bit8",
+              "bit16",
+              "early3D",
+              "twoThousands",
+              "modern",
+              null
+            ]
+          },
+          "musicVolumePercent": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "parts": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "massKg": {
+                  "type": "number"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "primitives": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "rotateX": {
+                        "default": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+                        "type": "number"
+                      },
+                      "rotateY": {
+                        "default": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+                        "type": "number"
+                      },
+                      "rotateZ": {
+                        "default": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+                        "type": "number"
+                      },
+                      "shape": {
+                        "default": "c75d5fbfa79c0bcdca2fc6603c9fcaf78faad1885330a6b849ac680cbdb383c7",
+                        "enum": [
+                          "box",
+                          "sphere",
+                          "cylinder",
+                          "wedge"
+                        ]
+                      },
+                      "sizeX": {
+                        "default": "a30a043314fa89294fa2c1c989a01fbb5329e5c085a5c5a8d27317656de24ae0",
+                        "type": "number"
+                      },
+                      "sizeY": {
+                        "default": "a30a043314fa89294fa2c1c989a01fbb5329e5c085a5c5a8d27317656de24ae0",
+                        "type": "number"
+                      },
+                      "sizeZ": {
+                        "default": "a30a043314fa89294fa2c1c989a01fbb5329e5c085a5c5a8d27317656de24ae0",
+                        "type": "number"
+                      },
+                      "softness": {
+                        "default": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "x": {
+                        "default": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+                        "type": "number"
+                      },
+                      "y": {
+                        "default": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+                        "type": "number"
+                      },
+                      "z": {
+                        "default": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+                        "type": "number"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "softness": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name",
+                "primitives"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "projectile": {
+            "additionalProperties": false,
+            "properties": {
+              "bladeDurability": {
+                "type": "integer"
+              },
+              "center": {
+                "additionalProperties": false,
+                "properties": {
+                  "x": {
+                    "default": "c03eeb930250960588600cec983a3ebc15307fa75efab5807b637645759605e1",
+                    "type": "number"
+                  },
+                  "y": {
+                    "default": "1bd77e962f3a0649428e75dc1cce6cff83d90cc553ea4106e98416a3b7e58a99",
+                    "type": "number"
+                  },
+                  "z": {
+                    "default": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              },
+              "chanceAtThreshold": {
+                "type": "number"
+              },
+              "contactDamage": {
+                "type": "integer"
+              },
+              "guaranteedDeviation": {
+                "type": "number"
+              },
+              "handleDurability": {
+                "type": "integer"
+              },
+              "massKg": {
+                "type": "number"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "roundTarget": {
+            "additionalProperties": false,
+            "properties": {
+              "centerSoftness": {
+                "type": "number"
+              },
+              "diameterInShovels": {
+                "type": "number"
+              },
+              "points": {
+                "type": "integer"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "soundEffects": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "arpeggioSemitones": {
+                      "type": "integer"
+                    },
+                    "attackMs": {
+                      "type": "integer"
+                    },
+                    "brightness": {
+                      "type": "integer"
+                    },
+                    "durationMs": {
+                      "type": "integer"
+                    },
+                    "endHz": {
+                      "type": "integer"
+                    },
+                    "levelPercent": {
+                      "type": "integer"
+                    },
+                    "noisePercent": {
+                      "type": "integer"
+                    },
+                    "pulseWidth": {
+                      "type": "integer"
+                    },
+                    "releaseMs": {
+                      "type": "integer"
+                    },
+                    "seed": {
+                      "type": "integer"
+                    },
+                    "startHz": {
+                      "type": "integer"
+                    },
+                    "vibratoCents": {
+                      "type": "integer"
+                    },
+                    "vibratoHz": {
+                      "type": "integer"
+                    },
+                    "waveform": {
+                      "type": "string"
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "effect": {
+                  "enum": [
+                    "footsteps",
+                    "throw",
+                    "cannon",
+                    "objectImpact",
+                    "terrainImpact",
+                    "partCollision",
+                    "shovelBreak",
+                    "flyby",
+                    "aimLock",
+                    "domino"
+                  ]
+                },
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "effect"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "236ec0223efd1400ac52c3cc82257a2ba8d2a655effa93bc200a4e76637660e1"
+    },
+    "speech_assets": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "lines",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "3a031a46ffe6c2f333aa79d10efeeac0e85eed42b0b6c77581b43336b4c6f15c"
+    },
+    "onec": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "task",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "ce1d9ce4509b58744763d96d9c89068a1d3f0ad7feb242f1b73fa4cca7bcd76e"
+    },
+    "character_knowledge": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "input": {
+                  "type": "string"
+                },
+                "output": {
+                  "type": "string"
+                },
+                "type": {
+                  "default": "dca731469687c6f2ffffdc929bb165a9e4da1d06215e1910149fc1795101e5ad",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "input",
+                "output"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entries",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "b548a55366d428f8ec7dff38b256ff47b9bf38b50aec301059ca3c0dd280c9c8"
+    },
+    "neuro_constructor": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "type": "integer"
+          },
+          "composition": {
+            "type": "string"
+          },
+          "cycles": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "bec6671f70807353f77ee51dae3c7744671d8ee628832a37ab47e06b3b9c3962"
+    },
+    "office_editor": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "e1844fe7a0923b2be82b9f0671bc7b6809f9e02d0ae7daef438079cca5914ce6"
+    },
+    "vector_editor": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "svg": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "svg",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "b7fbe10aac30601368637829b602626f47f708967c787b688af224ec7eb2022e"
+    },
+    "image_layers": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "imageBase64": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "imageBase64",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "cac6db3ab6647366547114e68dd175fd44b664afb7d38963dda6675e9eff70af"
+    },
+    "animated_assets": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "characterId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "reactions": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "emoji": {
+                  "default": "ec1c0c982d55c84da49d4c52e6458fbaf832ae8cba82b4b8b3f70f43454cb7a2",
+                  "type": "string"
+                },
+                "motion": {
+                  "default": "fd4e945bf2a6b144102cc72719ef1a425c309e9574c0a9f989ca887aace94e82",
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "poses": {
+                  "default": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "imageBase64": {
+                        "default": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "time": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "time",
+                      "description"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "seconds": {
+                  "default": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name",
+                "description"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "referenceBase64": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "reactions",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "c3398d53b17a67a09b8c07f7a26b24feeffe39b006be9a36df87e0b0e0f66ca8"
+    },
+    "video_editor": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "fps": {
+            "type": "number"
+          },
+          "glTransition": {
+            "additionalProperties": false,
+            "properties": {
+              "atSeconds": {
+                "type": "number"
+              },
+              "duration": {
+                "type": "number"
+              },
+              "preset": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "preset",
+              "atSeconds",
+              "duration"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "height": {
+            "type": "integer"
+          },
+          "narration": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "end": {
+                  "type": "number"
+                },
+                "language": {
+                  "default": "a8ca122c43e235feb7e5d7e7d26f2ead06a9b40515a6415575d884c49d3b792e",
+                  "type": "string"
+                },
+                "start": {
+                  "type": "number"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text",
+                "start",
+                "end"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "particleEffect": {
+            "additionalProperties": false,
+            "properties": {
+              "alignPeak": {
+                "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+                "type": "boolean"
+              },
+              "atSeconds": {
+                "default": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+                "type": "number"
+              },
+              "prompt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "wanAlpha": {
+            "additionalProperties": false,
+            "properties": {
+              "atSeconds": {
+                "default": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+                "type": "number"
+              },
+              "duration": {
+                "default": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+                "type": "number"
+              },
+              "height": {
+                "default": "ddfe0e8d462af661f81db36589c39882dc0f2330785b5d80cd34f2f520ad618f",
+                "type": "integer"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "seed": {
+                "default": "246a6a2dd38fe379fdf460a0c35bd20487fcc36e9ae6d8b13257530c7fff988a",
+                "type": "integer"
+              },
+              "width": {
+                "default": "93c3755d0c9030cd90f0e6eae6870a8497730f89b7fd0cf231adef048d2b524d",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "width": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "narration",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "f0a0814a6f026ce6fc5f021286295708f6f6aef2bfa7bc7db3da06967e71add1"
+    },
+    "video_upscale": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "enum": [
+              "lanczos",
+              "bicubic",
+              "spline",
+              "bilinear",
+              "neighbor",
+              "area",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "height": {
+            "type": "integer"
+          },
+          "preset": {
+            "enum": [
+              "manual",
+              "deno",
+              "kandinsky"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "57011c492f15c1b7fbdcccd3f9b71d9583b266b8487821bbf2a46ec0ddb8fb55"
+    },
+    "video_converter": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "inputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "options": {
+            "additionalProperties": false,
+            "properties": {
+              "archive": {
+                "type": "boolean"
+              },
+              "audioMayChange": {
+                "type": "boolean"
+              },
+              "bitrateKbps": {
+                "type": "integer"
+              },
+              "codec": {
+                "enum": [
+                  "Av1",
+                  "Hevc",
+                  "Avc",
+                  "Vp9",
+                  "Ffv1"
+                ]
+              },
+              "container": {
+                "enum": [
+                  "Mp4",
+                  "Mkv",
+                  "WebM"
+                ]
+              },
+              "executor": {
+                "enum": [
+                  "Auto",
+                  "Cpu",
+                  "Gpu"
+                ]
+              },
+              "framesPerSecond": {
+                "type": "integer"
+              },
+              "limitMb": {
+                "type": "integer"
+              },
+              "mode": {
+                "enum": [
+                  "Percent",
+                  "Size",
+                  "Quality",
+                  "Bitrate"
+                ]
+              },
+              "motionMayChange": {
+                "type": "boolean"
+              },
+              "omitIncompatibleTracks": {
+                "type": "boolean"
+              },
+              "outputDirectory": {
+                "type": "string"
+              },
+              "pictureMayChange": {
+                "type": "boolean"
+              },
+              "quality": {
+                "type": "integer"
+              },
+              "reduction": {
+                "type": "integer"
+              },
+              "shortEdge": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "3687d9c873ab66f8216ebed4145c61ed03d601e555fa8e476dc1bcf96500e906"
+    }
+  },
+  "operations": {
+    "video_generation/minimax-h3": true,
+    "video_generation/minimax-h3-w4a8": true,
+    "video_generation/wan-vace-1.3b": true,
+    "video_generation/ltx-2.5": true,
+    "video_generation/minimax-h3/deno": true,
+    "video_generation/minimax-h3/deno-accelerated": true,
+    "video_generation/minimax-h3/deno-turbo": true,
+    "video_generation/minimax-h3-w4a8/deno": true,
+    "video_generation/minimax-h3-w4a8/deno-accelerated": true,
+    "video_generation/minimax-h3-w4a8/deno-turbo": true,
+    "animated_assets/advisor": true,
+    "animated_assets/artist": true,
+    "visual_scenario/advisor/model-qwen3-8b-core-q4km": true,
+    "visual_scenario/advisor/model-qwen3-8-27b-ridge-37bpw": true,
+    "visual_scenario/advisor/model-gemma4-26b-a4b-it-qat-udq4kxl": true,
+    "visual_scenario/advisor/sensenova-u1-5": true,
+    "visual_scenario/artist/qwen-image-21-base-gguf": true,
+    "visual_scenario/artist/qwen-image-21-turbo-int8": true,
+    "visual_scenario/artist/sensenova-u1-5": true,
+    "song_clip/deno": true,
+    "song_clip/pi-h3-dwd": true,
+    "song_clip/deno-accelerated": true,
+    "song_clip/deno-turbo": true,
+    "speech_assets/speech/kokoro-sveta": true,
+    "speech_assets/speech/kokoro-heart": true,
+    "speech_assets/speech/kitten2": true,
+    "speech_assets/speech/kitten2-mini": true,
+    "speech_assets/speech/vosk010": true,
+    "speech_assets/speech/supertonic3": true,
+    "speech_assets/speech/qwen3-17b": true,
+    "speech_assets/speech/qwen3-06b": true,
+    "speech_assets/speech/orpheus3b": true,
+    "speech_assets/speech/silero56": true,
+    "speech_assets/speech/cosyvoice300": true,
+    "video_editor/analyze": true,
+    "video_editor/music": true,
+    "video_editor/speech/kokoro-sveta": true,
+    "video_editor/speech/kokoro-heart": true,
+    "video_editor/speech/kitten2": true,
+    "video_editor/speech/kitten2-mini": true,
+    "video_editor/speech/vosk010": true,
+    "video_editor/speech/supertonic3": true,
+    "video_editor/speech/qwen3-17b": true,
+    "video_editor/speech/qwen3-06b": true,
+    "video_editor/speech/orpheus3b": true,
+    "video_editor/speech/silero56": true,
+    "video_editor/speech/cosyvoice300": true,
+    "office_editor/text/selected": true,
+    "office_editor/speech/kokoro-sveta": true,
+    "office_editor/speech/kokoro-heart": true,
+    "office_editor/speech/kitten2": true,
+    "office_editor/speech/kitten2-mini": true,
+    "office_editor/speech/vosk010": true,
+    "office_editor/speech/supertonic3": true,
+    "office_editor/speech/qwen3-17b": true,
+    "office_editor/speech/qwen3-06b": true,
+    "office_editor/speech/orpheus3b": true,
+    "office_editor/speech/silero56": true,
+    "office_editor/speech/cosyvoice300": true,
+    "music/music-yue2-studio-q8": true,
+    "music/music-ace-flash": true,
+    "music/music-flash-ftw-hybrid": true,
+    "music/music-diffrhythm2": true,
+    "music/music-heartmula3b": true,
+    "music/music-yue2-ftw-bf16": true,
+    "music/music-yue2-ftw-q8": true,
+    "music/music-yue2-ftw-q6": true,
+    "shorts/generate": true,
+    "shorts/generate/deno": true,
+    "shorts/generate/deno-accelerated": true,
+    "shorts/generate/deno-turbo": true,
+    "shorts/generate/from-song": true,
+    "shorts/generate/from-song-turbo": true,
+    "video_upscale/Flash": true,
+    "video_upscale/NeuralRendering": true,
+    "video_upscale/RtxVideo": true,
+    "video_upscale/VfxVsr": true,
+    "video_upscale/VfxUpscale": true,
+    "video_upscale/DlssSr": true,
+    "video_upscale/Deno": true,
+    "video_upscale/Kandinsky": true,
+    "vector_editor/ridge": true,
+    "image_layers/scene": true,
+    "image_layers/parts": true,
+    "image_layers/portrait-cutout": true,
+    "image_layers/description-selection": true,
+    "image_layers/recognize-text": true,
+    "literary/writing-assistant": true,
+    "literary/source-search": true,
+    "literary/memory/gliner": true,
+    "literary/memory/nuextract": true,
+    "game_sounds/model-qwen3-8b-core-q4km": true,
+    "game_sounds/model-fcb9b1508fc0d3f38bc2f3e5": true,
+    "game_sounds/model-gemma4-26b-a4b-it-qat-udq4kxl": true,
+    "onec/selected_text_model": true,
+    "onec/bsl_checker": true
+  },
+  "mechanics": {
+    "character_library": "character_library",
+    "collage": "collage",
+    "collage_character_card": "collage",
+    "image_layers": "image_layers",
+    "image_layer_contours": "image_layers",
+    "image_layer_history": "image_layers",
+    "image_layer_text": "image_layers",
+    "image_layer_lasso": "image_layers",
+    "image_layer_review": "image_layers",
+    "image_layer_background": "image_layers",
+    "component_audit": "processing_utilities",
+    "local_storage": "processing_utilities",
+    "pc_inspector": "processing_utilities",
+    "header_resources": "processing_utilities",
+    "island_model_tasks": "nabyscape_island",
+    "island_core_chat": "nabyscape_island",
+    "island_player_voice": "nabyscape_island",
+    "onec_assistance": "onec",
+    "onec_projects": "onec",
+    "onec_checks": "onec",
+    "throwing_games": "throwing_games",
+    "throwing_games_world_setup": "throwing_games",
+    "throwing_games_world_expansion": "throwing_games",
+    "throwing_games_perspective": "throwing_games",
+    "throwing_games_refine": "throwing_games",
+    "throwing_games_terrain": "throwing_games",
+    "throwing_games_collision": "throwing_games",
+    "throwing_games_side_plane_suggestion": "throwing_games",
+    "throwing_games_side_assembly": "throwing_games",
+    "throwing_games_side_repair": "throwing_games",
+    "throwing_games_side_placement": "throwing_games",
+    "throwing_games_side_floor_edges": "throwing_games",
+    "throwing_games_object_zones": "throwing_games",
+    "throwing_games_projectile": "throwing_games",
+    "throwing_games_launcher": "throwing_games",
+    "throwing_games_cannon": "throwing_games",
+    "throwing_games_round_target": "throwing_games",
+    "throwing_games_parts": "throwing_games",
+    "throwing_games_integrated_stand": "throwing_games",
+    "throwing_games_camera": "throwing_games",
+    "throwing_games_audio": "throwing_games",
+    "throwing_games_start_screen": "throwing_games",
+    "throwing_games_export": "throwing_games",
+    "throwing_games_play": "throwing_games",
+    "throwing_games_example": "throwing_games",
+    "throwing_games_calibration": "throwing_games",
+    "throwing_games_calibration_gravity": "throwing_games",
+    "throwing_games_calibration_shot": "throwing_games",
+    "throwing_games_directed_shot": "throwing_games",
+    "throwing_games_target_shot": "throwing_games",
+    "throwing_games_expansion_wishes": "throwing_games",
+    "throwing_games_layout_history": "throwing_games",
+    "visual_constructor": "visual_constructor",
+    "wpf_project": "visual_constructor",
+    "build_exe": "visual_constructor",
+    "constructor_forms": "visual_constructor",
+    "constructor_transitions": "visual_constructor",
+    "constructor_actions": "visual_constructor",
+    "constructor_gemma": "visual_constructor",
+    "constructor_research": "visual_constructor",
+    "constructor_preview_scale": "visual_constructor",
+    "game_sounds": "game_sounds",
+    "game_sound_layers": "game_sounds",
+    "game_sound_projects": "game_sounds",
+    "game_sound_export": "game_sounds",
+    "speech_assets": "speech_assets",
+    "sound_workshop": "sound_workshop",
+    "workshop_notes": "sound_workshop",
+    "workshop_character": "sound_workshop",
+    "workshop_rhythm": "sound_workshop",
+    "workshop_repair": "sound_workshop",
+    "workshop_mix": "sound_workshop",
+    "living_arcade": "living_arcade",
+    "external_agents": "external_agents",
+    "external_agent_activity": "external_agents",
+    "living_arcade_levels": "living_arcade",
+    "living_arcade_saves": "living_arcade",
+    "living_arcade_audio": "living_arcade",
+    "living_arcade_art": "living_arcade",
+    "living_arcade_scenery": "living_arcade",
+    "living_arcade_perspective": "living_arcade",
+    "living_arcade_mechanics": "living_arcade",
+    "living_arcade_gamedojo": "living_arcade",
+    "voice_input": "voice_input",
+    "engine_sets": "creation",
+    "office_reader": "office_reader",
+    "office_editor": "office_editor",
+    "office_editor_capture": "office_editor",
+    "office_editor_project": "office_editor",
+    "office_project_sheets": "office_editor",
+    "office_project_journals": "office_editor",
+    "office_workbook_formulas": "office_editor",
+    "office_book_editing": "office_editor",
+    "office_slide_editing": "office_editor",
+    "office_paragraph_translation": "office_editor",
+    "office_special_characters": "office_editor",
+    "office_symbol_suggestions": "office_editor",
+    "office_editor_web_search": "office_editor",
+    "office_selection_actions": "office_editor",
+    "office_document_summary": "office_editor",
+    "office_reader_ai": "office_reader",
+    "office_reader_speech": "office_reader",
+    "office_reader_translation": "office_reader",
+    "text_to_book": "text_to_book",
+    "book_merge": "text_to_book",
+    "book_shell": "text_to_book",
+    "book_view": "text_to_book",
+    "book_editor": "text_to_book",
+    "book_smart": "text_to_book",
+    "book_logs": "text_to_book",
+    "song_clip": "song_clip",
+    "pi_h3_dwd": "song_clip",
+    "shorts": "shorts",
+    "song_clip_deno": "song_clip",
+    "song_clip_ultra": "song_clip",
+    "song_clip_ultra_time": "song_clip",
+    "song_clip_deno_turbo": "song_clip",
+    "song_clip_lip_sync": "song_clip",
+    "shorts_song_lip_sync": "shorts",
+    "song_clip_intro": "song_clip",
+    "song_clip_scene_turbo": "song_clip",
+    "song_clip_screenwriter": "song_clip",
+    "song_clip_screenwriter_markdown": "song_clip",
+    "song_clip_scene_timing": "song_clip",
+    "song_clip_scene_merge": "song_clip",
+    "song_clip_live_preview": "song_clip",
+    "song_clip_generation_settings": "song_clip",
+    "shorts_deno": "shorts",
+    "shorts_deno_turbo": "shorts",
+    "shorts_live_preview": "shorts",
+    "video_external_song": "song_clip",
+    "video_reference_descriptions": "video_generation",
+    "video_generation_auto_continue": "video_generation",
+    "song_clip_kandinsky_export": "song_clip",
+    "video_failure_report": "video_generation",
+    "video_generation_deno": "video_generation",
+    "video_generation_deno_turbo": "video_generation",
+    "video_upscale": "video_upscale",
+    "video_upscale_preview": "video_upscale",
+    "video_upscale_chain": "video_upscale",
+    "video_upscale_deno": "video_upscale",
+    "video_upscale_kandinsky": "video_upscale",
+    "deno_quality": "song_clip",
+    "deno_motion": "song_clip",
+    "deno_dense_finish": "song_clip",
+    "deno_light_detail": "song_clip",
+    "deno_background": "song_clip",
+    "video_converter": "video_converter",
+    "video_compression": "video_converter",
+    "video_resolution": "video_converter",
+    "material_links": "material_links",
+    "material_links_audio": "material_links",
+    "material_links_subtitles": "material_links",
+    "let_it_out": "let_it_out",
+    "let_it_out_memory": "let_it_out",
+    "let_it_out_tree": "let_it_out",
+    "let_it_out_speech": "let_it_out",
+    "let_it_out_attachments": "let_it_out",
+    "let_it_out_audio": "let_it_out",
+    "let_it_out_recall": "let_it_out",
+    "let_it_out_export": "let_it_out",
+    "lyric_video": "music_video",
+    "matrix_rain": "music_video",
+    "video_rain_text": "music_video",
+    "photo_narrator": "photo_narrator",
+    "video_editor": "video_editor",
+    "video_narration": "video_editor",
+    "video_subtitles": "video_editor",
+    "video_svg": "video_editor",
+    "video_linked_selection": "video_editor",
+    "video_audio_stretch": "video_editor",
+    "video_waveform": "video_editor",
+    "video_project_archive": "video_editor",
+    "video_expanded_preview": "video_editor",
+    "video_background_music": "video_editor",
+    "video_narrator_models": "video_editor",
+    "video_timeline_tools": "video_editor",
+    "video_overlays": "video_editor",
+    "video_effekseer": "video_editor",
+    "video_gl_transitions": "video_editor",
+    "video_motion_smoothing": "video_editor",
+    "video_wan_alpha": "video_editor",
+    "video_generation": "video_generation",
+    "video_concept": "video_generation",
+    "video_concept_ai": "video_generation",
+    "video_development": "video_generation",
+    "video_world": "video_generation",
+    "video_assistant_warmup": "video_generation",
+    "video_reference_prompts": "video_generation",
+    "video_storyboard": "video_generation",
+    "video_preparation_export": "video_generation",
+    "video_generator_plan": "video_generation",
+    "video_h3_preparation": "video_generation",
+    "music_preparation": "music",
+    "music_ace_ideas": "music",
+    "music_ace_retake": "music",
+    "music_score_plans": "music",
+    "music_score_editor": "music",
+    "music_score_sections": "music",
+    "music_midi": "music",
+    "music_melody": "music",
+    "music_poetry": "music",
+    "music_poetry_sessions": "music",
+    "music_poetry_assembly": "music",
+    "music_generation": "music",
+    "music_resing": "music",
+    "music_duration": "music",
+    "music_poetry_reasoning": "music",
+    "music_lyrics_sync": "music",
+    "music_poetry_search": "music",
+    "music_formats": "music",
+    "music_metadata": "music",
+    "music_stems": "music",
+    "music_audio_cover": "music",
+    "music_audio_references": "music",
+    "music_audio_processing": "music",
+    "music_cover": "music",
+    "music_projects": "music",
+    "music_history": "music",
+    "music_examples": "music",
+    "music_expert": "music",
+    "music_presets": "music",
+    "music_models": "music",
+    "music_tuning": "music",
+    "music_flash": "music",
+    "music_hybrid": "music",
+    "music_flash_preview": "music",
+    "music_flash_sound": "music",
+    "music_model_switch": "music",
+    "music_model_remove": "music",
+    "music_bf16": "music",
+    "music_studio": "music",
+    "music_diffrhythm": "music",
+    "music_heartmula": "music",
+    "music_wishes": "music",
+    "music_performers": "music",
+    "music_text_tools": "music",
+    "music_rhyme": "music",
+    "music_rhyme_creative": "music",
+    "music_player": "music",
+    "music_status": "music",
+    "music_lyrics_library": "music",
+    "music_lora": "music",
+    "music_lora_training": "music_lora_training",
+    "advisor": "literary",
+    "writer": "literary",
+    "retelling": "literary",
+    "rag": "literary",
+    "jelly": "literary",
+    "anchors": "literary",
+    "route": "literary",
+    "idea": "literary",
+    "import": "literary",
+    "export": "literary",
+    "calibration": "literary",
+    "image_description": "image_analysis",
+    "batch_description": "image_analysis",
+    "speech": "image_analysis",
+    "research": "uncertainty",
+    "tools": "uncertainty",
+    "executor": "uncertainty",
+    "neuro_constructor": "neuro_constructor",
+    "neuro_auto_build": "neuro_constructor",
+    "literature": "creation_literature",
+    "images": "analysis_images",
+    "experiments": "experiments",
+    "finance": "finance",
+    "budget": "finance",
+    "expenses": "finance",
+    "income": "finance",
+    "external_coverage": "finance",
+    "financial_behavior": "finance",
+    "savings_discussion": "finance",
+    "screenshot": "screen_capture",
+    "screen_capture": "screen_capture",
+    "gif_capture": "screen_capture",
+    "video_capture": "screen_capture",
+    "vector_graphics": "vector_generation",
+    "svg_generation": "vector_generation",
+    "svg_viewer": "vector_editor",
+    "svg_editor": "vector_editor",
+    "svg_project": "vector_editor",
+    "svg_plasticity": "vector_editor",
+    "image_generation": "image_generation",
+    "image_variation": "image_generation",
+    "minimax_h3_image": "image_generation",
+    "image_generation_warmup": "image_generation",
+    "professional_image": "professional_image",
+    "professional_image_edit": "professional_image",
+    "professional_image_locks": "professional_image",
+    "professional_image_variants": "professional_image",
+    "professional_image_models": "professional_image",
+    "professional_image_selection": "professional_image",
+    "professional_image_canvas_mouse": "professional_image",
+    "professional_image_expand": "professional_image",
+    "professional_image_tasks": "professional_image",
+    "professional_image_objects": "professional_image",
+    "professional_image_layers": "professional_image",
+    "professional_image_tools": "professional_image",
+    "professional_image_palette": "professional_image",
+    "professional_image_text": "professional_image",
+    "visual_scenario": "visual_scenario",
+    "visual_scenario_references": "visual_scenario",
+    "visual_sensenova_solo": "visual_scenario",
+    "animated_assets": "animated_assets",
+    "animation_quick": "animated_assets",
+    "animation_story": "animated_assets",
+    "animation_pack": "animated_assets",
+    "animation_auto_pack": "animated_assets",
+    "generation_model_remove": "image_generation",
+    "generation_history": "image_generation",
+    "image_autosave": "image_generation",
+    "generation_model_switch": "image_generation",
+    "prompt_spelling": "image_generation",
+    "prompt_assistant": "image_generation",
+    "image_reference": "image_generation",
+    "image_metadata": "image_generation",
+    "image_resize": "utilities_images",
+    "image_upscale": "image_utility",
+    "image_convert": "image_utility",
+    "image_batch": "image_utility",
+    "image_shell": "image_utility",
+    "image_upscale_kandinsky": "image_utility",
+    "github_releases": "github_vk_publisher",
+    "vk_publishing": "github_vk_publisher",
+    "publishing_queue": "github_vk_publisher",
+    "audio_convert": "processing_utilities",
+    "audio_shell": "processing_utilities",
+    "rag_books": "rag_book_preparation",
+    "rag_lexicon": "rag_book_preparation",
+    "stress_tables": "rag_book_preparation",
+    "file_metadata": "file_metadata",
+    "background_pause": "processing_utilities",
+    "emergency_stop": "processing_utilities",
+    "voice_notifications": "processing_utilities",
+    "character_knowledge": "character_knowledge",
+    "character_behavior_rules": "character_knowledge",
+    "scenario_favorites": "processing_utilities"
+  }
+}

@@ -12,12 +12,13 @@ public sealed partial class ScenarioNavigationControl
 {
     public LivingArcadeControl? LivingArcade { get; private set; }
     public bool IsLivingArcade { get; private set; }
-    private string _suggestedAgents = "";
+    private string _suggestedAgents = "", _agentAdvice = "";
     private WeakReference<Button>? _agentEntrance;
 
-    internal void SetUnconnectedAgents(string names)
+    internal void SetUnconnectedAgents(string names, string advice = "")
     {
-        if (_suggestedAgents == names) return;
+        if (_suggestedAgents == names && _agentAdvice == advice) return;
+        _agentAdvice = advice;
         _suggestedAgents = names;
         if (_agentEntrance?.TryGetTarget(out var button) == true) UpdateAgentEntrance(button);
     }
@@ -26,6 +27,7 @@ public sealed partial class ScenarioNavigationControl
     {
         var hint = _suggestedAgents.Length == 0 ? _localize("ExternalAgents.Title")
             : string.Format(_localize("ExternalAgents.Unconnected"), _suggestedAgents);
+        if (_agentAdvice.Length > 0) hint += Environment.NewLine + _agentAdvice;
         button.ToolTip = hint;
         AutomationProperties.SetHelpText(button, hint);
         var pulse = _suggestedAgents.Length > 0 && button.IsVisible && SystemParameters.ClientAreaAnimation

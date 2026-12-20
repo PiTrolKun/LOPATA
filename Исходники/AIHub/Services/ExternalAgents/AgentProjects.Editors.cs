@@ -62,6 +62,8 @@ internal static partial class AgentProjects
             {
                 if (line is null) throw new InvalidDataException("narration must contain segments.");
                 RequireText(line.Text, "narration.text");
+                if (!double.IsFinite(line.Start) || !double.IsFinite(line.End) || line.Start < 0 || line.End <= line.Start)
+                    throw new InvalidDataException("narration.start must be nonnegative and narration.end must be later than start.");
                 project.Narration.Add(new() { Start = line.Start, End = line.End, Language = line.Language, Text = line.Text });
             }
             project.Validate();
@@ -107,8 +109,17 @@ internal static partial class AgentProjects
             if (Algorithm is not null) steps[0].Algorithm = Algorithm;
             var project = new UpscaleProject { Name = Title, Mode = mode, Steps = steps, ExternalAgentProject = true,
                 VisualEnhancerVersion = UpscaleComponents.VisualEnhancerCurrent };
+            // Work() can bind a managed storage address. Reject invalid settings before that side effect.
+            try { UpscaleCatalog.Validate(project); }
+            catch (InvalidOperationException error) when (error.Message == "VideoUpscale.InvalidParameter")
+            {
+                throw new InvalidDataException("Use even width and height from 128 to 16384 and an algorithm from project_instructions.", error);
+            }
+            catch (InvalidOperationException error) when (error.Message == "VideoUpscale.DenoSize")
+            {
+                throw new InvalidDataException("Deno does not support this width and height. See the preset limits in project_instructions.", error);
+            }
             project.Workspace = UpscaleStore.Work(project.Id);
-            UpscaleCatalog.Validate(project);
             UpscaleStore.SaveProject(project);
             return new { scenario = scenario.Id, title = Title, origin = ExternalOrigin, path = UpscaleStore.ProjectPath(project.Id), openIn = scenario.OpenIn };
         }

@@ -59,6 +59,10 @@ public sealed class ExternalAgentConnectionTests
                 {
                     var list = ScenarioNavigationTests.LogicalDescendants(window).OfType<Expander>().Single();
                     Assert.IsFalse(list.IsExpanded);
+#if DEBUG
+                    Assert.IsTrue(ScenarioNavigationTests.LogicalDescendants(window).OfType<TextBlock>()
+                        .Any(t => t.Text.Contains(AgentConnectionSetup.DisplayName, StringComparison.Ordinal)));
+#endif
                     Assert.AreEqual(string.Format(language.T("ExternalAgents.Scenarios"), AgentProjects.NavigationEntries().Count()), list.Header);
                     list.IsExpanded = true;
                     Assert.IsTrue(((StackPanel)list.Content).Children.Count > 0);

@@ -67,7 +67,7 @@ internal static class AgentTools
     internal static object List() => Tools;
 
     private static readonly ConcurrentDictionary<string, string> CapabilitiesRevisions = new(StringComparer.Ordinal);
-    private static string CapabilitiesRevision() => CapabilitiesRevisions.GetOrAdd(AgentProjects.MusicStudioRevisionForAgent(),
+    internal static string CapabilitiesRevision() => CapabilitiesRevisions.GetOrAdd(AgentProjects.MusicStudioRevisionForAgent(),
         static revision => Convert.ToHexStringLower(SHA256.HashData(
             JsonSerializer.SerializeToUtf8Bytes(new { tools = Tools, projects = AgentProjects.Contracts(revision),
                 operations = AgentModelPlan.Operations, mechanics = ScenarioNavigationCatalog.CloudTags }, AgentProtocol.Json))));

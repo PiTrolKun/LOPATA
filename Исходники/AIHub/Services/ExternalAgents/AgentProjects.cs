@@ -55,7 +55,7 @@ internal static partial class AgentProjects
         new(ScenarioNavigationCatalog.Music, ["Music.Projects.Title"], "Prepare lyrics, artist and comments. Let the model choose the duration or request a number of seconds supported by the selected variation and engine. Optional characterIds copy the performers selected by the user from the local character library. " +
             $"For ACE Music V1 Flash select {MusicFlashCatalog.Variation}. Its optional flash settings control tempo (bpm), score generation (generateScore), listening during generation (preview) and instrumental mode (instrumental, with empty lyrics). For Flash + FTW select {MusicHybridCatalog.Variation} and use hybrid.planFtw, performanceFtw and soundFtw to select each stage independently.", typeof(MusicDraft)),
         new(ScenarioNavigationCatalog.SongClip, ["SongClip.Projects"], "Prepare the lyrics, timings and visual prompt. The user can attach audio before generating. Optional characters copy the main image and any selected additional images from a user-selected character.", typeof(SongDraft)),
-        new(ScenarioNavigationCatalog.Shorts, ["Shorts.Projects.Manage"], "Prepare a description for a vertical video. Duration in seconds is 1–179. Optional characters copy the main image and selected additional images from the local character library.", typeof(ShortDraft)),
+        new(ScenarioNavigationCatalog.Shorts, ["Shorts.Projects.Manage"], "Provide a prompt for a vertical video or set fromSong to true and select the song later in LOPATA. In song mode a prompt is not used. Optional characters copy the main image and selected additional images from the local character library.", typeof(ShortDraft)),
         new(ScenarioNavigationCatalog.VisualScenario, ["Visual.Projects"], "Provide the final image prompt for review before drawing. Optional characters add the selected reference images and descriptions.", typeof(VisualDraft)),
         new(ScenarioNavigationCatalog.GameSounds, ["GameSounds.Projects"], "Describe a sound effect and whether it loops.", typeof(SoundDraft)),
         new(ScenarioNavigationCatalog.SoundWorkshop, ["SoundWorkshop.Voices"],
@@ -98,8 +98,8 @@ internal static partial class AgentProjects
     public static object Describe(string scenario)
     {
         var type = Find(scenario);
-        var location = type.Locate(LocalizationService.ForCurrentInterface());
         var language = LocalizationService.ForCurrentInterface();
+        var location = type.Locate(language);
         return new { scenario = location.Id, title = location.Title, openIn = location.OpenIn, fileExtension = type.FileExtension,
             instructions = type.Instructions, dataSchema = Schema(type),
             modelOperations = AgentModelPlan.Operations.GetValueOrDefault(scenario, []),
@@ -114,6 +114,7 @@ internal static partial class AgentProjects
     private static JsonNode Schema(ProjectType type, string? musicStudioRevision = null)
     {
         var schema = Json.GetJsonSchemaAsNode(type.Input, new() { TreatNullObliviousAsNonNullable = true });
+        DescribeDraftConstraints(type.Id, schema);
         if (type.Id == ScenarioNavigationCatalog.Music)
             DescribeMusicDuration(schema, musicStudioRevision ?? MusicStudioRevisionForAgent());
         else if (type.Id == ScenarioNavigationCatalog.SoundWorkshop)

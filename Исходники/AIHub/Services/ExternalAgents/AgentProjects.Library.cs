@@ -223,9 +223,10 @@ internal static partial class AgentProjects
 
     private sealed class ShortDraft : Draft
     {
-        public required string Prompt { get; init; }
+        public string Prompt { get; init; } = "";
         public int Seconds { get; init; } = 15;
         public bool FromSong { get; init; }
+        public bool FadeEnding { get; init; }
         public string? Variant { get; init; }
         public bool? Accelerate { get; init; }
         public bool Turbo { get; init; }
@@ -238,7 +239,7 @@ internal static partial class AgentProjects
         public CharacterDraft[] Characters { get; init; } = [];
         internal override object Create(Scenario scenario)
         {
-            RequireText(Prompt, "prompt");
+            if (!FromSong) RequireText(Prompt, "prompt");
             if (Seconds is < 1 or > ShortsJob.MaximumSeconds) throw new InvalidDataException("seconds must be 1–179.");
             var profile = ShortsProfile(FromSong, Variant, Accelerate, Turbo);
             if (DenoLightDetail && !FromSong)
@@ -246,7 +247,7 @@ internal static partial class AgentProjects
             var quality = QualityOptions(DenoPrimary, DenoKandinsky, DenoMotion, DenoBackground, DenoDenseFinish, DenoLightDetail);
             if (!profile.Deno && quality != DenoQuality.None) throw new InvalidDataException("Quality processing requires the deno variant.");
             var store = DestinationDirectory is { } directory ? new ShortsProjects(directory) : ShortsProjects.Default;
-            var content = new ShortsDraft(FromSong: FromSong, Seconds: Seconds, Prompt: Prompt)
+            var content = new ShortsDraft(FromSong: FromSong, Seconds: Seconds, Prompt: Prompt, FadeEnding: FadeEnding)
             {
                 UseDeno = profile.Deno, AccelerateDeno = Accelerate ?? FromSong, TurboDeno = profile.Turbo, DenoQuality = quality
             };
@@ -346,7 +347,14 @@ internal static partial class AgentProjects
         public required KnowledgeItem[] Entries { get; init; }
         internal override object Create(Scenario scenario)
         {
-            if (Entries.Any(item => item is null)) throw new InvalidDataException("entries must contain objects.");
+            foreach (var item in Entries)
+            {
+                if (item is null) throw new InvalidDataException("entries must contain objects.");
+                if (!KnowledgeEntryTypes.Values.Contains(item.Type))
+                    throw new InvalidDataException("Unknown entries.type. Read project_instructions for the supported types.");
+                RequireText(item.Input, "entries.input");
+                RequireText(item.Output, "entries.output");
+            }
             var entries = Entries.Select(item => new KnowledgeEntry(Guid.NewGuid(), item.Type, item.Input, item.Output)).ToArray();
             var project = new KnowledgeStore().Create(Title, new(entries, []), externalAgentProject: true);
             return InLibrary(scenario, project.Base.BaseId.ToString("N"));
@@ -362,6 +370,7 @@ internal static partial class AgentProjects
         internal override object Create(Scenario scenario)
         {
             if (Composition is not ("pair" or "trio")) throw new InvalidDataException("composition must be pair or trio.");
+            if (Cycles < 1 || Attempts < 1) throw new InvalidDataException("cycles and attempts must both be at least 1.");
             var project = NeuroService.NewForLibrary(Title, Composition, Cycles, Attempts);
             return InLibrary(scenario, project.Id);
         }

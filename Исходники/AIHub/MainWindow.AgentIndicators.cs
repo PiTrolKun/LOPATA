@@ -36,10 +36,30 @@ public partial class MainWindow
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         timer.Start();
+        var summary = L("ExternalAgents.PluginSummary");
+        var shutdown = new CancellationTokenSource();
+        Closed += (_, _) => shutdown.Cancel();
+        _ = CheckCodexOnStartupAsync(summary, shutdown.Token);
         try { _agentApps = await Task.Run(AgentAppDiscovery.Scan); }
         catch (Exception e) { Services.OwnedProcessRegistry.Log("agent_discovery_failed", "external_agents", detail: e.GetType().Name); }
         _iconClient = null;
         Interlocked.Exchange(ref _agentChanged, 1);
+    }
+
+    private async Task CheckCodexOnStartupAsync(string summary, CancellationToken token)
+    {
+        try
+        {
+            await Task.Run(async () =>
+            {
+                var setup = AgentConnectionSetup.Current();
+                if (setup.RegisteredHere && File.Exists(Path.Combine(CodexPluginConnection.Profile, "config.toml")))
+                    await CodexPluginMaintenance.CheckAsync(setup, summary, true, token);
+            }, token);
+            Interlocked.Exchange(ref _agentChanged, 1);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex) { Services.OwnedProcessRegistry.Log("codex_plugin_startup_failed", "external_agents", detail: ex.GetType().Name); }
     }
 
     private void AgentFilesChanged(object sender, FileSystemEventArgs e) => Interlocked.Exchange(ref _agentChanged, 1);
@@ -62,7 +82,10 @@ public partial class MainWindow
             {
                 var missing = await Task.Run(() => MissingAgentNames(apps));
                 if (_agentsClosed) return;
-                ScenarioNavigationPage.SetUnconnectedAgents(missing);
+                var connection = CodexPluginMaintenance.LastStatus;
+                var attention = connection is CodexPluginStatus.Conflict or CodexPluginStatus.Unverified
+                    or CodexPluginStatus.Manual or CodexPluginStatus.Outdated or CodexPluginStatus.Damaged;
+                ScenarioNavigationPage.SetUnconnectedAgents(missing, attention ? L("ExternalAgents.Status." + connection) : "");
             }
             _showingAgent = work != null;
             if (work == null)
@@ -105,7 +128,13 @@ public partial class MainWindow
     private string MissingAgentNames(IReadOnlyList<InstalledAgentApp> apps)
     {
         var installed = apps.Select(a => a.Product).OfType<AgentProduct>().Distinct();
-        return string.Join(", ", installed.Where(p => !_agentPresence.HasConnected(p.Id)
-            && (p.Id != "codex" || CodexPluginConnection.ReadCurrent() != true)).Select(p => p.Title).Order());
+        return string.Join(", ", installed.Where(p => p.Id == "codex"
+            ? CodexPluginMaintenance.LastStatus switch
+            {
+                CodexPluginStatus.Current or CodexPluginStatus.Updated or CodexPluginStatus.Disabled => false,
+                CodexPluginStatus.Absent => true,
+                _ => CodexPluginConnection.ReadCurrent() != true && !_agentPresence.HasConnected(p.Id)
+            }
+            : !_agentPresence.HasConnected(p.Id)).Select(p => p.Title).Order());
     }
 }
