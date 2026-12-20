@@ -138,7 +138,7 @@ UTF-8/diff-check пройдены. Сохранены все 2444 прежних
 SHA256 манифеста: 3cb05839c021637cb548ddc1d21641d52ba14b98e49d79e7a8f5989d5e4816d5.
 GitHub draft=false, prerelease=true, тег совпадает с исходным коммитом;
 sourceDirty=false, standBuild=false. Подтверждение: _tmp/release-0.4.27/release-verified.json,
-verification-stats.json, ace-payload-verified.json; [протокол](Релизы/0.4.27-beta_проверки.md).
+verification-stats.json, ace-payload-verified.json; [протокол](../../Документы_проекта/Релизы/0.4.27-beta_проверки.md).
 ЛОПАТА 0.4.27-dev штатно запущена. Полный установщик не пересобирался по правилам;
 установка патча на пользовательском ПК не выполнялась. Частные песни/проекты,
 веса и закрытый ключ не включены. Постороннее удаление идеи Cloud Import сохранено.

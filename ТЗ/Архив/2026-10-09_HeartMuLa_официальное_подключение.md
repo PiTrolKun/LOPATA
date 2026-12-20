@@ -49,7 +49,7 @@ Backup существующих файлов: _backups/20261009_heartmula/files.
 Подтверждения: _tmp/heartmula-music-tests.log, heartmula-full-tests.log,
 heartmula-hardware-retry.log, heartmula-build-final.log, heartmula-safe-start.log,
 heartmula-scanner.log; probe CPU/CUDA/split-device — _tmp/heartmula/.
-[Паспорт](../Документы_проекта/HeartMuLa_паспорт.md).
+[Паспорт](../../Документы_проекта/HeartMuLa_паспорт.md).
 
 Ожидается пользовательская приёмка после штатного скачивания: полные песни,
 русский, порядок/полнота строк, физическая отмена с весами и расход памяти.
