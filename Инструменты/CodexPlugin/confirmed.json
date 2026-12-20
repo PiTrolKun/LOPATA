@@ -1,15 +1,15 @@
 {
   "format": 1,
-  "version": "0.10.125-beta",
-  "capabilitiesRevision": "d92c9fd244f276e99a9ed3159e83affa6d0a755f1319efadc169d1966b529ce8",
+  "version": "0.10.126-beta",
+  "capabilitiesRevision": "52101be149732db2229026dd2a7fbca311822dbd56460d624f0b403de4405c86",
   "files": {
     "app/Lopata.Agent.exe": {
       "size": 338944,
-      "sha256": "707764c627477cd92e3afd036ac9c759671bd12d03a9513d2343c28f50a3923d"
+      "sha256": "a1b57cb788c9de46135c1d768a19e0aff55b6e6fbd326acbb67141c9b6941d79"
     },
     "app/AIHub.dll": {
-      "size": 176105984,
-      "sha256": "500917b79fa87d6c407251023b0e7f28bff84228f56763b8a2e1cd43a41938c8"
+      "size": 176142848,
+      "sha256": "8e037f474d51b290c49a27f0a52a38c9b9a0b26381c9e7e72dfbc80ae62f654f"
     },
     "app/Assets/ExternalAgents/emblem.png": {
       "size": 16377,
@@ -20,28 +20,28 @@
       "sha256": "d490d9db5441ed47a1a9614f573d6a42abfbcba4d43318c1988a79c4dce51164"
     },
     "app/Assets/ExternalAgents/SKILL.md": {
-      "size": 2192,
-      "sha256": "255b4537a041979a1c8ea4897b29fa956589b9fd5ea6e84e69ac80c81a77d96f"
+      "size": 2494,
+      "sha256": "f69084c42aa073a5f0d6b2cffeae6764410516b9970a5157d0fd20d5b232a48f"
     },
     "market/.agents/plugins/marketplace.json": {
       "size": 408,
       "sha256": "797b8c17bd7ed06d331321691ddb6e613dea5629ee049c27e3f8e4298e21261c"
     },
     "market/plugins/lopata/.codex-plugin/plugin.json": {
-      "size": 1011,
-      "sha256": "d4023989795677aa75b3bba5ebfab5674f9ba342ea4ae6224e109e6a60709338"
+      "size": 1323,
+      "sha256": "f3dcb4a8da48c95662fbd2ce4648774fecf741559719faee3cec24981a224910"
     },
     "market/plugins/lopata/.mcp.json": {
-      "size": 194,
-      "sha256": "8f5dd41e977d38542c8030f1feea21340dd749003e5ecbd6dd1ad0a1f1c8b514"
+      "size": 217,
+      "sha256": "6999cac9d21a312a746098b5601307094b84c5430bc2711f93d5e27b14fab4b1"
     },
     "market/plugins/lopata/assets/emblem.png": {
       "size": 16377,
       "sha256": "a256534bb3d1baf7e11ee3074871c46216b8ac19d27bbfe247dbd78005edac0f"
     },
     "market/plugins/lopata/skills/lopata/SKILL.md": {
-      "size": 2192,
-      "sha256": "255b4537a041979a1c8ea4897b29fa956589b9fd5ea6e84e69ac80c81a77d96f"
+      "size": 2494,
+      "sha256": "f69084c42aa073a5f0d6b2cffeae6764410516b9970a5157d0fd20d5b232a48f"
     }
   },
   "settings": {
@@ -54,22 +54,22 @@
     ".agents/plugins/marketplace.json#$.plugins[0].source.path": "./plugins/lopata",
     ".agents/plugins/marketplace.json#$.plugins[0].source.source": "local",
     "plugins/lopata/.codex-plugin/plugin.json#$.author.name": "LOPATA",
-    "plugins/lopata/.codex-plugin/plugin.json#$.description": "4f1b2a5c4482e386f44625537d22ae4670ab3f18b0bcb711df407c4610750a52",
+    "plugins/lopata/.codex-plugin/plugin.json#$.description": "0f3d3351f2abdc04d7e6434c9ba9dd6abdb534d0878b27a8fc48c3299f8747d1",
     "plugins/lopata/.codex-plugin/plugin.json#$.interface.category": "Productivity",
     "plugins/lopata/.codex-plugin/plugin.json#$.interface.composerIcon": "./assets/emblem.png",
     "plugins/lopata/.codex-plugin/plugin.json#$.interface.developerName": "LOPATA",
     "plugins/lopata/.codex-plugin/plugin.json#$.interface.displayName": "ЛОПАТА",
     "plugins/lopata/.codex-plugin/plugin.json#$.interface.logo": "./assets/emblem.png",
-    "plugins/lopata/.codex-plugin/plugin.json#$.interface.shortDescription": "4f1b2a5c4482e386f44625537d22ae4670ab3f18b0bcb711df407c4610750a52",
+    "plugins/lopata/.codex-plugin/plugin.json#$.interface.shortDescription": "0f3d3351f2abdc04d7e6434c9ba9dd6abdb534d0878b27a8fc48c3299f8747d1",
     "plugins/lopata/.codex-plugin/plugin.json#$.mcpServers": "./.mcp.json",
     "plugins/lopata/.codex-plugin/plugin.json#$.name": "lopata",
     "plugins/lopata/.codex-plugin/plugin.json#$.skills": "./skills/",
-    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.10.125-beta",
+    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.10.126-beta",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.args[0]": "--codex-plugin",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.command": "<app>/Lopata.Agent.exe"
   },
   "skills": {
-    "lopata": "255b4537a041979a1c8ea4897b29fa956589b9fd5ea6e84e69ac80c81a77d96f"
+    "lopata": "f69084c42aa073a5f0d6b2cffeae6764410516b9970a5157d0fd20d5b232a48f"
   },
   "tools": {
     "lopata_info": {
@@ -410,6 +410,11 @@
             "type": "string"
           },
           "form": {
+            "default": "ff64e077f9d0d066b12e20735a232e2518d5711459e57033be52531e7a00417d",
+            "enum": [
+              "story",
+              "imagery"
+            ],
             "type": "string"
           },
           "idea": {
@@ -514,6 +519,8 @@
             "type": "boolean"
           },
           "title": {
+            "maxLength": 200,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -523,7 +530,7 @@
         ],
         "type": "object"
       },
-      "digest": "05b06b3165c713c4dafcfdaeb1a8467328e880f5cc0ccd1300db0ebde66598c1"
+      "digest": "82a903067afc978e3fb7f4f8c72d4b9cf2d00ff91cd5b6d7524b46e6639f06a3"
     },
     "literary": {
       "schema": {
@@ -542,6 +549,8 @@
             "type": "string"
           },
           "title": {
+            "maxLength": 100,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -552,7 +561,7 @@
         ],
         "type": "object"
       },
-      "digest": "ab61f4dbdbe4577fda55a4f099340e9c4a5c17b37bcd487b738e6c2576954f0c"
+      "digest": "377710f5656d722612482c3ea3307d0814ee0aa99a519f22238d79f7f272d518"
     },
     "music": {
       "schema": {
@@ -866,6 +875,8 @@
             "type": "string"
           },
           "title": {
+            "maxLength": 200,
+            "minLength": 1,
             "type": "string"
           },
           "variation": {
@@ -893,7 +904,7 @@
         ],
         "type": "object"
       },
-      "digest": "9dd8c9b21db128df848876570bf09b0623138c49bb59ba7810d2c9c6452bdded"
+      "digest": "d100901f48e4869d6556f825b6d4d63dd4a2de24a2b077ad476046cd1712e261"
     },
     "song_clip": {
       "schema": {
@@ -1041,6 +1052,8 @@
             "type": "string"
           },
           "title": {
+            "maxLength": 200,
+            "minLength": 1,
             "type": "string"
           },
           "variant": {
@@ -1058,11 +1071,31 @@
         ],
         "type": "object"
       },
-      "digest": "32083d858532484fa576b6d9bae2f3be14e02deae77e86a5bf5d57dfeb932a6b"
+      "digest": "02e2bc3ee1335ca9655d822455e52b06ed3af4c12d498718bb1bb2a4f4488c0b"
     },
     "shorts": {
       "schema": {
         "additionalProperties": false,
+        "else": {
+          "properties": {
+            "prompt": {
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prompt"
+          ]
+        },
+        "if": {
+          "properties": {
+            "fromSong": {
+              "const": true
+            }
+          },
+          "required": [
+            "fromSong"
+          ]
+        },
         "properties": {
           "accelerate": {
             "type": [
@@ -1117,6 +1150,10 @@
           "denoPrimary": {
             "type": "boolean"
           },
+          "fadeEnding": {
+            "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+            "type": "boolean"
+          },
           "fromSong": {
             "type": "boolean"
           },
@@ -1124,9 +1161,14 @@
             "type": "string"
           },
           "seconds": {
+            "default": "e629fa6598d732768f7c726b4b621285f9c3b85303900aa912017db7617d8bdb",
+            "maximum": 179,
+            "minimum": 1,
             "type": "integer"
           },
           "title": {
+            "maxLength": 200,
+            "minLength": 1,
             "type": "string"
           },
           "turbo": {
@@ -1145,12 +1187,11 @@
           }
         },
         "required": [
-          "prompt",
           "title"
         ],
         "type": "object"
       },
-      "digest": "099f0ef95057f50622007a3baf8d6a10152134366be860a66f158e450f92a000"
+      "digest": "eddfb246c6d5556c299530bc8ab90f3410b2f68ad43f8e00be5345319be4d533"
     },
     "visual_scenario": {
       "schema": {
@@ -1185,6 +1226,8 @@
             "type": "string"
           },
           "title": {
+            "maxLength": 200,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -1194,7 +1237,7 @@
         ],
         "type": "object"
       },
-      "digest": "c95a50dd8e1ef6b023d811081c4789aa11e1c88db5c3df6a3d7f01c642e185fc"
+      "digest": "ba513e81558dd6d33d7dc35c8c0daa8100c848a8f3b48181734c74769367b95a"
     },
     "game_sounds": {
       "schema": {
@@ -1207,6 +1250,8 @@
             "type": "boolean"
           },
           "title": {
+            "maxLength": 200,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -1216,7 +1261,7 @@
         ],
         "type": "object"
       },
-      "digest": "3d2aa64d265231a94de146c28a79fc6ede6344d8cde26369ad15fa99cc0a6145"
+      "digest": "a892e92c667e04ce19b13db3f07cbaddfd3df7008736cc356c596367a178fc5a"
     },
     "sound_workshop": {
       "schema": {
@@ -1790,9 +1835,13 @@
             "additionalProperties": false,
             "properties": {
               "forceKgf": {
+                "maximum": 100,
+                "minimum": 0,
                 "type": "number"
               },
               "runBoostPercent": {
+                "maximum": 30,
+                "minimum": 0,
                 "type": "number"
               }
             },
@@ -1812,6 +1861,8 @@
             ]
           },
           "musicVolumePercent": {
+            "maximum": 100,
+            "minimum": 0,
             "type": [
               "integer",
               "null"
@@ -1898,6 +1949,7 @@
               ],
               "type": "object"
             },
+            "maxItems": 64,
             "type": [
               "array",
               "null"
@@ -2050,6 +2102,8 @@
             ]
           },
           "title": {
+            "maxLength": 160,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -2058,7 +2112,7 @@
         ],
         "type": "object"
       },
-      "digest": "236ec0223efd1400ac52c3cc82257a2ba8d2a655effa93bc200a4e76637660e1"
+      "digest": "9b9c7f05e52ed26e9b1b0f70ac2d49b739f6e4bd5e9517242858028a043f70b9"
     },
     "speech_assets": {
       "schema": {
@@ -2066,11 +2120,15 @@
         "properties": {
           "lines": {
             "items": {
+              "minLength": 1,
               "type": "string"
             },
+            "minItems": 1,
             "type": "array"
           },
           "title": {
+            "maxLength": 200,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -2080,7 +2138,7 @@
         ],
         "type": "object"
       },
-      "digest": "3a031a46ffe6c2f333aa79d10efeeac0e85eed42b0b6c77581b43336b4c6f15c"
+      "digest": "c4b6ca631f5764c045358b5665ec3559351e998e39cb11371fcebd7fd65e102e"
     },
     "onec": {
       "schema": {
@@ -2093,6 +2151,8 @@
             "type": "string"
           },
           "title": {
+            "maxLength": 100,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -2102,7 +2162,7 @@
         ],
         "type": "object"
       },
-      "digest": "ce1d9ce4509b58744763d96d9c89068a1d3f0ad7feb242f1b73fa4cca7bcd76e"
+      "digest": "bb65072eff12253c57b44480018c04bcb8eaa02ca70544a36b466734d8b63af8"
     },
     "character_knowledge": {
       "schema": {
@@ -2113,13 +2173,22 @@
               "additionalProperties": false,
               "properties": {
                 "input": {
+                  "minLength": 1,
                   "type": "string"
                 },
                 "output": {
+                  "minLength": 1,
                   "type": "string"
                 },
                 "type": {
                   "default": "dca731469687c6f2ffffdc929bb165a9e4da1d06215e1910149fc1795101e5ad",
+                  "enum": [
+                    "chat_example",
+                    "thought",
+                    "character_trait",
+                    "knowledge_or_memory",
+                    "habit"
+                  ],
                   "type": "string"
                 }
               },
@@ -2132,6 +2201,8 @@
             "type": "array"
           },
           "title": {
+            "maxLength": 200,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -2141,22 +2212,31 @@
         ],
         "type": "object"
       },
-      "digest": "b548a55366d428f8ec7dff38b256ff47b9bf38b50aec301059ca3c0dd280c9c8"
+      "digest": "f92268403e44d8bd96c891a8e01775dcd2e2bf32888116f9d86e80b10452d9f3"
     },
     "neuro_constructor": {
       "schema": {
         "additionalProperties": false,
         "properties": {
           "attempts": {
+            "minimum": 1,
             "type": "integer"
           },
           "composition": {
+            "default": "57a2ce1ae32f877cd5611ed1f845a3a225682617d27e9c65e80d3b3ebe5ccb11",
+            "enum": [
+              "pair",
+              "trio"
+            ],
             "type": "string"
           },
           "cycles": {
+            "minimum": 1,
             "type": "integer"
           },
           "title": {
+            "maxLength": 200,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -2165,7 +2245,7 @@
         ],
         "type": "object"
       },
-      "digest": "bec6671f70807353f77ee51dae3c7744671d8ee628832a37ab47e06b3b9c3962"
+      "digest": "87fa1091b1c17b4a9e2b923522311a7cceb0804335e3d6db6c2f5e904c17c267"
     },
     "office_editor": {
       "schema": {
@@ -2175,6 +2255,8 @@
             "type": "string"
           },
           "title": {
+            "maxLength": 200,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -2184,7 +2266,7 @@
         ],
         "type": "object"
       },
-      "digest": "e1844fe7a0923b2be82b9f0671bc7b6809f9e02d0ae7daef438079cca5914ce6"
+      "digest": "6556334decbd562321c409fea8b3955a1adb62a0c8db5f4762cbfc830232a244"
     },
     "vector_editor": {
       "schema": {
@@ -2194,6 +2276,8 @@
             "type": "string"
           },
           "title": {
+            "maxLength": 200,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -2203,7 +2287,7 @@
         ],
         "type": "object"
       },
-      "digest": "b7fbe10aac30601368637829b602626f47f708967c787b688af224ec7eb2022e"
+      "digest": "ae155a1837f2e0bd1259b49ba76991cc29b6b9fa794dd25df30001b63132b943"
     },
     "image_layers": {
       "schema": {
@@ -2213,6 +2297,8 @@
             "type": "string"
           },
           "title": {
+            "maxLength": 200,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -2222,11 +2308,25 @@
         ],
         "type": "object"
       },
-      "digest": "cac6db3ab6647366547114e68dd175fd44b664afb7d38963dda6675e9eff70af"
+      "digest": "bf157adb03b3b0293caf7a532c845945d7d4944ed1e74d6735dcfea0017b308c"
     },
     "animated_assets": {
       "schema": {
         "additionalProperties": false,
+        "not": {
+          "properties": {
+            "characterId": {
+              "type": "string"
+            },
+            "referenceBase64": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "characterId",
+            "referenceBase64"
+          ]
+        },
         "properties": {
           "characterId": {
             "type": [
@@ -2250,6 +2350,11 @@
                 },
                 "motion": {
                   "default": "fd4e945bf2a6b144102cc72719ef1a425c309e9574c0a9f989ca887aace94e82",
+                  "enum": [
+                    "frames",
+                    "jump",
+                    "sway"
+                  ],
                   "type": "string"
                 },
                 "name": {
@@ -2287,6 +2392,8 @@
                 },
                 "seconds": {
                   "default": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+                  "maximum": 30,
+                  "minimum": 2,
                   "type": "number"
                 }
               },
@@ -2296,6 +2403,7 @@
               ],
               "type": "object"
             },
+            "minItems": 1,
             "type": "array"
           },
           "referenceBase64": {
@@ -2305,6 +2413,8 @@
             ]
           },
           "title": {
+            "maxLength": 200,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -2315,13 +2425,15 @@
         ],
         "type": "object"
       },
-      "digest": "c3398d53b17a67a09b8c07f7a26b24feeffe39b006be9a36df87e0b0e0f66ca8"
+      "digest": "b6731bdd672a06d9ab99a3c2d496157b7a5343b7a4407ce22958d3602a3a528e"
     },
     "video_editor": {
       "schema": {
         "additionalProperties": false,
         "properties": {
           "fps": {
+            "maximum": 240,
+            "minimum": 1,
             "type": "number"
           },
           "glTransition": {
@@ -2348,6 +2460,8 @@
             ]
           },
           "height": {
+            "maximum": 16384,
+            "minimum": 16,
             "type": "integer"
           },
           "narration": {
@@ -2359,9 +2473,11 @@
                 },
                 "language": {
                   "default": "a8ca122c43e235feb7e5d7e7d26f2ead06a9b40515a6415575d884c49d3b792e",
+                  "pattern": "dc65e6fd27d94108b309c16179aa1043d2c26ad0f44bc61057603750e56628b5",
                   "type": "string"
                 },
                 "start": {
+                  "minimum": 0,
                   "type": "number"
                 },
                 "text": {
@@ -2401,6 +2517,8 @@
             ]
           },
           "title": {
+            "maxLength": 200,
+            "minLength": 1,
             "type": "string"
           },
           "wanAlpha": {
@@ -2439,6 +2557,8 @@
             ]
           },
           "width": {
+            "maximum": 16384,
+            "minimum": 16,
             "type": "integer"
           }
         },
@@ -2448,7 +2568,7 @@
         ],
         "type": "object"
       },
-      "digest": "f0a0814a6f026ce6fc5f021286295708f6f6aef2bfa7bc7db3da06967e71add1"
+      "digest": "6c0ab23a118ea53f57c2a81df5ec3c743beeee1890d9ddfc9319640a5625a039"
     },
     "video_upscale": {
       "schema": {
@@ -2470,6 +2590,9 @@
             ]
           },
           "height": {
+            "maximum": 16384,
+            "minimum": 128,
+            "multipleOf": 2,
             "type": "integer"
           },
           "preset": {
@@ -2481,9 +2604,14 @@
             "type": "string"
           },
           "title": {
+            "maxLength": 200,
+            "minLength": 1,
             "type": "string"
           },
           "width": {
+            "maximum": 16384,
+            "minimum": 128,
+            "multipleOf": 2,
             "type": "integer"
           }
         },
@@ -2494,7 +2622,7 @@
         ],
         "type": "object"
       },
-      "digest": "57011c492f15c1b7fbdcccd3f9b71d9583b266b8487821bbf2a46ec0ddb8fb55"
+      "digest": "deef27eeec07d53f67454c2b73d3272a989cf51eb020b69fb46e575d9d0e8717"
     },
     "video_converter": {
       "schema": {
@@ -2502,8 +2630,10 @@
         "properties": {
           "inputs": {
             "items": {
+              "maxLength": 32760,
               "type": "string"
             },
+            "maxItems": 128,
             "type": "array"
           },
           "options": {
@@ -2516,6 +2646,8 @@
                 "type": "boolean"
               },
               "bitrateKbps": {
+                "maximum": 200000,
+                "minimum": 50,
                 "type": "integer"
               },
               "codec": {
@@ -2542,9 +2674,13 @@
                 ]
               },
               "framesPerSecond": {
+                "maximum": 120,
+                "minimum": 0,
                 "type": "integer"
               },
               "limitMb": {
+                "maximum": 1000000,
+                "minimum": 1,
                 "type": "integer"
               },
               "mode": {
@@ -2568,18 +2704,33 @@
                 "type": "boolean"
               },
               "quality": {
+                "maximum": 5,
+                "minimum": 1,
                 "type": "integer"
               },
               "reduction": {
+                "maximum": 95,
+                "minimum": 0,
                 "type": "integer"
               },
               "shortEdge": {
+                "anyOf": [
+                  {
+                    "const": 0
+                  },
+                  {
+                    "maximum": 4320,
+                    "minimum": 144
+                  }
+                ],
                 "type": "integer"
               }
             },
             "type": "object"
           },
           "title": {
+            "maxLength": 200,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -2588,7 +2739,7 @@
         ],
         "type": "object"
       },
-      "digest": "3687d9c873ab66f8216ebed4145c61ed03d601e555fa8e476dc1bcf96500e906"
+      "digest": "7978312e69ac908b1d625347d780ab4e653128fcf12002012ab115601741feff"
     }
   },
   "operations": {
@@ -2604,6 +2755,12 @@
     "video_generation/minimax-h3-w4a8/deno-turbo": true,
     "animated_assets/advisor": true,
     "animated_assets/artist": true,
+    "throwing_games/qwen-image-21-turbo-int8": true,
+    "throwing_games/qwen-image-21-base-gguf": true,
+    "throwing_games/SAM": true,
+    "throwing_games/JoyType": true,
+    "throwing_games/ThrowingGameTerrain": true,
+    "throwing_games/ThrowingGameMusic": true,
     "visual_scenario/advisor/model-qwen3-8b-core-q4km": true,
     "visual_scenario/advisor/model-qwen3-8-27b-ridge-37bpw": true,
     "visual_scenario/advisor/model-gemma4-26b-a4b-it-qat-udq4kxl": true,
@@ -2764,6 +2921,7 @@
     "workshop_mix": "sound_workshop",
     "living_arcade": "living_arcade",
     "external_agents": "external_agents",
+    "codex_plugin_update": "external_agents",
     "external_agent_activity": "external_agents",
     "living_arcade_levels": "living_arcade",
     "living_arcade_saves": "living_arcade",
