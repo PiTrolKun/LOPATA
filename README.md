@@ -757,6 +757,7 @@ Experiments, bug reports, careful improvements and attempts to continue the proj
 
 ## История публикаций
 
+- 21.12.2026. [0.11.0-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.11.0-beta) — ИИ-редактирование видео с выделением области, сравнением A/B и сохранением вариантов в одном проекте.
 - 20.12.2026. [0.10.126-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.126-beta) — проверка и обновление плагина Codex, подготовка проектов и исправления в «Шортсах».
 - 20.12.2026. [0.10.125-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.125-beta) — исправлена установка сценариста Qwen4 WaveCut. Для весов и таблицы PLE доступны резервные адреса. Исправный прежний комплект продолжает работать.
 - 19.12.2026. [0.10.124-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.124-beta) — «Мастерская звука» с 38 инструментами, раздельной громкостью и рисованием затухания. Повтор в два слоя автоматически создаёт проект.
