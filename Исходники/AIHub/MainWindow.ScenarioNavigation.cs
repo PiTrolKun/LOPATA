@@ -57,6 +57,9 @@ public partial class MainWindow
                 case ScenarioNavigationCatalog.VisualConstructor:
                     ScenarioNavigationPage.ShowVisualConstructor();
                     break;
+                case ScenarioNavigationCatalog.VideoRepair:
+                    await OpenVideoRepairAsync();
+                    break;
                 case ScenarioNavigationCatalog.SoundWorkshop:
                     OpenSoundWorkshop();
                     break;
@@ -170,6 +173,7 @@ public partial class MainWindow
 
     private void PrepareScenarioNavigation(string id)
     {
+        if (id != ScenarioNavigationCatalog.VideoRepair && _videoRepair is { Busy: false }) CloseVideoRepair();
         CloseSoundWorkshop(false);
         CapturePage.Visibility = Visibility.Collapsed;
         GenerationPage.Visibility = Visibility.Collapsed;
@@ -190,7 +194,7 @@ public partial class MainWindow
         RefreshProfessionalImageModelControls();
         RefreshProfessionalPromptInput();
         if (WorkStartPage.Visibility != Visibility.Visible) return;
-        if (_soundWorkshop != null) { BackFromWorkStartButton.Visibility = Visibility.Collapsed; StatusText.Text = ""; return; }
+        if (_soundWorkshop != null || _videoRepair != null) { BackFromWorkStartButton.Visibility = Visibility.Collapsed; StatusText.Text = ""; return; }
         if (ScenarioNavigationPage.IsShorts && ScenarioNavigationPage.Shorts is { } shorts) ConfigureShorts(shorts);
         BackFromWorkStartButton.Visibility = ScenarioNavigationPage.IsVideoPreparation || ScenarioNavigationPage.IsSongClip
             || ScenarioNavigationPage.IsLetItOutChat || ScenarioNavigationPage.IsLivingArcade || ScenarioNavigationPage.IsVisualConstructor

@@ -70,6 +70,12 @@ function Set-DeliveryReview($Change, $Old, $New, $Review) {
         $Change.before = Get-DeliveryDigest $Old.schema
         $Change.after = Get-DeliveryDigest $New.schema
     }
+    elseif ($group -eq 'projects' -and $Change.change -eq 'added' -and $null -eq $Old -and
+            $New.schema.type -ceq 'object' -and $New.schema.properties -is [Collections.IDictionary]) {
+        # Bind the absence of this exact project and its entire incoming schema.
+        $Change.before = Get-DeliveryDigest ([ordered]@{name=$key; present=$false})
+        $Change.after = Get-DeliveryDigest $New.schema
+    }
     elseif ($group -eq 'operations' -and $Change.change -eq 'added' -and $New -is [bool] -and $New) {
         $Change.before = Get-DeliveryDigest ([ordered]@{name=$key; present=$false})
         $Change.after = Get-DeliveryDigest ([ordered]@{name=$key; present=$true})

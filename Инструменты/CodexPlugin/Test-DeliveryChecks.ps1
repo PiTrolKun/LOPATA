@@ -52,6 +52,13 @@ function New-Fixture([string[]]$Fault = @()) {
     if ('wording' -in $Fault) { $snapshot.tools.project_create.digest = '1' * 64 }
     if ('version' -in $Fault) { $snapshot.version = $manifests[$pluginFile].version = '9.99.999-beta' }
     if ('scenario' -in $Fault) { $snapshot.projects.Remove('song_clip') }
+    if ('newDraft' -in $Fault) {
+        $snapshot.projects['draft_fixture'] = @{
+            schema=[ordered]@{type='object';properties=@{title=@{type='string'}}}
+            digest='2' * 64
+        }
+        if ('anotherField' -in $Fault) { $snapshot.projects.draft_fixture.schema.properties.path=@{type='string'} }
+    }
     if ('option' -in $Fault) { $snapshot.projects.shorts.schema.properties.testOption = @{type='boolean'} }
     if ('different' -in $Fault) { $snapshot.projects.shorts.schema.properties.testOption = @{type='string'} }
     if ('deleteField' -in $Fault) { $snapshot.projects.shorts.schema.properties.Remove('prompt') }
@@ -141,6 +148,24 @@ try {
     $review.projects.shorts.after = Get-DeliveryDigest $removed.candidate.projects.shorts.schema
     $review | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $reviewPath -Encoding utf8
     Assert-Check (New-Fixture @('version','deleteField','operation')).blocked 'property deletion cannot be approved by digest'
+    $draft = New-Fixture @('version','newDraft')
+    Assert-Check $draft.blocked 'a new project requires review'
+    $grant = @{
+        before=Get-DeliveryDigest ([ordered]@{name='draft_fixture';present=$false})
+        after=Get-DeliveryDigest $draft.candidate.projects.draft_fixture.schema
+        reason='only title permitted for fixture'
+    }
+    $review.projects = @{draft_fixture=$grant}
+    $review.operations = @{}
+    $review | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $reviewPath -Encoding utf8
+    Assert-Check (!(New-Fixture @('version','newDraft')).blocked) 'reviewed project with exact schema'
+    Assert-Check (New-Fixture @('version','newDraft','anotherField')).blocked 'unexpected input on new project'
+    Assert-Check (New-Fixture @('version','newDraft','extraOperation')).blocked 'no transitive operation grants'
+    Assert-Check (New-Fixture @('version','newDraft','extra')).blocked 'no transitive tool grants'
+    Assert-Check (New-Fixture @('newDraft')).blocked 'new draft limited to exact version'
+    $grant.reason = ''
+    $review | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $reviewPath -Encoding utf8
+    Assert-Check (New-Fixture @('version','newDraft')).blocked 'explanation required for new draft'
     Write-FixtureFile $fixture 'checked.json' '{'
     $result = New-Fixture 'args'
     Assert-Check ($result.blocked -and $result.previousIssues.Count -and $result.issues.Count) 'malformed predecessor retains candidate checks'

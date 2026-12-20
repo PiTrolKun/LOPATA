@@ -7103,5 +7103,22 @@
       "texts/Apache-2.0.txt",
       "texts/WaveCut-sources.txt"
     ]
+  },
+  {
+    "Id": "video-h3-controlnet-union-2",
+    "Name": "MiniMax H3 Fun ControlNet Union 2.0 · INT8",
+    "Version": "4b53a35191437de05370da548e59aeabe2a5a09a",
+    "Author": "Alibaba PAI / Comfy-Org",
+    "License": "MiniMax H3 Community License Agreement",
+    "Source": "https://huggingface.co/Comfy-Org/MiniMax-H3/tree/4b53a35191437de05370da548e59aeabe2a5a09a/model_patches",
+    "Checked": "2026-12-21",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "FE279C0D95E3D4C348848B6983433A5B4DB585D02AF014B42D6D2CC1A6A1B374",
+    "Texts": [
+      "texts/video-h3-model-LICENSE.txt"
+    ],
+    "Ru": "Дополнительная модель управления для ИИ-редактирования видео. Лицензия H3 исключает ЕС, Великобританию, США и Республику Корея. Для этих территорий требуется отдельное разрешение. Действуют условия коммерческого использования и распространения. Исходная модель https://huggingface.co/alibaba-pai/MiniMax-H3-Fun-Controlnet-Union-2.0",
+    "En": "Optional control model for AI video editing. The H3 licence excludes the EU, UK, USA and Republic of Korea. Separate permission is required there. Commercial use and distribution are subject to additional conditions. Original model https://huggingface.co/alibaba-pai/MiniMax-H3-Fun-Controlnet-Union-2.0"
   }
 ]

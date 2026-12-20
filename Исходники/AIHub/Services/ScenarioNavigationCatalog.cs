@@ -71,6 +71,7 @@ public static class ScenarioNavigationCatalog
     public const string AnimatedAssets = "animated_assets";
     public const string VideoGeneration = "video_generation";
     public const string SongClip = "song_clip";
+    public const string VideoRepair = "video_repair";
     public const string Shorts = "shorts";
     public const string VectorGeneration = "vector_generation";
     public const string VectorEditor = "vector_editor";
@@ -175,6 +176,8 @@ public static class ScenarioNavigationCatalog
         Node(VideoGeneration, ScenarioNavigationKind.Scenario, "creation_video", "VideoGeneration.Title", "VideoGeneration.Description", "create",
             tags: ["video_generation", "video_concept", "video_concept_ai", "video_development", "video_world", "video_assistant_warmup", "video_reference_prompts", "video_storyboard", "video_preparation_export", "video_generator_plan", "video_h3_preparation", "video_generation_deno", "video_generation_deno_turbo", "deno_quality", "deno_motion", "deno_dense_finish", "deno_background", "video_external_song", "video_reference_descriptions", "video_generation_auto_continue", "video_failure_report"]),
         Node(SongClip, ScenarioNavigationKind.Scenario, "creation_video", "SongClip.Title", "SongClip.Description", "create", tags: ["song_clip", "pi_h3_dwd", "song_clip_deno", "song_clip_ultra", "song_clip_ultra_time", "song_clip_deno_turbo", "song_clip_scene_turbo", "song_clip_screenwriter", "song_clip_screenwriter_markdown", "song_clip_scene_timing", "song_clip_scene_merge", "deno_quality", "deno_motion", "deno_dense_finish", "deno_light_detail", "deno_background", "song_clip_lip_sync", "song_clip_live_preview", "song_clip_generation_settings", "video_external_song", "video_reference_descriptions", "video_generation_auto_continue", "song_clip_kandinsky_export", "song_clip_intro", "video_failure_report"]),
+        Node(VideoRepair, ScenarioNavigationKind.Scenario, "creation_video", "VideoRepair.Title", "VideoRepair.Description", "create",
+            tags: [VideoRepair, "video_repair_track", "video_repair_variants", "video_repair_layers", "video_repair_surface"], related: [VideoEditor, SongClip, Shorts]),
         Node(Shorts, ScenarioNavigationKind.Scenario, "creation_video", "Shorts.Title", "Shorts.Description", "create", tags: ["shorts", "shorts_deno", "shorts_deno_turbo", "shorts_song_lip_sync", "deno_quality", "deno_motion", "deno_dense_finish", "deno_light_detail", "deno_background", "shorts_live_preview", "video_external_song", "video_reference_descriptions", "video_generation_auto_continue", "video_failure_report"]),
         Node(Music, ScenarioNavigationKind.Scenario, "creation_music", "Music.Title", "Music.Description", "create",
             tags: ["music_preparation", "music_flash", "music_hybrid", "music_flash_preview", "music_flash_sound", "music_ace_ideas", "music_ace_retake", "music_score_plans", "music_score_editor", "music_score_sections", "music_midi", "music_melody", "music_wishes", "music_performers", "music_text_tools", "music_rhyme", "music_rhyme_creative", "music_player", "music_lyrics_sync", "music_status", "music_generation", "music_resing", "music_duration", "music_expert", "music_presets", "music_models", "music_formats", "music_metadata", "music_stems", "music_audio_cover", "music_audio_references", "music_audio_processing", "music_cover", "music_examples", "music_studio", "music_tuning", "music_diffrhythm", "music_heartmula", "music_model_remove", "music_poetry", "music_poetry_sessions", "music_poetry_assembly", "music_poetry_reasoning", "music_poetry_search", "music_lyrics_library", "music_lora"], related: []),
@@ -327,6 +330,11 @@ public static class ScenarioNavigationCatalog
         Tag("office_reader_translation", OfficeReader),
         Tag("text_to_book", BookConversion), Tag("book_merge", BookConversion), Tag("book_shell", BookConversion),
         Tag("book_view", BookConversion), Tag("book_editor", BookConversion), Tag("book_smart", BookConversion), Tag("book_logs", BookConversion),
+        new(VideoRepair, "VideoRepair.Title", "VideoRepair.Description", VideoRepair),
+        new("video_repair_track", "VideoRepair.Track", "VideoRepair.TrackHelp", VideoRepair),
+        new("video_repair_variants", "VideoRepair.Variants", "VideoRepair.CompareHelp", VideoRepair),
+        new("video_repair_layers", "VideoRepair.Layers", "VideoRepair.LayersHelp", VideoRepair),
+        new("video_repair_surface", "VideoRepair.Surface", "VideoRepair.SurfaceHelp", VideoRepair),
         Tag("song_clip", SongClip), Tag("pi_h3_dwd", SongClip), Tag("shorts", Shorts),
         new("song_clip_deno", "VideoUpscale.Mode.Deno", "SongClip.PickerDeno", SongClip),
         new("song_clip_ultra", "SongClip.Ultra.Title", "SongClip.Ultra.Tag", SongClip),

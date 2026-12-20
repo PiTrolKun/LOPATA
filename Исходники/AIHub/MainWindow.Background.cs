@@ -100,6 +100,7 @@ public partial class MainWindow
             Task.FromException(new BackgroundOperationFailedException("Reader.Translation.Expired")));
         RegisterBookSmartBackgroundOperation();
         RegisterLyricLibraryBackgroundOperation();
+        _backgroundOperations.Register(Services.VideoRepair.VideoRepairSession.Kind, ResumeVideoRepairAsync);
         SoundWorkshopAudio.RegisterBackground(_backgroundOperations);
         _backgroundOperations.Register(MusicGenerationRunner.BackgroundKind, (state, token) =>
         { ConfigureMusic(); return MusicPage.ResumeGenerationAsync(state, token); });
@@ -403,6 +404,20 @@ public partial class MainWindow
         if (notice is null) return;
         try
         {
+            if (notice.Kind == Services.VideoRepair.VideoRepairSession.Kind && notice.Project is { } repairFile)
+            {
+                RestoreFromTray();
+                if (_videoRepair == null)
+                {
+                    ShowWorkStartPage();
+                    if (WorkStartPage.Visibility != System.Windows.Visibility.Visible) return;
+                    PrepareScenarioNavigation(ScenarioNavigationCatalog.VideoRepair);
+                    await OpenVideoRepairAsync(repairFile);
+                }
+                if (_videoRepair?.ProjectPath.Equals(repairFile, StringComparison.OrdinalIgnoreCase) == true &&
+                    WorkStartPage.Visibility == System.Windows.Visibility.Visible) _backgroundOperations!.Acknowledge(notice.Id);
+                return;
+            }
             if (notice.Kind == SoundWorkshopAudio.SeparationKind && notice.Project is { } workshopId)
             {
                 RestoreFromTray();

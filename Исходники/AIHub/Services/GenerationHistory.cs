@@ -11,11 +11,11 @@ internal static class GenerationHistory
 {
     private static readonly HashSet<string> MediaExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".mp3", ".wav", ".flac", ".opus", ".ogg", ".m4a", ".aac", ".svg"
+        VideoRepair.VrpStore.Extension, ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".mp3", ".wav", ".flac", ".opus", ".ogg", ".m4a", ".aac", ".svg"
     };
 
     internal static bool Includes(BackgroundOperationState state) => !state.Private && (state.Kind is
-        "music.generate" or "music.cover" or "music.video" or
+        VideoRepair.VideoRepairSession.Kind or "music.generate" or "music.cover" or "music.video" or
         "image_generation.simple" or "image_generation.professional" or
         "image_generation.professional.text" or "image-utility" or "image-shell" or
         "vector-graphics.generate" or "vector-editor.generate" or "animated-assets.model" or
@@ -42,6 +42,7 @@ internal static class GenerationHistory
         "image_generation.simple" => localize("Generation.Title"),
         "image_generation.professional" or "image_generation.professional.text" => localize("ProfessionalImage.Title"),
         "video.h3.generate" or "video.vace13.generate" or "video.preparation.export" or "video.preparation.reference_images" => localize("VideoGeneration.Title"),
+        VideoRepair.VideoRepairSession.Kind => localize("VideoRepair.Title"),
         _ when state.Kind.StartsWith("song.clip", StringComparison.Ordinal) => SongLabel(state.Input, localize),
         _ => state.Title
     };

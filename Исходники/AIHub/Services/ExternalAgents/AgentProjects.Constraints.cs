@@ -82,6 +82,20 @@ internal static partial class AgentProjects
                 narration["end"]!["description"] = "Seconds from the beginning of the timeline. Must be greater than start.";
                 narration["language"]!["pattern"] = "^[a-zA-Z0-9-]{1,20}$";
                 break;
+            case ScenarioNavigationCatalog.VideoRepair:
+                fields["prompt"]!["minLength"] = 1;
+                fields["prompt"]!["maxLength"] = RepairDraft.PromptLimit;
+                fields["method"]!["enum"] = new JsonArray("model", "detail", "surface");
+                fields["method"]!["default"] = "model";
+                fields["method"]!["description"] = "model edits a scene. detail edits a masked detail. surface corrects texture drift. The last two require a manual selection in LOPATA.";
+                fields["lite"]!["default"] = false;
+                fields["lite"]!["description"] = "Use H3 Lite for model edits. Otherwise use H3.";
+                fields["controlNet"]!["default"] = false;
+                fields["controlNet"]!["description"] = "Use Fun ControlNet for model edits.";
+                fields["expression"]!["default"] = false;
+                fields["expression"]!["description"] = "Transfer facial expressions in detail mode only.";
+                Range(fields["seed"]!, 0, int.MaxValue);
+                break;
             case ScenarioNavigationCatalog.VideoUpscale:
                 foreach (var name in new[] { "width", "height" })
                 {

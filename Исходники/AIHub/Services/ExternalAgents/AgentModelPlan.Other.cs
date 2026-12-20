@@ -4,6 +4,8 @@ using AIHub.Services.OfficeReader;
 using AIHub.Services.Shorts;
 using AIHub.Services.VectorGraphics;
 using AIHub.Services.VideoEditor;
+using AIHub.Services.VideoPreparation;
+using AIHub.Services.VideoRepair;
 using AIHub.Services.VideoUpscale;
 using AIHub.Services.VisualScenario;
 
@@ -16,6 +18,8 @@ internal static partial class AgentModelPlan
         var voices = VideoNarratorCatalog.Models.Where(v => v.Blocked is null).Select(v => "speech/" + v.Id).ToArray();
         catalog.Add(ScenarioNavigationCatalog.SpeechAssets, voices);
         catalog.Add(ScenarioNavigationCatalog.VideoEditor, ["analyze", "music", .. voices]);
+        catalog.Add(ScenarioNavigationCatalog.VideoRepair, new[] { VideoH3Catalog.ModelId, VideoH3LiteCatalog.ModelId }
+            .SelectMany(id => new[] { id, id + "/controlnet", id + "/expression", id + "/controlnet/expression" }).ToArray());
         catalog.Add(ScenarioNavigationCatalog.OfficeEditor, ["text/selected", .. voices]);
         catalog.Add(ScenarioNavigationCatalog.Music, MusicModelSelectionCatalog.ForNewProjects.SelectMany(m => m.Variants)
             .Where(v => v.Connected).Select(v => MusicModelVariants.Normalize(v.Id)).Concat(MusicFtwCatalog.Variations).Distinct().ToArray());
@@ -50,6 +54,13 @@ internal static partial class AgentModelPlan
                 var profile = AgentProjects.ShortsOperations[operation];
                 if (!profile.Deno) profile = profile with { VisualEnhancerVersion = UpscaleComponents.VisualEnhancerCurrent };
                 return await ShortsComponents.PrepareAsync(root, connections, profile, download, progress, token);
+            case ScenarioNavigationCatalog.VideoRepair:
+                // Download requests use the same interactive consent gate as the desktop.
+                if (download && ComponentLicenseGate.ConfirmAsync is null) throw new AgentConsentDeclinedException();
+                var repair = new VideoRepairComponents(root, connections, LocalizationService.ForCurrentInterface().T);
+                var repairOptions = operation.Split('/');
+                return await repair.EnsureAsync(repairOptions[0] == VideoH3LiteCatalog.ModelId, repairOptions.Contains("controlnet"),
+                    download, progress, token, expression: repairOptions.Contains("expression"));
             case ScenarioNavigationCatalog.VideoUpscale:
                 var project = new UpscaleProject { Steps = [UpscaleCatalog.New(Enum.Parse<UpscaleEngine>(operation))],
                     VisualEnhancerVersion = UpscaleComponents.VisualEnhancerCurrent };

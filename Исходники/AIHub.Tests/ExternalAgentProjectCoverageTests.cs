@@ -22,6 +22,7 @@ using AIHub.Services.VectorEditor;
 using AIHub.Services.VideoConverter;
 using AIHub.Services.VideoEditor;
 using AIHub.Services.VideoPreparation;
+using AIHub.Services.VideoRepair;
 using AIHub.Services.VideoUpscale;
 using AIHub.Services.VisualScenario;
 using SkiaSharp;
@@ -89,6 +90,7 @@ public sealed class ExternalAgentProjectCoverageTests
             ImageLayers => new { title, imageBase64 = SampleImage() },
             AnimatedAssets => new { title, description = Phrase, reactions = new[] { new { name = "Пуск", description = Phrase, seconds = 3 } } },
             VideoEditor => new { title, narration = new[] { new { text = Phrase, start = 1, end = 3 } } },
+            VideoRepair => new { title, prompt = Phrase, method = "detail", lite = true, controlNet = true, expression = true, seed = 891 },
             VideoUpscale => new { title, width = 1280, height = 720 },
             VideoConverter => new { title, options = new { codec = "Avc", container = "Mkv", reduction = 25 } },
             _ => throw new AssertFailedException($"Add a round-trip case for the new scenario {scenario}.")
@@ -106,6 +108,10 @@ public sealed class ExternalAgentProjectCoverageTests
 
     [TestMethod]
     [DataRow(VideoUpscale, """{"width":1281,"height":720}""", "width")]
+    [DataRow(VideoRepair, """{"prompt":" "}""", "prompt")]
+    [DataRow(VideoRepair, """{"prompt":"Test","seed":-1}""", "seed")]
+    [DataRow(VideoRepair, """{"prompt":"Test","method":"auto"}""", "method")]
+    [DataRow(VideoRepair, """{"prompt":"Test","expression":true}""", "expression")]
     [DataRow(VideoUpscale, """{"width":4096,"height":2160,"preset":"deno"}""", "Deno")]
     [DataRow(VideoEditor, """{"narration":[{"text":"Start","start":4,"end":2}]}""", "narration.end")]
     [DataRow(CharacterKnowledge, """{"entries":[{"input":"A","output":"B","type":"unknown"}]}""", "entries.type")]
@@ -121,6 +127,45 @@ public sealed class ExternalAgentProjectCoverageTests
             AgentProjects.Create(scenario, JsonSerializer.SerializeToElement(data), files.Root));
         StringAssert.Contains(failure.Message, expected);
         Assert.IsFalse(Directory.EnumerateFiles(files.Root, "*", SearchOption.AllDirectories).Any());
+    }
+
+    [TestMethod]
+    public void VideoRepairCreatesOnlyADraftAndPreservesItAcrossReopen()
+    {
+        CollectionAssert.AreEquivalent(
+            new[] { "minimax-h3", "minimax-h3-w4a8", "minimax-h3/controlnet", "minimax-h3-w4a8/controlnet",
+                "minimax-h3/expression", "minimax-h3-w4a8/expression",
+                "minimax-h3/controlnet/expression", "minimax-h3-w4a8/controlnet/expression" },
+            AgentModelPlan.Operations[VideoRepair]);
+        using var files = new VideoPreparationTests.TestFiles();
+        var data = Sample(VideoRepair, Phrase);
+        data["source"] = "untouched.mp4";
+        Assert.Throws<JsonException>(() => AgentProjects.Create(VideoRepair, JsonSerializer.SerializeToElement(data), files.Root));
+        Assert.IsEmpty(Directory.GetFiles(files.Root));
+        data.Remove("source");
+        var result = JsonSerializer.SerializeToElement(AgentProjects.Create(VideoRepair, JsonSerializer.SerializeToElement(data), files.Root));
+        Assert.AreEqual("external_agent", Text(result, "origin"));
+        var file = Text(result, "path");
+        Assert.EndsWith(VrpStore.Extension, file);
+        CheckRepairDraft(file, Phrase);
+        using (var store = VrpStore.Open(file)) store.Save();
+        CheckRepairDraft(file, Phrase);
+        Assert.HasCount(1, Directory.GetFiles(files.Root));
+    }
+
+    private static void CheckRepairDraft(string file, string title)
+    {
+        using var store = VrpStore.Open(file);
+        var project = store.Project;
+        var layer = project.Layers.Single();
+        var edit = layer.Edit;
+        Assert.IsTrue(project.ExternalAgentProject);
+        Assert.AreEqual((title, "", layer.Id), (project.Title, project.SourceId, project.SelectedLayerId));
+        Assert.AreEqual((Phrase, "detail", true, true, 891), (edit.Prompt, edit.Method, edit.Lite, edit.ControlNet, edit.Seed));
+        Assert.IsTrue(edit.Expression);
+        Assert.AreEqual((0, 1, ""), (edit.StartFrame, edit.EndFrame, edit.SampleId));
+        Assert.IsNull(project.Job);
+        Assert.IsEmpty(layer.Variants);
     }
 
     [TestMethod]
@@ -313,6 +358,9 @@ public sealed class ExternalAgentProjectCoverageTests
             case VideoEditor:
                 var line = VideoProjectArchive.Load(file).Narration.Single();
                 Assert.AreEqual((Phrase, 1d, 3d), (line.Text, line.Start, line.End));
+                break;
+            case VideoRepair:
+                CheckRepairDraft(file, title);
                 break;
             case VideoUpscale:
                 var scale = UpscaleStore.Load<UpscaleProject>(file);

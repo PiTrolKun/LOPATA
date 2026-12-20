@@ -1,0 +1,253 @@
+<UserControl x:Class="AIHub.Controls.VideoRepairView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    AutomationProperties.AutomationId="VideoRepair" AllowDrop="True"
+    Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" Background="{DynamicResource WindowBackgroundBrush}">
+    <UserControl.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Margin" Value="3"/>
+            <Setter Property="Padding" Value="9,6"/>
+            <Setter Property="Background" Value="{DynamicResource SecondaryButtonBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Box" CornerRadius="7" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#27D8D0"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Box" Property="Opacity" Value=".72"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value=".43"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="Border" x:Key="Card">
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="9"/>
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+        </Style>
+        <Style TargetType="TextBlock" x:Key="Label">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="Margin" Value="4,7,3,5"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Margin" Value="3"/>
+            <Setter Property="Padding" Value="7,5"/>
+            <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid Margin="5">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <DockPanel x:Name="Header" Margin="0,0,0,6">
+            <Button x:Name="Back" Content="‹" FontSize="20" Padding="12,1"/>
+            <TextBlock Tag="Title" FontSize="19" FontWeight="SemiBold" Margin="10,0" VerticalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                <Button x:Name="Help" Content="?"/>
+                <Button x:Name="Projects" Tag="Projects"/>
+                <Button x:Name="Save" Tag="Save"/>
+                <Button x:Name="Export" Tag="Export"/>
+            </StackPanel>
+            <TextBlock x:Name="FileTitle" Margin="8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSecondaryBrush}"/>
+        </DockPanel>
+        <Grid Grid.Row="1" x:Name="Studio">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="LeftWidth" Width="238"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition x:Name="RightWidth" Width="302"/>
+            </Grid.ColumnDefinitions>
+            <Border x:Name="Left" Style="{StaticResource Card}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <DockPanel>
+                            <Button x:Name="NewLayer" Width="40"/>
+                            <TextBox x:Name="LayerName" FontWeight="SemiBold" MaxLength="120" VerticalContentAlignment="Center"/>
+                        </DockPanel>
+                        <TextBlock x:Name="LayerState" Margin="5,1,3,5" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="Undo"/><Button x:Name="Redo"/>
+                            </StackPanel>
+                            <TextBlock Tag="Select" Style="{StaticResource Label}"/>
+                        </DockPanel>
+                        <StackPanel x:Name="DrawingTools">
+                            <UniformGrid x:Name="Modes" Columns="2"/>
+                            <UniformGrid x:Name="Tools" Columns="3" Margin="0,5,0,3"/>
+                            <DockPanel Margin="4,3"><TextBlock Tag="Radius"/><Slider x:Name="Radius" Margin="7,0" Minimum="0.003" Maximum=".16" Value=".022"/></DockPanel>
+                            <UniformGrid x:Name="Roles" Columns="2"/>
+                            <UniformGrid Columns="2">
+                                <Button x:Name="Invisible"/>
+                                <Button x:Name="ClearAnchor"/>
+                            </UniformGrid>
+                        </StackPanel>
+                        <UniformGrid Columns="2" Margin="0,5,0,0">
+                            <Button x:Name="Contour"/>
+                            <Button x:Name="Track"/>
+                        </UniformGrid>
+                        <TextBlock x:Name="AnchorCount" TextWrapping="Wrap" Margin="4,4"/>
+                        <WrapPanel x:Name="Anchors"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+            <Grid Grid.Column="1" Margin="7,0">
+                <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Grid.Resources>
+                        <ResourceDictionary Source="/AIHub;component/Controls/ThemedScrollBars.xaml"/>
+                    </Grid.Resources>
+                    <ScrollBar x:Name="FrameHorizontal" Grid.Row="1" Orientation="Horizontal" Visibility="Collapsed"/>
+                    <ScrollBar x:Name="FrameVertical" Grid.Column="1" Orientation="Vertical" Visibility="Collapsed"/>
+                <Grid x:Name="Viewport" ClipToBounds="True" Background="#05070D">
+                    <Canvas x:Name="Plane" Background="Transparent">
+                        <Grid x:Name="Frame" ClipToBounds="True">
+                            <MediaElement x:Name="Original" Stretch="Fill" ScrubbingEnabled="True" LoadedBehavior="Manual" UnloadedBehavior="Manual"/>
+                            <Image x:Name="Result" Stretch="Fill"/>
+                            <Image x:Name="Tracked" Stretch="Fill"/>
+                            <Canvas x:Name="Ink" Background="Transparent" ClipToBounds="True"/>
+                            <Grid x:Name="Divider" Width="28" Background="Transparent" HorizontalAlignment="Left" Cursor="SizeWE">
+                                <Border Width="2" Background="White"/>
+                                <Border CornerRadius="14" Height="28" Background="White"><TextBlock Text="‹ ›" Foreground="#0A1320" FontWeight="Bold" VerticalAlignment="Center" HorizontalAlignment="Center"/></Border>
+                            </Grid>
+                        </Grid>
+                    </Canvas>
+                    <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7" Orientation="Horizontal">
+                        <Button x:Name="AB" Content="◧  A/B"/>
+                        <Button x:Name="MoveFrame" Tag="MoveFrame" Visibility="Collapsed"/>
+                    </StackPanel>
+                    <Border x:Name="Legend" Background="#C40A1020" CornerRadius="6" Padding="8,5" VerticalAlignment="Top" Margin="10" HorizontalAlignment="Right" IsHitTestVisible="False">
+                        <TextBlock x:Name="CompareLabel" Foreground="White" TextWrapping="Wrap"/>
+                    </Border>
+                    <Border x:Name="PreparingView" Visibility="Collapsed" Background="#DF0A1320"
+                            CornerRadius="8" Padding="16,12" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            IsHitTestVisible="False">
+                        <StackPanel>
+                            <TextBlock x:Name="PreparingText" Foreground="White" TextWrapping="Wrap" MaxWidth="240"/>
+                            <ProgressBar x:Name="PreparingBar" Height="4" Margin="0,9,0,0" IsIndeterminate="True"/>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel x:Name="CropBar" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="8" Visibility="Collapsed">
+                        <Button x:Name="UseCrop" Tag="UseCrop" Background="{DynamicResource AccentBrush}" Foreground="White"/>
+                        <Button x:Name="CancelCrop" Tag="CancelCrop"/>
+                    </StackPanel>
+                </Grid>
+                </Grid>
+                <Border Grid.Row="1" Margin="0,6,0,0" Style="{StaticResource Card}" Padding="4">
+                    <WrapPanel HorizontalAlignment="Center">
+                        <Button x:Name="Loop" Content="↻"/>
+                        <Button x:Name="Prev" Content="◀│"/>
+                        <Button x:Name="Play" Content="▶" Padding="15,6"/>
+                        <Button x:Name="Next" Content="│▶"/>
+                        <TextBlock x:Name="TimeLabel" VerticalAlignment="Center" FontFamily="Consolas" Margin="8,0"/>
+                        <Button x:Name="Sound" Content="♫"/>
+                        <Button x:Name="Shrink" Content="−"/><Button x:Name="Fit" Content="100%"/><Button x:Name="Enlarge" Content="+"/>
+                        <Button x:Name="Full" Content="⛶"/>
+                    </WrapPanel>
+                </Border>
+            </Grid>
+            <Border x:Name="Right" Grid.Column="2" Style="{StaticResource Card}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <Button x:Name="OpenLatest" Visibility="Collapsed" Background="{DynamicResource AccentBrush}" Foreground="White"/>
+                        <Button x:Name="ReturnPreview" Tag="ReturnPreview" Visibility="Collapsed"/>
+                        <WrapPanel x:Name="VariantActions" Visibility="Collapsed">
+                            <Button x:Name="Accept" Tag="Accept" Background="#087C72" Foreground="White"/>
+                            <Button x:Name="Reject" Tag="Reject"/>
+                            <Button x:Name="Delete" Tag="Delete"/>
+                            <Button x:Name="Unaccept" Tag="Unaccept" Visibility="Collapsed"/>
+                        </WrapPanel>
+                    </StackPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Tag="Prompt" Style="{StaticResource Label}"/>
+                            <TextBox x:Name="Prompt" MinHeight="76" MaxHeight="144" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
+                            <DockPanel x:Name="SampleRow" Visibility="Collapsed">
+                                <Button x:Name="NoSample" Content="×" DockPanel.Dock="Right" Padding="8,2"/>
+                                <Image x:Name="Sample" Margin="3" Stretch="Uniform" MaxHeight="76"/>
+                            </DockPanel>
+                            <Button x:Name="PickSample" Tag="PickSample"/>
+                            <Button x:Name="FrameSample" Tag="FrameSample"/>
+                            <DockPanel><Button x:Name="Examples" DockPanel.Dock="Right" Tag="Examples"/>
+                                <TextBlock Tag="Executor" Style="{StaticResource Label}"/></DockPanel>
+                            <UniformGrid Columns="2">
+                                <Button x:Name="Normal" Content="H3"/><Button x:Name="Lite" Content="H3 Lite"/>
+                            </UniformGrid>
+                            <Button x:Name="ControlNet" Content="ControlNet"/>
+                            <Button x:Name="Detail" Tag="Detail"/>
+                            <Button x:Name="Expression" Tag="Expression" Visibility="Collapsed"/>
+                            <Button x:Name="Surface" Tag="Surface"/>
+                            <TextBlock x:Name="ProfileHint" TextWrapping="Wrap" FontSize="12" Margin="5,2" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <Grid Margin="0,6" Height="50">
+                                <Button x:Name="Generate" Tag="Generate" FontWeight="SemiBold" FontSize="16" Foreground="White" Background="{DynamicResource AccentBrush}"/>
+                                <StackPanel x:Name="Indicator" IsHitTestVisible="False" VerticalAlignment="Center" Visibility="Collapsed">
+                                    <TextBlock x:Name="JobText" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,3"/>
+                                    <ProgressBar x:Name="Bar" Height="5" Margin="4" Foreground="{DynamicResource AccentBrush}"/>
+                                </StackPanel>
+                            </Grid>
+                            <UniformGrid x:Name="JobActions" Columns="2" Visibility="Collapsed">
+                                <Button x:Name="PauseJob" Tag="PauseJob"/><Button x:Name="StopJob" Tag="StopJob"/>
+                            </UniformGrid>
+                            <TextBlock x:Name="VariantsHeading" Style="{StaticResource Label}"/>
+                            <StackPanel x:Name="Variants"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+        <Border Grid.Row="2" x:Name="Timeline" Style="{StaticResource Card}" Margin="0,7,0,0" Padding="6,2,6,6">
+            <StackPanel>
+                <DockPanel>
+                    <TextBlock Tag="Range" Style="{StaticResource Label}"/>
+                    <TextBox x:Name="Begin" FontFamily="Consolas" Width="113"/>
+                    <Button x:Name="InHere" Content="[ "/>
+                    <TextBox x:Name="End" FontFamily="Consolas" Width="113"/>
+                    <Button x:Name="OutHere" Content=" ]"/>
+                    <Button x:Name="LoopRange" Tag="LoopRange" Padding="9,5"/>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button x:Name="Less" Content="−"/><Slider x:Name="TimelineZoom" Minimum="0" Maximum="1" Width="104" Margin="4,0" VerticalAlignment="Center"/><Button x:Name="More" Content="+"/>
+                    </StackPanel>
+                    <TextBlock x:Name="DurationLabel" Margin="8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <Canvas x:Name="Film" Margin="7,0" Height="105" Background="Transparent" ClipToBounds="True"/>
+                <Grid Margin="7,0">
+                    <Grid.Resources>
+                        <ResourceDictionary Source="/AIHub;component/Controls/ThemedScrollBars.xaml"/>
+                    </Grid.Resources>
+                    <ScrollBar x:Name="FilmScroll" Orientation="Horizontal" Visibility="Collapsed"
+                               Minimum="0" Height="16" AutomationProperties.AutomationId="VideoRepair.FilmScroll"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+        <DockPanel Grid.Row="3" Margin="5,4">
+            <Button x:Name="CancelWork" Tag="Cancel" DockPanel.Dock="Right" Visibility="Collapsed" Padding="6,2"/>
+            <Button x:Name="Logs" Tag="Logs" DockPanel.Dock="Right" Padding="6,2"/>
+            <TextBlock x:Name="Status" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+        <Border x:Name="ImportPanel" Grid.Row="1" Grid.RowSpan="2" Background="{DynamicResource WindowBackgroundBrush}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="410">
+                <TextBlock Tag="Title" FontSize="23" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                <TextBlock x:Name="ImportMessage" Tag="ImportHint" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,14"/>
+                <Button x:Name="Import" Tag="Import" Foreground="White" Background="{DynamicResource AccentBrush}" Padding="21,12"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

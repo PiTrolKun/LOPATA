@@ -29,20 +29,23 @@ internal static class PhotoNarratorRuntime
     internal static string Ffmpeg => Path.Combine(VideoRuntime.DirectoryPath, "ffmpeg.exe");
     internal static string FacePath(ComponentManager manager) => Path.Combine(manager.GetInstallDirectory(Face), FaceFile);
 
-    internal static async Task PrepareImagesAsync(bool download, CancellationToken token)
+    internal static async Task PrepareImagesAsync(bool download, CancellationToken token,
+        IProgress<ManagedModelDownloadProgress>? progress = null)
     {
-        if (!await LayerRasterRuntime.PrepareAsync(download, null, token, portrait: true))
+        if (!await LayerRasterRuntime.PrepareAsync(download, progress, token, portrait: true))
             throw new PhotoNarratorComponentsRequiredException();
         var manager = new ComponentManager();
         await ComponentLicenseGate.EnsureAsync(FaceId, token);
+        var faceProgress = progress is null ? null : new Progress<ComponentDownloadProgress>(item =>
+            progress.Report(new(FaceId, FaceFile, item.DownloadedBytes, item.TotalBytes, item.BytesPerSecond, item.Stage)));
         if (download && !File.Exists(FacePath(manager)))
-            await manager.DownloadAndInstallAsync(FaceId, null, token);
+            await manager.DownloadAndInstallAsync(FaceId, faceProgress, token);
         if (!File.Exists(FacePath(manager)))
             throw new PhotoNarratorComponentsRequiredException();
         try { await VerifyModelAsync(manager, token); }
-        catch (IOException) when (download)
+        catch (Exception error) when (download && error is IOException or InvalidDataException)
         {
-            await manager.DownloadAndInstallAsync(FaceId, null, token, forceReinstall: true);
+            await manager.DownloadAndInstallAsync(FaceId, faceProgress, token, forceReinstall: true);
             await VerifyModelAsync(manager, token);
         }
     }

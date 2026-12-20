@@ -13,14 +13,27 @@ internal static class VideoH3Runtime
     private static readonly SemaphoreSlim Gate = new(1);
     internal static string RuntimeRoot => Path.Combine(AppDataPaths.BaseDirectory, "VideoPreparation", "H3", VideoH3RuntimeCatalog.Data.Revision);
 
-    internal static async Task<string> PrepareSharedLibrariesAsync(ManagedModelArtifactCard libraries, CancellationToken token, Action<string> log)
+    internal static async Task<string> PrepareSharedLibrariesAsync(ManagedModelArtifactCard libraries, CancellationToken token,
+        Action<string> log, ManagedModelArtifactCard? upgradeLibraries = null)
     {
         await Gate.WaitAsync(token);
-        try { await Tree(RuntimeRoot, libraries, "libraries", VideoH3RuntimeCatalog.Data.Library, true, token, log); }
+        try { await LibrariesAsync(libraries, upgradeLibraries, token, log); }
         finally { Gate.Release(); }
-        return Path.Combine(RuntimeRoot, "libraries", libraries.Revision, "Lib", "site-packages");
+        return Path.Combine(RuntimeRoot, "libraries", (upgradeLibraries ?? libraries).Revision, "Lib", "site-packages");
     }
-    internal static async Task<VideoH3Environment> PrepareAsync(string modelsRoot, int connections, CancellationToken token, Action<string> log, ManagedModelLibraryStore? library = null, bool lite = false, bool requireReliableGpuProbe = false, IReadOnlyList<ManagedModelArtifactCard>? profile = null, string device = "auto", bool deno = false, bool maintenanceComfy = false)
+
+    private static Task LibrariesAsync(ManagedModelArtifactCard libraries, ManagedModelArtifactCard? upgradeLibraries,
+        CancellationToken token, Action<string> log)
+    {
+        if (upgradeLibraries is null)
+            return Tree(RuntimeRoot, libraries, "libraries", VideoH3RuntimeCatalog.Data.Library, true, token, log);
+        var upgrade = VideoH3RuntimeCatalog.Maintenance;
+        var removed = upgrade.RemovedFiles.ToHashSet(StringComparer.Ordinal);
+        var inventory = VideoH3RuntimeCatalog.Data.Library.Where(f => !removed.Contains(f.Path)).Concat(upgrade.NewFiles).ToArray();
+        return Tree(RuntimeRoot, upgradeLibraries, "libraries", inventory, true, token, log, libraries, upgrade.ReplacedWheels);
+    }
+
+    internal static async Task<VideoH3Environment> PrepareAsync(string modelsRoot, int connections, CancellationToken token, Action<string> log, ManagedModelLibraryStore? library = null, bool lite = false, bool requireReliableGpuProbe = false, IReadOnlyList<ManagedModelArtifactCard>? profile = null, string device = "auto", bool deno = false, bool maintenanceComfy = false, bool editing = false)
     {
         using var operation = ComponentAudit.CaptureOperation(); using var auditLog = ComponentAudit.CaptureLog(log);
         var cards = profile?.Where(c => c.ModelArtifactId != VideoH3RuntimeCatalog.Id).ToList()
@@ -37,13 +50,15 @@ internal static class VideoH3Runtime
         {
             store.Upsert(c); log("[Prepare] " + c.DisplayName);
             var checkedCard = await downloads.VerifyAsync(c.ModelArtifactId, null, token);
-            if (checkedCard.Status != ManagedModelStatuses.Installed && c.ModelArtifactId == VideoH3RuntimeCatalog.Id)
+            if (!editing && checkedCard.Status != ManagedModelStatuses.Installed && c.ModelArtifactId == VideoH3RuntimeCatalog.Id)
                 checkedCard = await downloads.DownloadAsync(c.ModelArtifactId, new InlineProgress(p => log($"[Download] {p.FileName} {p.DownloadedBytes}/{p.TotalBytes}")), token);
             if (checkedCard.Status != ManagedModelStatuses.Installed) throw new IOException("VideoPrep.H3FilesRequired");
         }
         // Acquisition does not stand in for the first use audit of a new installation.
         foreach (var c in cards.Where(c => c.ModelArtifactId.EndsWith("-models", StringComparison.Ordinal) || c.ModelArtifactId.EndsWith("-model", StringComparison.Ordinal) || lite && c.ModelArtifactId.StartsWith("video-h3lite-", StringComparison.Ordinal) && c.ModelArtifactId != "video-h3lite-source-clipproj"))
-            await RuntimeFileAudit.VerifyAsync("Video.H3.Launch." + c.ModelArtifactId, c.InstallDirectory, c.Revision,
+            // Editing is offline. Reuse the managed verification identity above, including the first-use
+            // check after an installation, rather than hashing the same weights twice under different IDs.
+            await RuntimeFileAudit.VerifyAsync(editing ? c.ModelArtifactId : "Video.H3.Launch." + c.ModelArtifactId, c.InstallDirectory, c.Revision,
                 c.Files.Select(f => new PinnedTreeFile(f.RelativePath, f.SizeBytes, f.Sha256)).ToArray(), token, log);
         var python = await ManagedPythonRuntime.ResolveAsync(device, token, log: log, requireReliableGpuProbe: requireReliableGpuProbe);
         var root = RuntimeRoot;
@@ -51,14 +66,10 @@ internal static class VideoH3Runtime
         await Gate.WaitAsync(token);
         try
         {
-            if (upgradeLibraries is null)
-                await Tree(root, libraries, "libraries", VideoH3RuntimeCatalog.Data.Library, true, token, log);
-            else
+            await LibrariesAsync(libraries, upgradeLibraries, token, log);
+            if (upgradeLibraries is not null)
             {
                 var upgrade = VideoH3RuntimeCatalog.Maintenance;
-                var removed = upgrade.RemovedFiles.ToHashSet(StringComparer.Ordinal);
-                var inventory = VideoH3RuntimeCatalog.Data.Library.Where(f => !removed.Contains(f.Path)).Concat(upgrade.NewFiles).ToArray();
-                await Tree(root, upgradeLibraries, "libraries", inventory, true, token, log, libraries, upgrade.ReplacedWheels);
                 var source = cards.Single(c => c.ModelArtifactId == VideoH3Catalog.Comfy047Id);
                 await Tree(root, source, source.ModelArtifactId, upgrade.SourceTree, false, token, log);
             }
@@ -80,7 +91,8 @@ internal static class VideoH3Runtime
                 VideoH3RuntimeCatalog.Maintenance.SourceTree[0].Path.Split('/')[0])
             : Source("comfy");
         return new(python, Path.Combine(root, "libraries", (upgradeLibraries ?? libraries).Revision, "Lib", "site-packages"), comfy,
-            Source("timeline"), Source("upscaler"), Source("spectrum"), Source("turbo"), cards, clipProj, kjNodes);
+            Source("timeline"), editing ? "" : Source("upscaler"), editing ? "" : Source("spectrum"),
+            editing ? "" : Source("turbo"), cards, clipProj, kjNodes);
 
         string Source(string name)
         {

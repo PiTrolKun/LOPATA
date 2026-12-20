@@ -23,6 +23,9 @@
 
   <ItemGroup>
     <Reference Include="Microsoft.NET.HostModel" HintPath="$(MSBuildToolsPath)\Microsoft.NET.HostModel.dll" Private="true" />
+    <Content Include="Tools\VideoRepair\*.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Tools\VideoRepair\*.py" LogicalName="AIHub.VideoRepair.%(Filename)%(Extension)" />
+    <Content Include="Assets\VideoRepair\*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Assets\lopatomet.ico" LogicalName="AIHub.ThrowingGames.ExportIcon" />
     <EmbeddedResource Include="Tools\PhotoNarrator\*.py" LogicalName="AIHub.PhotoNarrator.%(Filename)%(Extension)" />
     <MusicLoraTrainingWorkerFile Include="Tools\MusicLoraTraining\*.py" />

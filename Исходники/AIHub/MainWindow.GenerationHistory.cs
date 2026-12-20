@@ -56,6 +56,11 @@ public partial class MainWindow
             if (list.SelectedItem is not WpfControls.ListBoxItem { Tag: string id } || !records.TryGetValue(id, out var state)
                 || state.Phase != BackgroundOperationPhase.Completed || state.GenerationHistory is not { } history) return;
             var available = history.OutputPaths.Where(File.Exists).ToArray();
+            if (state.Kind == Services.VideoRepair.VideoRepairSession.Kind && available.Length == 1)
+            {
+                _ = OpenRepairFromHistoryAsync(window, available[0]);
+                return;
+            }
             if (available.Length == 1) Open(available[0]);
             else if (available.Length > 1)
             {
