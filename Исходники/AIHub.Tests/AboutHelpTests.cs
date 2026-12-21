@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -10,6 +12,42 @@ namespace AIHub.Tests;
 [TestClass, DoNotParallelize]
 public sealed class AboutHelpTests
 {
+    private static Dictionary<string, string> ReadBuiltInText(string language)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Localization", language + ".json");
+        return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path))!;
+    }
+
+    [TestMethod]
+    public void BuiltInGuidesCoverMusicAndVideoWithoutLanguageFallback()
+    {
+        const string prefix = "About.Guide.";
+        var russian = ReadBuiltInText("ru");
+        var english = ReadBuiltInText("en");
+        static string[] GuideKeys(Dictionary<string, string> text) =>
+            text.Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+
+        CollectionAssert.AreEquivalent(GuideKeys(russian), GuideKeys(english));
+        foreach (var text in new[] { russian, english })
+        {
+            foreach (var key in GuideKeys(text))
+                Assert.IsFalse(string.IsNullOrWhiteSpace(text[key]) || text[key] == key, key);
+
+            Assert.AreEqual(text["SoundWorkshop.Title"], text[prefix + "SoundWorkshopTitle"]);
+            StringAssert.Contains(text[prefix + "SoundWorkshop"], text["SoundWorkshop.Save"]);
+            var music = text[prefix + "Music"];
+            StringAssert.Contains(music, "ACE Music V1 Flash");
+            StringAssert.Contains(music, "Flash + YuE2 FTW");
+            StringAssert.Contains(music, text["SoundWorkshop.Title"]);
+            StringAssert.Contains(music, text["Music.Resing.Open"]);
+            var video = text[prefix + "Video"];
+            StringAssert.Contains(video, ".lopataVRP");
+            foreach (var name in new[] { "VideoGeneration", "SongClip", "Shorts", "VideoRepair",
+                                         "LyricVideo", "PhotoNarrator", "VideoEditor", "VideoUpscale", "VideoConverter" })
+                StringAssert.Contains(video, text[name + ".Title"]);
+        }
+    }
+
     [TestMethod]
     public async Task HelpSectionsRenderLocalizedContentInBothLanguagesAndThemes()
     {
@@ -57,19 +95,17 @@ public sealed class AboutHelpTests
                     Assert.AreEqual("About.YouTubeChannel", AutomationProperties.GetAutomationId(links[links.IndexOf(bilibili) - 1]));
                     Assert.AreEqual(links.IndexOf(models) - 1, links.IndexOf(bilibili));
                     var sections = Descendants(help).OfType<Expander>().ToArray();
-                    foreach (var key in new[]
-                             {
-                                 "Start", "Navigation", "Images", "Generation", "Vector", "Video",
-                                 "Music", "GameSounds", "OneC", "Literary", "Import", "Sending",
-                                 "Sources", "Memory", "Prompts", "Office", "SpeechAssets", "FileTools",
-                                 "ImageUtility", "Capture", "Shell", "Voice", "Experiments", "Finance",
-                                 "Background", "Updates"
-                             })
+                    var guide = ReadBuiltInText(language);
+                    var keys = guide.Keys.Where(k => k.StartsWith("About.Guide.", StringComparison.Ordinal)
+                                                     && !k.EndsWith("Title", StringComparison.Ordinal)).ToArray();
+                    Assert.AreEqual(keys.Length, sections.Count(s => s.Content is TextBlock));
+                    foreach (var key in keys)
                     {
-                        var title = localizer.T("About.Guide." + key + "Title");
+                        var title = localizer.T(key + "Title");
+                        Assert.AreNotEqual(key + "Title", title);
                         var section = sections.Single(s => s.Header is TextBlock heading && heading.Text == title);
                         section.IsExpanded = true;
-                        Assert.AreEqual(localizer.T("About.Guide." + key), ((TextBlock)section.Content).Text);
+                        Assert.AreEqual(localizer.T(key), ((TextBlock)section.Content).Text, key);
                         Assert.IsFalse(((TextBlock)section.Content).Text.StartsWith("About.", StringComparison.Ordinal));
                         Assert.AreEqual(owner.Resources["TextPrimaryBrush"], ((TextBlock)section.Content).Foreground);
                     }
