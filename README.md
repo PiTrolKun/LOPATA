@@ -772,6 +772,7 @@ Experiments, bug reports, careful improvements and attempts to continue the proj
 
 ## История публикаций
 
+- 22.12.2026. [0.11.4-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.11.4-beta) — тест «Новой режиссуры» в «Песня → клип». [Как попробовать](Документы_проекта/Релизы/0.11.4-beta.md) · [Проверка обновления и отката](Документы_проекта/Релизы/Проверка_0.11.4-beta.md).
 - 21.12.2026. [0.11.1-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.11.1-beta) — обновлены все 27 разделов встроенной справки на русском и английском языках. [Проверка обновления и отката](Документы_проекта/Релизы/Проверка_0.11.1-beta.md).
 - 21.12.2026. [0.11.0-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.11.0-beta) — ИИ-редактирование видео с выделением области, сравнением A/B и сохранением вариантов в одном проекте.
 - 20.12.2026. [0.10.126-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.10.126-beta) — проверка и обновление плагина Codex, подготовка проектов и исправления в «Шортсах».

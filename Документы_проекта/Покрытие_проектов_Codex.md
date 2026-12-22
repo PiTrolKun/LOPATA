@@ -1,6 +1,6 @@
 # Что Codex может подготовить в ЛОПАТЕ
 
-**0.11.1-beta · 21.12.2026.** Проверенный [агент](../Инструменты/CodexPlugin/confirmed.json) предоставляет 14 инструментов и 21 тип проекта. Девять типов сохраняются в файл, двенадцать дают запись в библиотеке, включая пресет мастерской звука. В каталоге 344 тега, ведущих к 52 разным целям. Несколько тегов могут открывать один раздел.
+**0.11.4-beta · 22.12.2026.** Проверенный [агент](../Инструменты/CodexPlugin/confirmed.json) предоставляет 14 инструментов и 21 тип проекта. Девять типов сохраняются в файл, двенадцать дают запись в библиотеке, включая пресет мастерской звука. В каталоге 345 тегов, ведущих к 52 разным целям. Несколько тегов могут открывать один раздел.
 
 ## Как подготовить правку видео
 
@@ -25,7 +25,7 @@
 | `video_generation` · `.lopataAIVid`<br>Создание › Видео › Видеомастерская › Открыть… | Замысел, перевод, форма повествования, развитие, планы референсов, персонажи, сцены и кадры, H3 и Deno. | Русский замысел, английский перевод и `imagery`. Отдельно проверены H3 и параметры Deno. |
 | `literary` · Библиотека<br>Создание › Литература › Литературная работа › Выбрать проект | Замысел, жанр, автор и язык. Название служит именем папки. | Через индекс найдена папка проекта. Прочитаны название, замысел, жанр и автор. |
 | `music` · Библиотека<br>Создание › Аудио › Музыкальный сценарий › Управление проектами | Текст, артист, комментарий, музыкальная модель, длительность, выбор персонажей, параметры Flash и гибридного режима. | Текст, артист и длительность 60 секунд. Ограничения моделей сверены в схеме отдельно. |
-| `song_clip` · Библиотека<br>Создание › Видео › Песня → клип › Проекты… | Пожелания, текст и синхронизация, персонажи, модель сценариста, вариант генерации, Pi-H3, параметры Deno и ULTRA, заставка. Аудио добавляет пользователь. | Пожелания, текст, LRC, заставка. Отдельно проверены профили, включая ULTRA, липсинк и ускорение. |
+| `song_clip` · Библиотека<br>Создание › Видео › Песня → клип › Проекты… | Пожелания, текст и синхронизация, персонажи, [новая режиссура](РУКОВОДСТВО.md#новая-режиссура) и карточки персонажей, сценарист, вариант генерации, параметры pi-H3, Deno и ULTRA, заставка. Аудио добавляет пользователь. | Проверены сохранение обычного проекта, автоматической режиссуры и режима с выбранным сценаристом. Проверены также LRC, заставка, профили ULTRA, липсинк и ускорение. |
 | `shorts` · Библиотека<br>Создание › Видео › Шортсы › Проекты… | Описание или режим «Из песни», секунды, затухание, параметры Deno, персонажи. Выбор аудио и отрывка в программе. | Описание, 12 секунд. Дополнительно проверены поле длительности в окне и сохранение затухания при выборе режима песни без текста. |
 | `visual_scenario` · Библиотека<br>Создание › Изображения › Пошаговый визуальный сценарий › Проекты… | Готовый запрос и выбранные изображения персонажей. | Текст в поле запроса и в списке строк ручного режима. |
 | `game_sounds` · Библиотека<br>Создание › Аудио › Игровые звуки › Проекты | Описание звука и зацикливание. | Описание и признак повтора. |
@@ -52,14 +52,14 @@
 
 ## Механики в разделах с проектами
 
-У 21 раздела с проектами 217 тегов. Для каждого тега в средней колонке можно сохранить хотя бы часть соответствующих настроек из первой таблицы. Правая колонка показывает возможности без отдельного поля проекта. Часть из них выполняется автоматически, часть доступна в окне или через другой инструмент. Например, `workshop_mix` включает огибающую громкости слоя, а пресет содержит только цепочку эффектов.
+У 21 раздела с проектами 218 тегов. Для каждого тега в средней колонке можно сохранить хотя бы часть соответствующих настроек из первой таблицы. Правая колонка показывает возможности без отдельного поля проекта. Часть из них выполняется автоматически, часть доступна в окне или через другой инструмент. Например, `workshop_mix` включает огибающую громкости слоя, а пресет содержит только цепочку эффектов.
 
 | Цель | Есть связанные параметры черновика | Вне полей черновика |
 |---|---|---|
 | `video_generation` · 16 | `video_generation`, `video_reference_descriptions`, `video_concept`, `video_development`, `video_reference_prompts`, `video_storyboard`, `video_generator_plan`, `video_generation_deno`, `video_generation_deno_turbo` | `video_generation_auto_continue`, `video_failure_report`, `video_concept_ai`, `video_world`, `video_assistant_warmup`, `video_preparation_export`, `video_h3_preparation` |
 | `literary` · 11 | `idea` | `advisor`, `writer`, `retelling`, `rag`, `jelly`, `anchors`, `route`, `import`, `export`, `calibration` |
 | `music` · 50 | `music_projects`, `music_preparation`, `music_duration`, `music_metadata`, `music_models`, `music_expert`, `music_flash`, `music_hybrid`, `music_flash_preview`, `music_studio`, `music_diffrhythm`, `music_heartmula`, `music_performers`, `music_wishes` | `music_ace_ideas`, `music_ace_retake`, `music_score_plans`, `music_score_editor`, `music_score_sections`, `music_midi`, `music_melody`, `music_poetry`, `music_poetry_sessions`, `music_poetry_assembly`, `music_generation`, `music_resing`, `music_poetry_reasoning`, `music_lyrics_sync`, `music_poetry_search`, `music_formats`, `music_stems`, `music_audio_cover`, `music_audio_references`, `music_audio_processing`, `music_cover`, `music_history`, `music_examples`, `music_presets`, `music_tuning`, `music_flash_sound`, `music_model_switch`, `music_model_remove`, `music_bf16`, `music_text_tools`, `music_rhyme`, `music_rhyme_creative`, `music_player`, `music_status`, `music_lyrics_library`, `music_lora` |
-| `song_clip` · 22 | `song_clip`, `pi_h3_dwd`, `song_clip_deno`, `song_clip_ultra`, `song_clip_deno_turbo`, `song_clip_lip_sync`, `song_clip_intro`, `song_clip_scene_turbo`, `song_clip_screenwriter`, `deno_quality`, `deno_motion`, `deno_dense_finish`, `deno_light_detail`, `deno_background` | `song_clip_ultra_time`, `song_clip_screenwriter_markdown`, `song_clip_scene_timing`, `song_clip_scene_merge`, `song_clip_live_preview`, `song_clip_generation_settings`, `video_external_song`, `song_clip_kandinsky_export` |
+| `song_clip` · 23 | `song_clip`, `song_clip_direction`, `pi_h3_dwd`, `song_clip_deno`, `song_clip_ultra`, `song_clip_deno_turbo`, `song_clip_lip_sync`, `song_clip_intro`, `song_clip_scene_turbo`, `song_clip_screenwriter`, `deno_quality`, `deno_motion`, `deno_dense_finish`, `deno_light_detail`, `deno_background` | `song_clip_ultra_time`, `song_clip_screenwriter_markdown`, `song_clip_scene_timing`, `song_clip_scene_merge`, `song_clip_live_preview`, `song_clip_generation_settings`, `video_external_song`, `song_clip_kandinsky_export` |
 | `shorts` · 5 | `shorts`, `shorts_deno`, `shorts_deno_turbo` | `shorts_song_lip_sync`, `shorts_live_preview` |
 | `visual_scenario` · 3 | `visual_scenario`, `visual_scenario_references` | `visual_sensenova_solo` |
 | `game_sounds` · 4 | `game_sounds`, `game_sound_projects` | `game_sound_layers`, `game_sound_export` |
@@ -117,6 +117,8 @@
 | Метаданные файлов · `file_metadata` | `file_metadata` |
 
 ## Проверки и ограничения
+
+В [проверке 0.11.4-beta](Релизы/Проверка_0.11.4-beta.md) для `song_clip` агент сохранил четыре черновика без запуска генерации. Флаг `newDirection` по умолчанию выключен. Каждому персонажу из базы можно передать по одной карточке в массиве `characterDirections`. Проверили сохранение одного героя с пятью ракурсами. Результат анализа картинки через поля черновика задать нельзя. Операция `filmier` подготавливает модель для замысла клипа.
 
 Контрольная группа 20.12.2026 на изолированной сборке 0.10.126-dev завершилась успешно, **83 из 83**, без пропусков. В неё входят проверки контрактов, сохранения и чтения, открытия меню на русском и английском языках, управления подготовкой и связанные проверки шортсов. Сетевые загрузки, генерацию, обработку пользовательских материалов и проверку каждого сочетания параметров эта группа не выполняет.
 

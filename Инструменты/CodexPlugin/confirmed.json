@@ -1,15 +1,15 @@
 {
   "format": 1,
-  "version": "0.11.1-beta",
-  "capabilitiesRevision": "08ae5d6aa49aa5ed997ef17298aab119a6b847ae5aeb5847e919f2e04e69f4c0",
+  "version": "0.11.4-beta",
+  "capabilitiesRevision": "482ce270b27401d4f03d294aa7ecc50815b4673fe92e5647696a6aa58c630a19",
   "files": {
     "app/Lopata.Agent.exe": {
       "size": 338944,
-      "sha256": "e8abac20b536f67a0f90d1b9934aba958f66ad87752909da84e11a4d58046735"
+      "sha256": "3c56bb3b885405c3639cf3c6713b06099681d79c12b1798f8517ff4c515ba83e"
     },
     "app/AIHub.dll": {
-      "size": 176508416,
-      "sha256": "4a7ddf7e2317a30fcc0c3cf0994c3e1416abb1557415f1b6d242257dc7bdebf1"
+      "size": 176822272,
+      "sha256": "e0c93b179a1083408e2cbd081aba2cecb35af8f3b83dc428391a1506d464d53f"
     },
     "app/Assets/ExternalAgents/emblem.png": {
       "size": 16377,
@@ -29,11 +29,11 @@
     },
     "market/plugins/lopata/.codex-plugin/plugin.json": {
       "size": 1321,
-      "sha256": "466bf1ea65b0c427c02f65c3d460783ff83591b9177391fe0327933680518289"
+      "sha256": "8785385068cb1b5b0943486e5b21983b098b0bd0ed72fc73597f99cfdee1a82f"
     },
     "market/plugins/lopata/.mcp.json": {
-      "size": 228,
-      "sha256": "97a1cec56cbc7bd5cf78b8b695729f1bfac0b669d039db290a24b67cb5ecd45a"
+      "size": 218,
+      "sha256": "120d14d29d90c9c0108caba2493442d3a773d6e1c8a325bbbf0f54f609184075"
     },
     "market/plugins/lopata/assets/emblem.png": {
       "size": 16377,
@@ -64,7 +64,7 @@
     "plugins/lopata/.codex-plugin/plugin.json#$.mcpServers": "./.mcp.json",
     "plugins/lopata/.codex-plugin/plugin.json#$.name": "lopata",
     "plugins/lopata/.codex-plugin/plugin.json#$.skills": "./skills/",
-    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.1-beta",
+    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.4-beta",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.args[0]": "--codex-plugin",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.command": "<app>/Lopata.Agent.exe"
   },
@@ -910,6 +910,145 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "characterDirections": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "age": {
+                  "type": "string"
+                },
+                "appearances": {
+                  "type": "string"
+                },
+                "canDance": {
+                  "type": "boolean"
+                },
+                "canDuplicate": {
+                  "type": "boolean"
+                },
+                "canPlay": {
+                  "type": "boolean"
+                },
+                "canSing": {
+                  "type": "boolean"
+                },
+                "canSpeak": {
+                  "type": "boolean"
+                },
+                "category": {
+                  "enum": [
+                    "performer",
+                    "lead",
+                    "support",
+                    "crowd",
+                    "creature",
+                    "object",
+                    "world",
+                    "appearance",
+                    "style",
+                    "staging"
+                  ],
+                  "type": "string"
+                },
+                "countInFrame": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "fidelity": {
+                  "enum": [
+                    "strict",
+                    "recognizable",
+                    "basis",
+                    "example"
+                  ],
+                  "type": "string"
+                },
+                "gender": {
+                  "enum": [
+                    "unspecified",
+                    "female",
+                    "male",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                "groupPart": {
+                  "enum": [
+                    "left",
+                    "center",
+                    "right",
+                    "foreground",
+                    "background",
+                    null
+                  ],
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "layout": {
+                  "enum": [
+                    "single",
+                    "views",
+                    "states",
+                    "group",
+                    "kit",
+                    "options"
+                  ],
+                  "type": "string"
+                },
+                "lead": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "notes": {
+                  "type": "string"
+                },
+                "role": {
+                  "enum": [
+                    "none",
+                    "leadVocal",
+                    "backing",
+                    "secondVoice",
+                    "instrument",
+                    "dance",
+                    "band"
+                  ],
+                  "type": "string"
+                },
+                "rules": {
+                  "type": "string"
+                },
+                "subjects": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "traits": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "views": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
           "characters": {
             "items": {
               "additionalProperties": false,
@@ -1022,6 +1161,10 @@
           "lyrics": {
             "type": "string"
           },
+          "newDirection": {
+            "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+            "type": "boolean"
+          },
           "piH3Steps": {
             "enum": [
               2,
@@ -1071,7 +1214,7 @@
         ],
         "type": "object"
       },
-      "digest": "02e2bc3ee1335ca9655d822455e52b06ed3af4c12d498718bb1bb2a4f4488c0b"
+      "digest": "85089a4dd860928919b492380775f500b4c057138cde164ee81866a05d586b22"
     },
     "shorts": {
       "schema": {
@@ -2821,6 +2964,7 @@
     "song_clip/pi-h3-dwd": true,
     "song_clip/deno-accelerated": true,
     "song_clip/deno-turbo": true,
+    "song_clip/filmier": true,
     "speech_assets/speech/kokoro-sveta": true,
     "speech_assets/speech/kokoro-heart": true,
     "speech_assets/speech/kitten2": true,
@@ -3020,6 +3164,7 @@
     "video_repair_variants": "video_repair",
     "video_repair_layers": "video_repair",
     "video_repair_surface": "video_repair",
+    "song_clip_direction": "song_clip",
     "song_clip": "song_clip",
     "pi_h3_dwd": "song_clip",
     "shorts": "shorts",
