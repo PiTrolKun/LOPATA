@@ -101,8 +101,10 @@ internal static class VideoH3Runner
             { previewArguments = null; }
         }
         if (previewArguments is null) preview = null;
-        ManagedPythonLaunch.ScriptArguments(info, previewArguments ?? [Path.Combine(tools, "h3_worker.py"), requestPath],
-            extendedImportRoot: VideoH3Runtime.RuntimeRoot);
+        string[] arguments = previewArguments ?? [Path.Combine(tools, "h3_worker.py"), requestPath];
+        if (profile is not null && !probeOnly && !job.FinalizeOnly)
+            arguments = await H3DenoMemory.LaunchAsync(tools, arguments, token);
+        ManagedPythonLaunch.ScriptArguments(info, arguments, extendedImportRoot: VideoH3Runtime.RuntimeRoot);
         using var process = await ApplicationInspector.StartWorkerAsync(info, "Video.H3.Generate", token,
             environment.Python.Entry.Id, environment.Python.Device, job.ModelId, inspect: !probeOnly);
         using var activity = new VideoH3GpuActivity(process.Id, log);

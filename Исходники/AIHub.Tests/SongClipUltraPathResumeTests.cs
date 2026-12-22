@@ -14,6 +14,7 @@ public sealed class SongClipUltraPathResumeTests
 {
     private const string PreLongPathSha = "6F20D12BDC99ECEA2CDC3D96A78B661AF0BAF451D3A4262B9D3B70BBC05A6CD9";
     private const string LongPathSha = "D7E80BE6FD3D550C41F0CCDF059DAD8BF614D45787955CA24AB52E3769500F88";
+    private const string MotionSha = "E96DF480C55E09CE42385F4A890FD1DF7C68F99BE747D35A724D8669718A5C25";
     private const string Mask = "song_clip_deno_ultra_mask.py";
     private const string PriorMaskSha = "8C03DCF0CE493186871837B0EB45562DD6D62BF3DC9AE8830972FED846350108";
     private const string Pin = "lopata-" + SongClipUltra.Worker;
@@ -47,6 +48,10 @@ public sealed class SongClipUltraPathResumeTests
     [DataRow("RV91C", 14990, LongPathSha)]
     [DataRow("RG91", 14990, LongPathSha)]
     [DataRow("RV91", 14990, LongPathSha)]
+    [DataRow("SS12", 18673, MotionSha)]
+    [DataRow("RV91C", 18673, MotionSha)]
+    [DataRow("RG91", 18673, MotionSha)]
+    [DataRow("RV91", 18673, MotionSha)]
     public async Task OnlyVerifiedPreFixJobKeepsOriginalRequest(string profile, int oldSize, string oldSha)
     {
         using var files = new VideoPreparationTests.TestFiles();
@@ -100,17 +105,29 @@ public sealed class SongClipUltraPathResumeTests
 
         if (profile is "SS12" or "RV91C")
         {
-            // Even a matching snapshot with the new motion policy cannot adopt a historical worker.
             var motion = attempt with { UltraMotionRevision = 1 };
             WriteHistoricalBinding(motion, oldSize);
-            await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
-                H3MontageBinding.EnsureAsync(motion, store, job, cards, default));
+            Task<PinnedTreeFile[]?> BindMotion() => H3MontageBinding.EnsureAsync(motion, store, job, cards, default);
+            if (oldSha == MotionSha) Assert.AreEqual(MotionSha, (await BindMotion())!.Single().Sha256);
+            else await Assert.ThrowsExactlyAsync<InvalidDataException>(BindMotion);
         }
         // A pre-fix mask must never grant a new director access to a pre-direction worker.
-        var directed = attempt with { NewDirection = true };
+        var directed = attempt with { NewDirection = true, UltraMotionRevision = profile is "SS12" or "RV91C" ? 1 : 0 };
         Task<PinnedTreeFile[]?> BindDirected() => H3MontageBinding.EnsureAsync(directed, store, job, cards, default);
         WriteHistoricalBinding(directed, oldSize, 3384);
-        await Assert.ThrowsExactlyAsync<InvalidDataException>(BindDirected);
+        if (oldSha == MotionSha)
+        {
+            var both = (await BindDirected())!;
+            CollectionAssert.AreEquivalent(new[] { MotionSha, PriorMaskSha }, both.Select(pin => pin.Sha256).ToArray());
+            WriteHistoricalBinding(directed, oldSize);
+            Assert.AreEqual(MotionSha, (await BindDirected())!.Single().Sha256);
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(Bind);
+            WriteHistoricalBinding(directed, oldSize + 1);
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(BindDirected);
+            WriteHistoricalBinding(directed, oldSize, 3385);
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(BindDirected);
+        }
+        else await Assert.ThrowsExactlyAsync<InvalidDataException>(BindDirected);
         WriteHistoricalBinding(directed, 0, 3385);
         await Assert.ThrowsExactlyAsync<InvalidDataException>(BindDirected);
         WriteHistoricalBinding(directed, 0, 3384);

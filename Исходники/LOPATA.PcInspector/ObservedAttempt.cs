@@ -22,6 +22,7 @@ internal sealed class ObservedAttempt
     }
 
     internal InspectorEvent Item { get; private set; }
+    internal DenoTemperatureHistory Temperatures { get; } = new();
     internal DateTimeOffset LastEventUtc { get; private set; }
     internal DateTimeOffset StageStartedUtc { get; private set; }
     internal DateTimeOffset ReadTypicalAt { get; set; }
@@ -65,6 +66,7 @@ internal sealed class ObservedAttempt
             Adapter = item.Adapter ?? previous.Adapter,
             Stage = stage
         };
+        Temperatures.Update(Item);
     }
 
     internal void Observe(GpuConsumer? worker, InspectorGpuSample? gpu, bool pressure)

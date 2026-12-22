@@ -30,6 +30,13 @@ public sealed record InspectorDenoProgress(int Scene, int PassIndex, int Step, i
     }
 }
 
+// Descriptive measurements only. A temperature change is not a worker outcome.
+public sealed record InspectorDenoTemperature(string Adapter, double WorkingMedianCelsius, double RecentMedianCelsius,
+    double RecentP90Celsius, int WorkingSamples, int RecentSamples, int RecentSeconds)
+{
+    public double DeltaCelsius => Math.Round(RecentMedianCelsius - WorkingMedianCelsius, 1);
+}
+
 public sealed record InspectorEvent
 {
     [System.Text.Json.Serialization.JsonIgnore]
@@ -59,12 +66,16 @@ public sealed record InspectorEvent
     public string? Detail { get; init; }
     public string? Stage { get; init; }
     public InspectorDenoProgress? DenoProgress { get; init; }
+    public InspectorDenoTemperature? DenoTemperature { get; init; }
     public InspectorOutcome Outcome { get; init; }
     public bool UiErrorShown { get; init; }
 }
 
 public sealed record InspectorGpuSample(string Adapter, string Name, long? CapacityBytes, long? DedicatedBytes,
-    long? SharedBytes, double? UtilizationPercent);
+    long? SharedBytes, double? UtilizationPercent)
+{
+    public double? TemperatureCelsius { get; init; }
+}
 
 public sealed record InspectorSample(DateTimeOffset TimestampUtc, long? AvailableRamBytes, long? TotalRamBytes,
     double? CpuPercent, InspectorGpuSample[] Gpus)

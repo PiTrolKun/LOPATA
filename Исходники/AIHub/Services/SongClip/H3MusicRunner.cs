@@ -181,7 +181,8 @@ internal static class H3MusicRunner
 
     internal static async Task RunWorkerAsync(string python, string request, string job,
         Action<double, string> progress, CancellationToken token, bool montage = false, bool analyze = false,
-        bool verify = false, string? worker = null, string? action = null, Action<SongClipPreviewFrame>? preview = null)
+        bool verify = false, string? worker = null, string? action = null, Action<SongClipPreviewFrame>? preview = null,
+        bool largeGrid = false)
     {
         var render = !analyze && !verify && (action is null || action is "--cards" or "--run");
         var tools = Path.Combine(AppContext.BaseDirectory, "Tools");
@@ -196,7 +197,7 @@ internal static class H3MusicRunner
         var launchArguments = previewArguments;
         if (render && action is null && H3DenoMemory.IsRenderer(worker))
             launchArguments = await H3DenoMemory.LaunchAsync(tools,
-                previewArguments ?? [Path.Combine(tools, script), request], token);
+                previewArguments ?? [Path.Combine(tools, script), request], token, largeGrid);
         try
         {
             await RunWorkerOnceAsync(python, request, job, progress, token, montage, analyze, verify, worker, action,

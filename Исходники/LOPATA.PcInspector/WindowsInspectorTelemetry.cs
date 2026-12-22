@@ -73,9 +73,17 @@ internal sealed partial class WindowsInspectorTelemetry : IDisposable
     }
 
     internal double? ReadGpuTemperature() =>
-        _adapters.Select(WindowsGpuInventory.ReadTemperature).DefaultIfEmpty().Max();
+        _adapters.Select(Temperature).DefaultIfEmpty().Max();
 
-    internal TelemetryFrame Read(DateTimeOffset now, IReadOnlySet<int>? ownedPids = null)
+    private static double? Temperature(GpuIdentity? gpu)
+    {
+        if (gpu is null) return null;
+        try { return WindowsGpuInventory.ReadTemperature(gpu); }
+        catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or
+            Win32Exception or COMException or NotSupportedException) { return null; }
+    }
+
+    internal TelemetryFrame Read(DateTimeOffset now, IReadOnlySet<int>? ownedPids = null, bool withTemperatures = false)
     {
         if (now - _inventoryAt >= TimeSpan.FromMinutes(1))
         {
@@ -91,7 +99,8 @@ internal sealed partial class WindowsInspectorTelemetry : IDisposable
         if (!valid)
         {
             var unavailable = _adapters.Select(adapter =>
-                new InspectorGpuSample(adapter.Adapter, adapter.Name, adapter.CapacityBytes, null, null, null)).ToArray();
+                new InspectorGpuSample(adapter.Adapter, adapter.Name, adapter.CapacityBytes, null, null, null)
+                { TemperatureCelsius = withTemperatures ? Temperature(adapter) : null }).ToArray();
             return new(new InspectorSample(now, memoryValid ? (long)status.AvailablePhysical : null,
                 memoryValid ? (long)status.TotalPhysical : null, cpu, unavailable), []);
         }
@@ -118,7 +127,8 @@ internal sealed partial class WindowsInspectorTelemetry : IDisposable
             double? load = hardwareEngines.Where(pair => pair.Key.Adapter == adapter)
                 .Select(pair => (double?)Math.Min(100, pair.Value)).Max();
             return new InspectorGpuSample(adapter, id?.Name ?? adapter, id?.CapacityBytes,
-                Bytes(dedicated, (0, adapter)), Bytes(shared, (0, adapter)), load);
+                Bytes(dedicated, (0, adapter)), Bytes(shared, (0, adapter)), load)
+            { TemperatureCelsius = withTemperatures ? Temperature(id) : null };
         }).ToArray();
         var consumers = processDedicated.Keys.Concat(processShared.Keys).Concat(engines.Keys).Distinct()
             .Select(key => new GpuConsumer(key.Pid, key.Adapter, Bytes(processDedicated, key), Bytes(processShared, key),

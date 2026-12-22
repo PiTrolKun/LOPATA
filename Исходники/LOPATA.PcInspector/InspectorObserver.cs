@@ -25,9 +25,10 @@ internal sealed class InspectorObserver(InspectorStore store, Func<string, strin
             {
                 if (_frame is null || now >= _nextSample)
                 {
-                    _frame = telemetry.Read(now);
+                    var active = _attempts.Values.Any(attempt => attempt.Active);
+                    _frame = telemetry.Read(now, withTemperatures: active);
                     SampleAttempts(_frame);
-                    _nextSample = now + (_attempts.Values.Any(attempt => attempt.Active) ? TimeSpan.FromSeconds(1) : TimeSpan.FromSeconds(12));
+                    _nextSample = now + (active ? TimeSpan.FromSeconds(1) : TimeSpan.FromSeconds(12));
                 }
                 foreach (var (path, item) in store.PendingEvents())
                 {
@@ -41,6 +42,9 @@ internal sealed class InspectorObserver(InspectorStore store, Func<string, strin
                     }
                     var details = item.Kind == InspectorEventKind.Preflight && live && _frame is { } current
                         ? MeasurePreflight(item, current) : item;
+                    if (live && IsDenoDelay(item) &&
+                        _attempts.TryGetValue((item.OperationId, item.Attempt, item.AttemptId), out var attempt))
+                        details = details with { DenoTemperature = attempt.Temperatures.Compare(item) };
                     store.Record(details);
                     var preflight = Apply(details, now, live);
                     store.CompleteEvent(path, details, preflight);
@@ -242,6 +246,7 @@ internal sealed class InspectorObserver(InspectorStore store, Func<string, strin
                 : null;
             var lowVideoMemory = scarce || competitor is not null;
             attempt.Observe(worker, adapter, lowVideoMemory);
+            attempt.Temperatures.Sample(now, worker, adapter);
             store.Record(frame.Sample with
             {
                 OperationId = item.OperationId,

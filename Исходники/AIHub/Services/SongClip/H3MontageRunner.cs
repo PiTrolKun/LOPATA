@@ -115,7 +115,8 @@ internal static class H3MontageRunner
         {
             await H3MusicRunner.RunWorkerAsync(environment.Motion.H3.Python.Python, request, job,
                 (value, message) => progress(.08 + (deno is null ? .90 : .82) * value, message), token,
-                montage: true, verify: File.Exists(receiptPath), worker: worker, preview: preview);
+                montage: true, verify: File.Exists(receiptPath), worker: worker, preview: preview,
+                largeGrid: H3DenoMemory.NeedsGridPolicy(worker, quality, plan.Shots));
         }
         catch (IOException error) when (turbo && error.Message == "SongClip.DenoAccelerateUnavailable")
         {

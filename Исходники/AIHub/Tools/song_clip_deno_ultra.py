@@ -153,6 +153,8 @@ def refine_speed(worker, lipsync, noise, guider, sampler, segment, latent, shot)
         raise RuntimeError(SAGE_REQUIRED)
     grid = shifted_sigmas(segment)
     counts = []
+    worker.ss12_sage_groups = []
+    worker.ss12_sol_groups = [[], []]
     network = worker.model.model.diffusion_model
 
     def before(module, args):
@@ -163,9 +165,18 @@ def refine_speed(worker, lipsync, noise, guider, sampler, segment, latent, shot)
     counts.append((worker.sparse_calls, worker.sage_calls))
     sparse = [b[0] - a[0] for a, b in zip(counts, counts[1:])]
     sage = [b[1] - a[1] for a, b in zip(counts, counts[1:])]
-    if sparse != [50, 50, 0] or sage != [0, 0, 50]:
+    # Keep physical kernel counts intact. A split block is recorded only after
+    # every group has run the selected Sage kernel with the full sequence.
+    groups = worker.ss12_sage_groups
+    expected = sum(groups) if groups else 50
+    partitions = worker.ss12_sol_groups
+    expected_sol = [sum(step) if step else 50 for step in partitions] + [0]
+    if (sparse != expected_sol or sage != [0, 0, expected]
+            or any(step and (len(step) != 50 or any(n not in (2, 4) for n in step)) for step in partitions)
+            or groups and (len(groups) != 50 or any(n < 2 or n > 56 for n in groups))):
         raise RuntimeError(f"Unexpected SS12 attention schedule. SOL {sparse}, Sage {sage}.")
-    return result, dict(solver="res_multistep", sparse=sparse, sage=sage, dense="SageAttention")
+    return result, dict(solver="res_multistep", sparse=sparse, sage=sage,
+                        sparseBlocks=[50, 50, 0], sageBlocks=[0, 0, 50], dense="SageAttention")
 
 
 @contextmanager

@@ -88,6 +88,29 @@ def install(eager, torch, device, emit):
 def main():
     tools = Path(__file__).resolve().parent
     sys.path.insert(0, str(tools))
+    sys.argv = sys.argv[1:]
+    large_grid = sys.argv[0] == "--large-grid"
+    if large_grid:
+        sys.argv = sys.argv[1:]
+    script = Path(sys.argv[0]).name
+    if script in ("song_clip_deno_preview.py", "song_clip_live_preview.py"):
+        script = sys.argv[1]
+    if large_grid:
+        if script not in ("song_clip_deno.py", "song_clip_deno_sol.py", "song_clip_deno_turbo.py",
+                          "song_clip_deno_codecopsd.py", "song_clip_deno_scene_turbo.py"):
+            raise ValueError("Unexpected renderer for large Deno grid.")
+        import song_clip_motion
+        import song_clip_deno_ultra_memory
+        song_clip_deno_ultra_memory.install_song(song_clip_motion)
+    elif script == "h3_worker.py":
+        # Workshop has its own loader. Its references and continuation can
+        # exceed the dense scratch budget even without a raised background.
+        import h3_deno
+        import song_clip_deno_ultra_memory
+        song_clip_deno_ultra_memory.install_workshop(h3_deno)
+        runpy.run_path(sys.argv[0], run_name="__main__")
+        return
+
     import h3_memory
     initialize = h3_memory.initialize_memory
 
@@ -102,11 +125,6 @@ def main():
         return result
 
     h3_memory.initialize_memory = with_blocks
-    sys.argv = sys.argv[1:]
-    # The preview launcher takes the renderer name as its first argument.
-    script = Path(sys.argv[0]).name
-    if script == "song_clip_deno_preview.py":
-        script = sys.argv[1]
     if script == "song_clip_deno_ultra.py":
         import song_clip_deno
         import song_clip_deno_ultra_memory

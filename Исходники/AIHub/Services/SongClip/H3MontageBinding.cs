@@ -25,8 +25,10 @@ internal static class H3MontageBinding
         new(SongClipDeno.Worker, 7472, "73C27E88BB701AF986BD9C6C5F56D19DB9F360DA8C75466614A7E8424F513BE3"),
         new(SongClipDeno.TurboWorker, 4664, "7104E38CC27D600429F6F5D978F4D283EB110F9C9C9A396C5C48B9FD000BF61C")];
     internal const string LipSyncAdapterPin = "lopata-deno-lipsync-adapter";
-    // Both earlier workers used the original ULTRA sampling path. The second added MAX_PATH support.
-    private const string MotionUltraSha = "E96DF480C55E09CE42385F4A890FD1DF7C68F99BE747D35A724D8669718A5C25";
+    // The full-length Sage pass can now dispatch several head groups per DiT block.
+    private const string GroupedUltraSha = "3EA0A50623FC913729FA985CFA8A08B888888D75816B565E62EED32C4045AE91";
+    private static readonly PinnedTreeFile BeforeGroupedUltra = new(SongClipUltra.Worker, 18673,
+        "E96DF480C55E09CE42385F4A890FD1DF7C68F99BE747D35A724D8669718A5C25");
     // The mask change only handles scenes that could not previously complete.
     private const string LocalMaskSha = "8F94EEAE0643F3FBC5A31AC5D666F074B2A174FDADAF8D72AEF6AB7AAE06D6AB";
     private static readonly PinnedTreeFile PriorMask = new("song_clip_deno_ultra_mask.py", 3384,
@@ -98,8 +100,7 @@ internal static class H3MontageBinding
         }).ToArray();
     }
 
-    // Historical snapshots still execute the untouched sampling path. Keep their saved
-    // request identity while the actual installed files go through RuntimeFileAudit.
+    // Keep verified request identities while the installed files go through RuntimeFileAudit.
     internal static PinnedTreeFile[] IdentityAdapters(SongClipAttempt attempt)
     {
         var deno = SongClipModes.IsDeno(attempt);
@@ -142,10 +143,14 @@ internal static class H3MontageBinding
                 var maskCompatible = attempt.Settings.Deno.UltraRevision == 1
                     && adapters.Any(file => file.Path == PriorMask.Path && file.Sha256 == LocalMaskSha);
                 if (maskCompatible && Verified([PriorMask])) return [PriorMask];
-                // An older worker cannot authorize a different motion or direction policy.
-                if (!attempt.NewDirection && attempt.UltraMotionRevision == 0 && attempt.Settings.Deno.UltraRevision == 1
-                    && adapters.Any(file => file.Path == SongClipUltra.Worker && file.Sha256 == MotionUltraSha))
+                if (attempt.Settings.Deno.UltraRevision == 1
+                    && adapters.Any(file => file.Path == SongClipUltra.Worker && file.Sha256 == GroupedUltraSha))
                 {
+                    if (Verified([BeforeGroupedUltra])) return [BeforeGroupedUltra];
+                    if (maskCompatible && Verified([BeforeGroupedUltra, PriorMask])) return [BeforeGroupedUltra, PriorMask];
+                    // The two older workers predate both the motion and new direction policies.
+                    if (attempt.NewDirection || attempt.UltraMotionRevision != 0)
+                        throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
                     foreach (var prior in PriorUltraWorkers)
                     {
                         if (Verified([prior])) return [prior];
