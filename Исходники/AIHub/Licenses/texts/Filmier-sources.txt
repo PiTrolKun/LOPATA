@@ -1,0 +1,20 @@
+Filmier Director · supplementary component of Song to Clip
+Checked 2026-12-22
+
+ModelsLab/Filmier-Qwen4-35B-A3B-Director
+https://huggingface.co/ModelsLab/Filmier-Qwen4-35B-A3B-Director/tree/73ca54474e7c03db19aec9007f5495332dff1f15
+License as declared by ModelsLab in the model card — Apache-2.0
+Checkpoint ckpt_best_alesha_v3.safetensors
+SHA-256 f0c97f1c884e3bcb677495519c8e9f165d148a2a6c26acf550697d1aef01f438
+
+ModelsLab credits the Alibaba Qwen Team and the looped transformer work at
+https://github.com/jasontitus/loopedqwen
+https://github.com/jasontitus/loopedqwen-next
+
+LOPATA downloads the checkpoint separately and locally rearranges its
+unchanged FP32 tensors into the NInfer v4 layout. Only a layout directory,
+checksums and copy offsets derived from the reference conversion are embedded.
+The application requests two passes of layers 12 to 31 for the story.
+The weights, PLE table and runtime for Qwen4 WaveCut remain separate downloads.
+NInfer converter by WaveCut and contributors (Apache-2.0)
+https://github.com/iamwavecut/ninfer-all/tree/2a09a2a47c817749c933f63f0f14568b1c89aaac

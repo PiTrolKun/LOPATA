@@ -26,7 +26,12 @@ public sealed partial class SongClipControl
         var header = new StackPanel(); root.Children.Add(header);
         var title = Label("Title"); title.FontSize = 24; title.FontWeight = FontWeights.SemiBold;
         var heading = new DockPanel { LastChildFill = true };
-        DockPanel.SetDock(_screenwriterToggle, Dock.Right); heading.Children.Add(_screenwriterToggle);
+        var choices = new WrapPanel { HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
+        BuildDirectionToggle();
+        choices.Children.Add(_directionToggle);
+        choices.Children.Add(_screenwriterToggle);
+        DockPanel.SetDock(choices, Dock.Right);
+        heading.Children.Add(choices);
         heading.Children.Add(title);
         heading.Children.Add(BuildUltraToggle());
         header.Children.Add(heading);
@@ -37,8 +42,20 @@ public sealed partial class SongClipControl
         header.Children.Add(projects); _screenwriterProjects = projects;
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         title.SetBinding(WidthProperty, new System.Windows.Data.Binding(nameof(ActualWidth)) { Source = actions });
+        // Keep both options together. Measure the unscaled ULTRA control, as the Viewbox
+        // itself can shrink to zero between the title and the options in a narrow window.
+        void FitHeading(object sender, SizeChangedEventArgs args)
+        {
+            double needed = actions.ActualWidth + title.Margin.Left + title.Margin.Right
+                + _ultraToggle.DesiredSize.Width + choices.DesiredSize.Width;
+            DockPanel.SetDock(choices, needed > heading.ActualWidth ? Dock.Bottom : Dock.Right);
+        }
+        heading.SizeChanged += FitHeading;
+        actions.SizeChanged += FitHeading;
+        choices.SizeChanged += FitHeading;
+        _ultraToggle.SizeChanged += FitHeading;
         projects.Children.Add(actions);
-        actions.Children.Add(Button("New", () => { if (_busy || !Checkpoint()) return; _project = FreshProject(); LoadFields(); }, "New"));
+        actions.Children.Add(Button("New", () => { if (_busy || _openingScreenwriter || !Checkpoint()) return; _project = FreshProject(); LoadFields(); }, "New"));
         actions.Children.Add(Button("Projects", Manage, "Projects"));
         actions.Children.Add(Button("Pin", () => { if (_busy) return; _project.Pinned = true; Checkpoint(); _status.Text = _l("SongClip.Saved"); }, "Pin"));
         _name.Margin = new(8, 3, 3, 3); _name.VerticalContentAlignment = VerticalAlignment.Center;

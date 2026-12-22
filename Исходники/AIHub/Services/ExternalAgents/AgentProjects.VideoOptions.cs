@@ -17,6 +17,7 @@ internal static partial class AgentProjects
     internal const string DenoOperation = "deno";
     internal const string AcceleratedDenoOperation = "deno-accelerated";
     internal const string TurboDenoOperation = "deno-turbo";
+    internal const string FilmierOperation = "filmier";
     private const string TurboDescription = "Enables SOL with 8 + 3 steps. First-pass refinement adds one step. Fast motion may look worse.";
     private static DenoQuality QualityOptions(bool primary, bool kandinsky, bool motion, bool background, bool denseFinish, bool lightDetail)
     {
@@ -125,6 +126,21 @@ internal static partial class AgentProjects
                 Choices(lipSync, Enum.GetValues<SongClipLipSync>().Select(SongClipDeno.LipSyncId), allowNull: true);
                 lipSync["default"] = "gentle";
                 lipSync["description"] = "Aligns the singer during Deno generation. Enhanced and maximum can change the shot or the cut. Defaults to gentle.";
+                properties["newDirection"]!["default"] = false;
+                properties["newDirection"]!["description"] = $"Deno RTX and ULTRA only. Filmier story, full storyboard and flexible timing. Automatic unless screenwriterModel is selected. Locked on first reference or start. To prepare the story model separately, use model operation '{FilmierOperation}' in addition to the video model.";
+                var cards = properties["characterDirections"]!;
+                cards["description"] = "Optional with newDirection only. One entry per character, in order. Additional images stay linked to that character. Images are never analyzed on save by the agent.";
+                var card = cards["items"]!["properties"]!;
+                Choices(card["category"]!, SongClipDirectionReference.Categories);
+                Choices(card["layout"]!, SongClipDirectionReference.Layouts);
+                Choices(card["fidelity"]!, SongClipDirectionReference.Fidelities);
+                Choices(card["gender"]!, SongClipDirectionReference.Genders);
+                Choices(card["role"]!, SongClipDirectionReference.Roles);
+                Choices(card["groupPart"]!, SongClipDirectionTraits.GroupParts.Skip(1), allowNull: true);
+                card["groupPart"]!["description"] = "Optional subject position in a group image. Omit for the entire group.";
+                card["traits"]!["description"] = "Optional per-feature fidelity, e.g. face=strict, clothing=free. Levels: "
+                    + string.Join(", ", SongClipDirectionTraits.Levels.Skip(1)) + ". Features vary by category: "
+                    + string.Join(", ", SongClipDirectionTraits.Names.Keys) + ".";
                 Choices(properties["screenwriterModel"]!, SongClipScreenwriterChoice.All.Select(choice => choice.Id), allowNull: true);
                 properties["screenwriterModel"]!["description"] = "Deno RTX only. The user approves the script in LOPATA before rendering.";
                 properties["introEnabled"]!["default"] = false;

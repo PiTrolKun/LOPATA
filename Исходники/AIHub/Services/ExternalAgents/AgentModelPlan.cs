@@ -24,7 +24,7 @@ internal static partial class AgentModelPlan
         [ScenarioNavigationCatalog.VisualScenario] = [.. VisualComponents.Advisors.Select(id => "advisor/" + id),
             .. VisualComponents.Artists.Select(id => "artist/" + id)],
         [ScenarioNavigationCatalog.SongClip] = [.. SongClipVariantCatalog.VisibleVariants.Where(v => v.Available).Select(v => v.Id),
-            AgentProjects.AcceleratedDenoOperation, AgentProjects.TurboDenoOperation]
+            AgentProjects.AcceleratedDenoOperation, AgentProjects.TurboDenoOperation, AgentProjects.FilmierOperation]
         };
         AddOtherOperations(catalog);
         AddAssistantOperations(catalog);
@@ -41,6 +41,13 @@ internal static partial class AgentModelPlan
     {
         if (!Operations.TryGetValue(scenario, out var supported) || !supported.Contains(operation, StringComparer.Ordinal))
             throw new ArgumentException("Unknown model operation for this scenario. See modelOperations in lopata_info.");
+    }
+
+    internal static ManagedModelArtifactCard[] SongClipCards(string root, string operation)
+    {
+        if (operation == AgentProjects.FilmierOperation) return SongClipFilmier.Cards(root);
+        var accelerated = operation is AgentProjects.AcceleratedDenoOperation or AgentProjects.TurboDenoOperation;
+        return SongClipVariantCatalog.Cards(accelerated ? SongClipDeno.Mode : operation, root, accelerated);
     }
 
     internal static async Task<bool> PrepareAsync(StorageSettings storage, int connections, string scenario, string operation,
@@ -66,10 +73,15 @@ internal static partial class AgentModelPlan
                     ? await visual.PrepareArtistAsync(id, true, download, progress, token) is not null
                     : await visual.PrepareAdvisorAsync(id, download, progress, token) is not null;
             case ScenarioNavigationCatalog.SongClip:
-                var accelerated = operation is AgentProjects.AcceleratedDenoOperation or AgentProjects.TurboDenoOperation;
-                var variant = accelerated ? SongClipDeno.Mode : operation;
-                using (var plan = new VideoH3Preparation(root, cards: SongClipVariantCatalog.Cards(variant, root, accelerated)) { ParallelConnections = connections })
-                    return await plan.PrepareAsync(download, progress, token);
+            {
+                var cards = SongClipCards(root, operation);
+                var filmier = operation == AgentProjects.FilmierOperation;
+                if (filmier && !download) return await SongClipFilmier.ReadyAsync(cards, token);
+                using var plan = new VideoH3Preparation(root, cards: cards) { ParallelConnections = connections };
+                // Like the desktop downloader, a WaveCut repair must disregard stale library receipts.
+                using var repair = filmier ? ComponentAudit.ForceFull() : null;
+                return await plan.PrepareAsync(download, progress, token);
+            }
             case ScenarioNavigationCatalog.VideoGeneration:
                 switch (operation)
                 {

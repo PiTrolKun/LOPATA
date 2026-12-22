@@ -3,7 +3,7 @@
 from contextlib import contextmanager
 
 
-def correction_mask(torch, denormalized):
+def correction_mask(torch, denormalized, *, compact=False):
     # The window is spatial, in latent pixels. Keep its size independent of orientation.
     if (denormalized.ndim != 5 or tuple(denormalized.shape[:2]) != (1, 24)
             or tuple(denormalized.shape[-2:]) not in ((72, 128), (128, 72))):
@@ -21,12 +21,21 @@ def correction_mask(torch, denormalized):
     selected = ops.max_pool2d(ops.pad(hits.float(), (9, 9, 6, 6)), (7, 10), stride=1)
     volume = selected[:, 0][None, None]
     # Preserve the core and feather the boundary in space and time.
-    region = ops.max_pool3d(volume, (5, 17, 17), stride=1, padding=(2, 8, 8))
-    alpha = ops.avg_pool3d(ops.pad(region, (4, 4, 4, 4, 1, 1), mode="replicate"), (3, 9, 9), stride=1)
+    if compact:
+        # Keep every detected window. Only shrink the margin and its feather.
+        region = ops.max_pool3d(volume, (3, 7, 7), stride=1, padding=(1, 3, 3))
+        alpha = ops.avg_pool3d(ops.pad(region, (2, 2, 2, 2, 1, 1), mode="replicate"), (3, 5, 5), stride=1)
+    else:
+        region = ops.max_pool3d(volume, (5, 17, 17), stride=1, padding=(2, 8, 8))
+        alpha = ops.avg_pool3d(ops.pad(region, (4, 4, 4, 4, 1, 1), mode="replicate"), (3, 9, 9), stride=1)
     stats.update(touched=int((alpha > 0).sum().item()), full=int((alpha == 1).sum().item()))
-    if not 0 < stats["full"] <= stats["touched"] < .25 * stats["voxels"]:
-        raise RuntimeError("ULTRA V61 refused a non-local correction "
-                           f"({stats['touched']} of {stats['voxels']} positions, limit <25%).")
+    if not 0 < stats["full"] <= stats["touched"] <= stats["voxels"]:
+        raise RuntimeError("Invalid ULTRA V61 correction mask.")
+    if 4 * stats["touched"] >= stats["voxels"]:
+        # Refuse the unsafe blend. Preserve the native upscaler and all refinement steps.
+        stats.update(skipped="non_local", candidateTouched=stats["touched"],
+                     candidateFull=stats["full"], touched=0, full=0)
+        return None, stats
     return alpha, stats
 
 
@@ -53,11 +62,23 @@ def local_resize(worker, stats):
         mean, std = node._make_norm_tensors(primary.device, primary.dtype)
         weights, measured = correction_mask(worker.torch, primary * std + mean)
         stats.update(measured)
+        compact = measured.get("skipped") == "non_local"
+        if compact:
+            weights, smaller = correction_mask(worker.torch, primary * std + mean, compact=True)
         if weights is None:
             return primary
         # The second branch changes the scale embedding, never the output dimensions.
         alternate = forward(net, x, 2., target_size, enable_chunking)
-        return correct(worker.torch, primary, alternate, weights)
+        mixed = correct(worker.torch, primary, alternate, weights)
+        if compact:
+            # Commit a narrower mask only when it reduces both severity and extent.
+            _, check = correction_mask(worker.torch, mixed * std + mean)
+            if check["peak"] >= measured["peak"] or check["hits"] >= measured["hits"]:
+                return primary
+            stats.pop("skipped")
+            stats.update(compact=True, touched=smaller["touched"], full=smaller["full"],
+                         afterPeak=check["peak"], afterHits=check["hits"])
+        return mixed
 
     resizer.forward = resize
     try:

@@ -25,7 +25,7 @@ public sealed partial class SongClipControl
             }
             return new SongClipDownloadWindow(Window.GetWindow(this), _l, attempt.ModelsRoot, attempt.Connections,
                 variant.Model, variant.Mode, autoDownload: !attempt.ManagedCodecOpsd || SongClipDeno.IsSituational(attempt),
-                requestedCards: attempt.ManagedCodecOpsd ? SongClipAutomaticPreparation.CardsFor(attempt, variant) : null,
+                requestedCards: attempt.NewDirection || attempt.ManagedCodecOpsd ? SongClipAutomaticPreparation.CardsFor(attempt, variant) : null,
                 denoAccelerated: SongClipDeno.Accelerated(attempt)).ShowDialog() == true;
         });
 

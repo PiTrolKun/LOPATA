@@ -14,6 +14,8 @@ public sealed class SongClipUltraPathResumeTests
 {
     private const string PreLongPathSha = "6F20D12BDC99ECEA2CDC3D96A78B661AF0BAF451D3A4262B9D3B70BBC05A6CD9";
     private const string LongPathSha = "D7E80BE6FD3D550C41F0CCDF059DAD8BF614D45787955CA24AB52E3769500F88";
+    private const string Mask = "song_clip_deno_ultra_mask.py";
+    private const string PriorMaskSha = "8C03DCF0CE493186871837B0EB45562DD6D62BF3DC9AE8830972FED846350108";
     private const string Pin = "lopata-" + SongClipUltra.Worker;
 
     [TestMethod]
@@ -64,8 +66,8 @@ public sealed class SongClipUltraPathResumeTests
         var h3 = new VideoH3Environment(python, "libs", "comfy", "timeline", "upscaler", "", "", models);
         var montage = new H3MontageEnvironment(new(h3, "motion", []), "any-song", "analysis", cards);
         var env = new SongClipDenoEnvironment(montage, "vfx", "attention", "torch");
-        Task<string?> Bind() => H3MontageBinding.EnsureAsync(attempt, store, job, cards, default);
-        JsonObject Request(string? preserve) => H3MontageRunner.Request(attempt, store, job, montage, env, preserve);
+        Task<PinnedTreeFile[]?> Bind() => H3MontageBinding.EnsureAsync(attempt, store, job, cards, default);
+        JsonObject Request(PinnedTreeFile[]? preserve) => H3MontageRunner.Request(attempt, store, job, montage, env, preserve);
 
         var fresh = Request(await Bind());
         if (profile != "SS12")
@@ -83,10 +85,14 @@ public sealed class SongClipUltraPathResumeTests
             c.ModelArtifactId, c.Revision, files = c.Files.OrderBy(f => f.RelativePath, StringComparer.Ordinal)
                 .Select(f => new { f.RelativePath, f.SizeBytes, f.Sha256 }) });
         var binding = Path.Combine(job, "montage-input-binding.json");
-        void WriteHistoricalBinding(SongClipAttempt snapshot, int size)
+        void WriteHistoricalBinding(SongClipAttempt snapshot, int size, int? priorMaskSize = null)
         {
-            var adapters = H3MontageBinding.IdentityAdapters(snapshot).Select(file => file.Path == SongClipUltra.Worker
-                ? new PinnedTreeFile(file.Path, size, oldSha) : file).ToArray();
+            var adapters = H3MontageBinding.IdentityAdapters(snapshot).Select(file => file.Path switch
+            {
+                SongClipUltra.Worker when size != 0 => new PinnedTreeFile(file.Path, size, oldSha),
+                Mask when priorMaskSize is int length => new PinnedTreeFile(file.Path, length, PriorMaskSha),
+                _ => file
+            }).ToArray();
             var hash = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
                 new { attempt = snapshot, song, references = "", adapters, pins })));
             SongClipStore.Atomic(binding, new { Schema = 1, Mode = SongClipDeno.Mode, Hash = hash });
@@ -100,10 +106,27 @@ public sealed class SongClipUltraPathResumeTests
             await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
                 H3MontageBinding.EnsureAsync(motion, store, job, cards, default));
         }
+        // A pre-fix mask must never grant a new director access to a pre-direction worker.
+        var directed = attempt with { NewDirection = true };
+        Task<PinnedTreeFile[]?> BindDirected() => H3MontageBinding.EnsureAsync(directed, store, job, cards, default);
+        WriteHistoricalBinding(directed, oldSize, 3384);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(BindDirected);
+        WriteHistoricalBinding(directed, 0, 3385);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(BindDirected);
+        WriteHistoricalBinding(directed, 0, 3384);
+        var maskOnly = (await BindDirected())!.Single();
+        Assert.AreEqual(Mask, maskOnly.Path);
+        Assert.AreEqual(PriorMaskSha, maskOnly.Sha256);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(Bind);
+        WriteHistoricalBinding(attempt, oldSize, 3384);
+        var historical = Request(await Bind());
+        Assert.AreEqual(oldSha, historical["pins"]![Pin]!.GetValue<string>());
+        Assert.AreEqual(PriorMaskSha, historical["pins"]!["lopata-" + Mask]!.GetValue<string>());
+        Assert.AreNotEqual(PriorMaskSha, fresh["pins"]!["lopata-" + Mask]!.GetValue<string>());
         WriteHistoricalBinding(attempt, oldSize + 1);
         await Assert.ThrowsExactlyAsync<InvalidDataException>(Bind);
         WriteHistoricalBinding(attempt, oldSize);
-        Assert.AreEqual(oldSha, await Bind());
+        Assert.AreEqual(oldSha, (await Bind())!.Single().Sha256);
         var savedBinding = File.ReadAllText(binding);
         var (analysis, plan) = SongClipUltraBenchmark.SamplePlan(attempt);
         var saved = fresh.DeepClone().AsObject();
@@ -121,7 +144,7 @@ public sealed class SongClipUltraPathResumeTests
         Assert.AreEqual(original, File.ReadAllText(path));
         Assert.AreEqual(savedBinding, File.ReadAllText(binding));
         await Assert.ThrowsExactlyAsync<InvalidDataException>(() => Resume(fresh));
-        foreach (var key in new[] { Pin, "lopata-song_clip_deno_ultra_fl.py", H3MontageBinding.LipSyncAdapterPin })
+        foreach (var key in new[] { Pin, "lopata-" + Mask, "lopata-song_clip_deno_ultra_fl.py", H3MontageBinding.LipSyncAdapterPin })
         {
             var changed = saved.DeepClone().AsObject();
             changed["pins"]![key] = key == H3MontageBinding.LipSyncAdapterPin

@@ -7120,5 +7120,23 @@
     ],
     "Ru": "Дополнительная модель управления для ИИ-редактирования видео. Лицензия H3 исключает ЕС, Великобританию, США и Республику Корея. Для этих территорий требуется отдельное разрешение. Действуют условия коммерческого использования и распространения. Исходная модель https://huggingface.co/alibaba-pai/MiniMax-H3-Fun-Controlnet-Union-2.0",
     "En": "Optional control model for AI video editing. The H3 licence excludes the EU, UK, USA and Republic of Korea. Separate permission is required there. Commercial use and distribution are subject to additional conditions. Original model https://huggingface.co/alibaba-pai/MiniMax-H3-Fun-Controlnet-Union-2.0"
+  },
+  {
+    "Id": "songclip-filmier-director",
+    "Name": "Filmier Director · Qwen4-35B-A3B",
+    "Version": "73ca54474e7c / NInfer T2",
+    "Author": "ModelsLab",
+    "License": "Apache-2.0",
+    "Source": "https://huggingface.co/ModelsLab/Filmier-Qwen4-35B-A3B-Director/tree/73ca54474e7c03db19aec9007f5495332dff1f15",
+    "Checked": "2026-12-22",
+    "Ru": "Для создания истории ЛОПАТА отдельно скачивает адаптер Filmier Director и локально упаковывает его веса в формат NInfer. Автор указывает Apache-2.0. Сохраняйте лицензию, сведения об авторстве и внесённых изменениях при распространении. Базовая модель Qwen4 WaveCut и движок NInfer имеют отдельные записи.",
+    "En": "For story creation, LOPATA downloads the Filmier Director adapter separately and repacks its weights locally for NInfer. The author declares Apache-2.0. Keep the license, attribution and change notices when redistributing. Separate entries cover Qwen4 WaveCut and the NInfer runtime.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "535CD70322552D4A36BDEFC947F9F31E14903A23938B3D307FF8215110141867",
+    "Texts": [
+      "texts/Apache-2.0.txt",
+      "texts/Filmier-sources.txt"
+    ]
   }
 ]

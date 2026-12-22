@@ -752,6 +752,13 @@ public partial class MainWindow
                 _backgroundOperations!.Acknowledge(notice.Id);
                 return;
             }
+            if (notice.Kind == Services.SongClip.SongClipReferenceVisionJob.Kind)
+            {
+                RestoreFromTray();
+                if (_backgroundOperations!.LoadResult(notice.Id) is { } result && result.Project == notice.Project)
+                    await OpenSongClip().ShowDirectionVisionResultAsync(result);
+                return;
+            }
             if (notice.Kind is Services.SongClip.SongClipAttempt.Kind or Services.SongClip.H3MusicRunner.Kind
                 or Services.SongClip.InfiniteTalkRunner.Kind or Services.SongClip.SongClipScreenwriter.Kind)
             {

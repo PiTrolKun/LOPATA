@@ -27,6 +27,10 @@ internal static class H3MontageBinding
     internal const string LipSyncAdapterPin = "lopata-deno-lipsync-adapter";
     // Both earlier workers used the original ULTRA sampling path. The second added MAX_PATH support.
     private const string MotionUltraSha = "E96DF480C55E09CE42385F4A890FD1DF7C68F99BE747D35A724D8669718A5C25";
+    // The mask change only handles scenes that could not previously complete.
+    private const string LocalMaskSha = "8F94EEAE0643F3FBC5A31AC5D666F074B2A174FDADAF8D72AEF6AB7AAE06D6AB";
+    private static readonly PinnedTreeFile PriorMask = new("song_clip_deno_ultra_mask.py", 3384,
+        "8C03DCF0CE493186871837B0EB45562DD6D62BF3DC9AE8830972FED846350108");
     private static readonly PinnedTreeFile[] PriorUltraWorkers = [
         new(SongClipUltra.Worker, 13265, "6F20D12BDC99ECEA2CDC3D96A78B661AF0BAF451D3A4262B9D3B70BBC05A6CD9"),
         new(SongClipUltra.Worker, 14990, "D7E80BE6FD3D550C41F0CCDF059DAD8BF614D45787955CA24AB52E3769500F88")];
@@ -38,6 +42,8 @@ internal static class H3MontageBinding
     internal const string PreStorageWorkerSha = "2302A708198E9D7741FF7236647C3E17D2E6FEA2434FBDB89B84615DB25AF63A";
     internal const string PreSubjectVariantsWorkerSha = "826E0E13EB9D4E92AC0DF63286E85729291F3974090B90090477905C9C2A6F45";
     internal const string PreSharedSubjectWorkerSha = "E745BE02A3B48A96BD92411FD6034FCCF8B35D2955E94E7AFDFCCBC780711E8B";
+    internal const string PreDirectionWorkerSha = "384303CAB3A9DCE83AA2E4BA2950495473509CC9E040F673F66FE49BA9969F2B";
+    private static readonly PinnedTreeFile PreDirectionWorker = new("song_clip_montage.py", 40149, PreDirectionWorkerSha);
     private static readonly PinnedTreeFile[] PreSharedSubjectAdapters = [
         new("song_clip_montage.py", 39229, PreSharedSubjectWorkerSha),
         new("song_clip_montage_state.py", 10491, "9D046AAAD1D7A1AE84E1A76CED54996C5DBD675BA353A9CBA8C98D95985320A6")];
@@ -106,8 +112,8 @@ internal static class H3MontageBinding
         return [.. adapters, .. QualityAdapters(attempt.Settings.Deno.Quality), .. UltraAdapters(attempt)];
     }
 
-    /// <returns>The exact ULTRA pin to preserve for a verified historical job, otherwise null.</returns>
-    internal static async Task<string?> EnsureAsync(SongClipAttempt attempt, SongClipStore store, string job,
+    /// <returns>Only the ULTRA pins verified against a complete historical binding, otherwise null.</returns>
+    internal static async Task<PinnedTreeFile[]?> EnsureAsync(SongClipAttempt attempt, SongClipStore store, string job,
         IReadOnlyList<ManagedModelArtifactCard> cards, CancellationToken token)
     {
         var song = await HashAsync(store.Resolve(attempt.ProjectId, attempt.Song), token);
@@ -126,18 +132,29 @@ internal static class H3MontageBinding
         if (File.Exists(path)) {
             var recorded = JsonSerializer.Deserialize<Binding>(await File.ReadAllTextAsync(path, token));
             if (recorded == expected) return null;
+            // NewDirection must always retain its own montage worker and prompt semantics.
+            var beforeDirection = attempt.NewDirection ? null : WithAdapters(adapters, [PreDirectionWorker]);
+            if (beforeDirection is not null && recorded == Identity(beforeDirection)) return null;
             if (attempt.Settings.Deno?.UltraProfile is not null)
             {
-                // Compare the entire original binding with only the ULTRA worker replaced.
-                // Never let an earlier worker pin authorize a new sampling policy.
-                if (attempt.UltraMotionRevision == 0 && attempt.Settings.Deno.UltraRevision == 1
+                bool Verified(PinnedTreeFile[] prior) => recorded == Identity(WithAdapters(adapters, prior))
+                    || beforeDirection is not null && recorded == Identity(WithAdapters(beforeDirection, prior));
+                var maskCompatible = attempt.Settings.Deno.UltraRevision == 1
+                    && adapters.Any(file => file.Path == PriorMask.Path && file.Sha256 == LocalMaskSha);
+                if (maskCompatible && Verified([PriorMask])) return [PriorMask];
+                // An older worker cannot authorize a different motion or direction policy.
+                if (!attempt.NewDirection && attempt.UltraMotionRevision == 0 && attempt.Settings.Deno.UltraRevision == 1
                     && adapters.Any(file => file.Path == SongClipUltra.Worker && file.Sha256 == MotionUltraSha))
                 {
                     foreach (var prior in PriorUltraWorkers)
-                        if (recorded == Identity(WithAdapters(adapters, [prior]))) return prior.Sha256;
+                    {
+                        if (Verified([prior])) return [prior];
+                        if (maskCompatible && Verified([prior, PriorMask])) return [prior, PriorMask];
+                    }
                 }
                 throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
             }
+            if (beforeDirection is null) throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
             PinnedTreeFile[][] compatible = deno
                 ? [PreSharedSubjectAdapters, PreSubjectVariantsAdapters, PreStorageAdapters,
                     [.. PreStorageAdapters, PriorDenoFinisher], [.. PreStorageAdapters, WorkshopDenoFinisher]]
@@ -146,7 +163,7 @@ internal static class H3MontageBinding
             bool Matches(PinnedTreeFile[] scripts) => recorded == Identity(scripts)
                 || (deno && attempt.Settings.Deno?.LipSync is not null
                     && recorded == Identity(WithAdapters(scripts, [PreLipSyncGridAdapter])));
-            if (!Matches(adapters) && !compatible.Any(previous => Matches(WithAdapters(adapters, previous))))
+            if (!Matches(adapters) && !Matches(beforeDirection) && !compatible.Any(previous => Matches(WithAdapters(adapters, previous))))
                 throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
             return null;
         }

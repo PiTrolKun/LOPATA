@@ -31,6 +31,11 @@ public sealed partial class SongClipControl
         if(!variant.Available || variant.Retired)return false;
         if(_busy || OwnOperation || IsUltra || !Checkpoint())return false;
         SongClipAttemptRetirement.ClearRetiredCheckpoint(_store, _project);
+        if (variant.Id != SongClipDeno.Mode && _project.NewDirection == true)
+        {
+            if (!_project.CanChooseDirection) { _status.Text = _l("SongClip.Direction.Unsupported"); return false; }
+            _project.NewDirection = false;
+        }
         _project.Model=variant.Model;
         _project.Settings.Motion = _project.Settings.Motion with { Mode = variant.Mode };
         LoadFields();return Checkpoint();

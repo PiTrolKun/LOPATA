@@ -11,6 +11,8 @@ internal sealed record SongClipReference(string File, string Kind, string Descri
     public string? CharacterId { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? CharacterImageId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SongClipDirectionCard? Direction { get; init; }
 }
 
 internal static class SongClipReferences
@@ -44,6 +46,8 @@ internal static class SongClipReferences
         if (attempt.References is null) return;
         if (attempt.PlanningVersion != SongClipVisualProtocol.Version) throw new InvalidDataException(Invalid);
         ValidateDraft(attempt.Reference, attempt.References);
+        if (attempt.NewDirection)
+            foreach (var reference in attempt.References) SongClipDirectionReference.Validate(reference);
         if (attempt.References.Length > MaximumCount && !SongClipModes.IsMontage(attempt))
             throw new InvalidDataException("SongClip.ReferenceLimit");
         if (attempt.References.Any(reference => reference.Kind.Length == 0 || string.IsNullOrWhiteSpace(reference.Description)))
@@ -57,8 +61,17 @@ internal static class SongClipReferences
         ValidateNewAttempt(attempt);
         var records = new List<object>();
         foreach (var reference in attempt.References)
-            records.Add(new { reference.File, reference.Kind, reference.Description,
-                sha256 = await FileHashAsync(store.Resolve(attempt.ProjectId, reference.File), token) });
+        {
+            var sha256 = await FileHashAsync(store.Resolve(attempt.ProjectId, reference.File), token);
+            if (!attempt.NewDirection)
+                records.Add(new { reference.File, reference.Kind, reference.Description, sha256 });
+            else
+            {
+                if (reference.Direction!.Reading is not null && SongClipDirectionReference.Active(reference, sha256) is null)
+                    throw new InvalidDataException("SongClip.DirRef.SourceChanged");
+                records.Add(new { reference.File, reference.Kind, reference.Description, sha256, reference.Direction });
+            }
+        }
         return records.Count == 0 ? "" : Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(records)));
     }
 

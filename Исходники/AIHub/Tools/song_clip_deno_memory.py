@@ -103,6 +103,14 @@ def main():
 
     h3_memory.initialize_memory = with_blocks
     sys.argv = sys.argv[1:]
+    # The preview launcher takes the renderer name as its first argument.
+    script = Path(sys.argv[0]).name
+    if script == "song_clip_deno_preview.py":
+        script = sys.argv[1]
+    if script == "song_clip_deno_ultra.py":
+        import song_clip_deno
+        import song_clip_deno_ultra_memory
+        song_clip_deno_ultra_memory.install(song_clip_deno)
     runpy.run_path(sys.argv[0], run_name="__main__")
 
 

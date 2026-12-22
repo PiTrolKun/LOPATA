@@ -31,7 +31,7 @@ public sealed partial class SongClipControl
             if (previous?.Settings.Deno?.LipSync == SongClipLipSync.Gentle && comparable.Deno is { LipSync: null } deno)
                 comparable = comparable with { Deno = deno with { LipSync = SongClipLipSync.Gentle } };
             if (previous is { ApprovedScript: null } && !SongClipVariantCatalog.IsRetired(previous)
-                && previous.Model == _project.Model
+                && previous.Model == _project.Model && previous.NewDirection == IsNewDirection
                 && previous.Song == _project.Song && previous.Reference == _project.Reference
                 && previous.Name == _project.Name && previous.Lyrics == _project.Lyrics
                 && previous.Timings == _project.Timings
@@ -62,7 +62,7 @@ public sealed partial class SongClipControl
             settings, _root, _connections)
         {
             Model = _project.Model, PlanningVersion = 1, TimingVersion = 1,
-            References = references.ToArray(),
+            NewDirection = IsNewDirection, References = references.ToArray(),
             MaintenanceComfy = _project.Model == H3MusicRunner.ModelId && AIHub.Services.VideoPreparation.VideoH3RuntimeCatalog.UsesMaintenanceComfy
         };
         return SongClipDeno.ForNewAttempt(attempt);

@@ -29,7 +29,9 @@ public sealed partial class SongClipControl
         AutomationProperties.SetAutomationId(panel, "SongClip.ReferenceMeaningPanel");
         var title = Label("ReferenceExplanation"); title.FontWeight = FontWeights.SemiBold;
         DockPanel.SetDock(title, Dock.Top); panel.Children.Add(title);
-        var type = new DockPanel();
+        _directionEdit = Button("DirRef.Edit", () => _ = EditDirectionReferenceAsync(), "DirRef.Open");
+        DockPanel.SetDock(_directionEdit, Dock.Top); panel.Children.Add(_directionEdit);
+        var type = _legacyType = new DockPanel();
         var question = Label("ReferenceKindQuestion"); question.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(question, Dock.Left); type.Children.Add(question);
         foreach (var kind in new[] { "", "performer", "world", "object" })
@@ -62,9 +64,20 @@ public sealed partial class SongClipControl
     private void LoadReferenceMeaning(SongClipReference[] references)
     {
         var selected = references.Length == 0 ? null : references[_referenceIndex];
+        var directed = selected?.Direction is not null;
+        if (_legacyType is not null) _legacyType.Visibility = directed ? Visibility.Collapsed : Visibility.Visible;
+        if (_directionEdit is not null)
+        {
+            _directionEdit.Visibility = directed ? Visibility.Visible : Visibility.Collapsed;
+            _directionEdit.IsEnabled = IsNewDirection && !_busy && _generationAttempt is null && _referenceKind.IsEnabled;
+        }
         _referenceKind.SelectedItem = _referenceKind.Items.Cast<ComboBoxItem>()
             .FirstOrDefault(item => (string)item.Tag == (selected?.Kind ?? ""));
-        if (_referenceRoleInput is not null) _referenceRoleInput.Input.Text = selected?.Description ?? "";
+        if (_referenceRoleInput is not null)
+        {
+            _referenceRoleInput.Input.IsReadOnly = directed || !_referenceKind.IsEnabled;
+            _referenceRoleInput.Input.Text = selected?.Description ?? "";
+        }
     }
 
     private void CaptureReferenceMeaning()
@@ -72,6 +85,7 @@ public sealed partial class SongClipControl
         if (_loading || _loadingReference || _busy || _referenceRoleInput is null) return;
         var references = SongClipReferences.For(_project).ToArray();
         if (_referenceIndex < 0 || _referenceIndex >= references.Length) return;
+        if (references[_referenceIndex].Direction is not null) return;
         var kind = (_referenceKind.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
         references[_referenceIndex] = references[_referenceIndex] with { Kind = kind, Description = _referenceRoleInput.Input.Text };
         _project.References = references; _project.Reference = references[0].File;
@@ -92,11 +106,12 @@ public sealed partial class SongClipControl
     private void SetReferenceInputs(bool enabled, bool canRead)
     {
         _referenceChoice.IsEnabled = canRead; _referenceKind.IsEnabled = enabled;
+        if (_directionEdit is not null) _directionEdit.IsEnabled = enabled && IsNewDirection;
         if (_pickCharacter is not null) _pickCharacter.IsEnabled = enabled;
         if (_referenceRoleInput is not null)
         {
             _referenceRoleInput.Input.IsEnabled = canRead;
-            _referenceRoleInput.Input.IsReadOnly = !enabled;
+            _referenceRoleInput.Input.IsReadOnly = !enabled || DisplayedReferences.ElementAtOrDefault(_referenceIndex)?.Direction is not null;
         }
     }
 
@@ -121,11 +136,17 @@ public sealed partial class SongClipControl
                 if ((!IsMotion || !SongClipModes.IsMontage(_loadedH3Mode)) && SongClipReferences.For(_project).Length >= SongClipReferences.MaximumCount) {
                     _status.Text = _l("SongClip.ReferenceLimit"); break;
                 }
+                if (IsNewDirection)
+                {
+                    if (!await ImportDirectionFileAsync(file, ApplicationBackgroundOperations.ExitToken)) break;
+                    continue;
+                }
                 var question = new SongClipReferenceWindow(Window.GetWindow(this), _l, file);
                 if (question.ShowDialog() != true) break;
                 await AddReferenceAsync(file, question.ChosenKind, question.Description, ApplicationBackgroundOperations.ExitToken);
             }
         }
+        catch (OperationCanceledException) { }
         catch (Exception error) { _status.Text = FormatEngineProgress(error.Message); }
         finally { _busy = false; SetInputs(true); LoadFields(); }
     }
@@ -142,13 +163,8 @@ public sealed partial class SongClipControl
             var references = await CharacterProjectImports.SongClipAsync(_store, project, selection,
                 IsMotion && SongClipModes.IsMontage(_loadedH3Mode), _l, ApplicationBackgroundOperations.ExitToken);
             if (!ReferenceEquals(project, _project) || references.Length == 0) return;
-            var old = project.References;
-            var oldFirst = project.Reference;
-            project.References = references;
-            project.Reference = references[0].File;
-            try { _store.Save(project); }
-            catch { project.References = old; project.Reference = oldFirst; throw; }
-            _referenceIndex = references.Length - 1;
+            if (IsNewDirection) await ImportDirectionCharacterAsync(references);
+            else SaveReferences(references, references.Length - 1);
         }
         catch (OperationCanceledException) { }
         catch (Exception error) { _status.Text = FormatEngineProgress(error.Message); }
@@ -164,9 +180,40 @@ public sealed partial class SongClipControl
             throw new InvalidDataException("SongClip.ReferenceLimit");
         var relative = await _store.ImportAsync(_project.Id, file, token);
         var index = references.FindIndex(reference => reference.File == relative);
+        if (IsNewDirection)
+        {
+            var prior = index < 0 ? null : references[index];
+            var defaults = new SongClipDirectionCard { Category = kind, Role = kind == "performer" ? "leadVocal" : "none" };
+            var card = prior?.Direction is { } previous && prior.Kind == kind ? previous : defaults;
+            var entry = SongClipDirectionReference.Create(relative, description, card) with
+                { CharacterId = prior?.CharacterId, CharacterImageId = prior?.CharacterImageId };
+            if (SongClipDirectionReference.Active(entry) is null)
+                entry = entry with { Direction = entry.Direction! with { Reading = null } };
+            SaveDirectionReference(entry);
+            return;
+        }
         if (index < 0) { index = references.Count; references.Add(new(relative, kind, description.Trim())); }
         else references[index] = new(relative, kind, description.Trim());
-        _project.References = references.ToArray(); _project.Reference = references[0].File;
-        _referenceIndex = index; _store.Save(_project); RefreshReference();
+        SaveReferences(references.ToArray(), index);
+        RefreshReference();
+    }
+
+    private void SaveReferences(SongClipReference[] references, int index)
+    {
+        var old = _project.References;
+        var first = _project.Reference;
+        var locked = _project.DirectionLocked;
+        var selected = _project.NewDirection;
+        _project.References = references;
+        _project.Reference = references[0].File;
+        try { LockDirection(); _store.Save(_project); }
+        catch
+        {
+            _project.References = old; _project.Reference = first;
+            _project.DirectionLocked = locked; _project.NewDirection = selected;
+            RefreshDirection();
+            throw;
+        }
+        _referenceIndex = index;
     }
 }

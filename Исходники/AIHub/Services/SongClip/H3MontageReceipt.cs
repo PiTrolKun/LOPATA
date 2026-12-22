@@ -20,10 +20,11 @@ internal static class H3MontageReceipt
         var legacyAdapter = adapter == H3MontageBinding.PriorWorkerSha.ToLowerInvariant()
             || adapter == H3MontageBinding.PreStorageWorkerSha.ToLowerInvariant()
             || adapter == H3MontageBinding.PreSubjectVariantsWorkerSha.ToLowerInvariant();
-        var compatibleAdapter = adapter == currentAdapter
+        var compatibleAdapter = adapter == currentAdapter || !attempt.NewDirection && (
+            adapter == H3MontageBinding.PreDirectionWorkerSha.ToLowerInvariant()
             || legacyAdapter && !plan.Shots.Any(shot => SongClipSubjectVariants.Sources(shot.Prompt).Length > 0)
             || adapter == H3MontageBinding.PreSharedSubjectWorkerSha.ToLowerInvariant()
-                && !plan.Shots.Any(shot => SongClipSubjectVariants.Portrayals(shot.Prompt).Any(item => item.IncludesOriginal));
+                && !plan.Shots.Any(shot => SongClipSubjectVariants.Portrayals(shot.Prompt).Any(item => item.IncludesOriginal)));
         if (Text("generationMode") != SongClipModes.Montage
             || Text("sourceRevision") != H3MusicComponents.SourceRevision
             || Text("anySongSourceRevision") != H3MontageComponents.SourceRevision

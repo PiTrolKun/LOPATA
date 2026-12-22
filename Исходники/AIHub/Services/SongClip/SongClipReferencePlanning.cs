@@ -47,7 +47,7 @@ internal static class SongClipReferencePlanning
             var start = roles.Count;
             var (result, count) = await SongClipPlannerRecovery.BatchAsync(Math.Min(preferredCount, attempt.References.Length - start),
                 async (length, pass, guidance) => {
-                    var system = SongClipReferenceBrief.System + (guidance is null ? "" :
+                    var system = (attempt.NewDirection ? SongClipReferenceBrief.DirectionSystem : SongClipReferenceBrief.System) + (guidance is null ? "" :
                         "\nKeep every supplied index and kind exactly and translate each role into a complete English sentence. Return complete JSON.");
                     var reply = await generate(system, SongClipReferenceBrief.Input(attempt, start, length),
                         SongClipReferenceBrief.Schema(length, start), token);

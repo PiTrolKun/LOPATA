@@ -151,7 +151,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
 
     private string T(string key) => _l("SongClip.Screenwriter." + key);
     internal bool Busy => _busy;
-    internal bool HasUncommittedInput => _drafts.Count > 0;
+    internal bool HasUncommittedInput => _drafts.Count > 0 || StoryChanged;
     private bool HasUnsaved => HasUncommittedInput
         || _script.State?.Selected?.Scenes.Any(scene => scene.PendingRussian is not null) == true;
     internal Task ReleaseAsync() => _model.DisposeAsync().AsTask();
@@ -169,7 +169,15 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
             return;
         }
         SetBusy(true);
-        try { await _script.TryLoadAsync(token); }
+        try
+        {
+            await _script.TryLoadAsync(token);
+            if (await _script.RestoreStoryReviewAsync(token))
+            {
+                _status.Text = DirectionText("Pending");
+                return;
+            }
+        }
         catch (Exception error) { ShowError(error); return; }
         finally { SetBusy(false); }
         if (_script.State?.Selected is { Complete: true })
@@ -216,7 +224,12 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                     if (!OperatingOnUi()) throw new InvalidOperationException();
                     if (!RussianInterface && job.Purpose == SongClipScriptPurpose.TranslateEditor)
                         return false;
-                    await _script.PrepareAsync(Report, ct);
+                    if (_whole && job.Attempt.NewDirection)
+                    {
+                        if (!await _script.PrepareDirectionAsync(_model, job.Model, RussianInterface, Report, ct))
+                            return true;
+                    }
+                    else await _script.PrepareAsync(Report, ct);
                     var state = _script.State!;
                     var version = state.Versions.SingleOrDefault(version => version.Id == job.Version);
                     if (version is null)
@@ -279,7 +292,8 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                     return true;
                 }, token, restored, releaseModels: ReleaseAsync, notifyOnCompletion: _whole);
             if (completed && job.Purpose != SongClipScriptPurpose.ImportMarkdown)
-                _status.Text = _whole ? T("Complete") : job.Purpose == SongClipScriptPurpose.Generate ? T("SceneReady")
+                _status.Text = _script.PendingStory is not null ? DirectionText("Pending")
+                    : _whole ? T("Complete") : job.Purpose == SongClipScriptPurpose.Generate ? T("SceneReady")
                     : T("TranslationReady");
         }
         catch (OperationCanceledException) { _status.Text = _l("SongClip.Canceled"); }
@@ -480,6 +494,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                 ? SongClipScreenwriter.VisibleCount(version.Scenes.Count, state!.Analysis.Slots.Length)
                 : version.Scenes.Count;
             _loading.Visibility = _busy && visible == 0 ? Visibility.Visible : Visibility.Collapsed;
+            RefreshStoryReview(idle);
             var slots = version is null ? [] : version.Slots(state!.Analysis);
             for (var index = 1; index <= visible; index++)
             {

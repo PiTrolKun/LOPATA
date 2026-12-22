@@ -1,53 +1,18 @@
 {
-  "from": "0.10.126-beta",
-  "to": "0.11.0-beta",
+  "from": "0.11.1-beta",
+  "to": "0.11.4-beta",
   "projects": {
-    "video_repair": {
-      "before": "9041e9314b82c936b5ca41fc5c26cfcbac7a7d634c284d63a4d1a59726de38e3",
-      "after": "6a86052c7c7438ac1d12557c59d3ab1742120c726600a01a06c552bc16c8b239",
-      "reason": "Only a local one-layer .lopataVRP draft with prompt and model settings. No source path, import or generation."
+    "song_clip": {
+      "before": "bdc6aa073f74e18a0e04d9961e03b7ff8446d8ed1c232084f7dc6dc349003059",
+      "after": "e85a7d0666876cf9bcdc20c426d8772551987afd765adda3c9c67e1fd284601b",
+      "reason": "Optional newDirection and one characterDirections card per existing character. The local draft validates the video mode, rejects duplicate IDs and cannot import observations or start generation."
     }
   },
   "operations": {
-    "video_repair/minimax-h3": {
-      "before": "213c032d4ca3e9b74147c8d29907d1485cac827df7f85a82899f76aab5a6c14a",
-      "after": "e1e7dfe25cdf1f6357335aa0ec0ee44a700f82c14d534ed3e92d6fbf04adc0a6",
-      "reason": "Prepare H3 components for video editing. Downloads require desktop consent."
-    },
-    "video_repair/minimax-h3-w4a8": {
-      "before": "24d92ba4fbe7ec72fc85714255fa98cb464fd1ddf7f9a89f2087de431d76f366",
-      "after": "e009abea013a7674a3d03b9e9b0b20f8469cc814d209ebdf7e091e5960b93b6e",
-      "reason": "Prepare H3 Lite with the same consent check."
-    },
-    "video_repair/minimax-h3-w4a8/controlnet": {
-      "before": "135ac6597d242683313c9c446b8282c6d6bfc4ca1017fb6a6fa81c391b404806",
-      "after": "280cd294fd3e24e81b801ece1457a7464487731a8a11c5cebb6e3f0ecad72166",
-      "reason": "Prepare H3 Lite and the ControlNet model patch."
-    },
-    "video_repair/minimax-h3-w4a8/controlnet/expression": {
-      "before": "9e753c859b396bedafae25a64f0a805ab215da126812e1bca29b72ba67d221a8",
-      "after": "90a0d3bdfffbcbc80079380be38c0ac3759205b28f4b5f10f4dd0ddf8caee5ef",
-      "reason": "Prepare H3 Lite, ControlNet and expression transfer for detail mode."
-    },
-    "video_repair/minimax-h3-w4a8/expression": {
-      "before": "70c3fe76529ea2b4ff2e7b02b0bd78f23ad6c7705e57e1db41c593fc77c831e9",
-      "after": "b5fefbbf7f9298a0b7efecd7e2d41c951379b6ebdbb7e508f0976fbd5afba295",
-      "reason": "Prepare H3 Lite and expression transfer for detail mode."
-    },
-    "video_repair/minimax-h3/controlnet": {
-      "before": "e9312b103b2f3ed66c943a7d96904fcb253af17b939c4d54dd644c92cee58016",
-      "after": "4c9c69175ef56aa3e7848af3cb38340aef758b1cc11bee160293c34199f179f8",
-      "reason": "Prepare H3 and the ControlNet model patch."
-    },
-    "video_repair/minimax-h3/controlnet/expression": {
-      "before": "373048ee133a62fcbb33076e6c79b3fdce7ad4284ee6005aa28d4d41139878d5",
-      "after": "d1322f5affe3b50c72e1e253d1fee23b7789d0ca49a25f096839944c67d472ce",
-      "reason": "Prepare H3, ControlNet and expression transfer for detail mode."
-    },
-    "video_repair/minimax-h3/expression": {
-      "before": "20c167dc5083d92b5d9359b8cb254c1e403e14d1c9f3a09d6892a0c25332803a",
-      "after": "8925f0f520f27d9f53c5be6ef9e3ec7ba1bf421ce07d91bc740ddb52bfb360f4",
-      "reason": "Prepare H3 and expression transfer for detail mode."
+    "song_clip/filmier": {
+      "before": "446377e6f6ba71dbd96179db27af9719f972d42300dd7bdcea1e7003b17949d1",
+      "after": "e7d7258bd98fc60d4012d0f9bbf9cd635d9ad6640369b457f403fb9c8aab811a",
+      "reason": "Prepare the separate Filmier story adapter, WaveCut base and NInfer engine for Song to Clip. Readiness checks only read local files. Downloads use the existing consent path."
     }
   }
 }

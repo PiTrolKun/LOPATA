@@ -8,6 +8,13 @@ namespace AIHub.Services.SongClip;
 
 internal sealed class SongClipProject
 {
+    // Null belongs to a pre-experiment project. Only a new draft can opt in.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? NewDirection { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DirectionLocked { get; set; }
+    internal bool CanChooseDirection => NewDirection.HasValue && !DirectionLocked
+        && Reference.Length == 0 && References is not { Length: > 0 } && PendingAttemptId.Length == 0 && Results.Count == 0;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ScreenwriterModel { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
@@ -20,6 +27,8 @@ internal sealed class SongClipProject
     public string Song { get; set; } = "";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? SongFileName { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ImportedSongSha256 { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IntroEnabled { get; set; }
     public string Reference { get; set; } = "";
@@ -40,6 +49,7 @@ internal sealed class SongClipProject
 
     internal static SongClipProject CreateDraft() => new()
     {
+        NewDirection = false,
         Model = SongClipVariantCatalog.Default.Model,
         Settings = DefaultDenoSettings() with { Prompt = "" }
     };
@@ -126,6 +136,8 @@ internal sealed record SongClipAttempt(string Id, string ProjectId, string Song,
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SongClipApprovedScript? ApprovedScript { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NewDirection { get; init; }
     internal const string Kind = "song.clip.glitchframe";
     public string Model { get; init; } = "glitchframe";
     // Missing in historical snapshots: they must resume with their original inputs.
@@ -218,7 +230,7 @@ internal sealed partial class SongClipStore(string? directory = null, string fam
             .Where(p => HasDraftContent(p) || HasStoredMaterial(Folder(p.Id)))
             .OrderByDescending(p => p.Pinned).ThenByDescending(p => p.UpdatedUtc).ToArray();
     }
-    private static bool HasDraftContent(SongClipProject project) => project.Pinned || project.IntroEnabled || project.Results.Count > 0
+    private static bool HasDraftContent(SongClipProject project) => project.NewDirection == true || project.Pinned || project.IntroEnabled || project.Results.Count > 0
         || project.UltraSettings is not null
         || project.References is { Length: > 0 }
         || new[] { project.Name, project.Song, project.Reference, project.Lyrics, project.Timings, project.PendingAttemptId }

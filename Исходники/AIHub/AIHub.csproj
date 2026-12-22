@@ -27,6 +27,7 @@
     <EmbeddedResource Include="Tools\VideoRepair\*.py" LogicalName="AIHub.VideoRepair.%(Filename)%(Extension)" />
     <Content Include="Assets\VideoRepair\*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Assets\lopatomet.ico" LogicalName="AIHub.ThrowingGames.ExportIcon" />
+    <EmbeddedResource Include="Services\SongClip\FilmierLayout.bin.gz" WithCulture="false" LogicalName="AIHub.FilmierLayout" />
     <EmbeddedResource Include="Tools\PhotoNarrator\*.py" LogicalName="AIHub.PhotoNarrator.%(Filename)%(Extension)" />
     <MusicLoraTrainingWorkerFile Include="Tools\MusicLoraTraining\*.py" />
     <Content Include="@(MusicLoraTrainingWorkerFile)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -174,6 +175,7 @@
     <EmbeddedResource Include="Tools\song_clip_codecopsd_manifest.json" LogicalName="AIHub.SongClip.CodecOpsdManifest" />
     <EmbeddedResource Include="Tools\song_clip_deno_preview.py" LogicalName="AIHub.SongClip.DenoPreviewWorker" />
     <EmbeddedResource Include="Tools\song_clip_deno_memory.py" LogicalName="AIHub.SongClip.DenoMemory" />
+    <EmbeddedResource Include="Tools\song_clip_deno_ultra_memory.py" LogicalName="AIHub.SongClip.UltraMemory" />
     <EmbeddedResource Include="Tools\deno_motion.py" LogicalName="AIHub.Deno.Motion" />
     <EmbeddedResource Include="Tools\deno_motion_signal.py" LogicalName="AIHub.Deno.MotionSignal" />
     <Content Include="Tools\deno_motion.py;Tools\deno_motion_signal.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -295,6 +297,7 @@
     <Content Include="Tools\*.py">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Update="Tools\song_clip_deno_ultra_memory.py" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Tools\giga-manifest.json"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
     <Content Include="Tools\music-lyrics-components.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Tools\music-lyrics-qwen-runtime.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

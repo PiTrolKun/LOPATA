@@ -1,0 +1,20 @@
+[
+  {
+    "Id": "songclip-filmier-director",
+    "Name": "Filmier Director · Qwen4-35B-A3B",
+    "Version": "73ca54474e7c / NInfer T2",
+    "Author": "ModelsLab",
+    "License": "Apache-2.0",
+    "Source": "https://huggingface.co/ModelsLab/Filmier-Qwen4-35B-A3B-Director/tree/73ca54474e7c03db19aec9007f5495332dff1f15",
+    "Checked": "2026-12-22",
+    "Ru": "Для создания истории ЛОПАТА отдельно скачивает адаптер Filmier Director и локально упаковывает его веса в формат NInfer. Автор указывает Apache-2.0. Сохраняйте лицензию, сведения об авторстве и внесённых изменениях при распространении. Базовая модель Qwen4 WaveCut и движок NInfer имеют отдельные записи.",
+    "En": "For story creation, LOPATA downloads the Filmier Director adapter separately and repacks its weights locally for NInfer. The author declares Apache-2.0. Keep the license, attribution and change notices when redistributing. Separate entries cover Qwen4 WaveCut and the NInfer runtime.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "",
+    "Texts": [
+      "texts/Apache-2.0.txt",
+      "texts/Filmier-sources.txt"
+    ]
+  }
+]

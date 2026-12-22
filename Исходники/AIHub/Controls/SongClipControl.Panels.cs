@@ -61,7 +61,7 @@ public sealed partial class SongClipControl
         {
             _referenceChoice.Items.Clear();
             for (var index = 0; index < references.Length; index++)
-                _referenceChoice.Items.Add(new ComboBoxItem { Content = $"{index + 1}. {ReferenceKindName(references[index].Kind)}" });
+                _referenceChoice.Items.Add(new ComboBoxItem { Content = $"{index + 1}. {ReferenceLabel(references[index])}" });
             _referenceChoice.SelectedIndex = references.Length == 0 ? -1 : _referenceIndex;
             _referenceChoice.Visibility = references.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
             LoadReferenceMeaning(references);
@@ -73,7 +73,7 @@ public sealed partial class SongClipControl
         _referenceEmpty.Visibility = Visibility.Visible;
         if (references.Length == 0) return;
         var reference = references[_referenceIndex];
-        _reference.Text = $"{_referenceIndex + 1}. {ReferenceKindName(reference.Kind)}";
+        _reference.Text = $"{_referenceIndex + 1}. {ReferenceLabel(reference)}";
         _reference.ToolTip = Path.GetFileName(reference.File);
         try
         {

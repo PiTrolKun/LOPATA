@@ -48,8 +48,8 @@ public sealed partial class SongClipControl
                 if (!preserveStage) _stage = frames.Format(_l);
                 continue;
             }
-            var line = ToJournalLine(FormatEngineProgress(message));
-            lines.Add(line);
+            var line = ToJournalLine(FormatEngineMessage(message, out var includeInJournal));
+            if (includeInJournal) lines.Add(line);
             if (!preserveStage) _stage = line;
         }
         if (lines.Count > 0) AppendJournalLines(lines.ToArray());

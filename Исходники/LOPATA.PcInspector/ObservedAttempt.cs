@@ -36,7 +36,7 @@ internal sealed class ObservedAttempt
     {
         if (item.TimestampUtc < LastEventUtc) return;
         var previous = Item;
-        var stage = item.Model is null && KnownStage && item.Stage is not ("paused" or "waiting")
+        var stage = item.Model is null && item.DenoProgress is null && KnownStage && item.Stage is not ("paused" or "waiting")
             ? previous.Stage : item.Stage ?? previous.Stage;
         if (previous.Stage != stage)
         {
@@ -47,7 +47,8 @@ internal sealed class ObservedAttempt
             !string.IsNullOrEmpty(item.Model))
             _nativeStarted ??= item.TimestampUtc;
         if (item.Kind == InspectorEventKind.Progress && item.Stage is "generating" &&
-            item.Detail is { } detail && detail.StartsWith("step", StringComparison.Ordinal))
+            (item.DenoProgress is { IdleSeconds: 0, Step: > 0 } ||
+                item.Detail is { } detail && detail.StartsWith("step", StringComparison.Ordinal)))
             ProgressObserved = true;
         LastEventUtc = item.TimestampUtc;
         Item = item with

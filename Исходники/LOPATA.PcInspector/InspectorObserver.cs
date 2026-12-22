@@ -80,6 +80,8 @@ internal sealed class InspectorObserver(InspectorStore store, Func<string, strin
             case InspectorEventKind.Progress:
             case InspectorEventKind.Saved:
                 Track(item);
+                if (live && IsDenoDelay(item))
+                    Notice(item, "deno_delay", canRate: false);
                 if (live && item.Outcome == InspectorOutcome.CpuRetry)
                     Notice(item, "cpu_retry", canRate: false);
                 if (item.Kind == InspectorEventKind.Saved && item.Outcome == InspectorOutcome.SaveFailure)
@@ -256,12 +258,18 @@ internal sealed class InspectorObserver(InspectorStore store, Func<string, strin
             {
                 Notice(item, "gpu_pressure", competitor, during: true);
             }
-            if (attempt.ProgressObserved && attempt.KnownStage &&
+            if (item.DenoProgress is null && attempt.ProgressObserved && attempt.KnownStage &&
                 now - attempt.StageStartedUtc > TimeSpan.FromSeconds(Math.Max(75, (TypicalDuration(attempt, now) ?? 0) * 1.5)))
                 Notice(item, "long_stage", canRate: false);
         }
         if (!any) store.Record(frame.Sample);
     }
+
+    internal static bool IsDenoDelay(InspectorEvent item) => item is
+    {
+        Kind: InspectorEventKind.Progress, Engine: "SongClip.Deno", Stage: "generating",
+        Outcome: InspectorOutcome.Unknown, DenoProgress.IdleSeconds: > 0
+    };
 
     private void CheckReleased(DateTimeOffset now)
     {

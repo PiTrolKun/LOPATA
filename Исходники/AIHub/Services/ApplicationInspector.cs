@@ -114,6 +114,11 @@ internal static class ApplicationInspector
         }
     }
 
+    internal static void DenoProgress(Process process, string stage, InspectorDenoProgress progress, int width, int height)
+    {
+        if (Workers.TryGetValue(process, out var attempt)) attempt.DenoProgress(stage, progress, width, height);
+    }
+
     internal static void WorkerFinished(Process process)
     {
         if (Workers.TryGetValue(process, out var attempt) && Workers.Remove(process)) attempt.Succeed();

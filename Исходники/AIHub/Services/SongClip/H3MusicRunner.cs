@@ -262,8 +262,9 @@ internal static class H3MusicRunner
             info.Environment["LOPATA_GEEK_PROGRAM_VERSION"] = ApplicationBuildVersion.Value;
         var label = geek ? "SongClip.Geekatplay" : glitch ? "SongClip.Glitchframe" : H3DenoMemory.IsRenderer(worker) || worker == SongClipDeno.FinishWorker
             ? "SongClip.Deno" : montage ? "SongClip.H3Montage" : "SongClip.H3Motion";
+        var trackDeno = !verify && !analyze && action is null && H3DenoMemory.IsRenderer(worker);
         using var process = await ApplicationInspector.StartWorkerAsync(info, label, token,
-            backend: "python", inspect: !verify && !analyze);
+            backend: "python", model: trackDeno ? ModelId : null, inspect: !verify && !analyze);
         void StopWorker()
         {
             try { if (!process.HasExited) process.Kill(true); }
@@ -291,11 +292,26 @@ internal static class H3MusicRunner
             }
         });
         var trace = new H3WorkerTrace();
+        var deno = trackDeno
+            ? new H3DenoProgress(worker == SongClipUltra.Worker,
+                (stage, position, width, height) => ApplicationInspector.DenoProgress(process, stage, position, width, height))
+            : null;
+        async Task WarnAsync(string warning)
+        {
+            if (token.IsCancellationRequested || process.HasExited) return;
+            await AppendDiagnosticAsync("progress.jsonl", "@motion " + warning);
+            progress(0, warning);
+        }
+        Task<string?> ReadAsync()
+        {
+            var read = process.StandardOutput.ReadLineAsync();
+            return deno?.ReadAsync(read, WarnAsync, token) ?? read;
+        }
         try
         {
             var started = false;
             var log = true;
-            while (await process.StandardOutput.ReadLineAsync() is { } line)
+            while (await ReadAsync() is { } line)
             {
                 if (SongClipLivePreview.TryRead(line, preview)) continue;
                 if (log) log = await AppendDiagnosticAsync("progress.jsonl", line);
@@ -316,6 +332,7 @@ internal static class H3MusicRunner
                 trace.Observe(kind, value);
                 var fraction = value.TryGetProperty("fraction", out var f) ? f.GetDouble() : 0;
                 if (!double.IsFinite(fraction)) throw new InvalidDataException("Invalid H3 music progress.");
+                if (kind is not null) fraction = deno?.Observe(kind, value) ?? fraction;
                 if (worker is (SongClipDeno.TurboWorker or SongClipDenoCodecOpsd.Worker) && kind is ("chunk-start" or "cached"))
                     progress(0, JsonSerializer.Serialize(new { kind = "deno-scene-acceleration",
                         index = value.GetProperty("index").GetInt32(), turbo = true, reason = "full" }));

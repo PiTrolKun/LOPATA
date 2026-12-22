@@ -113,6 +113,8 @@ internal sealed class SongClipScriptVersion
 
 internal sealed class SongClipScreenwriterState
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SongClipDirectionProduction? Direction { get; init; }
     public required SongClipMontageAnalysis Analysis { get; init; }
     public required string SourceBinding { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -192,6 +194,14 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         var renderBinding = await SourceBindingAsync(attempt, store, stored.Analysis, token);
         var original = await MatchDraftAsync(stored, renderBinding, token);
         if (original is null) return;
+        if (attempt.NewDirection)
+        {
+            if (stored.Direction is not { } direction ||
+                SongClipMontageProtocol.Hash(direction.Board.Analysis) != SongClipMontageProtocol.Hash(stored.Analysis))
+                throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+            direction.Story.Validate(await SongClipDirectionStory.InputKeyAsync(attempt, store, token), true);
+            direction.Board.Validate(stored.Analysis);
+        }
         foreach (var version in stored.Versions)
         {
             if (version.MergedLayout is { } layout)
@@ -215,6 +225,7 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
     {
         await TryLoadAsync(token);
         if (State is not null) return;
+        if (attempt.NewDirection) throw new InvalidOperationException("SongClip.Direction.Pending");
         Directory.CreateDirectory(Root);
         var job = Path.Combine(Root, Guid.NewGuid().ToString("N"));
         var analysis = await H3MontageRunner.AnalyzeForScreenwriterAsync(attempt, store, job, report, token);
@@ -267,12 +278,14 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
             Save();
         }
         var input = attempt with { Settings = PlanningInput(version.PlanningSettings ?? state.BindingSettings ?? attempt.Settings) };
-        var binding = SongClipMontageProtocol.Hash(new { state.SourceBinding, version.Model });
+        var binding = state.Direction is null ? SongClipMontageProtocol.Hash(new { state.SourceBinding, version.Model })
+            : SongClipMontageProtocol.Hash(new { state.SourceBinding, version.Model, state.Direction });
         await SongClipMontagePlanning.EnsureCoreAsync(input, job, state.Analysis, binding,
             (system, body, schema, ct) => model.GenerateAsync(system, body, schema, SongClipPlannerRecovery.Reserve(body), ct, version.Reasoning),
             progress, token, prepareStory: true, growBatches: true, acceptedPrefix: accepted, workingRange: working,
             plannerId: version.Model, englishPrompts: true,
-            translate: (system, body, schema, reserve, ct) => model.GenerateAsync(system, body, schema, reserve, ct));
+            translate: (system, body, schema, reserve, ct) => model.GenerateAsync(system, body, schema, reserve, ct),
+            direction: state.Direction);
     }
 
     internal async Task<SongClipSceneRevision> EditAsync(SongClipMontagePlan plan, int index, string wishes,
@@ -292,6 +305,9 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         });
         const int replyBudget = 1600;
         var system = EditSystem + "\n" + SongClipVocalDirection.Rules;
+        if (State?.Direction is { } film)
+            system += "\n" + SongClipDirectionProduction.Instructions + "\n" + film.Context(attempt, [slot])
+                + "\nPrioritize the user's current revision for this shot while respecting the cast.";
         VideoStructuredAnswer answer;
         try { answer = await model.GenerateAsync(system, Context(true), EditSchema, replyBudget, token, reasoning); }
         catch (VideoStructuredContextException)
@@ -358,7 +374,8 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         if (SongClipDeno.IsSituational(attempt))
             plan = plan with { Shots = plan.Shots.Select((shot, index) => shot with
                 { SceneAcceleration = SongClipSceneTurbo.Choose(shot, version.Scenes[index].TurboOverride) }).ToArray() };
-        var models = version.Scenes.SelectMany(scene => scene.Current.EnglishModels).Distinct().ToArray();
+        var models = version.Scenes.SelectMany(scene => scene.Current.EnglishModels)
+            .Concat(state.Direction?.Models(attempt) ?? []).Distinct().ToArray();
         return attempt with { ApprovedScript = new(analysis, plan, _renderSourceBinding ?? state.SourceBinding, models)
             { EnglishPrompts = true, OriginalSlots = version.HasAdjustedLayout ? state.Analysis.Slots : null } };
     }

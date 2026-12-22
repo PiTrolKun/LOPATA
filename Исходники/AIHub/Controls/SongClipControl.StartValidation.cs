@@ -12,6 +12,7 @@ public sealed partial class SongClipControl
     {
         try
         {
+            if (StopDirectionVision()) return;
             if (_cancel is not null)
             {
                 _stopRequested = true;

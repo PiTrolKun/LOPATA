@@ -13,6 +13,12 @@ internal static class SongClipAutomaticPreparation
     internal static ManagedModelArtifactCard[] CardsFor(SongClipAttempt attempt, SongClipVariant variant)
     {
         var cards = SongClipVariantCatalog.Cards(variant.Id, attempt.ModelsRoot, SongClipDeno.Accelerated(attempt), attempt.MaintenanceComfy);
+        if (attempt.NewDirection)
+        {
+            if (variant.Id != SongClipDeno.Mode) throw new InvalidDataException("SongClip.InvalidSettings");
+            if (attempt.ApprovedScript is null)
+                cards = SongClipFilmier.Cards(attempt.ModelsRoot).Concat(cards).DistinctBy(card => card.ModelArtifactId).ToArray();
+        }
         if (attempt.Settings.Deno?.UltraProfile is { } profile)
         {
             if (variant.Id != SongClipDeno.Mode || !SongClipDeno.Accelerated(attempt))

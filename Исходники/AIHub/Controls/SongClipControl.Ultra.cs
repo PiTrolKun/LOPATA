@@ -43,7 +43,12 @@ public sealed partial class SongClipControl
         {
             try
             {
-                CommitUltraSwitch(null);
+                var useDeno = SongClipUltraSwitch.IncompatibleReturn(_project) && !_project.CanChooseDirection;
+                if (useDeno && System.Windows.MessageBox.Show(Window.GetWindow(this),
+                        _l("SongClip.Direction.ReturnDeno"), _l("SongClip.Direction.Name"),
+                        MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+                    return;
+                CommitUltraSwitch(null, useDeno);
                 _ultraVerifiedRoot = null;
                 _ultraPendingCheck = null;
                 if (!SongClipVariantCatalog.IsRetiredModel(_project.Model, _project.Settings.Motion.Mode))
@@ -53,18 +58,18 @@ public sealed partial class SongClipControl
         }
     }
 
-    private void CommitUltraSwitch(SongClipDenoSettings? selected)
+    private void CommitUltraSwitch(SongClipDenoSettings? selected, bool useDeno = false)
     {
-        var prior = (_project.Model, _project.Settings, _project.LegacyModel, _project.LegacySettings, _project.UltraSettings);
+        var prior = (_project.Model, _project.Settings, _project.LegacyModel, _project.LegacySettings, _project.UltraSettings, _project.NewDirection);
         try
         {
-            if (selected is null) SongClipUltraSwitch.Leave(_project);
+            if (selected is null) SongClipUltraSwitch.Leave(_project, useDeno);
             else SongClipUltraSwitch.Enter(_project, selected);
             _store.SaveDraft(_project);
         }
         catch
         {
-            (_project.Model, _project.Settings, _project.LegacyModel, _project.LegacySettings, _project.UltraSettings) = prior;
+            (_project.Model, _project.Settings, _project.LegacyModel, _project.LegacySettings, _project.UltraSettings, _project.NewDirection) = prior;
             throw;
         }
         LoadFields();

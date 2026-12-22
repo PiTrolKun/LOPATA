@@ -9,7 +9,11 @@ internal static class SongClipImport
     {
         using var input=File.OpenRead(source);
         var hash=Convert.ToHexStringLower(await SHA256.HashDataAsync(input,token));
-        var same=current.Song.Length>0&&Path.GetFileNameWithoutExtension(current.Song)==hash;
+        // In the desktop store, sources/*.json identifies a path, not the audio bytes.
+        // Compare with the original import even when that file has been replaced in place.
+        var same = current.Song.Length > 0 && (current.Song.StartsWith("sources/", StringComparison.Ordinal)
+            ? current.NewDirection.HasValue && current.ImportedSongSha256 == hash
+            : Path.GetFileNameWithoutExtension(current.Song) == hash);
         var next = current;
         if (current.Song.Length > 0 && !same)
         {
@@ -26,6 +30,8 @@ internal static class SongClipImport
         var owned=await store.ImportAsync(next.Id,source,token);
         token.ThrowIfCancellationRequested();
         next.Song=owned;
+        if (next.NewDirection.HasValue && owned.StartsWith("sources/", StringComparison.Ordinal))
+            next.ImportedSongSha256 = hash;
         next.SongFileName=Path.GetFileName(source);
         if(next.Name.Length==0)next.Name=Path.GetFileNameWithoutExtension(source);
         return next;

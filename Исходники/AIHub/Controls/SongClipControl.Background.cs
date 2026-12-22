@@ -81,7 +81,7 @@ public sealed partial class SongClipControl
         try
         {
             if(SongClipVariantCatalog.IsRetiredModel(_project.Model, _project.Settings.Motion.Mode)){_status.Text=_l(SongClipVariantCatalog.RetiredMessageKey);return;}
-            if (OwnOperationState is not { } own || ApplicationBackgroundOperations.Current is not { } controller) return;
+            if ((DirectionVisionState ?? OwnOperationState) is not { } own || ApplicationBackgroundOperations.Current is not { } controller) return;
             if (CanResume(own))
             {
                 await controller.RetryPausedRetirementAsync(ApplicationBackgroundOperations.RetireModelsAsync);

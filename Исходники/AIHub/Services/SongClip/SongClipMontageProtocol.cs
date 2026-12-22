@@ -79,6 +79,10 @@ internal static class SongClipMontageProtocol
         Any change in which portrayals appear requires a fresh transition.
         """, StringComparison.Ordinal);
 
+    internal static string DirectionInstructions() => DraftInstructions(true).Replace(
+        "a genuine performer shot in the first batch; later batches may consist entirely of meaningful cutaways.",
+        "a genuine performer shot somewhere in the film. The opening may be entirely instrumental.", StringComparison.Ordinal);
+
     internal static void ValidateInput(SongClipAttempt attempt, SongClipMontageAnalysis analysis)
     {
         analysis.Validate();
@@ -94,6 +98,9 @@ internal static class SongClipMontageProtocol
     internal static string InputHash(SongClipAttempt attempt, SongClipMontageAnalysis analysis)
     {
         ValidateInput(attempt, analysis);
+        if (attempt.NewDirection)
+            return Hash(new { version = 1, direction = 1, attempt.Model, attempt.Name, attempt.Settings, attempt.ConfirmedTiming,
+                source = SongClipVisualProtocol.Source(attempt), attempt.References, analysis });
         return Hash(new { version = 1, attempt.Model, attempt.Name, attempt.Settings,
             source = SongClipVisualProtocol.Source(attempt), attempt.References, analysis });
     }
@@ -102,7 +109,7 @@ internal static class SongClipMontageProtocol
         shots = plan.Shots.Select(shot => new { shot.Index, shot.Prompt, shot.PerformerVisible, shot.ReferenceIndices, shot.ShotSize, shot.CameraAngle }) });
 
     internal static string Input(SongClipAttempt attempt, SongClipMontageAnalysis analysis, IReadOnlyList<SongClipMontageSlot> slots,
-        string? acceptedStyle, SongClipMontageShot[] previous, string semanticAnchor, SongClipReferenceRole[]? roles)
+        string? acceptedStyle, SongClipMontageShot[] previous, string semanticAnchor, SongClipReferenceRole[]? roles, SongClipDirectionBoard.Prepared? board = null)
     {
         ValidateInput(attempt, analysis); SongClipReferenceBrief.Validate(roles, attempt);
         var source = SongClipVisualProtocol.Source(attempt);
@@ -110,13 +117,15 @@ internal static class SongClipMontageProtocol
         var deno = SongClipModes.IsDeno(attempt);
         var generation = deno ? SongClipDeno.Generation(attempt.Settings) : attempt.Settings.Montage ?? new();
         var output = deno ? SongClipDeno.Output(attempt.Settings) : new(attempt.Settings.Width, attempt.Settings.Height);
-        if (deno)
+        if (deno && !attempt.NewDirection)
             direction = (direction + " Preserve the clothing in the character reference unless the brief requests a change.").Trim();
         // Keep the whole song for meaning, but send timed cues only for this batch.
         // All other cues remain in the immutable source and are bound to their own slots by the host.
         var cues = slots.SelectMany(slot => SongClipVisualProtocol.TimingSlice(source.Timings, slot.StartSeconds, slot.EndSeconds)).Distinct().ToArray();
+        var scenes = board?.Scenes(slots).ToDictionary(scene => scene.Index);
         return JsonSerializer.Serialize(new {
-            task = "Create varied lyric-grounded montage shots for these exact beat-derived slots",
+            task = scenes is null ? "Create varied lyric-grounded montage shots for these exact beat-derived slots"
+                : "Stage each supplied approvedScene at its exact index. Keep its assigned action, medium and vocal timing.",
             analysis.DurationSeconds, framesPerSecond = analysis.Fps, songTitle = attempt.Name,
             frameFormat = new { generation.Width, generation.Height, outputWidth = output.Width, outputHeight = output.Height },
             songStyle = source.Style, lyricsLines = source.Lines, songSections = source.Sections, knownTimingCues = cues,
@@ -124,8 +133,10 @@ internal static class SongClipMontageProtocol
                 : "known markers for current slots only; other source timings are retained by the host; coverage may be partial",
             creativeDirection = direction, semanticAnchor, references = roles ?? [], acceptedGlobalStyle = acceptedStyle,
             acceptedPreviousShots = previous.TakeLast(2).ToArray(),
-            slots = slots.Select(slot => deno
-                ? (object)new { slot.Index, slot.StartSeconds, slot.DurationSeconds, lyricAnchors = Anchors(source, slot),
+            slots = slots.Select(slot => scenes is not null
+                ? (object)new { slot.Index, slot.StartSeconds, slot.DurationSeconds, approvedScene = scenes[slot.Index],
+                    lyricAnchors = Anchors(source, slot), vocalDirection = SongClipVocalDirection.For(source, slot).Instruction }
+                : deno ? new { slot.Index, slot.StartSeconds, slot.DurationSeconds, lyricAnchors = Anchors(source, slot),
                     vocalDirection = SongClipVocalDirection.For(source, slot).Instruction }
                 : new { slot.Index, slot.StartSeconds, slot.DurationSeconds, lyricAnchors = Anchors(source, slot) })
         }, Json);
@@ -186,8 +197,12 @@ internal static class SongClipMontageProtocol
                     || Math.Abs(shot.StartSeconds - slot.StartSeconds) > .000001 || Math.Abs(shot.DurationSeconds - slot.DurationSeconds) > .000001
                     || shot.Transition is not ("fresh" or "match" or "continue") || !ShotSizes.Contains(shot.ShotSize) || !CameraAngles.Contains(shot.CameraAngle))
                     throw new InvalidDataException(InvalidReply);
-                if (deno && supplyTimedAnchors && !committedStyle && !allowEditedPrompts)
+                var draft = deno && supplyTimedAnchors && !committedStyle && !allowEditedPrompts;
+                if (draft)
+                {
                     shot = SongClipSubjectVariants.ResolveDraft(shot, roles);
+                    if (attempt.NewDirection) shot = SongClipDirectionProduction.ResolveCutaway(shot, roles);
+                }
                 var required = Anchors(source, slot);
                 if (englishPrompts && !string.IsNullOrWhiteSpace(shot.Prompt) && !SongClipScreenwriterTranslation.IsEnglish(shot.Prompt))
                 {
@@ -226,7 +241,7 @@ internal static class SongClipMontageProtocol
                         throw error;
                     }
                 }
-                ValidateReferences(shot, roles, deno);
+                ValidateReferences(shot, roles, deno, draft && attempt.NewDirection);
                 if (supplyTimedAnchors && !committedStyle && !allowEditedPrompts && shot.PerformerVisible && deno)
                 {
                     var direction = SongClipVocalDirection.For(source, slot);
@@ -234,13 +249,27 @@ internal static class SongClipMontageProtocol
                 }
                 shots.Add(shot);
             }
-            if (expected[0].Index == 1 && roles?.Any(role => role.Kind == "performer") == true && !shots.Any(shot => shot.PerformerVisible)
-                || !allowEditedPrompts && shots.Count > 1 && shots.Select(shot => shot.Prompt.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1)
-                throw new InvalidDataException(InvalidReply);
+            var requirePerformer = expected[0].Index == 1 && (!attempt.NewDirection || expected.Length == analysis.Slots.Length);
+            if (SequenceRepair(shots, requirePerformer ? roles : null, allowEditedPrompts) is { } repair)
+            {
+                var error = new InvalidDataException(InvalidReply);
+                if (attempt.NewDirection) error.Data[SongClipPlannerRecovery.RepairInstruction] = repair;
+                throw error;
+            }
             return new() { InputHash = InputHash(attempt, analysis), GlobalStyle = style, Shots = shots.ToArray(), Assistants = [model], ReferenceRoles = roles };
         }
         catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException or FormatException or OverflowException)
         { throw new InvalidDataException(InvalidReply, error); }
+    }
+
+    internal static string? SequenceRepair(IReadOnlyCollection<SongClipMontageShot> shots,
+        SongClipReferenceRole[]? roles, bool allowEditedPrompts = false)
+    {
+        if (roles?.Any(role => role.Kind == "performer") == true && !shots.Any(shot => shot.PerformerVisible))
+            return "The performer has not appeared yet. Show the actual performer in at least one of these shots, set performerVisible to true and select the performer picture. Respect the vocal timing even when silent.";
+        if (!allowEditedPrompts && shots.Count > 1 && shots.Select(shot => shot.Prompt.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1)
+            return "All shot prompts are identical. Give this scene its own visual action while preserving the approved story.";
+        return null;
     }
 
     internal static void ValidateEditedShot(SongClipMontageShot shot, SongClipReferenceRole[]? roles)
@@ -269,7 +298,7 @@ internal static class SongClipMontageProtocol
         return bound ? SongClipSceneTurbo.Freeze(validated, plan) : validated;
     }
 
-    private static void ValidateReferences(SongClipMontageShot shot, SongClipReferenceRole[]? roles, bool allowVariants)
+    private static void ValidateReferences(SongClipMontageShot shot, SongClipReferenceRole[]? roles, bool allowVariants, bool directionDraft = false)
     {
         var choices = roles ?? [];
         if (shot.ReferenceIndices.Length + (shot.Transition == "fresh" ? 0 : 1) > SongClipReferences.MaximumCount
@@ -289,6 +318,8 @@ internal static class SongClipMontageProtocol
                 + $"If the performer is shown, set performerVisible to true and include the matching performer reference from [{string.Join(", ", performers)}]. "
                 + "If the scene shows only other characters or scenery, set performerVisible to false and omit all performer references. "
                 + (allowVariants ? "For a derived portrayal using a performer picture solely for appearance, use <Subject N.1> with that picture selected and keep performerVisible false if the portrayal only acts. " : "")
+                + (directionDraft && !shot.PerformerVisible
+                    ? $"For a detail insert with no performer (e.g. isolated props or fabric), write shot {shot.Index} without performer tags, including negative mentions. Describe the materials directly. Omit the portrait index. If no other picture applies, return referenceIndices: []. " : "")
                 + "Keep the requested story event.";
             throw error;
         }

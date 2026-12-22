@@ -295,8 +295,13 @@ class TensorChecks(unittest.TestCase):
         torch.set_num_threads(2)
         cls.addClassCleanup(torch.set_num_threads, threads)
 
-    def test_refuse_nonlocal_or_invalid_mask(self):
-        for bad in (2., float("inf")):
+    def test_skip_nonlocal_but_refuse_invalid_mask(self):
+        alpha, stats = correction_mask(torch, torch.full((1, 24, 7, 72, 128), 2.))
+        self.assertIsNone(alpha)
+        self.assertEqual(stats["candidateTouched"], stats["voxels"])
+        self.assertEqual(stats["touched"], 0)
+        self.assertEqual(stats["skipped"], "non_local")
+        for bad in (float("nan"), float("inf")):
             with self.assertRaises(RuntimeError):
                 correction_mask(torch, torch.full((1, 24, 7, 72, 128), bad))
 
@@ -322,7 +327,12 @@ class TensorChecks(unittest.TestCase):
         self.exercise_profile("SS12", False, "hands")
         self.exercise_profile("SS12", True, "standard")
 
-    def exercise_profile(self, profile, vertical, action=None):
+    def test_v61_non_local_keeps_all_three_refinement_steps(self):
+        for profile in ("RV91C", "RV91"):
+            with self.subTest(profile=profile):
+                self.exercise_profile(profile, False, non_local=True)
+
+    def exercise_profile(self, profile, vertical, action=None, *, non_local=False):
         cfg = request(profile, vertical)
         cfg.update(model="ref", encoder="encoder")
         scene = dict(index=1, durationSeconds=4.375, startSeconds=0, performerVisible=True)
@@ -360,7 +370,7 @@ class TensorChecks(unittest.TestCase):
         class Resizer:
             def forward(self, sample, scale, size, chunk):
                 resize.append((scale, size))
-                return torch.zeros(1, 24, *size)
+                return torch.full((1, 24, *size), 1.9 if non_local else 0.)
 
         def upscale(video, filename, goal, *options):
             size = 7, goal["height"] // 16, goal["width"] // 16
@@ -431,6 +441,74 @@ class TensorChecks(unittest.TestCase):
         self.assertEqual(latent_shapes, [(cfg["height"] // 64, cfg["width"] // 64), output.shape[-2:]])
         self.assertEqual("deno-ultra-v61" in [event.args[0] for event in events.call_args_list],
                          profile in ("RV91C", "RV91"))
+        if non_local:
+            mask, = [e.kwargs for e in events.call_args_list if e.args[0] == "deno-ultra-v61"]
+            self.assertEqual((mask["index"], mask["skipped"]), (1, "non_local"))
+            self.assertEqual(mask["candidateTouched"], mask["voxels"])
+            self.assertEqual((mask["touched"], mask["full"]), (0, 0))
+            final, = [e.kwargs for e in events.call_args_list if e.args[0] == "deno-ultra"]
+            self.assertEqual(final["profile"], profile)
+            self.assertEqual(final["regenerateModules"], 208 if profile == "RV91" else 0)
+            self.assertEqual((final["solver"], final["kitchenCalls"]), ("euler", 150))
+
+    def test_v61_quarter_boundary_uses_feathered_volume_in_both_orientations(self):
+        for height, width in ((72, 128), (128, 72)):
+            for frames in (20, 21, 22):
+                with self.subTest(height=height, width=width, frames=frames):
+                    # Only complete 7x10 windows reach 1.8. The corner mask grows by
+                    # 3 in time and 12 on each spatial axis, so 21 gives exactly 25%.
+                    primary = torch.zeros(1, 24, 42, height, width, dtype=torch.float16)
+                    primary[:, :, :frames, :44, :60] = 1.81
+                    alpha, stats = correction_mask(torch, primary)
+                    expected = (frames + 3) * 56 * 72
+                    self.assertEqual(stats["voxels"], 387072)
+                    if frames == 20:
+                        self.assertIsNotNone(alpha)
+                        self.assertNotIn("skipped", stats)
+                        self.assertEqual(stats["touched"], expected)
+                        self.assertLess(4 * expected, stats["voxels"])
+                    else:
+                        self.assertIsNone(alpha)
+                        self.assertEqual(stats["skipped"], "non_local")
+                        self.assertEqual(stats["candidateTouched"], expected)
+                        self.assertTrue(0 < stats["candidateFull"] < expected)
+                        self.assertEqual((stats["touched"], stats["full"]), (0, 0))
+                        self.assertEqual(4 * expected == stats["voxels"], frames == 21)
+
+    def test_v61_narrow_margin_preserves_the_core_and_requires_measured_improvement(self):
+        target = (42, 72, 128)
+        x = torch.zeros(1, 24, 42, 18, 32)
+        primary = torch.zeros(1, 24, *target)
+        primary[:, :, :21, :44, :60] = 1.81
+        alpha, original = correction_mask(torch, primary)
+        self.assertIsNone(alpha)
+        self.assertEqual(original["candidateTouched"] * 4, original["voxels"])
+        narrow, candidate = correction_mask(torch, primary, compact=True)
+        self.assertLess(4 * candidate["touched"], candidate["voxels"])
+        self.assertTrue((narrow[:, :, :21, :44, :60] == 1).all())
+
+        class Resizer:
+            def forward(self, sample, scale, size, chunk):
+                return primary if scale == 4 else alternative
+
+        node = SimpleNamespace(LatentResizer3D=Resizer, _make_norm_tensors=lambda *_: (0., 1.))
+        worker = SimpleNamespace(torch=torch, upscaler=node)
+        for value in (0.25, 2.5):
+            alternative = torch.full_like(primary, value)
+            stats = {}
+            with local_resize(worker, stats):
+                result = Resizer().forward(x, 4., target)
+            if value < 1:
+                self.assertTrue(stats["compact"])
+                self.assertNotIn("skipped", stats)
+                self.assertEqual(stats["touched"], candidate["touched"])
+                self.assertEqual(stats["afterHits"], 0)
+                self.assertTrue(torch.equal(result, torch.where(narrow == 0, primary, result)))
+                self.assertTrue((result[:, :, :21, :44, :60] == value).all())
+            else:
+                self.assertIs(result, primary)
+                self.assertEqual(stats["skipped"], "non_local")
+                self.assertEqual(stats["touched"], 0)
 
     def test_v61_only_replaces_local_spike_and_restores_upscaler(self):
         for width, height in ((128, 72), (72, 128)):
@@ -462,6 +540,18 @@ class TensorChecks(unittest.TestCase):
             self.assertEqual(result.dtype, primary.dtype)
             self.assertTrue(torch.equal(result, (alpha * .5).half().expand_as(primary)))
             self.assertEqual(int(result.count_nonzero()), stats["touched"] * 24)
+            calls.clear()
+            primary.fill_(1.9)
+            stats = {}
+            with local_resize(worker, stats):
+                self.assertIs(Resizer().forward(x, 4., target), primary)
+            self.assertEqual(calls, [(4., target)])
+            self.assertEqual(stats["skipped"], "non_local")
+            self.assertIs(Resizer.forward, original)
+            primary[0, 0, 0, 0, 0] = float("nan")
+            with self.assertRaisesRegex(RuntimeError, "non-finite"), local_resize(worker, {}):
+                Resizer().forward(x, 4., target)
+            self.assertIs(Resizer.forward, original)
             with self.assertRaises(RuntimeError), local_resize(worker, {}):
                 Resizer().forward(x, 3., target)
             self.assertIs(Resizer.forward, original)

@@ -87,7 +87,7 @@ public sealed partial class SongClipControl:UserControl
     }
     public void OpenProject(string id)
     {
-        if (_busy || !Checkpoint()) return;
+        if (_busy || _openingScreenwriter || !Checkpoint()) return;
         _project = _store.Load(id);
         LoadFields();
         RecoverInvalidWaitingAttempt();
@@ -142,7 +142,7 @@ public sealed partial class SongClipControl:UserControl
         }finally{_loading=false;}
     }
     private bool OwnOperation=>OwnOperationState is not null;
-    private void RefreshActions(){RefreshGenerationActions();RefreshExportAction();RefreshIntroToggle();}
+    private void RefreshActions(){RefreshGenerationActions();RefreshExportAction();RefreshIntroToggle();RefreshDirectionVision();}
     private Button Button(string key,Action action,string id="")
     {
         var b=new Button{Content=_l("SongClip."+key),Margin=new(3),Padding=new(10,7,10,7),VerticalAlignment=VerticalAlignment.Center};
@@ -246,6 +246,7 @@ public sealed partial class SongClipControl:UserControl
                 await MusicLyricsTimingMetadata.AudioPayloadHashAsync(song, _cancel.Token), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("SongClip.VisualPlanMismatch");
             _store.EnsureAttemptSnapshot(attempt);
+            LockDirection();
             _project.PendingAttemptId=attempt.Id;_store.Save(_project);
             ShowGenerationInputs(attempt);
             var result=await ApplicationBackgroundOperations.RunAsync(attempt.Model==InfiniteTalkRunner.ModelId?InfiniteTalkRunner.Kind:attempt.Model=="h3_music_context"?H3MusicRunner.Kind:SongClipAttempt.Kind,EngineName(attempt.Model),attempt.ProjectId,attempt,
@@ -281,6 +282,7 @@ public sealed partial class SongClipControl:UserControl
 
     private bool ResolveStartReferences()
     {
+        if (IsNewDirection) return VerifyDirectionReferences();
         var references = SongClipReferences.For(_project);
         var descriptions = references.Select(reference => new VideoReferenceDescription(
             reference.File, Path.GetFileName(_store.Resolve(_project.Id, reference.File)), reference.Description)).ToArray();

@@ -16,6 +16,20 @@ public enum InspectorOutcome
 
 public enum InspectorPreflightStatus { Unknown, NotApplicable, Sufficient, Insufficient }
 
+// Numeric worker milestones only. Keep prompts, paths and checkpoints in the private job directory.
+public sealed record InspectorDenoProgress(int Scene, int PassIndex, int Step, int Steps,
+    int BlocksDone = 0, int BlocksTotal = 0, int IdleSeconds = 0)
+{
+    // A registered installation can own the shared inspector while a newer dev build renders.
+    // Its older journal understands Detail and the "step" prefix, but drops unknown fields.
+    public string JournalDetail()
+    {
+        var prefix = IdleSeconds > 0 ? "delay" : Step > 0 ? "step" : "scene-start";
+        return FormattableString.Invariant(
+            $"{prefix} {Step}/{Steps} scene={Scene} pass={PassIndex} blocks={BlocksDone}/{BlocksTotal} idleSeconds={IdleSeconds}");
+    }
+}
+
 public sealed record InspectorEvent
 {
     [System.Text.Json.Serialization.JsonIgnore]
@@ -44,6 +58,7 @@ public sealed record InspectorEvent
     public Guid AttemptId { get; init; }
     public string? Detail { get; init; }
     public string? Stage { get; init; }
+    public InspectorDenoProgress? DenoProgress { get; init; }
     public InspectorOutcome Outcome { get; init; }
     public bool UiErrorShown { get; init; }
 }

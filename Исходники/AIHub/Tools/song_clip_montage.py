@@ -199,7 +199,7 @@ def route_shot(selector, shot, references):
             "index": shot["index"], "performerVisible": shot["performerVisible"], "transition": shot["transition"]}
 
 
-def compose_prompt(composer, plan, shot, references, route, *, preserve_legacy_text_rules=False):
+def compose_prompt(composer, plan, shot, references, route, *, preserve_legacy_text_rules=False, strict_references=None):
     roles = plan.get("referenceRoles", [])
     if references and (not isinstance(roles, list) or len(roles) != len(references)):
         raise ValueError("Translated reference roles are missing from the montage plan.")
@@ -235,11 +235,14 @@ def compose_prompt(composer, plan, shot, references, route, *, preserve_legacy_t
                             "Follow the global visual style above, the scene's directed lighting and a consistent palette; keep movement physically coherent.")
     wardrobe = ("Let the directed portrayal determine the derived subject's clothing. Preserve the defining clothing of original performers."
                 if variants else "Preserve the selected performer references' defining clothing where present.")
+    if strict_references is not None:
+        wardrobe = "Follow this shot's wardrobe direction, including deliberate changes carried forward from earlier shots."
     detail = detail.replace("The directed wardrobe is directed plain logo-free wardrobe.", wardrobe)
     detail = detail.replace("Do not slim, enlarge, beautify, age, caricature, duplicate, or reinterpret a referenced person.",
                             "Preserve the selected references according to their roles below.")
     if shot["performerVisible"]:
         detail = detail.replace("No visible character lip-syncs; any visible mouth stays naturally closed or remains outside clear view.",
+                                "Only performers directed to sing in this shot lip-sync." if strict_references is not None else
                                 "Visible performers follow their stated role, directed action and the supplied song; preserve their identity.")
     definitions, retention = [], []
     names = {"performer": "performer or performers", "world": "setting or event world", "object": "object"}
@@ -259,6 +262,13 @@ def compose_prompt(composer, plan, shot, references, route, *, preserve_legacy_t
             retention.append(f"<Subject {label}>: partially_preserved - keep recognizable identity cues from the picture. "
                              "Adapt the style, clothing and rendering to the requested portrayal.")
         if index not in variants or variants[index]:
+            if strict_references is not None:
+                # The legacy channel "object" can now mean a silent participant. Its
+                # role and the limits of visual borrowing come from the selected card.
+                definitions.append(f'<Subject {index}> uses <Picture {picture}> for this role: {role["description"]}')
+                policy = "fully_preserved" if index in strict_references else "partially_preserved"
+                retention.append(f"<Subject {index}>: {policy} - follow the specified traits and directed changes in this shot.")
+                continue
             definitions.append(f'<Subject {index}> is the {names[reference["kind"]]} from <Picture {picture}>. Role: {role["description"]}')
             retention.append(f'<Subject {index}>: fully_preserved - preserve {preserve[reference["kind"]]}.')
     if route["previousFrame"]:
@@ -420,6 +430,8 @@ def assemble(request, state, receipts, duration):
 
 def operation_identity(request, duration, files, facts):
     return {"generationMode": "montage", "sourceRevision": SOURCE_REVISION, "anySongSourceRevision": ANY_SONG_REVISION,
+            **({"newDirection": True, "strictReferenceIndices": request["strictReferenceIndices"]}
+               if request.get("newDirection") is True else {}),
             "sourceSha256": {name: file_hash(path) for name, path in files.items()}, "pins": request["pins"],
             "songSha256": file_hash(request["song"]), "references": facts.get("referenceInputs", []),
             "montagePlan": request["montagePlan"], "referencePromptSha256": facts["referencePromptSha256"],
@@ -447,6 +459,7 @@ PRE_SUBJECT_VARIANTS_ADAPTERS = {
     "adapterSha256": "826e0e13eb9d4e92ac0df63286e85729291f3974090b90090477905c9c2a6f45",
     "stateAdapterSha256": "3df600bb7b9c11061ed9654f3a6d38e013a768ae1c6b4694910fc104306045ce",
 }
+PRE_DIRECTION_ADAPTER = "384303cab3a9dce83aa2e4ba2950495473509cc9e040f673f66fe49ba9969f2b"
 PRE_SHARED_SUBJECT_ADAPTERS = {
     "adapterSha256": "e745be02a3b48a96bd92411fd6034fccf8b35d2955e94e7afdfccbc780711e8b",
     "stateAdapterSha256": "9d046aaad1d7a1ae84e1a76ced54996c5dbd675ba353a9cba8c98d95985320a6",
@@ -457,6 +470,10 @@ LEGACY_TEXT_POLICY_ADAPTERS = (
 
 
 def compatible_identity(stored, current):
+    if current.get("newDirection") is True:
+        return current
+    if stored == {**current, "adapterSha256": PRE_DIRECTION_ADAPTER}:
+        return stored
     variants = [derived_portrayals(shot) for shot in current.get("montagePlan", {}).get("shots", ())]
     pre_shared = {**current, **PRE_SHARED_SUBJECT_ADAPTERS}
     if any(variants):
@@ -511,8 +528,14 @@ def run(request, request_file=None, verify_only=False):
         preserve_legacy_text_rules = (
             isinstance(stored, dict) and stored.get("adapterSha256") in LEGACY_TEXT_POLICY_ADAPTERS
         )
+        strict = None
+        if request.get("newDirection") is True:
+            strict = request.get("strictReferenceIndices")
+            if (not isinstance(strict, list) or any(type(i) is not int or i < 1 or i > len(references) for i in strict)
+                    or strict != sorted(set(strict))):
+                raise ValueError("Invalid reference fidelity selections.")
         prompts = [compose_prompt(composer, request["montagePlan"], shot, references, route,
-                                  preserve_legacy_text_rules=preserve_legacy_text_rules)
+                                  preserve_legacy_text_rules=preserve_legacy_text_rules, strict_references=strict)
                    for shot, route in zip(shots, routes)]
         facts = reference_receipt(request)
         facts["referencePromptSha256"] = [hashlib.sha256(prompt.encode("utf-8")).hexdigest() for prompt in prompts]

@@ -32,17 +32,28 @@ public sealed partial class SongClipControl
         _screenwriterToggle.IsEnabled = !_busy && !_openingScreenwriter && OwnOperationState is null && ScriptOperation is null;
         _ultraSlider.IsEnabled = _ultraToggle.IsEnabled = _screenwriterToggle.IsEnabled;
         _screenwriterToggle.IsChecked = _project.ScreenwriterModel is not null;
+        RefreshDirection();
         _screenwriter?.RefreshOperation();
+    }
+
+    private void SetOpeningScreenwriter(bool opening)
+    {
+        _openingScreenwriter = opening;
+        // Hold the draft steady while checking the model or reading verified audio timings.
+        // Permanent locking is reserved for a committed reference or an actual start.
+        _screenwriterProjects!.IsEnabled = !opening && _screenwriter is null;
+        _screenwriterViewport!.IsEnabled = !opening;
+        RefreshScreenwriter();
     }
 
     private async Task ToggleScreenwriterAsync()
     {
         if (_busy || _openingScreenwriter || !IsDeno) { RefreshScreenwriter(); return; }
-        _openingScreenwriter = true;
-        _ultraSlider.IsEnabled = _ultraToggle.IsEnabled = false;
+        bool enable = _screenwriterToggle.IsChecked == true;
+        SetOpeningScreenwriter(true);
         try
         {
-            if (_screenwriterToggle.IsChecked != true)
+            if (!enable)
             {
                 _project.ScreenwriterModel = null;
                 Checkpoint();
@@ -54,7 +65,7 @@ public sealed partial class SongClipControl
             Checkpoint();
         }
         catch (Exception error) { _status.Text = FormatEngineFailure(error); }
-        finally { _openingScreenwriter = false; RefreshScreenwriter(); }
+        finally { SetOpeningScreenwriter(false); }
     }
 
     private SongClipScreenwriterChoice? PickScreenwriterModel() => SongClipScreenwriterUi.PickModel(
@@ -95,8 +106,7 @@ public sealed partial class SongClipControl
             return;
         }
         if (_busy || _openingScreenwriter || !Checkpoint() || _project.Song.Length == 0) return;
-        _openingScreenwriter = true;
-        _ultraSlider.IsEnabled = _ultraToggle.IsEnabled = false;
+        SetOpeningScreenwriter(true);
         try
         {
             if (ScriptOperation is { } pending && ApplicationBackgroundOperations.Current is { } controller)
@@ -114,13 +124,16 @@ public sealed partial class SongClipControl
             if (!TryValidateStartAttempt(attempt)) return;
             if (!PrepareClipComponents(attempt)) return;
             attempt = await ConfirmStartTimingAsync(attempt, _store.Resolve(attempt.ProjectId, attempt.Song), ApplicationBackgroundOperations.ExitToken);
+            if (attempt.ProjectId != _project.Id || attempt.NewDirection != IsNewDirection || _project.ScreenwriterModel is null)
+                throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+            LockDirection();
             _store.Save(_project);
             SongClipScreenwriterUi.Notice(Window.GetWindow(this), ScreenwriterText("Title"), ScreenwriterText("Notice"),
                 ScreenwriterText("Continue")).ShowDialog();
             await ShowScreenwriter(attempt, _project.ScreenwriterModel).OpenAsync(token: ApplicationBackgroundOperations.ExitToken);
         }
         catch (Exception error) { _status.Text = FormatEngineFailure(error); }
-        finally { _openingScreenwriter = false; RefreshScreenwriter(); }
+        finally { SetOpeningScreenwriter(false); }
     }
 
     internal async Task ResumeScreenwriterAsync(BackgroundOperationState state, CancellationToken token)
@@ -171,6 +184,7 @@ public sealed partial class SongClipControl
 
     private async Task NavigateScreenwriterAsync(bool home)
     {
+        if (_openingScreenwriter && _screenwriter is null) return;
         try
         {
             if (_screenwriter is { } editor)

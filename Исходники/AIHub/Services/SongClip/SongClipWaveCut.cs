@@ -14,12 +14,13 @@ using SharpCompress.Archives.SevenZip;
 
 namespace AIHub.Services.SongClip;
 
-internal sealed class SongClipWaveCut(Process worker, HttpClient http, string revision) : IAsyncDisposable
+internal sealed class SongClipWaveCut(Process worker, HttpClient http, string revision,
+    SongClipFilmierOverlay? overlay = null) : IAsyncDisposable
 {
     internal const string Id = SongClipWaveCutPackage.Id;
     private const string Alias = "qwen4-ninfer-ud-iq4-xs";
     private const int Capacity = 16384;
-    private readonly OutputModelUse _model = new(Id, "Qwen4‑35B‑A3B WaveCut IQ4_XS + PLE",
+    private readonly OutputModelUse _model = overlay is not null ? SongClipFilmier.Model : new(Id, "Qwen4‑35B‑A3B WaveCut IQ4_XS + PLE",
         revision, "song-to-clip semantic planning");
     private readonly object _stopGate = new();
     private Task? _stopping;
@@ -37,6 +38,13 @@ internal sealed class SongClipWaveCut(Process worker, HttpClient http, string re
         await ComponentLicenseGate.EnsureAsync([Id, SongClipWaveCutPackage.EngineId], token);
         var package = await SongClipWaveCutPackage.ResolveAsync(root, token);
         if (package.MissingBytes != 0) throw new InvalidDataException("SongClip.WaveCutIncomplete");
+        return await StartAsync(package, null, token);
+    }
+
+    internal static async Task<SongClipWaveCut> StartAsync(SongClipWaveCutPackage package,
+        SongClipFilmierOverlay? overlay, CancellationToken token)
+    {
+        var owner = overlay is null ? Id : SongClipFilmier.Id;
         var executable = await Task.Run(() => UnpackAsync(package, token), token);
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -51,11 +59,14 @@ internal sealed class SongClipWaveCut(Process worker, HttpClient http, string re
             "--max-concurrency", "1", "--spec", "none", "--expert-residency", "host", "--kv-resident", "auto",
             "--expert-cache-mib", "6144", "--structured-output" })
             info.ArgumentList.Add(argument);
+        if (overlay is not null)
+            AddLoopArguments(info, overlay.FileName);
         var log = Path.Combine(OwnedProcessRegistry.LogDirectory, $"songclip-wavecut-{Guid.NewGuid():N}.log");
         Directory.CreateDirectory(OwnedProcessRegistry.LogDirectory);
-        var process = OwnedProcessRegistry.Shared.StartConsole(info, Id, log);
+        token.ThrowIfCancellationRequested();
+        var process = OwnedProcessRegistry.Shared.StartConsole(info, owner, log);
         var result = new SongClipWaveCut(process, new(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
-        { BaseAddress = new Uri($"http://127.0.0.1:{port}/"), Timeout = Timeout.InfiniteTimeSpan }, package.Identity);
+        { BaseAddress = new Uri($"http://127.0.0.1:{port}/"), Timeout = Timeout.InfiniteTimeSpan }, package.Identity, overlay);
         ApplicationBackgroundOperations.RegisterModel(result, model => model.DisposeAsync().AsTask());
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMinutes(3));
@@ -78,7 +89,7 @@ internal sealed class SongClipWaveCut(Process worker, HttpClient http, string re
                 catch (HttpRequestException) { }
                 await Task.Delay(350, deadline.Token);
             }
-            throw new IOException("SongClip.WaveCutStartupFailed", new IOException(log));
+            throw new IOException(overlay is null ? "SongClip.WaveCutStartupFailed" : SongClipFilmier.StartupFailed, new IOException(log));
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
@@ -89,6 +100,14 @@ internal sealed class SongClipWaveCut(Process worker, HttpClient http, string re
     }
 
     private HttpClient Client => http;
+
+    internal static void AddLoopArguments(ProcessStartInfo info, string path)
+    {
+        info.ArgumentList.Add("--loop-adapter");
+        info.ArgumentList.Add(NativePath(path));
+        info.ArgumentList.Add("--loop-passes");
+        info.ArgumentList.Add(SongClipFilmier.Passes);
+    }
 
     // NInfer opens model files through CreateFileW, including on machines without longPathAware.
     internal static string NativePath(string path)
@@ -215,7 +234,7 @@ internal sealed class SongClipWaveCut(Process worker, HttpClient http, string re
                 var detail = await response.Content.ReadAsStringAsync(deadline.Token);
                 if (detail.Contains("context", StringComparison.OrdinalIgnoreCase) && (int)response.StatusCode is 400 or 422)
                     throw new VideoStructuredContextException(used, maxTokens, Capacity);
-                OwnedProcessRegistry.Log("wavecut_http_error", Id, detail: response.StatusCode.ToString());
+                OwnedProcessRegistry.Log("wavecut_http_error", _model.Id, detail: response.StatusCode.ToString());
                 throw new IOException(SongClipMontageProtocol.InvalidReply);
             }
             await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
@@ -250,5 +269,6 @@ internal sealed class SongClipWaveCut(Process worker, HttpClient http, string re
         await worker.WaitForExitAsync();
         http.Dispose();
         worker.Dispose();
+        overlay?.Dispose();
     }
 }

@@ -33,6 +33,14 @@ internal sealed class GenerationInspectorAttempt(InspectorEvent? context)
         Emit(InspectorEventKind.Progress);
     }
 
+    internal void DenoProgress(string stage, InspectorDenoProgress progress, int width, int height)
+    {
+        if (_context is not { Engine: "SongClip.Deno" } item || Volatile.Read(ref _finished) != 0) return;
+        _context = item with { Stage = stage, Width = width, Height = height,
+            DenoProgress = progress, Detail = progress.JournalDetail() };
+        Emit(InspectorEventKind.Progress);
+    }
+
     internal Process Attach(Process process)
     {
         if (_context is not { } item) return process;

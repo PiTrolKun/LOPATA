@@ -203,8 +203,11 @@ public sealed partial class SongClipControl
     private string FormatEngineFailure(Exception error) =>
         WorkspaceCapacityException.Find(error)?.Localize(_l) ?? FormatEngineProgress(error.Message);
 
-    private string FormatEngineProgress(string message)
+    private string FormatEngineProgress(string message) => FormatEngineMessage(message, out _);
+
+    private string FormatEngineMessage(string message, out bool includeInJournal)
     {
+        includeInJournal = true;
         if (message is "Another background operation requires attention or is running." or "Music.Poetry.OtherOperation"
             or "Another model operation is active." or "Resume or discard the pending operation first.")
             return _l("SongClip.OtherOperation");
@@ -224,6 +227,8 @@ public sealed partial class SongClipControl
             string Text(string key) => value.TryGetProperty(key, out var property) && property.ValueKind == JsonValueKind.String
                 ? property.GetString() ?? "" : "";
             string Format(string key, params object[] values) => string.Format(CultureInfo.CurrentCulture, _l("SongClip." + key), values);
+            if (kind.GetString() == "deno-block")
+                includeInJournal = Number("blocksDone") == Number("blocksTotal") / 2;
             return kind.GetString() switch
             {
                 "planner-download" => Format("PlannerDownloading", Text("model"),
@@ -251,6 +256,11 @@ public sealed partial class SongClipControl
                 "cached" => value.TryGetProperty("windows", out _) ? Format("InfiniteCached", Number("windows"))
                     : Format("MotionCached", Number("index"), Number("total")),
                 "complete" => _l("SongClip.MotionVerify"),
+                "deno-ultra-v61" when value.TryGetProperty("compact", out var compact) && compact.ValueKind == JsonValueKind.True
+                    && Number("voxels") > 0 => Format("Ultra.CorrectionCompact", Number("index"),
+                        100d * Number("touched") / Number("voxels")),
+                "deno-ultra-v61" when Text("skipped") == "non_local" && Number("voxels") > 0 =>
+                    Format("Ultra.CorrectionSkipped", Number("index"), 100d * Number("candidateTouched") / Number("voxels")),
                 "deno-ultra-motion" => Text("action") switch
                 {
                     "hands" => Format("Ultra.Hands", Number("index")),
@@ -259,6 +269,9 @@ public sealed partial class SongClipControl
                         _l("SongClip.DenoSceneReason." + Text("action")))
                 },
                 "deno-pass" => Format("DenoPass", Number("index"), Number("width"), Number("height"), Number("steps")),
+                "deno-block" => Format("DenoBlock", Number("index"), Number("passIndex"), Number("step"),
+                    Number("blocksDone"), Number("blocksTotal")),
+                "deno-delay" => Format("DenoDelay", Number("index"), Number("passIndex"), Number("idleSeconds") / 60),
                 "deno-quality" when Text("key").StartsWith("DenoQuality.", StringComparison.Ordinal) => _l(Text("key")),
                 "deno-lip-sync" => Format("LipSyncApplied", Number("index"),
                     _l("SongClip.LipSync." + Text("mode")), Number("step")),

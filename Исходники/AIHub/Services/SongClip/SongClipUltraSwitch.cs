@@ -32,9 +32,23 @@ internal static class SongClipUltraSwitch
         project.UltraSettings = selected;
     }
 
-    internal static void Leave(SongClipProject project)
+    internal static bool IncompatibleReturn(SongClipProject project) =>
+        project.NewDirection == true && project.LegacyModel is { } model &&
+        (model != H3MusicRunner.ModelId || project.LegacySettings?.Motion.Mode != SongClipDeno.Mode);
+
+    internal static void Leave(SongClipProject project, bool useDeno = false)
     {
         if (!Active(project)) return;
+        if (IncompatibleReturn(project))
+        {
+            if (useDeno)
+            {
+                project.LegacyModel = null;
+                project.LegacySettings = null;
+            }
+            else if (project.CanChooseDirection) project.NewDirection = false;
+            else throw new InvalidDataException("SongClip.Direction.Unsupported");
+        }
         // A draft created directly in ULTRA can have no previous engine selection.
         var previous = project.LegacySettings ?? SongClipProject.DefaultDenoSettings();
         project.Model = project.LegacyModel ?? SongClipVariantCatalog.Default.Model;

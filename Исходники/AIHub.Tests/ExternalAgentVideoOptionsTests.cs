@@ -37,6 +37,25 @@ public sealed class ExternalAgentVideoOptionsTests
     }
 
     [TestMethod]
+    public void DirectionDraftUsesTheProjectSwitchAndPublishesTheAllowedInputsOnly()
+    {
+        using var folder = new ProjectFolder();
+        var store = new SongClipStore(folder.Path);
+        var options = Description(ScenarioNavigationCatalog.SongClip).GetProperty("dataSchema").GetProperty("properties");
+        Assert.IsFalse(options.GetProperty("newDirection").GetProperty("default").GetBoolean());
+        var card = options.GetProperty("characterDirections").GetProperty("items").GetProperty("properties");
+        Assert.IsTrue(card.GetProperty("groupPart").GetProperty("enum").EnumerateArray().Any(v => v.ValueEquals("left")));
+        Assert.IsTrue(card.GetProperty("traits").TryGetProperty("description", out _));
+        Assert.IsFalse(card.TryGetProperty("reading", out _));
+        var result = Save(ScenarioNavigationCatalog.SongClip,
+            """{"title":"Test","prompt":"Slow dolly","deno":{"ultraProfile":"SS12"},"newDirection":true}""", folder.Path);
+        var project = store.Load(Text(result, "projectId"));
+        Assert.AreEqual(true, project.NewDirection);
+        Assert.IsTrue(project.CanChooseDirection);
+        Assert.IsEmpty(project.PendingAttemptId);
+    }
+
+    [TestMethod]
     public void UltraDraftUsesTheSharedSwitchWithoutStartingGeneration()
     {
         using var folder = new ProjectFolder();
@@ -186,6 +205,9 @@ public sealed class ExternalAgentVideoOptionsTests
 
     [TestMethod]
     [DataRow("song_clip", "\"variant\":\"pi-h3-dwd\",\"piH3Steps\":3")]
+    [DataRow("song_clip", "\"variant\":\"pi-h3-dwd\",\"newDirection\":true")]
+    [DataRow("song_clip", "\"characterDirections\":[{}]")]
+    [DataRow("song_clip", "\"newDirection\":true,\"characterDirections\":[{}]")]
     [DataRow("song_clip", "\"variant\":\"deno\",\"deno\":{\"resolution\":720}")]
     [DataRow("song_clip", "\"variant\":\"montage\",\"deno\":{}")]
     [DataRow("shorts", "\"variant\":\"standard\",\"accelerate\":true")]
