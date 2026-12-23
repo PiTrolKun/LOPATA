@@ -126,6 +126,8 @@ internal static partial class AgentProjects
                 Choices(lipSync, Enum.GetValues<SongClipLipSync>().Select(SongClipDeno.LipSyncId), allowNull: true);
                 lipSync["default"] = "gentle";
                 lipSync["description"] = "Aligns the singer during Deno generation. Enhanced and maximum can change the shot or the cut. Defaults to gentle.";
+                // Preserve the wire default for legacy callers. Deno and ULTRA ignore this switch.
+                properties["newDirection"]!["default"] = false;
                 properties["newDirection"]!["deprecated"] = true;
                 properties["newDirection"]!["description"] = $"Omit this legacy field. Deno RTX and ULTRA always use Filmier, a timed storyboard, continuity and a final H3 input check, even for old clients sending false. Set screenwriterModel to review and edit before generation. Use model operation '{FilmierOperation}' in addition to the video model to prepare the story model separately. True is invalid for pi-H3 DWD.";
                 var cards = properties["characterDirections"]!;

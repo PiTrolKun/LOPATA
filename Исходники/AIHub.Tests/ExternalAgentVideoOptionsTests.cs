@@ -43,6 +43,7 @@ public sealed class ExternalAgentVideoOptionsTests
         var store = new SongClipStore(folder.Path);
         var options = Description(ScenarioNavigationCatalog.SongClip).GetProperty("dataSchema").GetProperty("properties");
         Assert.IsTrue(options.GetProperty("newDirection").GetProperty("deprecated").GetBoolean());
+        Assert.IsFalse(options.GetProperty("newDirection").GetProperty("default").GetBoolean());
         var card = options.GetProperty("characterDirections").GetProperty("items").GetProperty("properties");
         Assert.IsTrue(card.GetProperty("groupPart").GetProperty("enum").EnumerateArray().Any(v => v.ValueEquals("left")));
         Assert.IsTrue(card.GetProperty("traits").TryGetProperty("description", out _));

@@ -3,9 +3,9 @@
   "to": "0.11.18-beta",
   "projects": {
     "song_clip": {
-      "before": "85089a4dd860928919b492380775f500b4c057138cde164ee81866a05d586b22",
-      "after": "5529b9749aadc95c41d8a07aaf35c85e24850ba4499a4db1d2992ee06db41e8d",
-      "reason": "Keep the optional newDirection boolean for existing clients. Deprecate the switch and remove the false default. Deno RTX and ULTRA use the new workflow even if a client sends false. No fields, tools or permissions are added or removed."
+      "before": "e85a7d0666876cf9bcdc20c426d8772551987afd765adda3c9c67e1fd284601b",
+      "after": "d0ef661a1bea0e7654c7d97fad2b927db7129ff08b6b9555efdd967455f0a05b",
+      "reason": "Mark the optional newDirection boolean as deprecated. Keep the legacy false default for compatibility. Deno RTX and ULTRA use the current workflow even when sent false. No fields, tools or permissions are added or removed."
     }
   },
   "operations": {}
