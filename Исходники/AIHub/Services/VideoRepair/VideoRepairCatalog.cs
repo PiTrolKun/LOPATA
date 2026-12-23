@@ -101,6 +101,7 @@ internal static class VideoRepairCatalog
             _ = Script("worker.py");
             _ = Script("repair_frames.py");
             _ = Script("repair_inference.py");
+            _ = Script("repair_memory.py");
             _ = Script("repair_detail.py");
             _ = Script("repair_expression.py");
             await RuntimeFileAudit.VerifyAsync("Video.Repair.H3", Path.Combine(AppContext.BaseDirectory, "Tools"),

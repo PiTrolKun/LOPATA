@@ -63,8 +63,7 @@ public sealed partial class SongClipControl
         {
             LoadedBehavior = MediaState.Manual,
             UnloadedBehavior = MediaState.Close,
-            Stretch = Stretch.Uniform,
-            Source = source
+            Stretch = Stretch.Uniform
         };
         var window = new Window
         {
@@ -92,7 +91,17 @@ public sealed partial class SongClipControl
             window.Content = null;
         };
         window.Show();
-        VoiceMediaElement.Play(media);
+        // Queue the native open only if this player still owns the selected result.
+        // Closing in the same dispatcher turn must never start a decoder.
+        _ = window.Dispatcher.InvokeAsync(() =>
+        {
+            if (!ReferenceEquals(_expandedPreviewWindow, window) ||
+                !ReferenceEquals(_expandedPreviewMedia, media) ||
+                !window.IsVisible || !ReferenceEquals(window.Content, media) || PreviewSource != source)
+                return;
+            media.Source = source;
+            VoiceMediaElement.Play(media);
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private void CloseExpandedPreview()

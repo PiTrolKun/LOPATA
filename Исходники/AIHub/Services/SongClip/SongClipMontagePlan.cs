@@ -73,6 +73,9 @@ internal sealed record SongClipMontagePlan
     [JsonPropertyName("referenceRoles"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SongClipReferenceRole[]? ReferenceRoles { get; init; }
 
+    [JsonPropertyName("scoreChanges"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SongClipScoreChange[]? ScoreChanges { get; init; }
+
     // Screenwriter checkpoints only. AcceptPrefix transfers the originals into the editable history.
     [JsonPropertyName("translatedScenes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<int, SongClipSceneRevision>? TranslatedScenes { get; init; }

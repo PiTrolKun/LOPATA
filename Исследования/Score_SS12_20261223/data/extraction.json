@@ -1,0 +1,4649 @@
+{
+  "main": {
+    "extract": {
+      "S": {
+        "counts": {
+          "correct": 15,
+          "pred": 16,
+          "gold": 15,
+          "known": 39,
+          "right": 39,
+          "pair": 38,
+          "unknown": 33,
+          "wrong0": 0,
+          "ok": 11,
+          "invalid": 0,
+          "seconds": 10.241,
+          "n": 3,
+          "invalid_labels": 0,
+          "new": 6,
+          "got_new": 6,
+          "change": 4,
+          "got_change": 4,
+          "repeat": 5,
+          "got_repeat": 5,
+          "missed": 0,
+          "added": 1
+        },
+        "conflicts": [
+          [
+            3,
+            "door",
+            1,
+            2,
+            true
+          ]
+        ]
+      },
+      "L": {
+        "counts": {
+          "correct": 34,
+          "pred": 41,
+          "gold": 34,
+          "known": 110,
+          "right": 102,
+          "pair": 101,
+          "unknown": 46,
+          "wrong0": 1,
+          "ok": 19,
+          "invalid": 0,
+          "seconds": 20.134,
+          "n": 6,
+          "invalid_labels": 0,
+          "new": 6,
+          "got_new": 6,
+          "repeat": 23,
+          "got_repeat": 23,
+          "change": 5,
+          "got_change": 5,
+          "missed": 0,
+          "added": 7
+        },
+        "conflicts": [
+          [
+            7,
+            "footwear",
+            5,
+            7,
+            false
+          ],
+          [
+            15,
+            "view",
+            10,
+            16,
+            false
+          ],
+          [
+            21,
+            "view",
+            17,
+            22,
+            false
+          ],
+          [
+            22,
+            "view",
+            17,
+            22,
+            false
+          ],
+          [
+            23,
+            "view",
+            17,
+            22,
+            false
+          ],
+          [
+            23,
+            "beam",
+            24,
+            25,
+            false
+          ],
+          [
+            24,
+            "fastener",
+            0,
+            26,
+            false
+          ],
+          [
+            24,
+            "costume",
+            18,
+            26,
+            true
+          ],
+          [
+            24,
+            "beam",
+            24,
+            25,
+            false
+          ],
+          [
+            25,
+            "beam",
+            24,
+            25,
+            false
+          ]
+        ]
+      },
+      "totals": {
+        "correct": 49,
+        "pred": 57,
+        "gold": 49,
+        "known": 149,
+        "right": 141,
+        "pair": 139,
+        "unknown": 79,
+        "wrong0": 1,
+        "ok": 30,
+        "invalid": 0,
+        "seconds": 30.375,
+        "n": 9,
+        "invalid_labels": 0,
+        "new": 12,
+        "got_new": 12,
+        "change": 9,
+        "got_change": 9,
+        "repeat": 28,
+        "got_repeat": 28,
+        "missed": 0,
+        "added": 8
+      }
+    },
+    "dense": {
+      "S": {
+        "counts": {
+          "correct": 15,
+          "pred": 17,
+          "gold": 15,
+          "known": 39,
+          "right": 39,
+          "pair": 36,
+          "unknown": 33,
+          "wrong0": 0,
+          "ok": 9,
+          "invalid": 0,
+          "seconds": 7.348,
+          "n": 3,
+          "invalid_labels": 0,
+          "new": 6,
+          "got_new": 6,
+          "change": 4,
+          "got_change": 4,
+          "repeat": 5,
+          "got_repeat": 5,
+          "missed": 0,
+          "added": 2
+        },
+        "conflicts": [
+          [
+            3,
+            "door",
+            1,
+            2,
+            true
+          ],
+          [
+            11,
+            "floor",
+            10,
+            12,
+            true
+          ],
+          [
+            12,
+            "floor",
+            10,
+            12,
+            true
+          ]
+        ]
+      },
+      "L": {
+        "counts": {
+          "correct": 33,
+          "pred": 38,
+          "gold": 34,
+          "known": 110,
+          "right": 101,
+          "pair": 93,
+          "unknown": 46,
+          "wrong0": 1,
+          "ok": 14,
+          "invalid": 0,
+          "seconds": 18.07,
+          "n": 6,
+          "invalid_labels": 0,
+          "new": 6,
+          "got_new": 6,
+          "repeat": 23,
+          "got_repeat": 22,
+          "change": 5,
+          "got_change": 5,
+          "missed": 1,
+          "added": 5
+        },
+        "conflicts": [
+          [
+            8,
+            "footwear",
+            9,
+            8,
+            true
+          ],
+          [
+            9,
+            "footwear",
+            9,
+            8,
+            true
+          ],
+          [
+            10,
+            "footwear",
+            9,
+            8,
+            true
+          ],
+          [
+            10,
+            "view",
+            10,
+            12,
+            false
+          ],
+          [
+            11,
+            "footwear",
+            9,
+            8,
+            true
+          ],
+          [
+            11,
+            "view",
+            10,
+            12,
+            false
+          ],
+          [
+            12,
+            "footwear",
+            9,
+            8,
+            true
+          ],
+          [
+            12,
+            "view",
+            10,
+            12,
+            false
+          ],
+          [
+            13,
+            "footwear",
+            9,
+            8,
+            true
+          ],
+          [
+            13,
+            "view",
+            10,
+            12,
+            false
+          ],
+          [
+            14,
+            "footwear",
+            9,
+            8,
+            true
+          ],
+          [
+            14,
+            "view",
+            10,
+            12,
+            false
+          ],
+          [
+            15,
+            "view",
+            10,
+            12,
+            false
+          ],
+          [
+            21,
+            "view",
+            17,
+            22,
+            false
+          ],
+          [
+            22,
+            "view",
+            17,
+            22,
+            false
+          ],
+          [
+            23,
+            "view",
+            17,
+            22,
+            false
+          ],
+          [
+            24,
+            "fastener",
+            0,
+            26,
+            false
+          ],
+          [
+            24,
+            "costume",
+            18,
+            26,
+            true
+          ]
+        ]
+      },
+      "totals": {
+        "correct": 48,
+        "pred": 55,
+        "gold": 49,
+        "known": 149,
+        "right": 140,
+        "pair": 129,
+        "unknown": 79,
+        "wrong0": 1,
+        "ok": 23,
+        "invalid": 0,
+        "seconds": 25.418,
+        "n": 9,
+        "invalid_labels": 0,
+        "new": 12,
+        "got_new": 12,
+        "change": 9,
+        "got_change": 9,
+        "repeat": 28,
+        "got_repeat": 27,
+        "missed": 1,
+        "added": 7
+      }
+    },
+    "quotes": {
+      "S": {
+        "counts": {
+          "correct": 12,
+          "pred": 12,
+          "gold": 15,
+          "known": 39,
+          "right": 33,
+          "pair": 32,
+          "unknown": 33,
+          "wrong0": 0,
+          "ok": 7,
+          "invalid": 0,
+          "seconds": 8.309,
+          "n": 3,
+          "invalid_labels": 0,
+          "new": 6,
+          "got_new": 5,
+          "change": 4,
+          "got_change": 3,
+          "repeat": 5,
+          "got_repeat": 4,
+          "missed": 3,
+          "added": 0
+        },
+        "conflicts": [
+          [
+            8,
+            "sword",
+            9,
+            8,
+            false
+          ],
+          [
+            8,
+            "shaft_light",
+            9,
+            0,
+            false
+          ],
+          [
+            9,
+            "sword",
+            9,
+            8,
+            false
+          ],
+          [
+            10,
+            "sword",
+            9,
+            8,
+            false
+          ],
+          [
+            11,
+            "sword",
+            9,
+            8,
+            false
+          ],
+          [
+            12,
+            "sword",
+            9,
+            8,
+            false
+          ],
+          [
+            12,
+            "reach",
+            13,
+            12,
+            true
+          ]
+        ]
+      },
+      "L": {
+        "counts": {
+          "correct": 26,
+          "pred": 27,
+          "gold": 34,
+          "known": 110,
+          "right": 95,
+          "pair": 82,
+          "unknown": 46,
+          "wrong0": 0,
+          "ok": 5,
+          "invalid": 0,
+          "seconds": 15.0,
+          "n": 6,
+          "invalid_labels": 0,
+          "new": 6,
+          "got_new": 5,
+          "repeat": 23,
+          "got_repeat": 16,
+          "change": 5,
+          "got_change": 5,
+          "missed": 8,
+          "added": 1
+        },
+        "conflicts": [
+          [
+            6,
+            "footwear",
+            5,
+            0,
+            false
+          ],
+          [
+            6,
+            "beam",
+            5,
+            2,
+            true
+          ],
+          [
+            7,
+            "footwear",
+            5,
+            0,
+            false
+          ],
+          [
+            7,
+            "beam",
+            5,
+            2,
+            true
+          ],
+          [
+            8,
+            "footwear",
+            9,
+            0,
+            false
+          ],
+          [
+            9,
+            "footwear",
+            9,
+            0,
+            false
+          ],
+          [
+            10,
+            "footwear",
+            9,
+            0,
+            false
+          ],
+          [
+            11,
+            "footwear",
+            9,
+            0,
+            false
+          ],
+          [
+            12,
+            "footwear",
+            9,
+            0,
+            false
+          ],
+          [
+            13,
+            "footwear",
+            9,
+            0,
+            false
+          ],
+          [
+            14,
+            "footwear",
+            9,
+            0,
+            false
+          ],
+          [
+            15,
+            "footwear",
+            16,
+            0,
+            false
+          ],
+          [
+            16,
+            "footwear",
+            16,
+            0,
+            false
+          ],
+          [
+            17,
+            "footwear",
+            16,
+            0,
+            false
+          ],
+          [
+            18,
+            "footwear",
+            16,
+            0,
+            false
+          ],
+          [
+            19,
+            "footwear",
+            16,
+            0,
+            false
+          ],
+          [
+            20,
+            "footwear",
+            16,
+            0,
+            false
+          ],
+          [
+            21,
+            "shoes",
+            20,
+            21,
+            true
+          ],
+          [
+            21,
+            "beam",
+            22,
+            15,
+            true
+          ],
+          [
+            22,
+            "shoes",
+            20,
+            21,
+            true
+          ],
+          [
+            23,
+            "shoes",
+            20,
+            21,
+            true
+          ],
+          [
+            23,
+            "beam",
+            24,
+            23,
+            true
+          ],
+          [
+            24,
+            "shoes",
+            20,
+            21,
+            true
+          ],
+          [
+            24,
+            "beam",
+            24,
+            23,
+            true
+          ],
+          [
+            25,
+            "shoes",
+            20,
+            21,
+            true
+          ],
+          [
+            25,
+            "beam",
+            24,
+            23,
+            true
+          ],
+          [
+            26,
+            "shoes",
+            20,
+            21,
+            true
+          ],
+          [
+            26,
+            "view",
+            28,
+            27,
+            true
+          ]
+        ]
+      },
+      "totals": {
+        "correct": 38,
+        "pred": 39,
+        "gold": 49,
+        "known": 149,
+        "right": 128,
+        "pair": 114,
+        "unknown": 79,
+        "wrong0": 0,
+        "ok": 12,
+        "invalid": 0,
+        "seconds": 23.309,
+        "n": 9,
+        "invalid_labels": 0,
+        "new": 12,
+        "got_new": 10,
+        "change": 9,
+        "got_change": 8,
+        "repeat": 28,
+        "got_repeat": 20,
+        "missed": 11,
+        "added": 1
+      }
+    },
+    "single": {
+      "S": {
+        "counts": {
+          "correct": 14,
+          "pred": 17,
+          "gold": 15,
+          "known": 39,
+          "right": 34,
+          "pair": 32,
+          "unknown": 33,
+          "wrong0": 0,
+          "ok": 7,
+          "invalid": 0,
+          "seconds": 23.555,
+          "n": 14,
+          "invalid_labels": 0,
+          "new": 6,
+          "got_new": 6,
+          "change": 4,
+          "got_change": 3,
+          "repeat": 5,
+          "got_repeat": 5,
+          "missed": 1,
+          "added": 3
+        },
+        "conflicts": [
+          [
+            8,
+            "sword",
+            9,
+            9,
+            false
+          ],
+          [
+            9,
+            "sword",
+            9,
+            9,
+            false
+          ],
+          [
+            10,
+            "sword",
+            9,
+            9,
+            false
+          ],
+          [
+            11,
+            "sword",
+            9,
+            9,
+            false
+          ],
+          [
+            11,
+            "floor",
+            10,
+            12,
+            true
+          ],
+          [
+            12,
+            "sword",
+            9,
+            9,
+            false
+          ],
+          [
+            12,
+            "floor",
+            10,
+            13,
+            true
+          ]
+        ]
+      },
+      "L": {
+        "counts": {
+          "correct": 33,
+          "pred": 36,
+          "gold": 34,
+          "known": 110,
+          "right": 100,
+          "pair": 93,
+          "unknown": 46,
+          "wrong0": 0,
+          "ok": 12,
+          "invalid": 0,
+          "seconds": 46.6,
+          "n": 29,
+          "invalid_labels": 0,
+          "new": 6,
+          "got_new": 6,
+          "repeat": 23,
+          "got_repeat": 22,
+          "change": 5,
+          "got_change": 5,
+          "missed": 1,
+          "added": 3
+        },
+        "conflicts": [
+          [
+            7,
+            "footwear",
+            5,
+            7,
+            false
+          ],
+          [
+            8,
+            "footwear",
+            9,
+            8,
+            true
+          ],
+          [
+            9,
+            "footwear",
+            9,
+            8,
+            true
+          ],
+          [
+            10,
+            "footwear",
+            9,
+            8,
+            true
+          ],
+          [
+            11,
+            "footwear",
+            9,
+            8,
+            true
+          ],
+          [
+            12,
+            "footwear",
+            9,
+            8,
+            true
+          ],
+          [
+            13,
+            "footwear",
+            9,
+            8,
+            true
+          ],
+          [
+            14,
+            "footwear",
+            9,
+            8,
+            true
+          ],
+          [
+            21,
+            "shoes",
+            20,
+            21,
+            false
+          ],
+          [
+            21,
+            "view",
+            17,
+            22,
+            false
+          ],
+          [
+            22,
+            "shoes",
+            20,
+            21,
+            false
+          ],
+          [
+            22,
+            "view",
+            17,
+            22,
+            false
+          ],
+          [
+            23,
+            "shoes",
+            20,
+            21,
+            false
+          ],
+          [
+            23,
+            "view",
+            17,
+            22,
+            false
+          ],
+          [
+            24,
+            "shoes",
+            20,
+            21,
+            false
+          ],
+          [
+            25,
+            "shoes",
+            20,
+            21,
+            false
+          ],
+          [
+            26,
+            "shoes",
+            20,
+            21,
+            false
+          ]
+        ]
+      },
+      "totals": {
+        "correct": 47,
+        "pred": 53,
+        "gold": 49,
+        "known": 149,
+        "right": 134,
+        "pair": 125,
+        "unknown": 79,
+        "wrong0": 0,
+        "ok": 19,
+        "invalid": 0,
+        "seconds": 70.155,
+        "n": 43,
+        "invalid_labels": 0,
+        "new": 12,
+        "got_new": 12,
+        "change": 9,
+        "got_change": 8,
+        "repeat": 28,
+        "got_repeat": 27,
+        "missed": 2,
+        "added": 6
+      }
+    }
+  },
+  "helper": {
+    "extract": {
+      "S": {
+        "counts": {
+          "correct": 13,
+          "pred": 84,
+          "gold": 15,
+          "known": 39,
+          "right": 21,
+          "pair": 10,
+          "unknown": 33,
+          "wrong0": 27,
+          "ok": 1,
+          "invalid": 0,
+          "seconds": 55.96,
+          "n": 3,
+          "invalid_labels": 0,
+          "new": 6,
+          "got_new": 6,
+          "change": 4,
+          "got_change": 2,
+          "repeat": 5,
+          "got_repeat": 5,
+          "missed": 2,
+          "added": 71
+        },
+        "conflicts": [
+          [
+            2,
+            "sword",
+            0,
+            1,
+            false
+          ],
+          [
+            2,
+            "sword_hand",
+            0,
+            1,
+            false
+          ],
+          [
+            2,
+            "floor",
+            0,
+            1,
+            false
+          ],
+          [
+            2,
+            "shaft_light",
+            0,
+            1,
+            false
+          ],
+          [
+            2,
+            "reach",
+            0,
+            1,
+            false
+          ],
+          [
+            3,
+            "door",
+            1,
+            2,
+            true
+          ],
+          [
+            3,
+            "sword",
+            0,
+            2,
+            false
+          ],
+          [
+            3,
+            "sword_hand",
+            0,
+            2,
+            false
+          ],
+          [
+            3,
+            "floor",
+            0,
+            2,
+            false
+          ],
+          [
+            3,
+            "shaft_light",
+            0,
+            2,
+            false
+          ],
+          [
+            3,
+            "reach",
+            0,
+            2,
+            false
+          ],
+          [
+            4,
+            "sword",
+            0,
+            3,
+            false
+          ],
+          [
+            4,
+            "sword_hand",
+            0,
+            3,
+            false
+          ],
+          [
+            4,
+            "floor",
+            0,
+            3,
+            false
+          ],
+          [
+            4,
+            "shaft_light",
+            0,
+            3,
+            false
+          ],
+          [
+            4,
+            "reach",
+            0,
+            3,
+            false
+          ],
+          [
+            5,
+            "door",
+            3,
+            4,
+            true
+          ],
+          [
+            5,
+            "floor",
+            0,
+            4,
+            false
+          ],
+          [
+            5,
+            "shaft_light",
+            0,
+            4,
+            false
+          ],
+          [
+            5,
+            "reach",
+            0,
+            4,
+            false
+          ],
+          [
+            6,
+            "door",
+            3,
+            5,
+            true
+          ],
+          [
+            6,
+            "sword",
+            4,
+            5,
+            true
+          ],
+          [
+            6,
+            "sword_hand",
+            4,
+            5,
+            true
+          ],
+          [
+            6,
+            "floor",
+            0,
+            5,
+            false
+          ],
+          [
+            6,
+            "shaft_light",
+            0,
+            5,
+            false
+          ],
+          [
+            6,
+            "reach",
+            0,
+            5,
+            false
+          ],
+          [
+            7,
+            "door",
+            3,
+            7,
+            false
+          ],
+          [
+            7,
+            "sword",
+            6,
+            7,
+            true
+          ],
+          [
+            7,
+            "sword_hand",
+            4,
+            7,
+            false
+          ],
+          [
+            7,
+            "floor",
+            0,
+            7,
+            false
+          ],
+          [
+            7,
+            "shaft_light",
+            0,
+            7,
+            false
+          ],
+          [
+            7,
+            "reach",
+            0,
+            7,
+            false
+          ],
+          [
+            8,
+            "door",
+            3,
+            9,
+            false
+          ],
+          [
+            8,
+            "sword",
+            9,
+            9,
+            false
+          ],
+          [
+            8,
+            "sword_hand",
+            4,
+            9,
+            false
+          ],
+          [
+            8,
+            "reach",
+            0,
+            9,
+            false
+          ],
+          [
+            9,
+            "door",
+            3,
+            10,
+            false
+          ],
+          [
+            9,
+            "sword",
+            9,
+            10,
+            false
+          ],
+          [
+            9,
+            "sword_hand",
+            4,
+            10,
+            false
+          ],
+          [
+            9,
+            "floor",
+            10,
+            10,
+            false
+          ],
+          [
+            9,
+            "reach",
+            0,
+            10,
+            false
+          ],
+          [
+            10,
+            "door",
+            3,
+            11,
+            false
+          ],
+          [
+            10,
+            "sword",
+            9,
+            11,
+            false
+          ],
+          [
+            10,
+            "sword_hand",
+            4,
+            11,
+            false
+          ],
+          [
+            10,
+            "floor",
+            10,
+            11,
+            false
+          ],
+          [
+            10,
+            "shaft_light",
+            10,
+            11,
+            false
+          ],
+          [
+            10,
+            "reach",
+            0,
+            11,
+            false
+          ],
+          [
+            11,
+            "door",
+            3,
+            12,
+            true
+          ],
+          [
+            11,
+            "sword",
+            9,
+            12,
+            false
+          ],
+          [
+            11,
+            "sword_hand",
+            4,
+            12,
+            true
+          ],
+          [
+            11,
+            "floor",
+            10,
+            12,
+            false
+          ],
+          [
+            11,
+            "shaft_light",
+            10,
+            12,
+            true
+          ],
+          [
+            12,
+            "door",
+            3,
+            13,
+            true
+          ],
+          [
+            12,
+            "sword",
+            9,
+            13,
+            false
+          ],
+          [
+            12,
+            "sword_hand",
+            4,
+            13,
+            true
+          ],
+          [
+            12,
+            "floor",
+            10,
+            13,
+            false
+          ]
+        ]
+      },
+      "L": {
+        "counts": {
+          "correct": 32,
+          "pred": 149,
+          "gold": 34,
+          "known": 110,
+          "right": 86,
+          "pair": 32,
+          "unknown": 46,
+          "wrong0": 40,
+          "ok": 1,
+          "invalid": 0,
+          "seconds": 125.533,
+          "n": 6,
+          "invalid_labels": 0,
+          "new": 6,
+          "got_new": 6,
+          "repeat": 23,
+          "got_repeat": 23,
+          "change": 5,
+          "got_change": 3,
+          "missed": 2,
+          "added": 117
+        },
+        "conflicts": [
+          [
+            2,
+            "footwear",
+            0,
+            1,
+            false
+          ],
+          [
+            2,
+            "shoes",
+            0,
+            1,
+            false
+          ],
+          [
+            2,
+            "view",
+            0,
+            1,
+            false
+          ],
+          [
+            2,
+            "fastener",
+            0,
+            1,
+            false
+          ],
+          [
+            2,
+            "costume",
+            0,
+            1,
+            false
+          ],
+          [
+            3,
+            "footwear",
+            0,
+            2,
+            false
+          ],
+          [
+            3,
+            "shoes",
+            0,
+            2,
+            false
+          ],
+          [
+            3,
+            "view",
+            0,
+            2,
+            false
+          ],
+          [
+            3,
+            "fastener",
+            0,
+            2,
+            false
+          ],
+          [
+            3,
+            "costume",
+            0,
+            2,
+            false
+          ],
+          [
+            4,
+            "footwear",
+            0,
+            3,
+            false
+          ],
+          [
+            4,
+            "shoes",
+            0,
+            3,
+            false
+          ],
+          [
+            4,
+            "view",
+            0,
+            3,
+            false
+          ],
+          [
+            4,
+            "fastener",
+            0,
+            3,
+            false
+          ],
+          [
+            4,
+            "costume",
+            0,
+            3,
+            false
+          ],
+          [
+            4,
+            "beam",
+            2,
+            3,
+            true
+          ],
+          [
+            5,
+            "footwear",
+            0,
+            4,
+            false
+          ],
+          [
+            5,
+            "shoes",
+            0,
+            4,
+            false
+          ],
+          [
+            5,
+            "fastener",
+            0,
+            4,
+            false
+          ],
+          [
+            5,
+            "costume",
+            0,
+            4,
+            false
+          ],
+          [
+            5,
+            "beam",
+            2,
+            4,
+            true
+          ],
+          [
+            6,
+            "view",
+            4,
+            5,
+            true
+          ],
+          [
+            6,
+            "fastener",
+            0,
+            5,
+            false
+          ],
+          [
+            6,
+            "costume",
+            0,
+            5,
+            false
+          ],
+          [
+            7,
+            "footwear",
+            5,
+            7,
+            false
+          ],
+          [
+            7,
+            "shoes",
+            5,
+            7,
+            false
+          ],
+          [
+            7,
+            "view",
+            4,
+            7,
+            true
+          ],
+          [
+            7,
+            "fastener",
+            0,
+            5,
+            false
+          ],
+          [
+            7,
+            "costume",
+            0,
+            5,
+            false
+          ],
+          [
+            8,
+            "view",
+            4,
+            9,
+            true
+          ],
+          [
+            8,
+            "fastener",
+            0,
+            5,
+            false
+          ],
+          [
+            9,
+            "footwear",
+            9,
+            11,
+            false
+          ],
+          [
+            9,
+            "shoes",
+            9,
+            11,
+            false
+          ],
+          [
+            9,
+            "view",
+            10,
+            11,
+            false
+          ],
+          [
+            9,
+            "fastener",
+            0,
+            11,
+            false
+          ],
+          [
+            9,
+            "costume",
+            8,
+            11,
+            false
+          ],
+          [
+            9,
+            "beam",
+            8,
+            11,
+            true
+          ],
+          [
+            10,
+            "footwear",
+            9,
+            12,
+            false
+          ],
+          [
+            10,
+            "shoes",
+            9,
+            12,
+            false
+          ],
+          [
+            10,
+            "view",
+            10,
+            12,
+            false
+          ],
+          [
+            10,
+            "fastener",
+            0,
+            12,
+            false
+          ],
+          [
+            10,
+            "costume",
+            8,
+            12,
+            true
+          ],
+          [
+            11,
+            "footwear",
+            9,
+            13,
+            false
+          ],
+          [
+            11,
+            "shoes",
+            9,
+            13,
+            false
+          ],
+          [
+            11,
+            "view",
+            10,
+            13,
+            false
+          ],
+          [
+            11,
+            "fastener",
+            0,
+            13,
+            false
+          ],
+          [
+            11,
+            "costume",
+            8,
+            13,
+            true
+          ],
+          [
+            12,
+            "footwear",
+            9,
+            14,
+            false
+          ],
+          [
+            12,
+            "shoes",
+            9,
+            14,
+            false
+          ],
+          [
+            12,
+            "view",
+            10,
+            14,
+            false
+          ],
+          [
+            12,
+            "fastener",
+            0,
+            14,
+            false
+          ],
+          [
+            12,
+            "costume",
+            8,
+            14,
+            true
+          ],
+          [
+            12,
+            "beam",
+            13,
+            14,
+            true
+          ],
+          [
+            13,
+            "footwear",
+            9,
+            14,
+            false
+          ],
+          [
+            13,
+            "shoes",
+            9,
+            14,
+            false
+          ],
+          [
+            13,
+            "view",
+            10,
+            14,
+            false
+          ],
+          [
+            13,
+            "fastener",
+            0,
+            14,
+            false
+          ],
+          [
+            13,
+            "costume",
+            8,
+            14,
+            true
+          ],
+          [
+            13,
+            "beam",
+            13,
+            14,
+            true
+          ],
+          [
+            14,
+            "footwear",
+            9,
+            15,
+            false
+          ],
+          [
+            14,
+            "shoes",
+            9,
+            15,
+            false
+          ],
+          [
+            14,
+            "view",
+            10,
+            15,
+            true
+          ],
+          [
+            14,
+            "fastener",
+            0,
+            15,
+            false
+          ],
+          [
+            14,
+            "costume",
+            8,
+            15,
+            true
+          ],
+          [
+            15,
+            "view",
+            10,
+            16,
+            true
+          ],
+          [
+            15,
+            "fastener",
+            0,
+            15,
+            false
+          ],
+          [
+            15,
+            "costume",
+            8,
+            16,
+            true
+          ],
+          [
+            16,
+            "footwear",
+            16,
+            17,
+            true
+          ],
+          [
+            16,
+            "shoes",
+            16,
+            17,
+            true
+          ],
+          [
+            16,
+            "fastener",
+            0,
+            15,
+            false
+          ],
+          [
+            16,
+            "costume",
+            8,
+            17,
+            true
+          ],
+          [
+            17,
+            "footwear",
+            16,
+            18,
+            true
+          ],
+          [
+            17,
+            "shoes",
+            16,
+            18,
+            true
+          ],
+          [
+            17,
+            "view",
+            17,
+            18,
+            true
+          ],
+          [
+            17,
+            "fastener",
+            0,
+            15,
+            false
+          ],
+          [
+            18,
+            "footwear",
+            16,
+            19,
+            true
+          ],
+          [
+            18,
+            "shoes",
+            16,
+            19,
+            true
+          ],
+          [
+            18,
+            "view",
+            17,
+            19,
+            true
+          ],
+          [
+            18,
+            "fastener",
+            0,
+            15,
+            false
+          ],
+          [
+            18,
+            "costume",
+            18,
+            19,
+            true
+          ],
+          [
+            19,
+            "footwear",
+            16,
+            19,
+            true
+          ],
+          [
+            19,
+            "shoes",
+            16,
+            19,
+            true
+          ],
+          [
+            19,
+            "view",
+            17,
+            19,
+            true
+          ],
+          [
+            19,
+            "fastener",
+            0,
+            15,
+            false
+          ],
+          [
+            19,
+            "costume",
+            18,
+            19,
+            true
+          ],
+          [
+            20,
+            "footwear",
+            16,
+            20,
+            false
+          ],
+          [
+            20,
+            "view",
+            17,
+            19,
+            true
+          ],
+          [
+            20,
+            "fastener",
+            0,
+            15,
+            false
+          ],
+          [
+            20,
+            "costume",
+            18,
+            19,
+            true
+          ],
+          [
+            21,
+            "footwear",
+            21,
+            22,
+            true
+          ],
+          [
+            21,
+            "shoes",
+            20,
+            22,
+            true
+          ],
+          [
+            21,
+            "view",
+            17,
+            22,
+            true
+          ],
+          [
+            21,
+            "fastener",
+            0,
+            22,
+            false
+          ],
+          [
+            21,
+            "costume",
+            18,
+            22,
+            true
+          ],
+          [
+            22,
+            "footwear",
+            21,
+            23,
+            true
+          ],
+          [
+            22,
+            "shoes",
+            20,
+            23,
+            true
+          ],
+          [
+            22,
+            "view",
+            17,
+            23,
+            true
+          ],
+          [
+            22,
+            "fastener",
+            0,
+            23,
+            false
+          ],
+          [
+            22,
+            "costume",
+            18,
+            23,
+            true
+          ],
+          [
+            23,
+            "footwear",
+            24,
+            25,
+            true
+          ],
+          [
+            23,
+            "shoes",
+            20,
+            25,
+            true
+          ],
+          [
+            23,
+            "view",
+            17,
+            25,
+            true
+          ],
+          [
+            23,
+            "fastener",
+            0,
+            25,
+            false
+          ],
+          [
+            23,
+            "costume",
+            18,
+            25,
+            true
+          ],
+          [
+            23,
+            "beam",
+            24,
+            25,
+            false
+          ],
+          [
+            24,
+            "footwear",
+            24,
+            26,
+            true
+          ],
+          [
+            24,
+            "shoes",
+            20,
+            26,
+            true
+          ],
+          [
+            24,
+            "fastener",
+            0,
+            26,
+            false
+          ],
+          [
+            24,
+            "costume",
+            18,
+            26,
+            true
+          ],
+          [
+            24,
+            "beam",
+            24,
+            26,
+            true
+          ],
+          [
+            25,
+            "footwear",
+            24,
+            27,
+            true
+          ],
+          [
+            25,
+            "shoes",
+            20,
+            27,
+            true
+          ],
+          [
+            25,
+            "costume",
+            27,
+            27,
+            false
+          ],
+          [
+            25,
+            "beam",
+            24,
+            27,
+            true
+          ],
+          [
+            26,
+            "footwear",
+            24,
+            28,
+            true
+          ],
+          [
+            26,
+            "shoes",
+            20,
+            28,
+            true
+          ],
+          [
+            26,
+            "fastener",
+            27,
+            28,
+            true
+          ],
+          [
+            26,
+            "costume",
+            28,
+            28,
+            false
+          ]
+        ]
+      },
+      "totals": {
+        "correct": 45,
+        "pred": 233,
+        "gold": 49,
+        "known": 149,
+        "right": 107,
+        "pair": 42,
+        "unknown": 79,
+        "wrong0": 67,
+        "ok": 2,
+        "invalid": 0,
+        "seconds": 181.493,
+        "n": 9,
+        "invalid_labels": 0,
+        "new": 12,
+        "got_new": 12,
+        "change": 9,
+        "got_change": 5,
+        "repeat": 28,
+        "got_repeat": 28,
+        "missed": 4,
+        "added": 188
+      }
+    },
+    "dense": {
+      "S": {
+        "counts": {
+          "correct": 12,
+          "pred": 22,
+          "gold": 15,
+          "known": 39,
+          "right": 29,
+          "pair": 20,
+          "unknown": 33,
+          "wrong0": 3,
+          "ok": 2,
+          "invalid": 0,
+          "seconds": 52.637,
+          "n": 3,
+          "invalid_labels": 0,
+          "new": 6,
+          "got_new": 5,
+          "change": 4,
+          "got_change": 2,
+          "repeat": 5,
+          "got_repeat": 5,
+          "missed": 3,
+          "added": 10
+        },
+        "conflicts": [
+          [
+            2,
+            "sword",
+            0,
+            1,
+            false
+          ],
+          [
+            3,
+            "sword",
+            0,
+            2,
+            false
+          ],
+          [
+            4,
+            "sword",
+            0,
+            3,
+            false
+          ],
+          [
+            6,
+            "sword",
+            4,
+            5,
+            true
+          ],
+          [
+            6,
+            "sword_hand",
+            4,
+            5,
+            true
+          ],
+          [
+            7,
+            "sword",
+            6,
+            7,
+            true
+          ],
+          [
+            7,
+            "sword_hand",
+            4,
+            5,
+            true
+          ],
+          [
+            8,
+            "sword",
+            9,
+            9,
+            false
+          ],
+          [
+            8,
+            "sword_hand",
+            4,
+            5,
+            true
+          ],
+          [
+            8,
+            "shaft_light",
+            9,
+            0,
+            false
+          ],
+          [
+            9,
+            "sword",
+            9,
+            10,
+            false
+          ],
+          [
+            9,
+            "sword_hand",
+            4,
+            5,
+            true
+          ],
+          [
+            9,
+            "floor",
+            10,
+            10,
+            false
+          ],
+          [
+            10,
+            "sword",
+            9,
+            10,
+            false
+          ],
+          [
+            10,
+            "sword_hand",
+            4,
+            5,
+            true
+          ],
+          [
+            10,
+            "floor",
+            10,
+            10,
+            false
+          ],
+          [
+            11,
+            "sword",
+            9,
+            10,
+            false
+          ],
+          [
+            11,
+            "sword_hand",
+            4,
+            12,
+            true
+          ],
+          [
+            11,
+            "floor",
+            10,
+            10,
+            false
+          ],
+          [
+            12,
+            "sword",
+            9,
+            10,
+            false
+          ],
+          [
+            12,
+            "sword_hand",
+            4,
+            12,
+            true
+          ],
+          [
+            12,
+            "floor",
+            10,
+            10,
+            false
+          ]
+        ]
+      },
+      "L": {
+        "counts": {
+          "correct": 32,
+          "pred": 67,
+          "gold": 34,
+          "known": 110,
+          "right": 104,
+          "pair": 69,
+          "unknown": 46,
+          "wrong0": 2,
+          "ok": 10,
+          "invalid": 0,
+          "seconds": 120.243,
+          "n": 6,
+          "invalid_labels": 0,
+          "new": 6,
+          "got_new": 6,
+          "repeat": 23,
+          "got_repeat": 23,
+          "change": 5,
+          "got_change": 3,
+          "missed": 2,
+          "added": 35
+        },
+        "conflicts": [
+          [
+            4,
+            "beam",
+            2,
+            3,
+            true
+          ],
+          [
+            5,
+            "shoes",
+            0,
+            4,
+            false
+          ],
+          [
+            5,
+            "beam",
+            2,
+            4,
+            true
+          ],
+          [
+            12,
+            "beam",
+            13,
+            14,
+            true
+          ],
+          [
+            13,
+            "beam",
+            13,
+            14,
+            true
+          ],
+          [
+            15,
+            "view",
+            10,
+            16,
+            true
+          ],
+          [
+            16,
+            "footwear",
+            16,
+            17,
+            true
+          ],
+          [
+            16,
+            "shoes",
+            16,
+            17,
+            true
+          ],
+          [
+            16,
+            "costume",
+            8,
+            17,
+            true
+          ],
+          [
+            17,
+            "footwear",
+            16,
+            18,
+            true
+          ],
+          [
+            17,
+            "shoes",
+            16,
+            18,
+            true
+          ],
+          [
+            17,
+            "view",
+            17,
+            18,
+            true
+          ],
+          [
+            18,
+            "footwear",
+            16,
+            19,
+            true
+          ],
+          [
+            18,
+            "shoes",
+            16,
+            19,
+            true
+          ],
+          [
+            18,
+            "view",
+            17,
+            18,
+            true
+          ],
+          [
+            19,
+            "footwear",
+            16,
+            19,
+            true
+          ],
+          [
+            19,
+            "shoes",
+            16,
+            19,
+            true
+          ],
+          [
+            19,
+            "view",
+            17,
+            18,
+            true
+          ],
+          [
+            20,
+            "footwear",
+            16,
+            20,
+            false
+          ],
+          [
+            20,
+            "view",
+            17,
+            18,
+            true
+          ],
+          [
+            21,
+            "footwear",
+            21,
+            22,
+            true
+          ],
+          [
+            21,
+            "shoes",
+            20,
+            22,
+            true
+          ],
+          [
+            21,
+            "view",
+            17,
+            18,
+            true
+          ],
+          [
+            22,
+            "footwear",
+            21,
+            23,
+            true
+          ],
+          [
+            22,
+            "shoes",
+            20,
+            23,
+            true
+          ],
+          [
+            22,
+            "view",
+            17,
+            18,
+            true
+          ],
+          [
+            23,
+            "footwear",
+            24,
+            25,
+            true
+          ],
+          [
+            23,
+            "shoes",
+            20,
+            25,
+            true
+          ],
+          [
+            23,
+            "view",
+            17,
+            18,
+            true
+          ],
+          [
+            23,
+            "beam",
+            24,
+            25,
+            false
+          ],
+          [
+            24,
+            "footwear",
+            24,
+            25,
+            true
+          ],
+          [
+            24,
+            "shoes",
+            20,
+            26,
+            true
+          ],
+          [
+            24,
+            "fastener",
+            0,
+            26,
+            false
+          ],
+          [
+            24,
+            "costume",
+            18,
+            26,
+            true
+          ],
+          [
+            24,
+            "beam",
+            24,
+            25,
+            false
+          ],
+          [
+            25,
+            "footwear",
+            24,
+            25,
+            true
+          ],
+          [
+            25,
+            "shoes",
+            20,
+            27,
+            true
+          ],
+          [
+            25,
+            "costume",
+            27,
+            27,
+            false
+          ],
+          [
+            25,
+            "beam",
+            24,
+            25,
+            false
+          ],
+          [
+            26,
+            "footwear",
+            24,
+            25,
+            true
+          ],
+          [
+            26,
+            "shoes",
+            20,
+            28,
+            true
+          ],
+          [
+            26,
+            "fastener",
+            27,
+            28,
+            true
+          ],
+          [
+            26,
+            "costume",
+            28,
+            28,
+            false
+          ]
+        ]
+      },
+      "totals": {
+        "correct": 44,
+        "pred": 89,
+        "gold": 49,
+        "known": 149,
+        "right": 133,
+        "pair": 89,
+        "unknown": 79,
+        "wrong0": 5,
+        "ok": 12,
+        "invalid": 0,
+        "seconds": 172.88,
+        "n": 9,
+        "invalid_labels": 0,
+        "new": 12,
+        "got_new": 11,
+        "change": 9,
+        "got_change": 5,
+        "repeat": 28,
+        "got_repeat": 28,
+        "missed": 5,
+        "added": 45
+      }
+    },
+    "quotes": {
+      "S": {
+        "counts": {
+          "correct": 11,
+          "pred": 13,
+          "gold": 15,
+          "known": 39,
+          "right": 25,
+          "pair": 24,
+          "unknown": 33,
+          "wrong0": 4,
+          "ok": 2,
+          "invalid": 0,
+          "seconds": 45.126,
+          "n": 3,
+          "invalid_labels": 0,
+          "new": 6,
+          "got_new": 4,
+          "change": 4,
+          "got_change": 3,
+          "repeat": 5,
+          "got_repeat": 4,
+          "missed": 4,
+          "added": 2
+        },
+        "conflicts": [
+          [
+            3,
+            "sword",
+            0,
+            2,
+            false
+          ],
+          [
+            4,
+            "sword",
+            0,
+            2,
+            false
+          ],
+          [
+            5,
+            "sword_hand",
+            4,
+            0,
+            false
+          ],
+          [
+            6,
+            "sword_hand",
+            4,
+            0,
+            false
+          ],
+          [
+            6,
+            "floor",
+            0,
+            5,
+            false
+          ],
+          [
+            7,
+            "sword_hand",
+            4,
+            0,
+            false
+          ],
+          [
+            7,
+            "floor",
+            0,
+            5,
+            false
+          ],
+          [
+            8,
+            "sword",
+            9,
+            8,
+            false
+          ],
+          [
+            8,
+            "sword_hand",
+            4,
+            0,
+            false
+          ],
+          [
+            8,
+            "shaft_light",
+            9,
+            0,
+            false
+          ],
+          [
+            9,
+            "sword",
+            9,
+            8,
+            false
+          ],
+          [
+            9,
+            "sword_hand",
+            4,
+            0,
+            false
+          ],
+          [
+            10,
+            "sword",
+            9,
+            8,
+            false
+          ],
+          [
+            10,
+            "sword_hand",
+            4,
+            0,
+            false
+          ],
+          [
+            11,
+            "sword",
+            9,
+            8,
+            false
+          ],
+          [
+            11,
+            "sword_hand",
+            4,
+            0,
+            false
+          ],
+          [
+            12,
+            "sword",
+            9,
+            8,
+            false
+          ],
+          [
+            12,
+            "sword_hand",
+            4,
+            0,
+            false
+          ],
+          [
+            12,
+            "reach",
+            13,
+            12,
+            true
+          ]
+        ]
+      },
+      "L": {
+        "counts": {
+          "correct": 18,
+          "pred": 23,
+          "gold": 34,
+          "known": 110,
+          "right": 81,
+          "pair": 59,
+          "unknown": 46,
+          "wrong0": 0,
+          "ok": 1,
+          "invalid": 0,
+          "seconds": 99.19,
+          "n": 6,
+          "invalid_labels": 1,
+          "new": 6,
+          "repeat": 23,
+          "got_new": 5,
+          "got_repeat": 10,
+          "change": 5,
+          "got_change": 3,
+          "missed": 16,
+          "added": 5
+        },
+        "conflicts": [
+          [
+            2,
+            "beam",
+            1,
+            0,
+            false
+          ],
+          [
+            3,
+            "beam",
+            2,
+            0,
+            false
+          ],
+          [
+            4,
+            "beam",
+            2,
+            0,
+            false
+          ],
+          [
+            5,
+            "beam",
+            2,
+            0,
+            false
+          ],
+          [
+            6,
+            "beam",
+            5,
+            0,
+            false
+          ],
+          [
+            7,
+            "footwear",
+            5,
+            7,
+            true
+          ],
+          [
+            7,
+            "beam",
+            5,
+            0,
+            false
+          ],
+          [
+            8,
+            "footwear",
+            9,
+            7,
+            true
+          ],
+          [
+            8,
+            "beam",
+            8,
+            0,
+            false
+          ],
+          [
+            9,
+            "footwear",
+            9,
+            10,
+            true
+          ],
+          [
+            9,
+            "view",
+            10,
+            4,
+            true
+          ],
+          [
+            9,
+            "beam",
+            8,
+            0,
+            false
+          ],
+          [
+            10,
+            "footwear",
+            9,
+            10,
+            true
+          ],
+          [
+            10,
+            "view",
+            10,
+            4,
+            true
+          ],
+          [
+            10,
+            "beam",
+            12,
+            0,
+            false
+          ],
+          [
+            11,
+            "footwear",
+            9,
+            10,
+            true
+          ],
+          [
+            11,
+            "view",
+            10,
+            4,
+            true
+          ],
+          [
+            11,
+            "beam",
+            13,
+            0,
+            false
+          ],
+          [
+            12,
+            "footwear",
+            9,
+            10,
+            true
+          ],
+          [
+            12,
+            "view",
+            10,
+            4,
+            true
+          ],
+          [
+            12,
+            "beam",
+            13,
+            0,
+            false
+          ],
+          [
+            13,
+            "footwear",
+            9,
+            10,
+            true
+          ],
+          [
+            13,
+            "view",
+            10,
+            4,
+            true
+          ],
+          [
+            13,
+            "beam",
+            13,
+            0,
+            false
+          ],
+          [
+            14,
+            "footwear",
+            9,
+            10,
+            true
+          ],
+          [
+            14,
+            "view",
+            10,
+            4,
+            true
+          ],
+          [
+            14,
+            "beam",
+            15,
+            0,
+            false
+          ],
+          [
+            15,
+            "view",
+            10,
+            4,
+            true
+          ],
+          [
+            15,
+            "beam",
+            15,
+            0,
+            false
+          ],
+          [
+            16,
+            "beam",
+            15,
+            0,
+            false
+          ],
+          [
+            17,
+            "beam",
+            15,
+            0,
+            false
+          ],
+          [
+            18,
+            "beam",
+            15,
+            0,
+            false
+          ],
+          [
+            19,
+            "beam",
+            15,
+            0,
+            false
+          ],
+          [
+            20,
+            "shoes",
+            20,
+            16,
+            false
+          ],
+          [
+            20,
+            "beam",
+            15,
+            0,
+            false
+          ],
+          [
+            21,
+            "shoes",
+            20,
+            16,
+            false
+          ],
+          [
+            21,
+            "view",
+            17,
+            22,
+            true
+          ],
+          [
+            21,
+            "beam",
+            22,
+            0,
+            false
+          ],
+          [
+            22,
+            "shoes",
+            20,
+            16,
+            false
+          ],
+          [
+            22,
+            "view",
+            17,
+            22,
+            true
+          ],
+          [
+            23,
+            "shoes",
+            20,
+            16,
+            false
+          ],
+          [
+            23,
+            "view",
+            17,
+            25,
+            false
+          ],
+          [
+            23,
+            "beam",
+            24,
+            23,
+            true
+          ],
+          [
+            24,
+            "shoes",
+            20,
+            16,
+            false
+          ],
+          [
+            24,
+            "beam",
+            24,
+            23,
+            true
+          ],
+          [
+            25,
+            "shoes",
+            20,
+            16,
+            false
+          ],
+          [
+            25,
+            "view",
+            27,
+            26,
+            true
+          ],
+          [
+            25,
+            "costume",
+            27,
+            18,
+            false
+          ],
+          [
+            25,
+            "beam",
+            24,
+            23,
+            true
+          ],
+          [
+            26,
+            "shoes",
+            20,
+            16,
+            false
+          ],
+          [
+            26,
+            "beam",
+            28,
+            23,
+            true
+          ]
+        ]
+      },
+      "totals": {
+        "correct": 29,
+        "pred": 36,
+        "gold": 49,
+        "known": 149,
+        "right": 106,
+        "pair": 83,
+        "unknown": 79,
+        "wrong0": 4,
+        "ok": 3,
+        "invalid": 0,
+        "seconds": 144.316,
+        "n": 9,
+        "invalid_labels": 1,
+        "new": 12,
+        "got_new": 9,
+        "change": 9,
+        "got_change": 6,
+        "repeat": 28,
+        "got_repeat": 14,
+        "missed": 20,
+        "added": 7
+      }
+    },
+    "single": {
+      "S": {
+        "counts": {
+          "correct": 13,
+          "pred": 81,
+          "gold": 15,
+          "known": 39,
+          "right": 18,
+          "pair": 10,
+          "unknown": 33,
+          "wrong0": 24,
+          "ok": 1,
+          "invalid": 0,
+          "seconds": 73.35,
+          "n": 14,
+          "invalid_labels": 0,
+          "new": 6,
+          "got_new": 6,
+          "change": 4,
+          "got_change": 2,
+          "repeat": 5,
+          "got_repeat": 5,
+          "missed": 2,
+          "added": 68
+        },
+        "conflicts": [
+          [
+            2,
+            "sword",
+            0,
+            1,
+            false
+          ],
+          [
+            2,
+            "floor",
+            0,
+            1,
+            false
+          ],
+          [
+            3,
+            "door",
+            1,
+            2,
+            true
+          ],
+          [
+            3,
+            "sword",
+            0,
+            2,
+            false
+          ],
+          [
+            3,
+            "sword_hand",
+            0,
+            2,
+            false
+          ],
+          [
+            3,
+            "floor",
+            0,
+            2,
+            false
+          ],
+          [
+            3,
+            "shaft_light",
+            0,
+            2,
+            false
+          ],
+          [
+            3,
+            "reach",
+            0,
+            2,
+            false
+          ],
+          [
+            4,
+            "sword",
+            0,
+            3,
+            false
+          ],
+          [
+            4,
+            "sword_hand",
+            0,
+            3,
+            false
+          ],
+          [
+            4,
+            "floor",
+            0,
+            3,
+            false
+          ],
+          [
+            4,
+            "shaft_light",
+            0,
+            3,
+            false
+          ],
+          [
+            4,
+            "reach",
+            0,
+            3,
+            false
+          ],
+          [
+            5,
+            "door",
+            3,
+            4,
+            true
+          ],
+          [
+            5,
+            "floor",
+            0,
+            4,
+            false
+          ],
+          [
+            5,
+            "shaft_light",
+            0,
+            4,
+            false
+          ],
+          [
+            5,
+            "reach",
+            0,
+            4,
+            false
+          ],
+          [
+            6,
+            "door",
+            3,
+            5,
+            true
+          ],
+          [
+            6,
+            "sword",
+            4,
+            5,
+            true
+          ],
+          [
+            6,
+            "sword_hand",
+            4,
+            5,
+            true
+          ],
+          [
+            6,
+            "floor",
+            0,
+            5,
+            false
+          ],
+          [
+            6,
+            "shaft_light",
+            0,
+            5,
+            false
+          ],
+          [
+            6,
+            "reach",
+            0,
+            5,
+            false
+          ],
+          [
+            7,
+            "door",
+            3,
+            7,
+            true
+          ],
+          [
+            7,
+            "sword",
+            6,
+            7,
+            false
+          ],
+          [
+            7,
+            "sword_hand",
+            4,
+            7,
+            false
+          ],
+          [
+            7,
+            "floor",
+            0,
+            7,
+            false
+          ],
+          [
+            7,
+            "shaft_light",
+            0,
+            7,
+            false
+          ],
+          [
+            7,
+            "reach",
+            0,
+            7,
+            false
+          ],
+          [
+            8,
+            "door",
+            3,
+            9,
+            false
+          ],
+          [
+            8,
+            "sword",
+            9,
+            9,
+            false
+          ],
+          [
+            8,
+            "sword_hand",
+            4,
+            9,
+            false
+          ],
+          [
+            8,
+            "reach",
+            0,
+            9,
+            false
+          ],
+          [
+            9,
+            "door",
+            3,
+            10,
+            false
+          ],
+          [
+            9,
+            "sword",
+            9,
+            10,
+            false
+          ],
+          [
+            9,
+            "sword_hand",
+            4,
+            10,
+            false
+          ],
+          [
+            9,
+            "floor",
+            10,
+            10,
+            false
+          ],
+          [
+            9,
+            "reach",
+            0,
+            10,
+            false
+          ],
+          [
+            10,
+            "door",
+            3,
+            11,
+            false
+          ],
+          [
+            10,
+            "sword",
+            9,
+            11,
+            false
+          ],
+          [
+            10,
+            "sword_hand",
+            4,
+            11,
+            false
+          ],
+          [
+            10,
+            "floor",
+            10,
+            11,
+            false
+          ],
+          [
+            10,
+            "shaft_light",
+            10,
+            11,
+            true
+          ],
+          [
+            10,
+            "reach",
+            0,
+            11,
+            false
+          ],
+          [
+            11,
+            "door",
+            3,
+            12,
+            true
+          ],
+          [
+            11,
+            "sword",
+            9,
+            12,
+            false
+          ],
+          [
+            11,
+            "sword_hand",
+            4,
+            12,
+            false
+          ],
+          [
+            11,
+            "floor",
+            10,
+            12,
+            false
+          ],
+          [
+            11,
+            "shaft_light",
+            10,
+            12,
+            false
+          ],
+          [
+            12,
+            "door",
+            3,
+            13,
+            false
+          ],
+          [
+            12,
+            "sword",
+            9,
+            13,
+            false
+          ],
+          [
+            12,
+            "sword_hand",
+            4,
+            13,
+            false
+          ],
+          [
+            12,
+            "floor",
+            10,
+            13,
+            false
+          ]
+        ]
+      },
+      "L": {
+        "counts": {
+          "correct": 32,
+          "pred": 142,
+          "gold": 34,
+          "known": 110,
+          "right": 58,
+          "pair": 30,
+          "unknown": 46,
+          "wrong0": 40,
+          "ok": 1,
+          "invalid": 0,
+          "seconds": 167.378,
+          "n": 29,
+          "invalid_labels": 0,
+          "new": 6,
+          "got_new": 6,
+          "repeat": 23,
+          "got_repeat": 23,
+          "change": 5,
+          "got_change": 3,
+          "missed": 2,
+          "added": 110
+        },
+        "conflicts": [
+          [
+            2,
+            "footwear",
+            0,
+            1,
+            false
+          ],
+          [
+            2,
+            "shoes",
+            0,
+            1,
+            false
+          ],
+          [
+            2,
+            "view",
+            0,
+            1,
+            false
+          ],
+          [
+            2,
+            "fastener",
+            0,
+            1,
+            false
+          ],
+          [
+            2,
+            "costume",
+            0,
+            1,
+            false
+          ],
+          [
+            3,
+            "footwear",
+            0,
+            2,
+            false
+          ],
+          [
+            3,
+            "shoes",
+            0,
+            2,
+            false
+          ],
+          [
+            3,
+            "view",
+            0,
+            2,
+            false
+          ],
+          [
+            3,
+            "fastener",
+            0,
+            2,
+            false
+          ],
+          [
+            3,
+            "costume",
+            0,
+            2,
+            false
+          ],
+          [
+            4,
+            "footwear",
+            0,
+            3,
+            false
+          ],
+          [
+            4,
+            "shoes",
+            0,
+            3,
+            false
+          ],
+          [
+            4,
+            "view",
+            0,
+            3,
+            false
+          ],
+          [
+            4,
+            "fastener",
+            0,
+            2,
+            false
+          ],
+          [
+            4,
+            "costume",
+            0,
+            2,
+            false
+          ],
+          [
+            5,
+            "footwear",
+            0,
+            4,
+            false
+          ],
+          [
+            5,
+            "shoes",
+            0,
+            4,
+            false
+          ],
+          [
+            5,
+            "fastener",
+            0,
+            2,
+            false
+          ],
+          [
+            5,
+            "costume",
+            0,
+            2,
+            false
+          ],
+          [
+            6,
+            "view",
+            4,
+            5,
+            true
+          ],
+          [
+            6,
+            "fastener",
+            0,
+            2,
+            false
+          ],
+          [
+            6,
+            "costume",
+            0,
+            2,
+            false
+          ],
+          [
+            7,
+            "footwear",
+            5,
+            7,
+            false
+          ],
+          [
+            7,
+            "shoes",
+            5,
+            7,
+            false
+          ],
+          [
+            7,
+            "view",
+            4,
+            7,
+            true
+          ],
+          [
+            7,
+            "fastener",
+            0,
+            6,
+            false
+          ],
+          [
+            7,
+            "costume",
+            0,
+            6,
+            false
+          ],
+          [
+            7,
+            "beam",
+            5,
+            6,
+            false
+          ],
+          [
+            8,
+            "view",
+            4,
+            9,
+            false
+          ],
+          [
+            8,
+            "fastener",
+            0,
+            8,
+            false
+          ],
+          [
+            9,
+            "footwear",
+            9,
+            11,
+            false
+          ],
+          [
+            9,
+            "shoes",
+            9,
+            11,
+            false
+          ],
+          [
+            9,
+            "view",
+            10,
+            11,
+            false
+          ],
+          [
+            9,
+            "fastener",
+            0,
+            11,
+            false
+          ],
+          [
+            9,
+            "costume",
+            8,
+            11,
+            true
+          ],
+          [
+            9,
+            "beam",
+            8,
+            11,
+            false
+          ],
+          [
+            10,
+            "footwear",
+            9,
+            12,
+            false
+          ],
+          [
+            10,
+            "shoes",
+            9,
+            12,
+            false
+          ],
+          [
+            10,
+            "view",
+            10,
+            12,
+            false
+          ],
+          [
+            10,
+            "fastener",
+            0,
+            11,
+            false
+          ],
+          [
+            10,
+            "costume",
+            8,
+            12,
+            true
+          ],
+          [
+            11,
+            "footwear",
+            9,
+            13,
+            false
+          ],
+          [
+            11,
+            "shoes",
+            9,
+            13,
+            false
+          ],
+          [
+            11,
+            "view",
+            10,
+            13,
+            false
+          ],
+          [
+            11,
+            "fastener",
+            0,
+            13,
+            false
+          ],
+          [
+            11,
+            "costume",
+            8,
+            13,
+            true
+          ],
+          [
+            12,
+            "footwear",
+            9,
+            14,
+            false
+          ],
+          [
+            12,
+            "shoes",
+            9,
+            14,
+            false
+          ],
+          [
+            12,
+            "view",
+            10,
+            14,
+            false
+          ],
+          [
+            12,
+            "fastener",
+            0,
+            14,
+            false
+          ],
+          [
+            12,
+            "costume",
+            8,
+            14,
+            false
+          ],
+          [
+            12,
+            "beam",
+            13,
+            14,
+            false
+          ],
+          [
+            13,
+            "footwear",
+            9,
+            14,
+            false
+          ],
+          [
+            13,
+            "shoes",
+            9,
+            14,
+            false
+          ],
+          [
+            13,
+            "view",
+            10,
+            14,
+            false
+          ],
+          [
+            13,
+            "fastener",
+            0,
+            14,
+            false
+          ],
+          [
+            13,
+            "costume",
+            8,
+            14,
+            false
+          ],
+          [
+            13,
+            "beam",
+            13,
+            14,
+            false
+          ],
+          [
+            14,
+            "footwear",
+            9,
+            15,
+            false
+          ],
+          [
+            14,
+            "shoes",
+            9,
+            15,
+            false
+          ],
+          [
+            14,
+            "view",
+            10,
+            15,
+            true
+          ],
+          [
+            14,
+            "fastener",
+            0,
+            15,
+            false
+          ],
+          [
+            14,
+            "costume",
+            8,
+            15,
+            false
+          ],
+          [
+            15,
+            "view",
+            10,
+            16,
+            false
+          ],
+          [
+            15,
+            "fastener",
+            0,
+            15,
+            false
+          ],
+          [
+            15,
+            "costume",
+            8,
+            15,
+            false
+          ],
+          [
+            16,
+            "footwear",
+            16,
+            17,
+            false
+          ],
+          [
+            16,
+            "shoes",
+            16,
+            17,
+            false
+          ],
+          [
+            16,
+            "fastener",
+            0,
+            15,
+            false
+          ],
+          [
+            16,
+            "costume",
+            8,
+            15,
+            false
+          ],
+          [
+            17,
+            "footwear",
+            16,
+            18,
+            false
+          ],
+          [
+            17,
+            "shoes",
+            16,
+            18,
+            false
+          ],
+          [
+            17,
+            "view",
+            17,
+            18,
+            false
+          ],
+          [
+            17,
+            "fastener",
+            0,
+            18,
+            false
+          ],
+          [
+            17,
+            "beam",
+            15,
+            18,
+            false
+          ],
+          [
+            18,
+            "footwear",
+            16,
+            19,
+            false
+          ],
+          [
+            18,
+            "shoes",
+            16,
+            19,
+            false
+          ],
+          [
+            18,
+            "view",
+            17,
+            19,
+            true
+          ],
+          [
+            18,
+            "fastener",
+            0,
+            19,
+            false
+          ],
+          [
+            18,
+            "costume",
+            18,
+            19,
+            true
+          ],
+          [
+            18,
+            "beam",
+            15,
+            19,
+            true
+          ],
+          [
+            19,
+            "footwear",
+            16,
+            19,
+            false
+          ],
+          [
+            19,
+            "shoes",
+            16,
+            19,
+            false
+          ],
+          [
+            19,
+            "view",
+            17,
+            19,
+            true
+          ],
+          [
+            19,
+            "fastener",
+            0,
+            19,
+            false
+          ],
+          [
+            19,
+            "costume",
+            18,
+            19,
+            true
+          ],
+          [
+            19,
+            "beam",
+            15,
+            19,
+            true
+          ],
+          [
+            20,
+            "footwear",
+            16,
+            20,
+            false
+          ],
+          [
+            20,
+            "view",
+            17,
+            20,
+            false
+          ],
+          [
+            20,
+            "fastener",
+            0,
+            20,
+            false
+          ],
+          [
+            20,
+            "costume",
+            18,
+            20,
+            false
+          ],
+          [
+            20,
+            "beam",
+            15,
+            20,
+            false
+          ],
+          [
+            21,
+            "footwear",
+            21,
+            22,
+            true
+          ],
+          [
+            21,
+            "shoes",
+            20,
+            22,
+            true
+          ],
+          [
+            21,
+            "view",
+            17,
+            22,
+            false
+          ],
+          [
+            21,
+            "fastener",
+            0,
+            21,
+            false
+          ],
+          [
+            21,
+            "costume",
+            18,
+            21,
+            true
+          ],
+          [
+            22,
+            "footwear",
+            21,
+            23,
+            true
+          ],
+          [
+            22,
+            "shoes",
+            20,
+            23,
+            true
+          ],
+          [
+            22,
+            "view",
+            17,
+            23,
+            true
+          ],
+          [
+            22,
+            "fastener",
+            0,
+            23,
+            false
+          ],
+          [
+            22,
+            "costume",
+            18,
+            23,
+            true
+          ],
+          [
+            23,
+            "footwear",
+            24,
+            25,
+            true
+          ],
+          [
+            23,
+            "shoes",
+            20,
+            25,
+            true
+          ],
+          [
+            23,
+            "view",
+            17,
+            25,
+            false
+          ],
+          [
+            23,
+            "fastener",
+            0,
+            25,
+            false
+          ],
+          [
+            23,
+            "costume",
+            18,
+            25,
+            true
+          ],
+          [
+            23,
+            "beam",
+            24,
+            25,
+            false
+          ],
+          [
+            24,
+            "footwear",
+            24,
+            26,
+            true
+          ],
+          [
+            24,
+            "shoes",
+            20,
+            26,
+            true
+          ],
+          [
+            24,
+            "fastener",
+            0,
+            26,
+            false
+          ],
+          [
+            24,
+            "costume",
+            18,
+            26,
+            false
+          ],
+          [
+            24,
+            "beam",
+            24,
+            26,
+            false
+          ],
+          [
+            25,
+            "footwear",
+            24,
+            27,
+            true
+          ],
+          [
+            25,
+            "shoes",
+            20,
+            27,
+            true
+          ],
+          [
+            25,
+            "costume",
+            27,
+            27,
+            false
+          ],
+          [
+            25,
+            "beam",
+            24,
+            27,
+            false
+          ],
+          [
+            26,
+            "footwear",
+            24,
+            28,
+            true
+          ],
+          [
+            26,
+            "shoes",
+            20,
+            28,
+            true
+          ],
+          [
+            26,
+            "costume",
+            28,
+            28,
+            false
+          ]
+        ]
+      },
+      "totals": {
+        "correct": 45,
+        "pred": 223,
+        "gold": 49,
+        "known": 149,
+        "right": 76,
+        "pair": 40,
+        "unknown": 79,
+        "wrong0": 64,
+        "ok": 2,
+        "invalid": 0,
+        "seconds": 240.728,
+        "n": 43,
+        "invalid_labels": 0,
+        "new": 12,
+        "got_new": 12,
+        "change": 9,
+        "got_change": 5,
+        "repeat": 28,
+        "got_repeat": 28,
+        "missed": 4,
+        "added": 178
+      }
+    }
+  }
+}

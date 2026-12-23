@@ -1,0 +1,6 @@
+# Project clips, excerpts, prompts, model output and host paths stay local.
+private/
+**/__pycache__/
+*.pyc
+*.log
+*.jsonl

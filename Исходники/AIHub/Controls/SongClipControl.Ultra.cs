@@ -43,7 +43,7 @@ public sealed partial class SongClipControl
         {
             try
             {
-                var useDeno = SongClipUltraSwitch.IncompatibleReturn(_project) && !_project.CanChooseDirection;
+                var useDeno = SongClipUltraSwitch.IncompatibleReturn(_project);
                 if (useDeno && System.Windows.MessageBox.Show(Window.GetWindow(this),
                         _l("SongClip.Direction.ReturnDeno"), _l("SongClip.Direction.Name"),
                         MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)

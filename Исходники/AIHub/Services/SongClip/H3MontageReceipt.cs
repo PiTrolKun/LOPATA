@@ -20,7 +20,10 @@ internal static class H3MontageReceipt
         var legacyAdapter = adapter == H3MontageBinding.PriorWorkerSha.ToLowerInvariant()
             || adapter == H3MontageBinding.PreStorageWorkerSha.ToLowerInvariant()
             || adapter == H3MontageBinding.PreSubjectVariantsWorkerSha.ToLowerInvariant();
-        var compatibleAdapter = adapter == currentAdapter || !attempt.NewDirection && (
+        var compatibleAdapter = adapter == currentAdapter
+            || adapter == H3MontageBinding.PreScoreWorkerSha.ToLowerInvariant()
+                && !JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(request, token)).TryGetProperty("scoreRender", out _)
+            || !attempt.NewDirection && (
             adapter == H3MontageBinding.PreDirectionWorkerSha.ToLowerInvariant()
             || legacyAdapter && !plan.Shots.Any(shot => SongClipSubjectVariants.Sources(shot.Prompt).Length > 0)
             || adapter == H3MontageBinding.PreSharedSubjectWorkerSha.ToLowerInvariant()

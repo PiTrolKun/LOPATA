@@ -67,7 +67,7 @@ public sealed class SongClipDirectionInstalledTests
         store.Save(project);
         var restored = store.Load(project.Id);
         Assert.AreEqual(true, restored.NewDirection);
-        Assert.IsFalse(restored.CanChooseDirection);
+        Assert.IsTrue(restored.HasDirectionCards);
         Assert.AreEqual(output, store.Resolve(restored.Id, restored.Results.Single().File));
         Report(1, output);
     }

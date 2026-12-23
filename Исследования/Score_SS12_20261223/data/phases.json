@@ -1,0 +1,325 @@
+{
+  "S": [
+    {
+      "tag": "S8a",
+      "mode": "mapped",
+      "seed": 42,
+      "frame": 172,
+      "ms": 7167,
+      "warning": [],
+      "first_complete": false,
+      "notes": [
+        "freed",
+        "freed_in_second"
+      ],
+      "t1": {
+        "seconds": 2.981,
+        "tokens_in": 1132,
+        "tokens_out": 114,
+        "raw_chars": 405,
+        "raw_words": 70,
+        "final_chars": 2381,
+        "final_bytes": 2381,
+        "sha256": "89fc3f5056cbdcdb382f573a0e89f0b36a6be4ef46168808ca3a81a59cbe3a59",
+        "exact_string": false
+      },
+      "g1": {
+        "seconds": 3.591,
+        "tokens_in": 1276,
+        "tokens_out": 142,
+        "raw_chars": 552,
+        "raw_words": 94,
+        "final_chars": 2528,
+        "final_bytes": 2528,
+        "sha256": "b1ee270867d1f82dd8d934f58dc45a2e79463c629eb8937fc458c919d0ffa221",
+        "exact_string": true
+      }
+    },
+    {
+      "tag": "S8c",
+      "mode": "mapped",
+      "seed": 137,
+      "frame": 172,
+      "ms": 7167,
+      "warning": [],
+      "first_complete": false,
+      "notes": [
+        "freed",
+        "freed_in_second",
+        "blade_or_hilt"
+      ],
+      "t1": {
+        "seconds": 0.974,
+        "tokens_in": 1132,
+        "tokens_out": 101,
+        "raw_chars": 368,
+        "raw_words": 62,
+        "final_chars": 2344,
+        "final_bytes": 2344,
+        "sha256": "006288694838f40ec1095574907ef237daeed6a186999ab0329181e3208627f9",
+        "exact_string": false
+      },
+      "g1": {
+        "seconds": 1.331,
+        "tokens_in": 1276,
+        "tokens_out": 173,
+        "raw_chars": 728,
+        "raw_words": 120,
+        "final_chars": 2704,
+        "final_bytes": 2704,
+        "sha256": "5f9465f239bb53832d5ae60857b9b7fabbb6c434dc1cf921865b59b9f5f31cb2",
+        "exact_string": true
+      }
+    },
+    {
+      "tag": "S8b",
+      "mode": "mapped",
+      "seed": 721,
+      "frame": 172,
+      "ms": 7167,
+      "warning": [],
+      "first_complete": true,
+      "notes": [
+        "freed",
+        "freed_in_first"
+      ],
+      "t1": {
+        "seconds": 0.958,
+        "tokens_in": 1132,
+        "tokens_out": 122,
+        "raw_chars": 446,
+        "raw_words": 75,
+        "final_chars": 2422,
+        "final_bytes": 2422,
+        "sha256": "d7d9aba7313b919afa9dd367ff75da0c261b5e56204776a72da8e2b0bfaadadd",
+        "exact_string": false
+      },
+      "g1": {
+        "seconds": 1.514,
+        "tokens_in": 1276,
+        "tokens_out": 195,
+        "raw_chars": 845,
+        "raw_words": 145,
+        "final_chars": 2821,
+        "final_bytes": 2821,
+        "sha256": "0322eea1104b63732d232d1c3cb73453c75939519d00549d0de790e74596782d",
+        "exact_string": true
+      }
+    }
+  ],
+  "L": [
+    {
+      "tag": "L25d",
+      "mode": "mapped",
+      "seed": 42,
+      "frame": 206,
+      "ms": 8584,
+      "warning": [],
+      "first_complete": true,
+      "notes": [
+        "opens",
+        "drops"
+      ],
+      "t1": {
+        "seconds": 2.384,
+        "tokens_in": 1349,
+        "tokens_out": 115,
+        "raw_chars": 431,
+        "raw_words": 71,
+        "final_chars": 3408,
+        "final_bytes": 3412,
+        "sha256": "663640b67a678ec78e6853e78e0373cb1618465858515fd2bdeab8edb7fb1ea8",
+        "exact_string": false
+      },
+      "g1": {
+        "seconds": 3.968,
+        "tokens_in": 1487,
+        "tokens_out": 174,
+        "raw_chars": 744,
+        "raw_words": 131,
+        "final_chars": 3721,
+        "final_bytes": 3725,
+        "sha256": "37d945f5d11b7bdb8d9cdcddfd7f8af7feba8dedb135b2f9ac3c6e6f9cf8f95e",
+        "exact_string": true
+      }
+    },
+    {
+      "tag": "L25b",
+      "mode": "cue",
+      "seed": 42,
+      "frame": 206,
+      "ms": 8584,
+      "warning": [],
+      "first_complete": true,
+      "notes": [
+        "opens",
+        "drops"
+      ],
+      "t1": {
+        "seconds": 2.402,
+        "tokens_in": 1336,
+        "tokens_out": 114,
+        "raw_chars": 416,
+        "raw_words": 74,
+        "final_chars": 3393,
+        "final_bytes": 3397,
+        "sha256": "b673638346d6307c971d972842df57f13e4517f3645635f18b57e830fa948aef",
+        "exact_string": false
+      },
+      "g1": {
+        "seconds": 2.567,
+        "tokens_in": 1474,
+        "tokens_out": 152,
+        "raw_chars": 652,
+        "raw_words": 112,
+        "final_chars": 3629,
+        "final_bytes": 3633,
+        "sha256": "01c665cb8f9f713d4e31b72c47c5d750952da85993775689199b6b1fd82c118e",
+        "exact_string": true
+      }
+    },
+    {
+      "tag": "L25c",
+      "mode": "cue",
+      "seed": 137,
+      "frame": 206,
+      "ms": 8584,
+      "warning": [],
+      "first_complete": true,
+      "notes": [
+        "opens",
+        "drops"
+      ],
+      "t1": {
+        "seconds": 1.044,
+        "tokens_in": 1336,
+        "tokens_out": 119,
+        "raw_chars": 428,
+        "raw_words": 75,
+        "final_chars": 3405,
+        "final_bytes": 3409,
+        "sha256": "37c6b64ef5da1c52827f6a6912bb2e9e58a06802f0ead89a3a4d126b783c76d4",
+        "exact_string": false
+      },
+      "g1": {
+        "seconds": 1.291,
+        "tokens_in": 1474,
+        "tokens_out": 182,
+        "raw_chars": 795,
+        "raw_words": 136,
+        "final_chars": 3776,
+        "final_bytes": 3780,
+        "sha256": "b04dc7d2088b7316b7cddf8f99b9a68e583cda9af834da667b5e957da6d0a66e",
+        "exact_string": true
+      }
+    },
+    {
+      "tag": "L25e",
+      "mode": "mapped",
+      "seed": 137,
+      "frame": 206,
+      "ms": 8584,
+      "warning": [],
+      "first_complete": true,
+      "notes": [
+        "opens",
+        "drops",
+        "hand_mismatch"
+      ],
+      "t1": {
+        "seconds": 1.004,
+        "tokens_in": 1349,
+        "tokens_out": 112,
+        "raw_chars": 394,
+        "raw_words": 69,
+        "final_chars": 3371,
+        "final_bytes": 3375,
+        "sha256": "b04eda89bc3048e2a2f1dec8a5999dddeb440be3679bb0867930c492a9000e97",
+        "exact_string": false
+      },
+      "g1": {
+        "seconds": 1.144,
+        "tokens_in": 1487,
+        "tokens_out": 162,
+        "raw_chars": 673,
+        "raw_words": 124,
+        "final_chars": 3650,
+        "final_bytes": 3654,
+        "sha256": "b84b3267aa9c5d6c498e7d47c5063d5f023435057c35dfe716e0a78da1295f6f",
+        "exact_string": true
+      }
+    },
+    {
+      "tag": "L25a",
+      "mode": "mapped",
+      "seed": 721,
+      "frame": 206,
+      "ms": 8584,
+      "warning": [],
+      "first_complete": true,
+      "notes": [
+        "opens",
+        "drops"
+      ],
+      "t1": {
+        "seconds": 0.843,
+        "tokens_in": 1349,
+        "tokens_out": 111,
+        "raw_chars": 395,
+        "raw_words": 70,
+        "final_chars": 3372,
+        "final_bytes": 3376,
+        "sha256": "94d21530351caa5f5bb6527d194834e80dc380a4f22668b96f6db9de72afa636",
+        "exact_string": false
+      },
+      "g1": {
+        "seconds": 1.278,
+        "tokens_in": 1487,
+        "tokens_out": 177,
+        "raw_chars": 745,
+        "raw_words": 137,
+        "final_chars": 3722,
+        "final_bytes": 3726,
+        "sha256": "4125feae8adca581e7d8f6de15173e2996717e9048f12e3f28505b42206ca9a9",
+        "exact_string": true
+      }
+    },
+    {
+      "tag": "L25f",
+      "mode": "cue",
+      "seed": 721,
+      "frame": 206,
+      "ms": 8584,
+      "warning": [
+        "beat_28"
+      ],
+      "first_complete": true,
+      "notes": [
+        "opens",
+        "drops"
+      ],
+      "t1": {
+        "seconds": 0.835,
+        "tokens_in": 1336,
+        "tokens_out": 116,
+        "raw_chars": 399,
+        "raw_words": 71,
+        "final_chars": 3376,
+        "final_bytes": 3380,
+        "sha256": "eae745051d58c4737dc56f0f5b0c19c552ffda6a01190bda1a634dfe16ccdadf",
+        "exact_string": false
+      },
+      "g1": {
+        "seconds": 1.206,
+        "tokens_in": 1474,
+        "tokens_out": 166,
+        "raw_chars": 701,
+        "raw_words": 128,
+        "final_chars": 3678,
+        "final_bytes": 3682,
+        "sha256": "9156da176ea2f6db31ded33efecf8a83e500124ca85da4f4f5b552e0ce969abf",
+        "exact_string": true
+      }
+    }
+  ]
+}

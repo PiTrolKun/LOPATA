@@ -199,11 +199,13 @@ internal static partial class AgentProjects
                 throw new InvalidDataException("deno settings require the deno variant.");
             if (NewDirection && Variant != SongClipDeno.Mode)
                 throw new InvalidDataException("newDirection requires Deno RTX or ULTRA.");
-            if (CharacterDirections.Length != 0 && (!NewDirection || CharacterDirections.Length != Characters.Length
+            // Older clients can send newDirection=false. Do not let it switch off the current workflow.
+            var useDirection = Variant == SongClipDeno.Mode;
+            if (CharacterDirections.Length != 0 && (!useDirection || CharacterDirections.Length != Characters.Length
                 || CharacterDirections.Any(value => value is null)))
-                throw new InvalidDataException("characterDirections requires newDirection and one card per character.");
-            if (NewDirection && Characters.DistinctBy(c => c?.CharacterId, StringComparer.OrdinalIgnoreCase).Count() != Characters.Length)
-                throw new InvalidDataException("With newDirection, list each characterId once. Combine its additional views in additionalImageIds.");
+                throw new InvalidDataException("characterDirections requires Deno RTX or ULTRA and one card per character.");
+            if (useDirection && Characters.DistinctBy(c => c?.CharacterId, StringComparer.OrdinalIgnoreCase).Count() != Characters.Length)
+                throw new InvalidDataException("List each characterId once. Combine its additional views in additionalImageIds.");
             if (ScreenwriterModel is not null && (Variant != SongClipDeno.Mode
                 || !SongClipScreenwriterChoice.All.Any(choice => choice.Id == ScreenwriterModel)))
                 throw new InvalidDataException("screenwriterModel requires the deno variant and a model listed in project_instructions.");
@@ -211,7 +213,7 @@ internal static partial class AgentProjects
             if (Variant == PiH3Components.VariantId) settings.Geek = new() { PiH3Steps = PiH3Steps ?? PiH3Components.DefaultSteps };
             if (Variant == SongClipDeno.Mode) settings.Deno = (Deno ?? new()).Resolve();
             var project = new SongClipProject { ExternalAgentProject = true, Name = Title, Lyrics = Lyrics, Timings = Timings,
-                NewDirection = NewDirection,
+                NewDirection = useDirection, LibraryVersion = 1,
                 Model = variant.Model, Settings = settings, ScreenwriterModel = ScreenwriterModel, IntroEnabled = IntroEnabled };
             if (settings.Deno is { UltraProfile: not null } ultra)
             {
@@ -225,12 +227,11 @@ internal static partial class AgentProjects
                 var first = project.References?.Length ?? 0;
                 project.References = CharacterProjectImports.SongClipAsync(store, project, selection,
                     SongClipModes.IsMontage(variant.Mode), CharacterLocale(), CancellationToken.None).GetAwaiter().GetResult();
-                if (NewDirection)
+                if (useDirection)
                 {
                     var card = CharacterDirections.ElementAtOrDefault(index) ?? SongCharacterDirection.Default;
                     card.Apply(project.References, first);
                 }
-                project.DirectionLocked = project.References.Length > 0;
                 project.Reference = project.References.FirstOrDefault()?.File ?? "";
             }
             store.Save(project);

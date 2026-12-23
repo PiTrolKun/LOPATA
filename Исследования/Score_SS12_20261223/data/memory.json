@@ -1,0 +1,309 @@
+{
+  "S": {
+    "main_extract": {
+      "correct": 15,
+      "raw": 16,
+      "assertions": 15,
+      "missed": 0,
+      "added": 1
+    },
+    "helper_extract": {
+      "correct": 13,
+      "raw": 84,
+      "assertions": 15,
+      "missed": 2,
+      "added": 71
+    },
+    "program": {
+      "scenes": 12,
+      "complete": 12,
+      "rejected": 0,
+      "unknown": 33,
+      "known": 39,
+      "right_value": 39,
+      "right_pair": 39
+    },
+    "main": {
+      "scenes": 12,
+      "complete": 8,
+      "rejected": 0,
+      "unknown": 33,
+      "known": 39,
+      "right_value": 35,
+      "right_pair": 35,
+      "wrong_value": 4
+    },
+    "helper": {
+      "scenes": 12,
+      "complete": 9,
+      "rejected": 0,
+      "unknown": 33,
+      "known": 39,
+      "right_value": 39,
+      "right_pair": 36,
+      "bad_source": 3
+    },
+    "program_main": {
+      "scenes": 12,
+      "complete": 11,
+      "rejected": 0,
+      "unknown": 33,
+      "known": 39,
+      "right_value": 39,
+      "right_pair": 38,
+      "bad_source": 1
+    },
+    "program_helper": {
+      "scenes": 12,
+      "complete": 1,
+      "rejected": 0,
+      "unknown": 33,
+      "known": 39,
+      "right_value": 21,
+      "right_pair": 10,
+      "invention": 27,
+      "bad_source": 11,
+      "wrong_value": 18
+    }
+  },
+  "L": {
+    "main_extract": {
+      "correct": 34,
+      "raw": 41,
+      "assertions": 34,
+      "missed": 0,
+      "added": 7
+    },
+    "helper_extract": {
+      "correct": 32,
+      "raw": 149,
+      "assertions": 34,
+      "missed": 2,
+      "added": 117
+    },
+    "program": {
+      "scenes": 26,
+      "complete": 26,
+      "rejected": 0,
+      "unknown": 46,
+      "known": 110,
+      "right_value": 110,
+      "right_pair": 110
+    },
+    "main": {
+      "scenes": 26,
+      "complete": 23,
+      "rejected": 0,
+      "unknown": 46,
+      "known": 110,
+      "right_value": 110,
+      "right_pair": 107,
+      "bad_source": 3
+    },
+    "helper": {
+      "scenes": 26,
+      "complete": 12,
+      "rejected": 0,
+      "unknown": 46,
+      "known": 110,
+      "right_value": 110,
+      "right_pair": 85,
+      "bad_source": 25
+    },
+    "program_main": {
+      "scenes": 26,
+      "complete": 19,
+      "rejected": 0,
+      "unknown": 46,
+      "known": 110,
+      "right_value": 102,
+      "right_pair": 101,
+      "wrong_value": 8,
+      "invention": 1,
+      "bad_source": 1
+    },
+    "program_helper": {
+      "scenes": 26,
+      "complete": 1,
+      "rejected": 0,
+      "unknown": 46,
+      "invention": 40,
+      "known": 110,
+      "right_value": 86,
+      "right_pair": 32,
+      "bad_source": 54,
+      "wrong_value": 24
+    }
+  },
+  "calls": {
+    "main_extract": {
+      "n": 9,
+      "measured": 9,
+      "errors": 0,
+      "total_s": 30.375,
+      "median_s": 3.018,
+      "max_s": 4.638,
+      "max_tokens": 1218,
+      "input_tokens": 10410,
+      "output_tokens": 1547,
+      "cached_tokens": 1024,
+      "peak_combined_tokens": 1531,
+      "max_guard_error": 9
+    },
+    "main_recall": {
+      "n": 38,
+      "measured": 38,
+      "errors": 0,
+      "total_s": 46.848,
+      "median_s": 1.274,
+      "max_s": 2.555,
+      "max_tokens": 1088,
+      "input_tokens": 27574,
+      "output_tokens": 2688,
+      "cached_tokens": 20616,
+      "peak_combined_tokens": 1164,
+      "max_guard_error": 9
+    },
+    "helper_extract": {
+      "n": 9,
+      "measured": 9,
+      "errors": 0,
+      "total_s": 181.493,
+      "median_s": 21.173,
+      "max_s": 22.049,
+      "max_tokens": 415,
+      "input_tokens": 3492,
+      "output_tokens": 2510,
+      "cached_tokens": 0,
+      "peak_combined_tokens": 718,
+      "max_guard_error": 0
+    },
+    "helper_recall": {
+      "n": 38,
+      "measured": 38,
+      "errors": 0,
+      "total_s": 395.518,
+      "median_s": 10.716,
+      "max_s": 13.159,
+      "max_tokens": 690,
+      "input_tokens": 12438,
+      "output_tokens": 5081,
+      "cached_tokens": 0,
+      "peak_combined_tokens": 833,
+      "max_guard_error": 0
+    }
+  },
+  "millis": {
+    "S": {
+      "count": 12,
+      "unit": "ms per song in process",
+      "repeats": 600,
+      "median": 0.0243,
+      "p90": 0.024999999999999998,
+      "max": 0.1069
+    },
+    "L": {
+      "count": 26,
+      "unit": "ms per song in process",
+      "repeats": 600,
+      "median": 0.0963,
+      "p90": 0.10099999999999999,
+      "max": 0.2231
+    }
+  },
+  "ram_mib_columns": [
+    "gpu_bytes",
+    "main_rss",
+    "main_private",
+    "helper_rss",
+    "helper_private"
+  ],
+  "runs": {
+    "r1": {
+      "load_main": 40.029,
+      "main_extract": {
+        "n": 9,
+        "fail": 0,
+        "seconds": 30.375,
+        "median": 3.018,
+        "peak_mib": [
+          14294,
+          21523,
+          32296,
+          0,
+          0
+        ]
+      },
+      "main_recall": {
+        "n": 38,
+        "fail": 0,
+        "seconds": 44.713,
+        "median": 1.2745,
+        "peak_mib": [
+          14294,
+          24848,
+          35627,
+          0,
+          0
+        ]
+      },
+      "load_helper": 7.206,
+      "helper_extract": {
+        "n": 9,
+        "fail": 0,
+        "seconds": 181.493,
+        "median": 21.173,
+        "peak_mib": [
+          14264,
+          24848,
+          35627,
+          6069,
+          3793
+        ]
+      },
+      "helper_recall": {
+        "n": 38,
+        "fail": 0,
+        "seconds": 396.294,
+        "median": 10.7165,
+        "peak_mib": [
+          14264,
+          24848,
+          35627,
+          6184,
+          3902
+        ]
+      }
+    },
+    "r2": {
+      "load_main": 38.257,
+      "main_recall": {
+        "n": 11,
+        "fail": 0,
+        "seconds": 16.06,
+        "median": 1.327,
+        "peak_mib": [
+          13453,
+          19376,
+          30175,
+          0,
+          0
+        ]
+      },
+      "load_helper": 2.151,
+      "helper_recall": {
+        "n": 11,
+        "fail": 0,
+        "seconds": 134.059,
+        "median": 11.98,
+        "peak_mib": [
+          13684,
+          19376,
+          30175,
+          5383,
+          3101
+        ]
+      }
+    }
+  }
+}

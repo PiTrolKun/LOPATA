@@ -12,16 +12,32 @@ internal sealed record SongClipApprovedScript(SongClipMontageAnalysis Analysis, 
     public bool EnglishPrompts { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SongClipMontageSlot[]? OriginalSlots { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SongClipDirectionBoard.Prepared? ScoreBoard { get; init; }
 
-    internal async Task<SongClipMontagePlan> ValidateAsync(SongClipAttempt attempt, SongClipStore store, CancellationToken token)
+    internal Task<SongClipMontagePlan> ValidateAsync(SongClipAttempt attempt, SongClipStore store, CancellationToken token)
+        => ValidateWithSourceAsync(attempt, store, token, SongClipScreenwriter.SourceBindingAsync);
+
+    internal Task<SongClipMontagePlan> ValidateForArchiveAsync(SongClipAttempt attempt, SongClipStore store, CancellationToken token)
+        => ValidateWithSourceAsync(attempt, store, token, SongClipPortableCheckpoint.SourceBindingAsync);
+
+    private async Task<SongClipMontagePlan> ValidateWithSourceAsync(SongClipAttempt attempt, SongClipStore store,
+        CancellationToken token, Func<SongClipAttempt, SongClipStore, SongClipMontageAnalysis, CancellationToken, Task<string>> binding)
     {
         var source = OriginalSlots is null ? Analysis : Analysis with { Slots = OriginalSlots };
         if (!SongClipModes.IsDeno(attempt) || !SceneModels.All(SongClipMontageProtocol.KnownModel)
             || source.Slots is not { Length: > 0 } || Analysis.Slots is not { Length: > 0 }
             || Analysis.Slots.Length > source.Slots.Length
-            || SourceBinding != await SongClipScreenwriter.SourceBindingAsync(attempt, store, source, token))
+            || SourceBinding != await binding(attempt, store, source, token))
             throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
         if (OriginalSlots is not null) SongClipSceneTiming.Validate(Analysis);
+        if (ScoreBoard is { } board)
+        {
+            if (!attempt.NewDirection || SongClipMontageProtocol.Hash(board.Analysis) != SongClipMontageProtocol.Hash(source))
+                throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+            board.Validate(source);
+            if (!SongClipScoreMemory.Enabled(board)) throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+        }
         var plan = SongClipMontageProtocol.Validate(Plan, attempt, Analysis, allowEditedPrompts: true, englishPrompts: EnglishPrompts);
         return SongClipDeno.IsSituational(attempt) ? SongClipSceneTurbo.Validate(plan) : plan;
     }
@@ -29,6 +45,8 @@ internal sealed record SongClipApprovedScript(SongClipMontageAnalysis Analysis, 
 
 internal sealed record SongClipSceneRevision(string Text, OutputModelUse? Model)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SongClipSceneBindings? Bindings { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ChineseText { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -58,6 +76,8 @@ internal sealed class SongClipSceneHistory
 
     internal void Add(SongClipSceneRevision revision)
     {
+        if (revision.Bindings is null && Current.Bindings is { } bindings)
+            revision = revision with { Bindings = bindings };
         if (revision == Current) return;
         Revisions.RemoveRange(Position + 1, Revisions.Count - Position - 1);
         Revisions.Add(revision);
@@ -65,8 +85,9 @@ internal sealed class SongClipSceneHistory
     }
 }
 
-internal sealed class SongClipScriptVersion
+internal sealed partial class SongClipScriptVersion
 {
+    public List<SongClipScoreChange> ScoreChanges { get; set; } = [];
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
     public required string Model { get; init; }
     public SongClipMontagePlan? BasePlan { get; set; }
@@ -89,24 +110,50 @@ internal sealed class SongClipScriptVersion
     internal bool HasCompletePlan(SongClipMontageAnalysis source) =>
         Complete && Scenes.Count > 0 && Scenes.Count == BasePlan?.Shots.Length && Scenes.Count == Slots(source).Length;
 
+    internal SongClipMontageShot[]? RevisedShots()
+    {
+        if (BasePlan is null) return null;
+        return BasePlan.Shots.Take(Scenes.Count).Where(s => Scenes[s.Index - 1].Current.Text != s.Prompt ||
+            Scenes[s.Index - 1].Current.Bindings is not null).Select(s => CurrentShot(s.Index)).ToArray();
+    }
+
     internal void AcceptPrefix(SongClipMontagePlan plan)
     {
         // A replay of persisted groups may arrive after a manual edit. Keep the revision history.
+        if (plan.ScoreChanges is { } journal)
+            ScoreChanges.AddRange(journal.Where(edit => edit.Scene > Scenes.Count && edit.Scene <= plan.Shots.Length));
         foreach (var shot in plan.Shots.Skip(Scenes.Count))
             Scenes.Add(new() { Revisions = [plan.TranslatedScenes?.GetValueOrDefault(shot.Index) ?? new(shot.Prompt, plan.Assistants[0])] });
         if (BasePlan is null || BasePlan.Shots.Length <= plan.Shots.Length)
-            BasePlan = plan.TranslatedScenes is null ? plan : plan with { TranslatedScenes = null };
+            BasePlan = plan.TranslatedScenes is null && plan.ScoreChanges is null ? plan : plan with { TranslatedScenes = null, ScoreChanges = null };
+    }
+
+    internal SongClipMontageShot CurrentShot(int scene)
+    {
+        var index = scene - 1;
+        var original = BasePlan?.Shots[index] ?? throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+        var revision = Scenes[index].Current;
+        var shot = original with { Prompt = revision.Text };
+        if (revision.Bindings is { } links)
+            shot = shot with { ReferenceIndices = links.ReferenceIndices, PerformerVisible = links.PerformerVisible };
+        return Timing?.Current.Slots[index] is { } slot
+            ? shot with { StartSeconds = slot.StartSeconds, DurationSeconds = slot.DurationSeconds } : shot;
     }
 
     internal SongClipMontagePlan CurrentPlan()
     {
         var plan = BasePlan ?? throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
-        var shots = plan.Shots.Select((shot, i) =>
+        var shots = Enumerable.Range(1, plan.Shots.Length).Select(CurrentShot).ToArray();
+        // A continuation takes a frame of the previous shot. Never bring a removed
+        // reference back through that frame. Undo can restore the original transition.
+        for (var i = 1; i < shots.Length; i++)
         {
-            var current = shot with { Prompt = Scenes[i].Current.Text };
-            return Timing?.Current.Slots[i] is { } slot
-                ? current with { StartSeconds = slot.StartSeconds, DurationSeconds = slot.DurationSeconds } : current;
-        }).ToArray();
+            if (shots[i].Transition is "match" or "continue" &&
+                (Scenes[i].Current.Bindings is not null || Scenes[i - 1].Current.Bindings is not null
+                 || shots[i].Prompt != plan.Shots[i].Prompt || shots[i - 1].Prompt != plan.Shots[i - 1].Prompt)
+                && !SongClipMontageProtocol.CanContinue(shots[i - 1], shots[i]))
+                shots[i] = shots[i] with { Transition = "fresh" };
+        }
         return plan with { Shots = shots };
     }
 }
@@ -147,8 +194,10 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
 
     internal SongClipAttempt Attempt => attempt;
     internal string ResolveSong() => store.Resolve(attempt.ProjectId, attempt.Song);
+    internal string ResolveReference(SongClipReference reference) => store.Resolve(attempt.ProjectId, reference.File);
     private string Root => Path.Combine(store.Folder(attempt.ProjectId), "screenwriter");
     private string StateFile => Path.Combine(Root, "script.json");
+    private bool _replaceLegacyDraft;
 
     internal SongClipScreenwriterState? State { get; private set; }
     private string? _renderSourceBinding;
@@ -191,6 +240,10 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         if (State is not null || !File.Exists(StateFile)) return;
         var stored = JsonSerializer.Deserialize<SongClipScreenwriterState>(await File.ReadAllTextAsync(StateFile, token))
             ?? throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+        // A legacy plan has no Filmier story or storyboard. Keep the old file untouched
+        // until a replacement is ready, even if the user cancels or stops during analysis.
+        _replaceLegacyDraft = attempt.NewDirection && stored.Direction is null;
+        if (_replaceLegacyDraft) return;
         var renderBinding = await SourceBindingAsync(attempt, store, stored.Analysis, token);
         var original = await MatchDraftAsync(stored, renderBinding, token);
         if (original is null) return;
@@ -204,6 +257,8 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         }
         foreach (var version in stored.Versions)
         {
+            ValidateSavedBindings(version);
+            ValidateScoreJournal(version);
             if (version.MergedLayout is { } layout)
                 ValidateTiming(stored.Analysis, version, layout);
             if (version.Timing is not { } timing) continue;
@@ -239,7 +294,13 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
 
     internal void Save()
     {
-        if (State is { } state) SongClipStore.Atomic(StateFile, state);
+        if (State is not { } state) return;
+        if (_replaceLegacyDraft)
+        {
+            File.Copy(StateFile, Path.Combine(Root, $"script.before-direction-{Guid.NewGuid():N}.json"));
+            _replaceLegacyDraft = false;
+        }
+        SongClipStore.Atomic(StateFile, state);
     }
 
     internal void SaveRevisions(SongClipScriptVersion version, IReadOnlyList<(int Scene, SongClipSceneRevision Revision)> revisions)
@@ -285,7 +346,8 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
             progress, token, prepareStory: true, growBatches: true, acceptedPrefix: accepted, workingRange: working,
             plannerId: version.Model, englishPrompts: true,
             translate: (system, body, schema, reserve, ct) => model.GenerateAsync(system, body, schema, reserve, ct),
-            direction: state.Direction);
+            direction: state.Direction, revised: state.Direction is { } film && SongClipScoreMemory.Enabled(film.Board)
+                ? version.RevisedShots() : null);
     }
 
     internal async Task<SongClipSceneRevision> EditAsync(SongClipMontagePlan plan, int index, string wishes,
@@ -296,29 +358,38 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         var source = Lyrics;
         var slot = new SongClipMontageSlot(index, target.StartSeconds, target.StartSeconds + target.DurationSeconds);
         var direction = SongClipVocalDirection.For(source, slot);
+        var writer = State?.Direction?.Board is { } board && SongClipScoreMemory.Enabled(board)
+            ? SongClipScoreWriter.For(board, slot, State.Selected?.RevisedShots()) : null;
         var relevantLyrics = SongClipSceneTiming.Lines(source, slot).Concat(target.LyricAnchors).Distinct().ToArray();
-        string Context(bool full) => JsonSerializer.Serialize(new
+        string Body(bool full) => JsonSerializer.Serialize(new
         {
-            target, wishes, vocalDirection = direction.Instruction, plan.GlobalStyle, plan.ReferenceRoles,
+            target, wishes, vocalDirection = writer is null ? direction.Instruction : direction.ScoreInstruction, plan.GlobalStyle, plan.ReferenceRoles,
             lyrics = full ? source.Lines : relevantLyrics,
             context = full ? plan.Shots : plan.Shots.Where(shot => Math.Abs(shot.Index - index) == 1).ToArray()
         });
-        const int replyBudget = 1600;
-        var system = EditSystem + "\n" + SongClipVocalDirection.Rules;
+        string Context(bool full) => writer?.Input(Body(full)) ?? Body(full);
+        var schema = writer?.Schema(EditSchema, edit: true) ?? EditSchema;
+        int replyBudget = writer is null ? 1600 : Math.Min(4096, 1600 + 320 * writer.Score.Phases.Length);
+        var system = EditSystem + "\n" + (writer is null ? SongClipVocalDirection.Rules :
+            SongClipVocalDirection.ScoreRules + "\n" + SongClipScoreWriter.Rules);
         if (State?.Direction is { } film)
             system += "\n" + SongClipDirectionProduction.Instructions + "\n" + film.Context(attempt, [slot])
                 + "\nPrioritize the user's current revision for this shot while respecting the cast.";
         VideoStructuredAnswer answer;
-        try { answer = await model.GenerateAsync(system, Context(true), EditSchema, replyBudget, token, reasoning); }
+        try { answer = await model.GenerateAsync(system, Context(true), schema, replyBudget, token, reasoning); }
         catch (VideoStructuredContextException)
-        { answer = await model.GenerateAsync(system, Context(false), EditSchema, replyBudget, token, reasoning); }
+        { answer = await model.GenerateAsync(system, Context(false), schema, replyBudget, token, reasoning); }
+        if (writer is not null && !answer.IsPartial)
+            answer = answer with { Text = writer.Assemble(answer.Text, edit: true, vocals: direction) };
         return await ReadEditAsync(answer, target, plan.ReferenceRoles, source,
-            (instructions, body, schema, reserve, ct) => model.GenerateAsync(instructions, body, schema, reserve, ct), token);
+            (instructions, body, format, reserve, ct) => model.GenerateAsync(instructions, body, format, reserve, ct), token,
+            scored: writer is not null);
     }
 
     internal static async Task<SongClipSceneRevision> ReadEditAsync(VideoStructuredAnswer answer, SongClipMontageShot target,
         SongClipReferenceRole[]? roles, SongClipLyricSource source,
-        Func<string, string, object, int, CancellationToken, Task<VideoStructuredAnswer>> generate, CancellationToken token)
+        Func<string, string, object, int, CancellationToken, Task<VideoStructuredAnswer>> generate, CancellationToken token,
+        bool scored = false)
     {
         var index = target.Index;
         var slot = new SongClipMontageSlot(index, target.StartSeconds, target.StartSeconds + target.DurationSeconds);
@@ -333,7 +404,7 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         var translated = await SongClipScenePromptTranslation.TranslateAsync(target with { Prompt = text }, roles, source,
             answer.Model, generate, token);
         text = translated?.Text ?? text;
-        if (target.PerformerVisible) text = SongClipVocalDirection.For(source, slot).CheckDraft(index, text, retry: true);
+        if (target.PerformerVisible && !scored) text = SongClipVocalDirection.For(source, slot).CheckDraft(index, text, retry: true);
         SongClipMontageProtocol.ValidateEditedShot(target with { Prompt = text }, roles);
         SongClipScreenwriterTranslation.RequireEnglish(text);
         return translated is null ? new(text, answer.Model) : translated with { Text = text };
@@ -377,6 +448,7 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         var models = version.Scenes.SelectMany(scene => scene.Current.EnglishModels)
             .Concat(state.Direction?.Models(attempt) ?? []).Distinct().ToArray();
         return attempt with { ApprovedScript = new(analysis, plan, _renderSourceBinding ?? state.SourceBinding, models)
-            { EnglishPrompts = true, OriginalSlots = version.HasAdjustedLayout ? state.Analysis.Slots : null } };
+            { EnglishPrompts = true, OriginalSlots = version.HasAdjustedLayout ? state.Analysis.Slots : null,
+                ScoreBoard = attempt.NewDirection && state.Direction?.Board is { } board && SongClipScoreMemory.Enabled(board) ? board : null } };
     }
 }

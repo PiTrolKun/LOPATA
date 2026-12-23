@@ -1,0 +1,564 @@
+{
+  "S": {
+    "program": {
+      "w1_p1": {
+        "n": 12,
+        "same_request": 12,
+        "same_answer": 12,
+        "same_payload": 12,
+        "changed": {},
+        "affected_photos": [],
+        "same_previous": 12
+      },
+      "w1_p2": {
+        "n": 12,
+        "same_request": 12,
+        "same_answer": 12,
+        "same_payload": 12,
+        "changed": {},
+        "affected_photos": [],
+        "same_previous": 12
+      },
+      "p1_p2": {
+        "n": 12,
+        "same_request": 12,
+        "same_answer": 12,
+        "same_payload": 12,
+        "changed": {},
+        "affected_photos": [],
+        "same_previous": 12
+      }
+    },
+    "main": {
+      "w1_p1": {
+        "n": 12,
+        "same_request": 12,
+        "same_answer": 12,
+        "same_payload": 12,
+        "changed": {},
+        "affected_photos": [],
+        "same_previous": 12
+      },
+      "w1_p2": {
+        "n": 12,
+        "same_request": 12,
+        "same_answer": 8,
+        "same_payload": 8,
+        "changed": {
+          "9": [
+            "prompt"
+          ],
+          "10": [
+            "prompt"
+          ],
+          "11": [
+            "prompt"
+          ],
+          "12": [
+            "prompt"
+          ]
+        },
+        "affected_photos": [],
+        "same_previous": 12
+      },
+      "p1_p2": {
+        "n": 12,
+        "same_request": 12,
+        "same_answer": 8,
+        "same_payload": 8,
+        "changed": {
+          "9": [
+            "prompt"
+          ],
+          "10": [
+            "prompt"
+          ],
+          "11": [
+            "prompt"
+          ],
+          "12": [
+            "prompt"
+          ]
+        },
+        "affected_photos": [],
+        "same_previous": 12
+      }
+    },
+    "helper": {
+      "w1_p1": {
+        "n": 12,
+        "same_request": 12,
+        "same_answer": 8,
+        "same_payload": 8,
+        "changed": {
+          "1": [
+            "prompt"
+          ],
+          "9": [
+            "cameraAngle",
+            "prompt"
+          ],
+          "10": [
+            "cameraAngle",
+            "prompt"
+          ],
+          "11": [
+            "prompt"
+          ]
+        },
+        "affected_photos": [],
+        "same_previous": 12
+      },
+      "w1_p2": {
+        "n": 12,
+        "same_request": 12,
+        "same_answer": 9,
+        "same_payload": 9,
+        "changed": {
+          "9": [
+            "cameraAngle",
+            "prompt"
+          ],
+          "10": [
+            "cameraAngle",
+            "prompt"
+          ],
+          "11": [
+            "prompt"
+          ]
+        },
+        "affected_photos": [],
+        "same_previous": 12
+      },
+      "p1_p2": {
+        "n": 12,
+        "same_request": 12,
+        "same_answer": 11,
+        "same_payload": 11,
+        "changed": {
+          "1": [
+            "prompt"
+          ]
+        },
+        "affected_photos": [],
+        "same_previous": 12
+      }
+    }
+  },
+  "L": {
+    "program": {
+      "w1_p1": {
+        "n": 26,
+        "same_request": 26,
+        "same_answer": 16,
+        "same_payload": 16,
+        "changed": {
+          "4": [
+            "prompt"
+          ],
+          "5": [
+            "prompt"
+          ],
+          "9": [
+            "prompt"
+          ],
+          "12": [
+            "cameraAngle",
+            "prompt"
+          ],
+          "15": [
+            "prompt"
+          ],
+          "16": [
+            "prompt"
+          ],
+          "19": [
+            "performerVisible",
+            "referenceIndices",
+            "shotSize",
+            "prompt"
+          ],
+          "23": [
+            "prompt"
+          ],
+          "24": [
+            "prompt"
+          ],
+          "26": [
+            "prompt"
+          ]
+        },
+        "affected_photos": [
+          {
+            "scene": 19,
+            "left": [
+              1
+            ],
+            "right": [],
+            "left_marker": true,
+            "right_marker": false
+          }
+        ],
+        "same_previous": 26
+      },
+      "w1_p2": {
+        "n": 26,
+        "same_request": 26,
+        "same_answer": 16,
+        "same_payload": 16,
+        "changed": {
+          "4": [
+            "prompt"
+          ],
+          "5": [
+            "prompt"
+          ],
+          "12": [
+            "cameraAngle",
+            "prompt"
+          ],
+          "15": [
+            "prompt"
+          ],
+          "16": [
+            "prompt"
+          ],
+          "19": [
+            "performerVisible",
+            "referenceIndices",
+            "shotSize",
+            "prompt"
+          ],
+          "23": [
+            "prompt"
+          ],
+          "24": [
+            "prompt"
+          ],
+          "25": [
+            "prompt"
+          ],
+          "26": [
+            "prompt"
+          ]
+        },
+        "affected_photos": [
+          {
+            "scene": 19,
+            "left": [
+              1
+            ],
+            "right": [],
+            "left_marker": true,
+            "right_marker": false
+          }
+        ],
+        "same_previous": 26
+      },
+      "p1_p2": {
+        "n": 26,
+        "same_request": 26,
+        "same_answer": 23,
+        "same_payload": 23,
+        "changed": {
+          "9": [
+            "prompt"
+          ],
+          "24": [
+            "prompt"
+          ],
+          "25": [
+            "prompt"
+          ]
+        },
+        "affected_photos": [],
+        "same_previous": 26
+      }
+    },
+    "main": {
+      "w1_p1": {
+        "n": 26,
+        "same_request": 26,
+        "same_answer": 15,
+        "same_payload": 15,
+        "changed": {
+          "4": [
+            "prompt"
+          ],
+          "5": [
+            "prompt"
+          ],
+          "9": [
+            "prompt"
+          ],
+          "12": [
+            "cameraAngle",
+            "prompt"
+          ],
+          "15": [
+            "prompt"
+          ],
+          "16": [
+            "prompt"
+          ],
+          "19": [
+            "performerVisible",
+            "referenceIndices",
+            "shotSize",
+            "prompt"
+          ],
+          "23": [
+            "prompt"
+          ],
+          "24": [
+            "prompt"
+          ],
+          "25": [
+            "prompt"
+          ],
+          "26": [
+            "prompt"
+          ]
+        },
+        "affected_photos": [
+          {
+            "scene": 19,
+            "left": [
+              1
+            ],
+            "right": [],
+            "left_marker": true,
+            "right_marker": false
+          }
+        ],
+        "same_previous": 26
+      },
+      "w1_p2": {
+        "n": 26,
+        "same_request": 26,
+        "same_answer": 15,
+        "same_payload": 15,
+        "changed": {
+          "4": [
+            "prompt"
+          ],
+          "5": [
+            "prompt"
+          ],
+          "9": [
+            "prompt"
+          ],
+          "12": [
+            "cameraAngle",
+            "prompt"
+          ],
+          "15": [
+            "prompt"
+          ],
+          "16": [
+            "prompt"
+          ],
+          "19": [
+            "performerVisible",
+            "referenceIndices",
+            "shotSize",
+            "prompt"
+          ],
+          "23": [
+            "prompt"
+          ],
+          "24": [
+            "prompt"
+          ],
+          "25": [
+            "prompt"
+          ],
+          "26": [
+            "prompt"
+          ]
+        },
+        "affected_photos": [
+          {
+            "scene": 19,
+            "left": [
+              1
+            ],
+            "right": [],
+            "left_marker": true,
+            "right_marker": false
+          }
+        ],
+        "same_previous": 26
+      },
+      "p1_p2": {
+        "n": 26,
+        "same_request": 26,
+        "same_answer": 26,
+        "same_payload": 26,
+        "changed": {},
+        "affected_photos": [],
+        "same_previous": 26
+      }
+    },
+    "helper": {
+      "w1_p1": {
+        "n": 26,
+        "same_request": 26,
+        "same_answer": 16,
+        "same_payload": 16,
+        "changed": {
+          "4": [
+            "prompt"
+          ],
+          "5": [
+            "prompt"
+          ],
+          "15": [
+            "prompt"
+          ],
+          "16": [
+            "shotSize",
+            "prompt"
+          ],
+          "19": [
+            "prompt"
+          ],
+          "21": [
+            "prompt"
+          ],
+          "22": [
+            "prompt"
+          ],
+          "23": [
+            "prompt"
+          ],
+          "24": [
+            "prompt"
+          ],
+          "26": [
+            "prompt"
+          ]
+        },
+        "affected_photos": [],
+        "same_previous": 26
+      },
+      "w1_p2": {
+        "n": 26,
+        "same_request": 26,
+        "same_answer": 11,
+        "same_payload": 11,
+        "changed": {
+          "4": [
+            "prompt"
+          ],
+          "5": [
+            "prompt"
+          ],
+          "8": [
+            "prompt"
+          ],
+          "9": [
+            "prompt"
+          ],
+          "10": [
+            "prompt"
+          ],
+          "11": [
+            "prompt"
+          ],
+          "12": [
+            "prompt"
+          ],
+          "13": [
+            "prompt"
+          ],
+          "14": [
+            "prompt"
+          ],
+          "17": [
+            "prompt"
+          ],
+          "18": [
+            "prompt"
+          ],
+          "23": [
+            "prompt"
+          ],
+          "24": [
+            "prompt"
+          ],
+          "25": [
+            "prompt"
+          ],
+          "26": [
+            "prompt"
+          ]
+        },
+        "affected_photos": [],
+        "same_previous": 26
+      },
+      "p1_p2": {
+        "n": 26,
+        "same_request": 26,
+        "same_answer": 9,
+        "same_payload": 9,
+        "changed": {
+          "8": [
+            "prompt"
+          ],
+          "9": [
+            "prompt"
+          ],
+          "10": [
+            "prompt"
+          ],
+          "11": [
+            "prompt"
+          ],
+          "12": [
+            "prompt"
+          ],
+          "13": [
+            "prompt"
+          ],
+          "14": [
+            "prompt"
+          ],
+          "15": [
+            "prompt"
+          ],
+          "16": [
+            "shotSize",
+            "prompt"
+          ],
+          "17": [
+            "prompt"
+          ],
+          "18": [
+            "prompt"
+          ],
+          "19": [
+            "prompt"
+          ],
+          "21": [
+            "prompt"
+          ],
+          "22": [
+            "prompt"
+          ],
+          "24": [
+            "prompt"
+          ],
+          "25": [
+            "prompt"
+          ],
+          "26": [
+            "prompt"
+          ]
+        },
+        "affected_photos": [],
+        "same_previous": 26
+      }
+    }
+  }
+}

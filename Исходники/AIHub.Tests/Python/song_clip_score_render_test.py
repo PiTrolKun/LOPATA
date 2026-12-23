@@ -1,0 +1,104 @@
+"""Check the complete prompt after ULTRA additions. No weights or user project needed."""
+import json
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "AIHub" / "Tools"))
+import song_clip_montage as worker
+from song_clip_deno_ultra import hand_focus
+
+
+class Composer:
+    @staticmethod
+    def compose(data, *_args, **_kwargs):
+        row = json.loads(data)
+        return ("detailed_description:\nA {shot_size} composition from {camera_angle} frames {scene_prompt}. "
+                "The directed wardrobe is directed plain logo-free wardrobe. "
+                "No visible character lip-syncs; any visible mouth stays naturally closed or remains outside clear view."
+                "\n\noverall_soundscape:\n".format(**row),)
+
+
+class ScoreRender(unittest.TestCase):
+    def setUp(self):
+        self.refs = [{"index": 1, "kind": "object", "description": "A table."},
+                     {"index": 2, "kind": "performer", "description": "A singer wearing red shoes."}]
+        self.plan = {"globalStyle": "Blue hour.", "referenceRoles": self.refs}
+        self.shot = dict(index=2, durationSeconds=6, prompt="Seen from behind, <Subject 2> walks barefoot.",
+                         transition="match", referenceIndices=[2], performerVisible=True, cameraAngle="profile")
+        self.route = dict(index=2, identityProfile="", strategy="", transition="match", performerVisible=True,
+                          referenceIndices=[2], previousFrame=True)
+        self.score = dict(index=2, scoped=[2], directedView=True, voice="soundtrack", hints="<Subject 2>: Keep hair.")
+
+    def compose(self):
+        return worker.compose_prompt(Composer(), self.plan, self.shot, self.refs, self.route, strict_references=[2],
+                                     score=self.score)
+
+    def check(self, prompt):
+        worker.verify_score_prompt(self.shot, self.refs, self.route, self.score, prompt)
+
+    def test_scoped_photo_uses_actual_slot_and_does_not_restore_shoes_or_face(self):
+        prompt = hand_focus(self.compose(), self.shot)
+        self.check(prompt)
+        self.assertIn(self.shot["prompt"], prompt)
+        self.assertIn("<Subject 2> uses <Picture 1>", prompt)
+        self.assertIn("<Picture 2> is the previous shot", prompt)
+        self.assertIn("forearms", prompt)
+        self.assertNotRegex(prompt, "red shoes|profile|mouth|eyes|lips|fully_preserved")
+        for invalid in [prompt.replace("<Picture 1>", "<Picture 2>"), prompt.replace("barefoot", "in shoes"),
+                        prompt.replace(self.score["hints"], ""), prompt + " <Subject 9>", prompt + " <Picture 8>"]:
+            with self.assertRaises(ValueError):
+                self.check(invalid)
+        for field, altered in [("previousFrame", False), ("referenceIndices", [1]), ("transition", "continue")]:
+            with self.assertRaises(ValueError):
+                worker.verify_score_prompt(self.shot, self.refs, {**self.route, field: altered}, self.score, prompt)
+
+    def test_a_mention_is_not_a_binding_and_binding_needs_no_mention(self):
+        self.shot["prompt"] = "Seen from behind, the singer walks barefoot."
+        self.check(self.compose())
+        self.shot["prompt"] += " <Subject 1>."
+        with self.assertRaises(ValueError):
+            self.check(self.compose())
+
+    def test_original_and_derived_portrayal_share_one_picture(self):
+        self.shot["prompt"] = "<Subject 2> sees <Subject 2.1>."
+        prompt = self.compose()
+        self.check(prompt)
+        self.assertIn("<Subject 2> sees <Subject 3>.", prompt)
+        self.assertNotIn("<Picture 3>", prompt)
+
+    def test_selected_camera_and_voice_survive_final_assembly(self):
+        self.shot["prompt"] = "The singer watches the leaves blow away."
+        self.score.update(directedView=False, voice="silent")
+        prompt = self.compose()
+        self.check(prompt)
+        for invalid in [prompt.replace("from profile", "from eye_level"),
+                        prompt.replace("previous shot", "next shot"), prompt.replace("instrumental", "sung")]:
+            with self.assertRaises(ValueError):
+                self.check(invalid)
+
+    def test_cutaway_and_approved_words_resembling_boilerplate(self):
+        self.shot.update(performerVisible=False, transition="fresh", referenceIndices=[],
+                         prompt="A note. The directed wardrobe is directed plain logo-free wardrobe.")
+        self.route.update(performerVisible=False, transition="fresh", referenceIndices=[], previousFrame=False)
+        self.score.update(scoped=[], hints="")
+        prompt = self.compose()
+        self.check(prompt)
+        self.assertIn(self.shot["prompt"], prompt)
+        self.assertNotRegex(prompt, "mouth|eyes|lips|<Picture")
+
+    def test_score_requires_explicit_opt_in_and_bound_adapter(self):
+        request = {"scoreRender": {"version": 1, "shots": [self.score]}}
+        with self.assertRaises(ValueError):
+            worker.score_rows(request, [self.shot])
+        request.update(newDirection=True)
+        self.assertEqual(worker.score_rows(request, [self.shot]), [self.score])
+        current = {"adapterSha256": "current", "newDirection": True, "referencePromptSha256": ["expected"]}
+        old = {**current, "adapterSha256": worker.PRE_SCORE_ADAPTER}
+        self.assertEqual(old, worker.compatible_identity(old, current))
+        self.assertEqual(current, worker.compatible_identity({**old, "referencePromptSha256": ["other"]}, current))
+        self.assertEqual({**current, **request}, worker.compatible_identity({**old, **request}, {**current, **request}))
+
+
+if __name__ == "__main__":
+    unittest.main()

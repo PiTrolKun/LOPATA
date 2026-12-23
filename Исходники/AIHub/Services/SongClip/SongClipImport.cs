@@ -12,7 +12,7 @@ internal static class SongClipImport
         // In the desktop store, sources/*.json identifies a path, not the audio bytes.
         // Compare with the original import even when that file has been replaced in place.
         var same = current.Song.Length > 0 && (current.Song.StartsWith("sources/", StringComparison.Ordinal)
-            ? current.NewDirection.HasValue && current.ImportedSongSha256 == hash
+            ? current.ImportedSongSha256 == hash
             : Path.GetFileNameWithoutExtension(current.Song) == hash);
         var next = current;
         if (current.Song.Length > 0 && !same)
@@ -22,6 +22,7 @@ internal static class SongClipImport
             {
                 next.Model = current.Model;
                 next.Settings = current.Settings with { Prompt = new SongClipSettings().Prompt };
+                next.NewDirection = next.Model == H3MusicRunner.ModelId && next.Settings.Motion.Mode == SongClipDeno.Mode;
                 next.LegacyModel = current.LegacyModel;
                 next.LegacySettings = current.LegacySettings is { } legacy ? legacy with { Prompt = next.Settings.Prompt } : null;
                 next.UltraSettings = current.UltraSettings;
@@ -30,7 +31,7 @@ internal static class SongClipImport
         var owned=await store.ImportAsync(next.Id,source,token);
         token.ThrowIfCancellationRequested();
         next.Song=owned;
-        if (next.NewDirection.HasValue && owned.StartsWith("sources/", StringComparison.Ordinal))
+        if (owned.StartsWith("sources/", StringComparison.Ordinal))
             next.ImportedSongSha256 = hash;
         next.SongFileName=Path.GetFileName(source);
         if(next.Name.Length==0)next.Name=Path.GetFileNameWithoutExtension(source);

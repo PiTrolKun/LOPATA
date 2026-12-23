@@ -7,9 +7,9 @@ internal static partial class SongClipDirectionBoard
     // Match the native montage clock, including its fractional final frame.
     private const int Fps = 24, Min = 2 * Fps, Max = 15 * Fps;
     private const double Epsilon = 1e-7, InstrumentalGap = 4.5;
-    private static int TotalFrames(SongClipMontageAnalysis source) => (int)Math.Ceiling(source.DurationSeconds * Fps - Epsilon);
+    internal static int TotalFrames(SongClipMontageAnalysis source) => (int)Math.Ceiling(source.DurationSeconds * Fps - Epsilon);
     private static int Floor(double time) => (int)Math.Floor(time * Fps + Epsilon);
-    private static int Snap(double time) => (int)Math.Round(time * Fps, MidpointRounding.AwayFromZero);
+    internal static int Snap(double time) => (int)Math.Round(time * Fps, MidpointRounding.AwayFromZero);
     private static int LastMinimum(SongClipMontageAnalysis source) => Min + (TotalFrames(source) > source.DurationSeconds * Fps + Epsilon ? 1 : 0);
 
     private sealed record Cell(string Id, double Start, double End, string[] Lyrics, string Voice);

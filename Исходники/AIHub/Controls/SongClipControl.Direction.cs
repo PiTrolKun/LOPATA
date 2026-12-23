@@ -1,52 +1,88 @@
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
-using CheckBox = System.Windows.Controls.CheckBox;
+using AIHub.Services;
+using AIHub.Services.SongClip;
 
 namespace AIHub.Controls;
 
 public sealed partial class SongClipControl
 {
-    private readonly CheckBox _directionToggle = new()
-    {
-        VerticalAlignment = VerticalAlignment.Center, Margin = new(8, 2, 8, 2)
-    };
+    // Only the project workspace chooses a workflow. Resumed operations use their saved attempt.
+    private bool IsNewDirection => IsDeno;
 
-    private bool IsNewDirection => IsDeno && _project.NewDirection == true;
-
-    private void BuildDirectionToggle()
+    private async Task<bool> ReviewInheritedReferencesAsync()
     {
-        _directionToggle.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
-        AutomationProperties.SetAutomationId(_directionToggle, "SongClip.Direction.Toggle");
-        ToolTipService.SetShowOnDisabled(_directionToggle, true);
-        _directionToggle.Click += (_, _) =>
+        var project = _project;
+        var source = SongClipReferences.For(project);
+        var inherited = Enumerable.Range(0, source.Length).Where(i => source[i].Direction is null).ToArray();
+        if (inherited.Length == 0) return true;
+        var missing = inherited.Where(i => SongClipDirectionMigration.Missing(source[i])).ToArray();
+        var needsInput = missing.Length > 0;
+        var review = needsInput ? missing : inherited;
+        var message = string.Format(DirRefText(needsInput ? "MissingCards" : "InheritedCards"),
+            string.Join(", ", review.Select(i => i + 1)));
+        _status.Text = message;
+        if (Window.GetWindow(this) is not { IsVisible: true } owner) return false;
+
+        const string prefix = "SongClip.DirRef.Review";
+        var dialog = new Window { Owner = owner, ShowInTaskbar = false };
+        MusicWishUi.PrepareWindow(dialog, DirRefText("ReviewTitle"), prefix, 620);
+        dialog.MinHeight = 210;
+        dialog.Height = Math.Min(315, SystemParameters.WorkArea.Height * .85);
+        var body = new StackPanel { Margin = new(18) };
+        body.Children.Add(MusicWishUi.Text(message, true));
+        body.Children.Add(MusicWishUi.Text(DirRefText("ReviewHint")));
+        var actions = new WrapPanel { Margin = new(0, 12, 0, 0) };
+        var open = false;
+        actions.Children.Add(MusicWishUi.Button(DirRefText("OpenCards"), prefix + ".Open", () =>
         {
-            if (_directionToggle.IsEnabled && IsDeno && _project.CanChooseDirection)
+            open = true;
+            dialog.DialogResult = true;
+        }));
+        if (!needsInput)
+            actions.Children.Add(MusicWishUi.Button(ScreenwriterText("Continue"), prefix + ".Continue",
+                () => dialog.DialogResult = true));
+        var cancel = MusicWishUi.Button(_l("SongClip.ReferenceCancel"), prefix + ".Cancel", () => dialog.DialogResult = false);
+        cancel.IsCancel = true;
+        actions.Children.Add(cancel);
+        foreach (var button in actions.Children.OfType<System.Windows.Controls.Button>())
+            button.Padding = new Thickness(12, 8, 12, 8);
+        body.Children.Add(actions);
+        dialog.Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        if (BackgroundUserDecision.ShowDialog(dialog, this, ApplicationBackgroundOperations.ExitToken) != true
+            || !ReferenceEquals(project, _project) || !SongClipReferences.Same(source, SongClipReferences.For(project))) return false;
+
+        if (open)
+        {
+            foreach (var index in review)
             {
-                var old = _project.NewDirection;
-                _project.NewDirection = _directionToggle.IsChecked == true;
-                if (!Checkpoint()) _project.NewDirection = old;
+                if (!ReferenceEquals(project, _project) || DirectionVisionState is not null ||
+                    SongClipReferences.For(project).ElementAtOrDefault(index) != source[index]) return false;
+                _referenceIndex = index;
+                RefreshReference();
+                await EditDirectionReferenceAsync();
+                if (SongClipReferences.For(project).ElementAtOrDefault(index)?.Direction is null) return false;
             }
-            RefreshDirection();
-        };
+            if (!ReferenceEquals(project, _project) || DirectionVisionState is not null) return false;
+            // After completing the missing cards, carry over the rest without another prompt.
+            CommitInheritedCards(SongClipReferences.For(project));
+            _status.Text = DirRefText("ReadyToStart");
+            return false;
+        }
+
+        if (needsInput) return false;
+        CommitInheritedCards(source);
+        _status.Text = "";
+        return true;
     }
 
-    private void LockDirection()
+    private void CommitInheritedCards(SongClipReference[] source)
     {
-        if (_project.NewDirection.HasValue) _project.DirectionLocked = true;
-        RefreshDirection();
-    }
-
-    private void RefreshDirection()
-    {
-        var name = _l("SongClip.Direction.Name");
-        _directionToggle.Content = name;
-        AutomationProperties.SetName(_directionToggle, name);
-        _directionToggle.Visibility = _project.NewDirection.HasValue && _screenwriter is null
-            ? Visibility.Visible : Visibility.Collapsed;
-        _directionToggle.IsChecked = IsNewDirection;
-        _directionToggle.IsEnabled = IsDeno && _screenwriterToggle.IsEnabled && _project.CanChooseDirection;
-        _directionToggle.ToolTip = _l("SongClip.Direction." + (!IsDeno ? "Unsupported"
-            : _project.CanChooseDirection ? "Hint" : "Locked"));
+        if (source.All(item => item.Direction is not null)) return;
+        var cards = SongClipDirectionMigration.Cards(source);
+        for (var index = 0; index < source.Length; index++)
+            if (source[index].Direction is null) SongClipDirectionReference.SaveEvidence(_store, _project.Id, cards[index]);
+        SaveReferences(cards, _referenceIndex);
+        RefreshReference();
     }
 }

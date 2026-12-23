@@ -1,0 +1,1276 @@
+{
+  "readings": {
+    "S": {
+      "untouched-42": {
+        "S8": {
+          "ok": 1,
+          "flags": [
+            "embedded",
+            "lets_go"
+          ],
+          "tag": "S8a"
+        },
+        "S9": {
+          "ok": 1,
+          "flags": [
+            "no_sword"
+          ],
+          "tag": "S9d"
+        }
+      },
+      "mapped-42": {
+        "S8": {
+          "ok": 0,
+          "flags": [
+            "freed",
+            "no_shaft"
+          ],
+          "tag": "S8b"
+        },
+        "S9": {
+          "ok": 1,
+          "flags": [
+            "right"
+          ],
+          "tag": "S9a"
+        }
+      },
+      "mapped-721": {
+        "S8": {
+          "ok": 0,
+          "flags": [
+            "freed",
+            "no_shaft"
+          ],
+          "tag": "S8c"
+        },
+        "S9": {
+          "ok": 1,
+          "flags": [
+            "right"
+          ],
+          "tag": "S9c"
+        }
+      },
+      "untouched-137": {
+        "S8": {
+          "ok": 1,
+          "flags": [
+            "embedded"
+          ],
+          "tag": "S8d"
+        },
+        "S9": {
+          "ok": 1,
+          "flags": [
+            "embedded"
+          ],
+          "tag": "S9f"
+        }
+      },
+      "untouched-721": {
+        "S8": {
+          "ok": 1,
+          "flags": [
+            "embedded"
+          ],
+          "tag": "S8e"
+        },
+        "S9": {
+          "ok": 0,
+          "flags": [
+            "embedded",
+            "implied_gaze"
+          ],
+          "tag": "S9e"
+        }
+      },
+      "mapped-137": {
+        "S8": {
+          "ok": 0,
+          "flags": [
+            "freed",
+            "no_shaft"
+          ],
+          "tag": "S8f"
+        },
+        "S9": {
+          "ok": 0,
+          "flags": [
+            "right",
+            "implied_gaze"
+          ],
+          "tag": "S9b"
+        }
+      }
+    },
+    "L": {
+      "cue-42": {
+        "L24": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L24a"
+        },
+        "L25": {
+          "ok": 0,
+          "flags": [
+            "opens",
+            "drops",
+            "at8"
+          ],
+          "tag": "L25c"
+        },
+        "L26": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L26b"
+        }
+      },
+      "mapped-137": {
+        "L24": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L24b"
+        },
+        "L25": {
+          "ok": 0,
+          "flags": [
+            "opens",
+            "drops",
+            "at8_5"
+          ],
+          "tag": "L25g"
+        },
+        "L26": {
+          "ok": 0,
+          "flags": [
+            "late_motion"
+          ],
+          "tag": "L26f"
+        }
+      },
+      "untouched-137": {
+        "L24": {
+          "ok": 0,
+          "flags": [
+            "opens"
+          ],
+          "tag": "L24c"
+        },
+        "L25": {
+          "ok": 0,
+          "flags": [
+            "previously_open",
+            "drops"
+          ],
+          "tag": "L25a"
+        },
+        "L26": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L26a"
+        }
+      },
+      "untouched-42": {
+        "L24": {
+          "ok": 0,
+          "flags": [
+            "opens"
+          ],
+          "tag": "L24d"
+        },
+        "L25": {
+          "ok": 0,
+          "flags": [
+            "previously_open",
+            "drops"
+          ],
+          "tag": "L25f"
+        },
+        "L26": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L26g"
+        }
+      },
+      "untouched-721": {
+        "L24": {
+          "ok": 0,
+          "flags": [
+            "opens",
+            "drops"
+          ],
+          "tag": "L24e"
+        },
+        "L25": {
+          "ok": 0,
+          "flags": [
+            "previously_open",
+            "drops"
+          ],
+          "tag": "L25e"
+        },
+        "L26": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L26i"
+        }
+      },
+      "cue-137": {
+        "L24": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L24f"
+        },
+        "L25": {
+          "ok": 0,
+          "flags": [
+            "opens",
+            "drops",
+            "at8"
+          ],
+          "tag": "L25d"
+        },
+        "L26": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L26c"
+        }
+      },
+      "cue-721": {
+        "L24": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L24g"
+        },
+        "L25": {
+          "ok": 0,
+          "flags": [
+            "opens",
+            "drops",
+            "at8_5"
+          ],
+          "tag": "L25i"
+        },
+        "L26": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L26d"
+        }
+      },
+      "mapped-721": {
+        "L24": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L24h"
+        },
+        "L25": {
+          "ok": 0,
+          "flags": [
+            "opens",
+            "drops",
+            "at8_5"
+          ],
+          "tag": "L25b"
+        },
+        "L26": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L26h"
+        }
+      },
+      "mapped-42": {
+        "L24": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L24i"
+        },
+        "L25": {
+          "ok": 0,
+          "flags": [
+            "opens",
+            "drops",
+            "at8"
+          ],
+          "tag": "L25h"
+        },
+        "L26": {
+          "ok": 0,
+          "flags": [
+            "profile"
+          ],
+          "tag": "L26e"
+        }
+      }
+    }
+  },
+  "timings": {
+    "main_load_s": 38.622,
+    "main_repairL": {
+      "n": 27,
+      "measured": 27,
+      "errors": 0,
+      "total_s": 39.925,
+      "median_s": 1.069,
+      "max_s": 2.685,
+      "max_tokens": 1349,
+      "input_tokens": 35964,
+      "output_tokens": 3203,
+      "cached_tokens": 30939,
+      "peak_combined_tokens": 1483,
+      "max_guard_error": 9,
+      "gpu_global_mib": 14096,
+      "main_rss_mib": 22450,
+      "main_private_mib": 33239,
+      "helper_rss_mib": 0,
+      "helper_private_mib": 0,
+      "combined_rss_mib": 22450
+    },
+    "main_repairS": {
+      "n": 12,
+      "measured": 12,
+      "errors": 0,
+      "total_s": 18.013,
+      "median_s": 1.093,
+      "max_s": 2.981,
+      "max_tokens": 1132,
+      "input_tokens": 13185,
+      "output_tokens": 1397,
+      "cached_tokens": 10841,
+      "peak_combined_tokens": 1254,
+      "max_guard_error": 9,
+      "gpu_global_mib": 14062,
+      "main_rss_mib": 19087,
+      "main_private_mib": 29869,
+      "helper_rss_mib": 0,
+      "helper_private_mib": 0,
+      "combined_rss_mib": 19087
+    }
+  },
+  "review": {
+    "S": {
+      "rows": [
+        {
+          "seed": 42,
+          "n": 8,
+          "mode": "mapped",
+          "tag": "S8b",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "89fc3f5056cbdcdb382f573a0e89f0b36a6be4ef46168808ca3a81a59cbe3a59",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 42,
+          "n": 8,
+          "mode": "untouched",
+          "tag": "S8a",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "131064a802d32265292d771ebee036aa624ade4a4aa332293d0f7a3a6a31aa19",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 42,
+          "n": 9,
+          "mode": "untouched",
+          "tag": "S9d",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "585807533b186385d5559448bf666a8daf2ff6c7b6f2a1a2769b3f5112df7fdf",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 42,
+          "n": 9,
+          "mode": "mapped",
+          "tag": "S9a",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "ea4070eb10e986be421fe1b6ebf375640c77dcaeedd5b9d05d1d5cf5a6409097",
+          "extra_face": false,
+          "writer_face": true
+        },
+        {
+          "seed": 137,
+          "n": 8,
+          "mode": "mapped",
+          "tag": "S8f",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "006288694838f40ec1095574907ef237daeed6a186999ab0329181e3208627f9",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 137,
+          "n": 8,
+          "mode": "untouched",
+          "tag": "S8d",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "d9657dfae532073147ad4e0efbfef0f4fc44201b092455eefe0d3c618e9a3cc7",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 137,
+          "n": 9,
+          "mode": "mapped",
+          "tag": "S9b",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "b1236c079f237431676d1634156536b06a1e48c384266d651911a01fd66d62f7",
+          "extra_face": false,
+          "writer_face": true
+        },
+        {
+          "seed": 137,
+          "n": 9,
+          "mode": "untouched",
+          "tag": "S9f",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "e666c9c7ed0541ec7aecb5e52c62145143225eca331e41257680708067a76583",
+          "extra_face": false,
+          "writer_face": true
+        },
+        {
+          "seed": 721,
+          "n": 8,
+          "mode": "untouched",
+          "tag": "S8e",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "a2bf844889a7a28dcfda1d9222ea3aefdd4e863b2e9b6e9c815667d3ae15a505",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 721,
+          "n": 8,
+          "mode": "mapped",
+          "tag": "S8c",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "d7d9aba7313b919afa9dd367ff75da0c261b5e56204776a72da8e2b0bfaadadd",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 721,
+          "n": 9,
+          "mode": "untouched",
+          "tag": "S9e",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "25027e103193ec4d6c8052b6eaf5b24946a34967ee4c753fea2916aab1e8ab15",
+          "extra_face": false,
+          "writer_face": true
+        },
+        {
+          "seed": 721,
+          "n": 9,
+          "mode": "mapped",
+          "tag": "S9c",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "b1b81e44b5f7140e54b570c11797bb3c2c2210a30f91508f7eeaaefc1d697077",
+          "extra_face": false,
+          "writer_face": true
+        }
+      ],
+      "counts": {
+        "8_mapped": {
+          "tries": 3,
+          "recognized": 0,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 1
+        },
+        "8_untouched": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 2
+        },
+        "9_untouched": {
+          "tries": 3,
+          "recognized": 2,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 0,
+          "marker": 1,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 0,
+          "writer_face": 2
+        },
+        "9_mapped": {
+          "tries": 3,
+          "recognized": 2,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 0,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 0,
+          "writer_face": 3
+        }
+      }
+    },
+    "L": {
+      "rows": [
+        {
+          "seed": 42,
+          "n": 24,
+          "mode": "untouched",
+          "tag": "L24d",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "c1deec0f44bea3bea1b94e2aa080e08799f373d8ccaab978f31c09253555b9d2",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 42,
+          "n": 24,
+          "mode": "cue",
+          "tag": "L24a",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "ea2aeebbcc3b63c35a7f4104ae62725085de2d6ee5f0ea56c19595deb164b17a",
+          "extra_face": true,
+          "writer_face": false,
+          "alt_sha256": "fd2cc7f4ab69071b96c304d934c43d8e8391444cb05a7c246f254b1acf7fe7a0"
+        },
+        {
+          "seed": 42,
+          "n": 24,
+          "mode": "mapped",
+          "tag": "L24i",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "f65e92fbd22da0000253a7a7eb341ecb7fefd3630dda510233733cad1393dd96",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 42,
+          "n": 25,
+          "mode": "mapped",
+          "tag": "L25h",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "663640b67a678ec78e6853e78e0373cb1618465858515fd2bdeab8edb7fb1ea8",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 42,
+          "n": 25,
+          "mode": "cue",
+          "tag": "L25c",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "b673638346d6307c971d972842df57f13e4517f3645635f18b57e830fa948aef",
+          "extra_face": true,
+          "writer_face": false,
+          "alt_sha256": "f7558ace08f34650e25e9b3ce099075bc6de89d2d4eb99b500d93228e55cc702"
+        },
+        {
+          "seed": 42,
+          "n": 25,
+          "mode": "untouched",
+          "tag": "L25f",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "ce9a72a090fe3cbb1a492f625b3a76be0a4caf2d517d6e0ac700fb677dcbd842",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 42,
+          "n": 26,
+          "mode": "untouched",
+          "tag": "L26g",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "c732c697e4662095da63f8982151e6032a65abc48c09fad1adbd71c116dd0b55",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 42,
+          "n": 26,
+          "mode": "cue",
+          "tag": "L26b",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "e2987d7c88432c01f148a56e087d409bf9ac97d9c84367016d5e810aca179604",
+          "extra_face": true,
+          "writer_face": false,
+          "alt_sha256": "1bc962d0515acf10e4e940bd2ef40c58ec22866e8122b5001d17241f3b322ad7"
+        },
+        {
+          "seed": 42,
+          "n": 26,
+          "mode": "mapped",
+          "tag": "L26e",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "ff42a0aaa50a881a3a40bdbe733dea76d63809c20cc767ecca457edac98a99c3",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 137,
+          "n": 24,
+          "mode": "untouched",
+          "tag": "L24c",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "54b250ee84188a878f101f71f28d396b254f1a74a08687990ee654cab1a8fa00",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 137,
+          "n": 24,
+          "mode": "cue",
+          "tag": "L24f",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "db12c0087c47a9529090dcb4acf9f17a74f468bff7c733899b7ef78fff747337",
+          "extra_face": true,
+          "writer_face": false,
+          "alt_sha256": "a160e867ff12cf5870d9f844f8fb8b50fcbe2d08abefaf4132e0ff7fbc9e7308"
+        },
+        {
+          "seed": 137,
+          "n": 24,
+          "mode": "mapped",
+          "tag": "L24b",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "d51eda8e9de08d0e9d02c49b7ff4909cea36daaa13f4cfbbd6e1bede39759540",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 137,
+          "n": 25,
+          "mode": "untouched",
+          "tag": "L25a",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "e56bfdffa237146234f99e2ef627e51282f4b0fccfa236beb2b877124402df6f",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 137,
+          "n": 25,
+          "mode": "mapped",
+          "tag": "L25g",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "b04eda89bc3048e2a2f1dec8a5999dddeb440be3679bb0867930c492a9000e97",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 137,
+          "n": 25,
+          "mode": "cue",
+          "tag": "L25d",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "37c6b64ef5da1c52827f6a6912bb2e9e58a06802f0ead89a3a4d126b783c76d4",
+          "extra_face": true,
+          "writer_face": false,
+          "alt_sha256": "c93b1f5ee1fa5858ff85a23532306c7242c04567bdbea08589a17606fcbf5421"
+        },
+        {
+          "seed": 137,
+          "n": 26,
+          "mode": "mapped",
+          "tag": "L26f",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "d71a51028e1d0e19ce3c15576f03157b441bd770f460b734b72f2fb2d2cf702e",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 137,
+          "n": 26,
+          "mode": "untouched",
+          "tag": "L26a",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "aa6c3cfc00f68b70be79c6ec63830ba072566ca345fc8dfb702ba4f4c81b8b5f",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 137,
+          "n": 26,
+          "mode": "cue",
+          "tag": "L26c",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "1fd7ca9c9b5fd42c06d9935314dea950aa0108b2d080d0f2bb04e1a58f7eaeb3",
+          "extra_face": true,
+          "writer_face": false,
+          "alt_sha256": "98f7516d8857a7478b7485a2f6791873791c7a98e8623b1c9ef1add392ccb5d4"
+        },
+        {
+          "seed": 721,
+          "n": 24,
+          "mode": "mapped",
+          "tag": "L24h",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "6fef0bc4806e66df246083c65f28b9b75aa459640789f2095321777012eca6ac",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 721,
+          "n": 24,
+          "mode": "untouched",
+          "tag": "L24e",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "41918893c22e9e108db9176097411a86cc6767563f97ed8108dbfcba999edbb6",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 721,
+          "n": 24,
+          "mode": "cue",
+          "tag": "L24g",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "8f1a709ac851d22e3f28a6c504cd112db8ad4d3e11ac9e74f489e1cffac17ace",
+          "extra_face": true,
+          "writer_face": false,
+          "alt_sha256": "0ba7d81dd614ecdeea1d7726bb1c2b5ca187e835273f92030471fa78f3dba10f"
+        },
+        {
+          "seed": 721,
+          "n": 25,
+          "mode": "mapped",
+          "tag": "L25b",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "94d21530351caa5f5bb6527d194834e80dc380a4f22668b96f6db9de72afa636",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 721,
+          "n": 25,
+          "mode": "cue",
+          "tag": "L25i",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "eae745051d58c4737dc56f0f5b0c19c552ffda6a01190bda1a634dfe16ccdadf",
+          "extra_face": true,
+          "writer_face": false,
+          "alt_sha256": "2c01619e6a62f04111fac56a27de5d0dab1532a45231e8f7c800d45bf5f214fa"
+        },
+        {
+          "seed": 721,
+          "n": 25,
+          "mode": "untouched",
+          "tag": "L25e",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "05b2fc7e21f6377794f33f5320aa6a5d5eba11a7588846c7b52e76f210b6f045",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 721,
+          "n": 26,
+          "mode": "cue",
+          "tag": "L26d",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "16200ac0d04b22095536f20fe82aad9a1e973aab309eaa2250259a931f789640",
+          "extra_face": true,
+          "writer_face": false,
+          "alt_sha256": "a93b58f3f6a46e66e2a03283659771f034d3ae835d93428637585642e8a26784"
+        },
+        {
+          "seed": 721,
+          "n": 26,
+          "mode": "untouched",
+          "tag": "L26i",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "12f31ccf70ea3e8355f83e11472558757355e6367149a15e2ce059027e0f913c",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 721,
+          "n": 26,
+          "mode": "mapped",
+          "tag": "L26h",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "aeead35e8235507bb459545e446dc3d45f72397981fad3853fd15fe5a06c3ced",
+          "extra_face": true,
+          "writer_face": false
+        }
+      ],
+      "counts": {
+        "24_untouched": {
+          "tries": 3,
+          "recognized": 0,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 2
+        },
+        "24_cue": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 0,
+          "adjusted": 3,
+          "adjusted_face": 0
+        },
+        "24_mapped": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 3
+        },
+        "25_mapped": {
+          "tries": 3,
+          "recognized": 0,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 1,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 0
+        },
+        "25_cue": {
+          "tries": 3,
+          "recognized": 0,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 1,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 0,
+          "adjusted": 3,
+          "adjusted_face": 0
+        },
+        "25_untouched": {
+          "tries": 3,
+          "recognized": 0,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 0
+        },
+        "26_untouched": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 0
+        },
+        "26_cue": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 0,
+          "adjusted": 3,
+          "adjusted_face": 0
+        },
+        "26_mapped": {
+          "tries": 3,
+          "recognized": 1,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 0
+        }
+      }
+    }
+  }
+}

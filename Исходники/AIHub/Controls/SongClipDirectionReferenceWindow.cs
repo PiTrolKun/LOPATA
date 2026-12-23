@@ -28,6 +28,8 @@ internal sealed partial class SongClipDirectionReferenceWindow : Window
     private readonly StackPanel _participants = new();
     private readonly TextBlock _summary = MusicWishUi.Text("");
     private readonly TextBlock _problem = MusicWishUi.Text("");
+    private readonly Expander _advanced;
+    private TextBox? _invalidField;
     private readonly Button _save;
     internal bool Analyze { get; private set; }
     internal SongClipReference Saved { get; private set; }
@@ -53,6 +55,8 @@ internal sealed partial class SongClipDirectionReferenceWindow : Window
             b.MinWidth = 110;
             actions.Children.Add(b);
         }
+        AutomationProperties.SetAutomationId(_problem, Prefix + "Problem");
+        AutomationProperties.SetLiveSetting(_problem, AutomationLiveSetting.Polite);
         footer.Children.Add(_problem);
         footer.Children.Add(actions);
         DockPanel.SetDock(footer, Dock.Bottom); page.Children.Add(footer);
@@ -68,6 +72,11 @@ internal sealed partial class SongClipDirectionReferenceWindow : Window
         body.Children.Add(header);
 
         _kind = Choice("Category", SongClipDirectionReference.Categories, _initial.Category);
+        if (editing && source.Kind.Length == 0)
+        {
+            _kind.Items.Insert(0, new ComboBoxItem { Tag = "", Content = _l("SongClip.ReferenceUnspecified") });
+            _kind.SelectedIndex = 0;
+        }
         _layout = Choice("Layout", SongClipDirectionReference.Layouts, _initial.Layout);
         _strict = Choice("Fidelity", SongClipDirectionReference.Fidelities, _initial.Fidelity);
         body.Children.Add(Row("Category", _kind));
@@ -102,9 +111,12 @@ internal sealed partial class SongClipDirectionReferenceWindow : Window
         _role = Choice("Role", SongClipDirectionReference.Roles, _initial.Role);
         _gender = Choice("Gender", SongClipDirectionReference.Genders, _initial.Gender);
         advanced.Children.Add(Row("Name", _name));
+        advanced.Children.Add(MusicWishUi.Text(L("OnImage"), true));
         advanced.Children.Add(Row("Views", _views));
         advanced.Children.Add(Row("Subjects", _subjects));
         AddGroupPart(advanced);
+        advanced.Children.Add(MusicWishUi.Text(L("Example")));
+        advanced.Children.Add(MusicWishUi.Text(L("InClip"), true));
         advanced.Children.Add(Row("Count", _count));
         advanced.Children.Add(MusicWishUi.Text(L("CountHint")));
         _participants.Children.Add(Row("Role", _role));
@@ -123,10 +135,10 @@ internal sealed partial class SongClipDirectionReferenceWindow : Window
         advanced.Children.Add(Row("Rules", _rules));
         advanced.Children.Add(MusicWishUi.Text(L("RulesHint")));
         AddTraits(advanced);
-        var expander = new Expander { Header = L("Advanced"), Content = advanced, Margin = new(0, 10, 0, 6) };
-        expander.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
-        AutomationProperties.SetAutomationId(expander, Prefix + "Advanced");
-        body.Children.Add(expander);
+        _advanced = new Expander { Header = L("Advanced"), Content = advanced, Margin = new(0, 10, 0, 6) };
+        _advanced.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
+        AutomationProperties.SetAutomationId(_advanced, Prefix + "Advanced");
+        body.Children.Add(_advanced);
         if (SongClipDirectionReference.Active(source) is { } known)
         {
             body.Children.Add(MusicWishUi.Text(L("AI"), true));
@@ -223,7 +235,7 @@ internal sealed partial class SongClipDirectionReferenceWindow : Window
         return row;
     }
 
-    private static void TryPreview(Image image, string path)
+    internal static void TryPreview(Image image, string path)
     {
         try
         {

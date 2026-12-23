@@ -33,7 +33,7 @@ internal sealed record SongClipScriptJob(SongClipAttempt Attempt, string Version
 internal sealed partial class SongClipScreenwriterControl : UserControl
 {
     private sealed record SceneRow(FrameworkElement Panel, TextBox Editor, Button Save, Button Discard, Button Regenerate,
-        Button Back, Button Forward, CheckBox? Turbo, SceneTimingRow Timing);
+        Button Back, Button Forward, CheckBox? Turbo, SceneTimingRow Timing, SceneReferenceRow References, ScoreRow? Score);
     private sealed record SceneDraft(string Text, bool Russian);
     private readonly SongClipScreenwriter _script;
     private readonly SongClipScreenwriterModel _model = new();
@@ -305,6 +305,13 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
         }
         catch (BackgroundOperationFailedException error) when (error.InnerException is SongClipMarkdownException invalid)
         { ShowError(invalid); }
+        catch (Exception error) when (_whole && error.Data[nameof(SongClipReferenceIssue)] is SongClipReferenceIssue issue
+            && _script.State?.Versions.FirstOrDefault(v => v.Id == job.Version) is { Complete: false } partial
+            && issue.Scene > partial.Scenes.Count)
+        {
+            _status.Text = string.Format(T("ReferencesRetry"), issue.Scene, partial.Scenes.Count);
+            Append(_modelLog, _status.Text);
+        }
         catch (Exception error) { ShowError(error); }
         finally
         {
@@ -474,6 +481,11 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
             RefreshTimingUndo(version, idle);
             _back.IsEnabled = history && state!.Selection > 0;
             _forward.IsEnabled = history && state!.Selection + 1 < state.Versions.Count;
+            var resume = version is { Complete: false, Scenes.Count: > 0 } && version.Model == _selectedModel
+                && version.Reasoning == _think && version.Scenes.Count < state!.Analysis.Slots.Length;
+            var caption = resume ? string.Format(T("ResumeFrom"), version!.Scenes.Count + 1) : T("Regenerate");
+            _regenerate.Content = _regenerate.ToolTip = caption;
+            AutomationProperties.SetName(_regenerate, caption);
             _regenerate.IsEnabled = idle && !HasUnsaved;
             var englishReady = version?.Scenes.All(scene => SongClipScreenwriterTranslation.IsEnglish(scene.Current.Text)) == true;
             _submitButton.IsEnabled = idle && !HasUnsaved && version?.Complete == true && englishReady;
@@ -496,6 +508,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
             _loading.Visibility = _busy && visible == 0 ? Visibility.Visible : Visibility.Collapsed;
             RefreshStoryReview(idle);
             var slots = version is null ? [] : version.Slots(state!.Analysis);
+            var referencesReady = version is not null && ReferencesReady(version);
             for (var index = 1; index <= visible; index++)
             {
                 var scene = version!.Scenes[index - 1];
@@ -514,9 +527,12 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                     ?? (russianText ? scene.Current.RussianText : null) ?? OriginalOrEnglish(scene.Current);
                 if (row.Editor.Text != value) row.Editor.Text = value;
                 var locked = Locked(version, index);
+                var shot = version.CurrentShot(index);
+                RefreshReferenceRow(row.References, shot, referencesReady);
+                if (row.Score is { } score) RefreshScore(score, version, shot, row.Editor, row.References);
                 if (row.Turbo is { } turbo)
                 {
-                    var decision = SongClipSceneTurbo.Choose(version.BasePlan!.Shots[index - 1] with
+                    var decision = SongClipSceneTurbo.Choose(shot with
                     {
                         Prompt = pending && !foreignDraft ? value : scene.Current.Text
                     }, scene.TurboOverride);
@@ -612,8 +628,12 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
         Place(heading, timing.Merge, 1);
         Place(heading, actions, 2);
         var panel = new StackPanel { Margin = new(0, 0, 8, 8) };
-        panel.Children.Add(heading); panel.Children.Add(timing.Lyrics); panel.Children.Add(editor);
-        return new(panel, editor, save, discard, regen, undo, redo, turbo, timing);
+        var references = BuildReferenceRow(version, index);
+        var score = _script.Attempt.NewDirection ? new ScoreRow(editor) : null;
+        panel.Children.Add(heading); panel.Children.Add(references.Panel);
+        if (score is not null) panel.Children.Add(score.Marks);
+        panel.Children.Add(timing.Lyrics); panel.Children.Add(editor);
+        return new(panel, editor, save, discard, regen, undo, redo, turbo, timing, references, score);
     }
 
     private void SaveEdit(SongClipScriptVersion version, int index)
@@ -632,7 +652,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
         {
             var plan = version.BasePlan!;
             var formatted = text.Trim();
-            SongClipMontageProtocol.ValidateEditedShot(plan.Shots[index - 1] with { Prompt = formatted }, plan.ReferenceRoles);
+            SongClipMontageProtocol.ValidateEditedShot(version.CurrentShot(index) with { Prompt = formatted }, plan.ReferenceRoles);
             if (RussianInterface || SongClipScreenwriterTranslation.HasHan(formatted)) QueueManualTranslation(version, index, formatted);
             else
             {
@@ -653,17 +673,12 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
     private void MoveScene(SongClipScriptVersion version, int index, int delta)
     {
         if (_busy || _drafts.ContainsKey((version.Id, index))) return;
-        var history = version.Scenes[index - 1];
-        var prior = history.Position;
-        var next = prior + delta;
-        if (next < 0 || next >= history.Revisions.Count) return;
-        history.Position = next;
         try
         {
-            _script.Save();
-            Append(_userLog, $"{T("Scene")} {index} · {T("Version")} {next + 1}");
+            if (_script.MoveSceneRevision(version, index, delta) is { } next)
+                Append(_userLog, $"{T("Scene")} {index} · {T("Version")} {next + 1}");
         }
-        catch (Exception error) { history.Position = prior; ShowError(error); }
+        catch (Exception error) { ShowError(error); }
         Refresh();
     }
 
@@ -751,9 +766,16 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
 
     private void ShowError(Exception error)
     {
-        _status.Text = error.Message.StartsWith("SongClip.", StringComparison.Ordinal)
-            || error.Message.StartsWith("VideoPrep.", StringComparison.Ordinal) ? _l(error.Message) : error.Message;
-        if (error is SongClipMarkdownException { Scene: { } scene }) _status.Text = string.Format(_status.Text, scene);
+        _status.Text = DescribeError(error);
         Append(_modelLog, _status.Text);
+    }
+
+    private string DescribeError(Exception error)
+    {
+        if (error.Data[nameof(SongClipReferenceIssue)] is SongClipReferenceIssue issue)
+            return string.Format(T(issue.Key), issue.Scene, issue.Pictures, issue.Marker);
+        var message = error.Message.StartsWith("SongClip.", StringComparison.Ordinal)
+            || error.Message.StartsWith("VideoPrep.", StringComparison.Ordinal) ? _l(error.Message) : error.Message;
+        return error is SongClipMarkdownException { Scene: { } scene } ? string.Format(message, scene) : message;
     }
 }

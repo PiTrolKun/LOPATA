@@ -44,6 +44,7 @@ public sealed partial class SongClipControl
         var own = OwnOperationState;
         var resume = own is not null && CanResume(own);
         var edit = !_busy && own is null;
+        if (_directionEdit is not null) _directionEdit.IsEnabled = edit && IsNewDirection && _generationAttempt is null;
         _model.IsEnabled = !IsUltra && edit;
         _ultraHelp.IsEnabled = !_busy;
         _ultraRetry.Visibility = IsUltra && !UltraReady && !_busy && SongClipUltraSwitch.Supported(_project.Settings.Deno)

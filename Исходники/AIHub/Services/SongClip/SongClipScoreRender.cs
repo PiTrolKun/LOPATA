@@ -1,0 +1,64 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace AIHub.Services.SongClip;
+
+/// <summary>Bind the approved cut separately from the compositor's instructions.
+/// A picture may be selected without a mention. A marker cannot select a picture.</summary>
+internal static class SongClipScoreRender
+{
+    // The transport enums have no values for rear views or inserts. Use the approved
+    // framing there, without deducing a new angle or hiding a selected performer.
+    private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
+    private static readonly Regex Framing = new(
+        @"\b(?:rear[- ](?:view|shot|angle)|from the rear|(?:view|seen|viewed|shot|filmed|camera|framed) from (?:directly )?behind" +
+        @"|camera (?:is |remains |stays )?(?:directly )?behind|back (?:turned )?(?:to|towards?|facing) (?:the )?camera" +
+        @"|insert (?:shot|of)|cutaway|(?:face|mouth) (?:is |stays |remains )?(?:hidden|obscured|unseen|out of (?:frame|view)|not visible))\b", Options);
+    private static readonly Regex OffScreen = new(@"\b(?:off[- ]?(?:screen|camera)|voice[- ]?over)\b", Options);
+
+    internal static JsonNode Build(SongClipAttempt attempt, SongClipMontagePlan plan,
+        SongClipDirectionBoard.Prepared board, SongClipMontageAnalysis cut)
+    {
+        if (!attempt.NewDirection || !SongClipScoreMemory.Enabled(board) || cut.Slots.Length != plan.Shots.Length)
+            throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+        var pictures = SongClipReferences.For(attempt);
+        var vocals = SongClipVisualProtocol.Source(attempt);
+        var shots = plan.Shots.Select((shot, i) =>
+        {
+            var slot = cut.Slots[i];
+            if (slot.Index != shot.Index || shot.Transition != "fresh" &&
+                (i == 0 || !SongClipMontageProtocol.CanContinue(plan.Shots[i - 1], shot)))
+                throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+            SongClipMontageProtocol.ValidateReferences(shot, plan.ReferenceRoles, allowVariants: true);
+
+            var context = SongClipScoreMemory.For(board, slot);
+            // A prior state or a change in this shot scopes photo fidelity. Never replay
+            // the old board's action/value over a later manual rewrite of the scene.
+            var properties = context.State.Select(f => (f.Entity, f.Property))
+                .Concat(context.Phases.SelectMany(p => p.Changes).Select(c => (c.Entity, c.Property)))
+                .ToLookup(p => p.Entity.Trim(), p => p.Property.Trim().ToLowerInvariant(), StringComparer.OrdinalIgnoreCase);
+            var directedView = Framing.IsMatch(shot.Prompt);
+            var changes = new Dictionary<int, string[]>();
+            foreach (var index in shot.ReferenceIndices)
+            {
+                if (index > pictures.Length) throw new InvalidDataException(SongClipReferences.Invalid);
+                var card = pictures[index - 1].Direction;
+                var first = card is null ? index : 1 + Array.FindIndex(pictures, p => p.Direction?.EntityId == card.EntityId);
+                var changed = properties[$"ref{first}"];
+                if (directedView) changed = changed.Append("face").Append("angle").Append("pose");
+                changes.Add(index, changed.Distinct().ToArray());
+            }
+            return new
+            {
+                index = shot.Index, directedView,
+                voice = !shot.PerformerVisible || directedView || OffScreen.IsMatch(shot.Prompt) ? "soundtrack"
+                    : SongClipVocalDirection.For(vocals, slot).Instrumental ? "silent" : "directed",
+                scoped = changes.Where(p => p.Value.Length > 0).Select(p => p.Key).ToArray(),
+                hints = SongClipDirectionReference.H3(attempt, shot, changes)
+            };
+        }).ToArray();
+        return JsonSerializer.SerializeToNode(new { version = 1, shots })!;
+    }
+}

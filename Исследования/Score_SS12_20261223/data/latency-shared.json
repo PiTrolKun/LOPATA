@@ -1,0 +1,445 @@
+{
+  "load_s": {
+    "main": 38.356,
+    "helper": 2.182
+  },
+  "cases": {
+    "S": {
+      "program": {
+        "cost": {
+          "n": 12,
+          "valid": 12,
+          "wall": 29.855,
+          "wait": 0.003,
+          "reading": 0,
+          "writing": 29.831,
+          "overlap": 0,
+          "global_gpu": 14088,
+          "max_helper": 0,
+          "max_writer": 19711,
+          "max_combined": 19711,
+          "same_inputs": 12,
+          "samples": 96
+        },
+        "writer": {
+          "n": 12,
+          "measured": 12,
+          "errors": 0,
+          "total_s": 29.831,
+          "median_s": 2.444,
+          "max_s": 2.931,
+          "max_tokens": 1105,
+          "input_tokens": 12746,
+          "output_tokens": 1411,
+          "cached_tokens": 8251,
+          "peak_combined_tokens": 1225,
+          "max_guard_error": 9
+        },
+        "read": null,
+        "validation": {
+          "stats": {
+            "scenes": 12,
+            "expected_n": 10,
+            "seconds": 29.831,
+            "returned": 12,
+            "linked": 12,
+            "link_no_marker": 9,
+            "rendered_text": 12,
+            "match": 12,
+            "transcript": 12,
+            "received": 12,
+            "expected_ok": 10,
+            "cue": 2,
+            "mentions": 3
+          },
+          "different": [],
+          "errors": {},
+          "valid_plan": true
+        },
+        "repeat": {
+          "same_memory": 12,
+          "same_request": 12,
+          "same_answer": 12,
+          "known": 39,
+          "same_source": 39,
+          "same_value": 39,
+          "invented": 0,
+          "n": 12,
+          "changed_inputs": []
+        }
+      },
+      "main": {
+        "cost": {
+          "n": 12,
+          "valid": 12,
+          "wall": 33.622,
+          "wait": 14.255,
+          "reading": 14.174,
+          "writing": 19.347,
+          "overlap": 0,
+          "global_gpu": 14050,
+          "max_helper": 0,
+          "max_writer": 22240,
+          "max_combined": 22240,
+          "same_inputs": 12,
+          "samples": 107
+        },
+        "writer": {
+          "n": 12,
+          "measured": 12,
+          "errors": 0,
+          "total_s": 19.347,
+          "median_s": 1.141,
+          "max_s": 2.771,
+          "max_tokens": 1105,
+          "input_tokens": 12742,
+          "output_tokens": 1433,
+          "cached_tokens": 11399,
+          "peak_combined_tokens": 1219,
+          "max_guard_error": 9
+        },
+        "read": {
+          "n": 12,
+          "measured": 12,
+          "errors": 0,
+          "total_s": 14.174,
+          "median_s": 1.323,
+          "max_s": 2.35,
+          "max_tokens": 737,
+          "input_tokens": 7341,
+          "output_tokens": 788,
+          "cached_tokens": 5617,
+          "peak_combined_tokens": 805,
+          "max_guard_error": 9
+        },
+        "validation": {
+          "stats": {
+            "scenes": 12,
+            "expected_n": 10,
+            "seconds": 19.347,
+            "returned": 12,
+            "linked": 12,
+            "link_no_marker": 10,
+            "rendered_text": 12,
+            "match": 12,
+            "transcript": 12,
+            "received": 12,
+            "expected_ok": 10,
+            "cue": 2,
+            "mentions": 2
+          },
+          "different": [],
+          "errors": {},
+          "valid_plan": true
+        },
+        "repeat": {
+          "same_memory": 12,
+          "same_request": 12,
+          "same_answer": 12,
+          "known": 39,
+          "same_source": 35,
+          "same_value": 35,
+          "invented": 0,
+          "n": 12,
+          "changed_inputs": []
+        }
+      },
+      "helper": {
+        "cost": {
+          "n": 12,
+          "valid": 12,
+          "wall": 147.407,
+          "wait": 90.222,
+          "reading": 145.017,
+          "writing": 57.149,
+          "overlap": 54.843,
+          "global_gpu": 14318,
+          "max_helper": 5430,
+          "max_writer": 25960,
+          "max_combined": 31390,
+          "same_inputs": 12,
+          "samples": 474
+        },
+        "writer": {
+          "n": 12,
+          "measured": 12,
+          "errors": 0,
+          "total_s": 57.149,
+          "median_s": 5.064,
+          "max_s": 5.718,
+          "max_tokens": 1105,
+          "input_tokens": 12743,
+          "output_tokens": 1461,
+          "cached_tokens": 9216,
+          "peak_combined_tokens": 1225,
+          "max_guard_error": 9
+        },
+        "read": {
+          "n": 12,
+          "measured": 12,
+          "errors": 0,
+          "total_s": 145.017,
+          "median_s": 12.396,
+          "max_s": 14.009,
+          "max_tokens": 338,
+          "input_tokens": 2553,
+          "output_tokens": 1563,
+          "cached_tokens": 0,
+          "peak_combined_tokens": 474,
+          "max_guard_error": 0
+        },
+        "validation": {
+          "stats": {
+            "scenes": 12,
+            "expected_n": 10,
+            "seconds": 57.149,
+            "returned": 12,
+            "linked": 12,
+            "link_no_marker": 9,
+            "rendered_text": 12,
+            "match": 12,
+            "transcript": 12,
+            "received": 12,
+            "expected_ok": 10,
+            "cue": 2,
+            "mentions": 3
+          },
+          "different": [],
+          "errors": {},
+          "valid_plan": true
+        },
+        "repeat": {
+          "same_memory": 12,
+          "same_request": 12,
+          "same_answer": 8,
+          "known": 39,
+          "same_source": 36,
+          "same_value": 39,
+          "invented": 0,
+          "n": 12,
+          "changed_inputs": []
+        }
+      }
+    },
+    "L": {
+      "program": {
+        "cost": {
+          "n": 26,
+          "valid": 26,
+          "wall": 27.585,
+          "wait": 0.015,
+          "reading": 0,
+          "writing": 27.494,
+          "overlap": 0,
+          "global_gpu": 14322,
+          "max_helper": 0,
+          "max_writer": 25959,
+          "max_combined": 25959,
+          "same_inputs": 26,
+          "samples": 88
+        },
+        "writer": {
+          "n": 26,
+          "measured": 26,
+          "errors": 0,
+          "total_s": 27.494,
+          "median_s": 0.893,
+          "max_s": 2.645,
+          "max_tokens": 1375,
+          "input_tokens": 34062,
+          "output_tokens": 2991,
+          "cached_tokens": 32232,
+          "peak_combined_tokens": 1496,
+          "max_guard_error": 9
+        },
+        "read": null,
+        "validation": {
+          "stats": {
+            "scenes": 26,
+            "expected_n": 26,
+            "seconds": 27.494,
+            "returned": 26,
+            "rendered_text": 26,
+            "match": 26,
+            "transcript": 26,
+            "expected_ok": 26,
+            "linked": 24,
+            "link_no_marker": 21,
+            "received": 24,
+            "cue": 12,
+            "previous": 12,
+            "mentions": 3
+          },
+          "different": [],
+          "errors": {},
+          "valid_plan": true
+        },
+        "repeat": {
+          "same_memory": 26,
+          "same_request": 26,
+          "same_answer": 16,
+          "known": 110,
+          "same_source": 110,
+          "same_value": 110,
+          "invented": 0,
+          "n": 26,
+          "changed_inputs": []
+        }
+      },
+      "main": {
+        "cost": {
+          "n": 26,
+          "valid": 26,
+          "wall": 104.147,
+          "wait": 38.739,
+          "reading": 38.55,
+          "writing": 65.336,
+          "overlap": 0,
+          "global_gpu": 14088,
+          "max_helper": 0,
+          "max_writer": 25959,
+          "max_combined": 25959,
+          "same_inputs": 26,
+          "samples": 335
+        },
+        "writer": {
+          "n": 26,
+          "measured": 26,
+          "errors": 0,
+          "total_s": 65.336,
+          "median_s": 2.516,
+          "max_s": 2.671,
+          "max_tokens": 1375,
+          "input_tokens": 34062,
+          "output_tokens": 2989,
+          "cached_tokens": 19574,
+          "peak_combined_tokens": 1496,
+          "max_guard_error": 9
+        },
+        "read": {
+          "n": 26,
+          "measured": 26,
+          "errors": 0,
+          "total_s": 38.55,
+          "median_s": 1.617,
+          "max_s": 2.27,
+          "max_tokens": 1088,
+          "input_tokens": 20233,
+          "output_tokens": 1900,
+          "cached_tokens": 15767,
+          "peak_combined_tokens": 1164,
+          "max_guard_error": 9
+        },
+        "validation": {
+          "stats": {
+            "scenes": 26,
+            "expected_n": 26,
+            "seconds": 65.336,
+            "returned": 26,
+            "rendered_text": 26,
+            "match": 26,
+            "transcript": 26,
+            "expected_ok": 26,
+            "linked": 24,
+            "link_no_marker": 21,
+            "received": 24,
+            "cue": 12,
+            "previous": 12,
+            "mentions": 3
+          },
+          "different": [],
+          "errors": {},
+          "valid_plan": true
+        },
+        "repeat": {
+          "same_memory": 26,
+          "same_request": 26,
+          "same_answer": 15,
+          "known": 110,
+          "same_source": 107,
+          "same_value": 110,
+          "invented": 0,
+          "n": 26,
+          "changed_inputs": []
+        }
+      },
+      "helper": {
+        "cost": {
+          "n": 26,
+          "valid": 26,
+          "wall": 343.896,
+          "wait": 221.22,
+          "reading": 341.127,
+          "writing": 122.554,
+          "overlap": 120.001,
+          "global_gpu": 14129,
+          "max_helper": 5557,
+          "max_writer": 25964,
+          "max_combined": 31521,
+          "same_inputs": 26,
+          "samples": 1105
+        },
+        "writer": {
+          "n": 26,
+          "measured": 26,
+          "errors": 0,
+          "total_s": 122.554,
+          "median_s": 4.982,
+          "max_s": 6.374,
+          "max_tokens": 1375,
+          "input_tokens": 34058,
+          "output_tokens": 3001,
+          "cached_tokens": 24039,
+          "peak_combined_tokens": 1496,
+          "max_guard_error": 9
+        },
+        "read": {
+          "n": 26,
+          "measured": 26,
+          "errors": 0,
+          "total_s": 341.127,
+          "median_s": 13.863,
+          "max_s": 15.857,
+          "max_tokens": 690,
+          "input_tokens": 9885,
+          "output_tokens": 3518,
+          "cached_tokens": 0,
+          "peak_combined_tokens": 833,
+          "max_guard_error": 0
+        },
+        "validation": {
+          "stats": {
+            "scenes": 26,
+            "expected_n": 26,
+            "seconds": 122.554,
+            "returned": 26,
+            "rendered_text": 26,
+            "match": 26,
+            "transcript": 26,
+            "expected_ok": 26,
+            "linked": 24,
+            "link_no_marker": 21,
+            "received": 24,
+            "cue": 12,
+            "previous": 12,
+            "mentions": 3
+          },
+          "different": [],
+          "errors": {},
+          "valid_plan": true
+        },
+        "repeat": {
+          "same_memory": 26,
+          "same_request": 26,
+          "same_answer": 16,
+          "known": 110,
+          "same_source": 85,
+          "same_value": 110,
+          "invented": 0,
+          "n": 26,
+          "changed_inputs": []
+        }
+      }
+    }
+  }
+}

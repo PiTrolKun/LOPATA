@@ -32,7 +32,6 @@ public sealed partial class SongClipControl
         _screenwriterToggle.IsEnabled = !_busy && !_openingScreenwriter && OwnOperationState is null && ScriptOperation is null;
         _ultraSlider.IsEnabled = _ultraToggle.IsEnabled = _screenwriterToggle.IsEnabled;
         _screenwriterToggle.IsChecked = _project.ScreenwriterModel is not null;
-        RefreshDirection();
         _screenwriter?.RefreshOperation();
     }
 
@@ -40,7 +39,6 @@ public sealed partial class SongClipControl
     {
         _openingScreenwriter = opening;
         // Hold the draft steady while checking the model or reading verified audio timings.
-        // Permanent locking is reserved for a committed reference or an actual start.
         _screenwriterProjects!.IsEnabled = !opening && _screenwriter is null;
         _screenwriterViewport!.IsEnabled = !opening;
         RefreshScreenwriter();
@@ -119,14 +117,14 @@ public sealed partial class SongClipControl
                 background.ReportBlocked();
                 return;
             }
-            if (!ResolveStartReferences()) return;
+            if (!await ResolveStartReferencesAsync()) return;
             var attempt = SelectStartAttempt(fresh: true);
             if (!TryValidateStartAttempt(attempt)) return;
             if (!PrepareClipComponents(attempt)) return;
             attempt = await ConfirmStartTimingAsync(attempt, _store.Resolve(attempt.ProjectId, attempt.Song), ApplicationBackgroundOperations.ExitToken);
             if (attempt.ProjectId != _project.Id || attempt.NewDirection != IsNewDirection || _project.ScreenwriterModel is null)
                 throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
-            LockDirection();
+            _project.NewDirection = attempt.NewDirection;
             _store.Save(_project);
             SongClipScreenwriterUi.Notice(Window.GetWindow(this), ScreenwriterText("Title"), ScreenwriterText("Notice"),
                 ScreenwriterText("Continue")).ShowDialog();
@@ -147,6 +145,15 @@ public sealed partial class SongClipControl
         {
             _project = _store.Load(job.Attempt.ProjectId);
             LoadFields();
+        }
+        if (!job.Attempt.NewDirection)
+        {
+            if (ApplicationBackgroundOperations.Current is { } controller &&
+                SongClipAttemptRetirement.LegacyPreparation(state) && !controller.HasLiveOperation(state.Id))
+                controller.DiscardPending(state.Id);
+            _status.Text = _l("SongClip.Direction.NewScript");
+            RefreshActions();
+            return;
         }
         await ShowScreenwriter(job.Attempt, job.Model).OpenAsync(state, token);
     }

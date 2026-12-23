@@ -54,6 +54,8 @@ public sealed partial class SongClipMontageUiTests
         control.Configure(fixture.Localize.T, "", 1);
         var host = Host(control, dark: language == "ru", 1340, 820);
         var settingsButton = Find<Button>(control, "GenerationSettings");
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resumed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var snapshot = Path.Combine(fixture.Store.Folder(project.Id), "attempts", attempt.Id, "snapshot.json");
         var before = File.ReadAllText(snapshot);
@@ -76,10 +78,12 @@ public sealed partial class SongClipMontageUiTests
                 Input = JsonSerializer.SerializeToElement(attempt)
             }, async token =>
             {
+                if (!entered.TrySetResult()) resumed.TrySetResult();
                 await finish.Task.WaitAsync(token);
                 if (!success) throw new InvalidOperationException("Test render failure");
                 return 1;
             }, () => Task.CompletedTask, lifetime.Token);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Flush(host);
             Assert.IsTrue(settingsButton.IsVisible);
             Assert.AreEqual("?", settingsButton.Content);
@@ -127,6 +131,8 @@ public sealed partial class SongClipMontageUiTests
             Assert.AreEqual(Visibility.Collapsed, settingsButton.Visibility);
             Assert.IsFalse(window.IsVisible);
             await controller.ResumeAsync(lifetime.Token);
+            // ResumeAsync signals the parked worker. Wait until it has actually resumed.
+            await resumed.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Flush(host);
             Assert.IsTrue(settingsButton.IsVisible);
             var reopened = OpenSummary();

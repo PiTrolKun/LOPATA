@@ -171,6 +171,30 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
             .Where(state => state?.Kind == kind && state.Project == project && !Final(state))
             .OrderByDescending(state => state!.UpdatedUtc).Select(state => state!).ToArray();
     }
+
+    // Adopt only a newly created local job. Never restore a scheduler document,
+    // notification, active lease or auto-resume decision supplied by an archive.
+    internal void RegisterImportedPause<T>(string kind, string title, string project, T input, double elapsed)
+    {
+        var state = new BackgroundOperationState
+        {
+            Kind = kind, Title = title, Project = project, ElapsedSeconds = elapsed,
+            Phase = BackgroundOperationPhase.Paused, UserPaused = true,
+            Input = System.Text.Json.JsonSerializer.SerializeToElement(input)
+        };
+        lock (_gate)
+        {
+            if (_emergencyStopping || _emergencyFailed || _loadFailed
+                || _jobs.Values.Any(job => job.HasPending && job.State?.Project == project)
+                || _jobs.ContainsKey(state.Id) || store.Operation(state.Id).Load() is not null)
+                throw new InvalidOperationException(PendingWorkConflict);
+            var imported = Add(state.Id, () => (state, DateTime.UtcNow))
+                ?? throw new InvalidOperationException(PendingWorkConflict);
+            _selected ??= imported;
+        }
+        Notify();
+    }
+
     public async Task RetryPausedRetirementAsync(Func<Task> releaseModels)
     {
         BackgroundOperationExecution[] waiting;

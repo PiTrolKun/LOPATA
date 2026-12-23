@@ -43,7 +43,7 @@ internal static class SongClipScreenwriterMarkdown
         if (!IsComplete(state, version)) throw new SongClipMarkdownException("MarkdownNeedsScript");
         if (Available(version, language) != version.Scenes.Count) throw new SongClipMarkdownException("MarkdownLanguageUnavailable");
         var russian = language == SongClipScriptLanguage.Russian;
-        var plan = version.BasePlan!;
+        var plan = version.CurrentPlan();
         var slots = version.Slots(state.Analysis);
         var recordedModels = version.Scenes.SelectMany(scene => russian
             ? scene.Current.EnglishModels.Concat(scene.Current.RussianModels) : scene.Current.EnglishModels);
@@ -146,7 +146,7 @@ internal static class SongClipScreenwriterMarkdown
         bool allowChineseSource = false)
     {
         var plan = version.BasePlan!;
-        var shot = plan.Shots[scene - 1];
+        var shot = version.CurrentShot(scene);
         var current = version.Scenes[scene - 1].Current.Text;
         var expected = SongClipScreenwriterTranslation.ReferenceMarkers(current).Distinct();
         var actual = SongClipScreenwriterTranslation.ReferenceMarkers(text).Distinct();

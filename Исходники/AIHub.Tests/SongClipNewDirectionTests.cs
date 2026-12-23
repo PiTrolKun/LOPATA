@@ -59,8 +59,9 @@ public sealed class SongClipNewDirectionTests
         await File.WriteAllBytesAsync(song, [3, 2, 1]);
         var next = await SongClipImport.AddSongAsync(store, again, song, default);
         Assert.AreNotEqual(first.Id, next.Id);
-        Assert.IsFalse(next.NewDirection);
-        Assert.IsTrue(next.CanChooseDirection);
+        Assert.IsTrue(next.NewDirection);
+        Assert.IsFalse(next.DirectionLocked);
+        Assert.IsFalse(next.HasDirectionCards);
     }
 
     [TestMethod]
@@ -73,7 +74,7 @@ public sealed class SongClipNewDirectionTests
         Assert.DoesNotContain("NewDirection", JsonSerializer.Serialize(old));
         var imported = JsonSerializer.Deserialize<SongClipProject>("{}")!;
         Assert.IsNull(imported.NewDirection);
-        Assert.IsFalse(imported.CanChooseDirection);
+        Assert.IsFalse(imported.HasDirectionCards);
         Assert.DoesNotContain("NewDirection", JsonSerializer.Serialize(imported));
         var (analysis, plan) = SongClipUltraBenchmark.SamplePlan(old);
         Assert.AreNotEqual(plan.InputHash, SongClipMontageProtocol.InputHash(next, analysis));

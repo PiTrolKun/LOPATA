@@ -37,6 +37,15 @@ internal static class H3MontageRunner
             || attempt.References is null && !string.IsNullOrWhiteSpace(attempt.Reference))
             throw new InvalidDataException("SongClip.InvalidSettings");
     }
+    internal static ManagedModelArtifactCard[] BindingCards(SongClipAttempt attempt)
+    {
+        var cards = SongClipVariantCatalog.Cards(SongClipModes.IsDeno(attempt) ? SongClipDeno.Mode : SongClipModes.Montage,
+            attempt.ModelsRoot, SongClipDeno.Accelerated(attempt), attempt.MaintenanceComfy);
+        if (attempt.Settings.Deno?.UltraProfile is { } profile)
+            cards = [.. cards, .. SongClipUltraComponents.Extras(attempt.ModelsRoot, profile)];
+        return cards;
+    }
+
     internal static async Task<SongClipResult> RunAsync(SongClipAttempt attempt, SongClipStore store,
         Action<double, string> progress, CancellationToken token, bool measureWarmOverlap = false, string? plannerId = null,
         Action<SongClipPreviewFrame>? preview = null)
@@ -47,10 +56,7 @@ internal static class H3MontageRunner
         await VideoRuntime.PrepareAsync(token);
         var job = store.Resolve(attempt.ProjectId, "attempts/" + Guid.ParseExact(attempt.Id, "N").ToString("N"));
         Directory.CreateDirectory(job);
-        var cards = SongClipVariantCatalog.Cards(SongClipModes.IsDeno(attempt) ? SongClipDeno.Mode : SongClipModes.Montage,
-            attempt.ModelsRoot, SongClipDeno.Accelerated(attempt), attempt.MaintenanceComfy);
-        if (attempt.Settings.Deno?.UltraProfile is { } profile)
-            cards = [.. cards, .. SongClipUltraComponents.Extras(attempt.ModelsRoot, profile)];
+        var cards = BindingCards(attempt);
         var preserveUltraPins = await H3MontageBinding.EnsureAsync(attempt, store, job, cards, token);
         var clock = Path.Combine(job, "elapsed.json");
         var prior = File.Exists(clock) ? JsonSerializer.Deserialize<double>(await File.ReadAllTextAsync(clock, token)) : 0;
@@ -101,8 +107,9 @@ internal static class H3MontageRunner
         var request = Path.Combine(job, "request.json");
         var direction = attempt.NewDirection && attempt.ApprovedScript is null
             ? await SongClipDirectionProduction.RenderInputAsync(attempt, store, plan, token) : null;
-        plan = SongClipDirectionProduction.ForRender(attempt, plan);
-        plan = await PrepareWorkerRequestAsync(job, payload, plan, attempt.ApprovedScript?.Analysis ?? direction?.Board.Analysis,
+        var analysis = attempt.ApprovedScript?.Analysis ?? direction?.Board.Analysis;
+        plan = PrepareRender(payload, attempt, plan, attempt.ApprovedScript?.ScoreBoard ?? direction?.Board, analysis);
+        plan = await PrepareWorkerRequestAsync(job, payload, plan, analysis,
             deno is not null && attempt.DenoRevision == 0 && quality == DenoQuality.None, turbo, token,
             deno is null ? null : SongClipVisualProtocol.Source(attempt));
         if (situational && codecOpsd && plan.Shots.Any(shot => shot.SceneAcceleration?.Turbo == true && shot.ReferenceIndices.Length >= 3))
@@ -196,6 +203,18 @@ internal static class H3MontageRunner
         return await H3MusicRunner.CheckResult(final, attempt, store, facts.Models, token, ultraMotion);
     }
 
+    internal static SongClipMontagePlan PrepareRender(JsonObject payload, SongClipAttempt attempt, SongClipMontagePlan plan,
+        SongClipDirectionBoard.Prepared? board, SongClipMontageAnalysis? analysis)
+    {
+        if (!attempt.NewDirection || board is null || !SongClipScoreMemory.Enabled(board))
+            return SongClipDirectionProduction.ForRender(attempt, plan);
+        // The journal belongs to the planner checkpoint. Its previous versions must
+        // neither reach the renderer nor affect prompt hashes on a resumed run.
+        plan = plan with { ScoreChanges = null };
+        payload["scoreRender"] = SongClipScoreRender.Build(attempt, plan, board, analysis ?? board.Analysis);
+        return plan;
+    }
+
     internal static async Task<SongClipMontagePlan> PrepareWorkerRequestAsync(string job, JsonObject payload,
         SongClipMontagePlan plan, SongClipMontageAnalysis? analysis, bool allowPreviousDeno, bool turbo, CancellationToken token,
         SongClipLyricSource? vocalSource = null)
@@ -239,20 +258,7 @@ internal static class H3MontageRunner
         if (matchesOriginal && hasOutput) return plan;
 
         analysis ??= await ReadAnalysisAsync(Path.Combine(job, "montage-analysis.json"), token);
-        if (plan.Shots.Length != analysis.Slots.Length) throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
-        var shots = plan.Shots.Zip(analysis.Slots, (shot, slot) =>
-        {
-            if (shot.Index != slot.Index) throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
-            return shot with { StartSeconds = slot.StartSeconds, DurationSeconds = slot.DurationSeconds };
-        }).ToArray();
-        // Jobs started before vocal direction must resume with their original prompt hashes.
-        if (vocalSource is { Timings.Length: > 0 } && payload["deno"]?["lipSync"] is not null
-            && (previous is null || previous["vocalDirectionVersion"]?.GetValue<int>() == 1))
-        {
-            payload["vocalDirectionVersion"] = 1;
-            shots = shots.Select(shot => SongClipVocalDirection.ForRender(vocalSource, shot)).ToArray();
-        }
-        var exact = plan with { Shots = shots };
+        var exact = ExactCut(payload, plan, analysis, vocalSource, previous);
         SongClipUltraMotion.Bind(payload, exact);
         payload["montagePlan"] = JsonSerializer.SerializeToNode(exact);
 
@@ -269,6 +275,25 @@ internal static class H3MontageRunner
         token.ThrowIfCancellationRequested();
         SongClipStore.Atomic(path, payload);
         return exact;
+    }
+
+    internal static SongClipMontagePlan ExactCut(JsonObject payload, SongClipMontagePlan plan,
+        SongClipMontageAnalysis analysis, SongClipLyricSource? vocalSource, JsonObject? previous = null)
+    {
+        if (plan.Shots.Length != analysis.Slots.Length) throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+        var shots = plan.Shots.Zip(analysis.Slots, (shot, slot) =>
+        {
+            if (shot.Index != slot.Index) throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+            return shot with { StartSeconds = slot.StartSeconds, DurationSeconds = slot.DurationSeconds };
+        }).ToArray();
+        // Jobs started before vocal direction must resume with their original prompt hashes.
+        if (payload["scoreRender"] is null && vocalSource is { Timings.Length: > 0 } && payload["deno"]?["lipSync"] is not null
+            && (previous is null || previous["vocalDirectionVersion"]?.GetValue<int>() == 1))
+        {
+            payload["vocalDirectionVersion"] = 1;
+            shots = shots.Select(shot => SongClipVocalDirection.ForRender(vocalSource, shot)).ToArray();
+        }
+        return plan with { Shots = shots };
     }
 
     private static async Task<JsonObject?> TryRelocateVideoToolsAsync(JsonObject previous, JsonObject payload,
@@ -404,22 +429,17 @@ internal static class H3MontageRunner
         catch { await session.DisposeAsync(); throw; }
     }
 
-    internal static JsonObject Request(SongClipAttempt attempt, SongClipStore store, string job, H3MontageEnvironment environment,
-        SongClipDenoEnvironment? deno, PinnedTreeFile[]? preserveUltraPins = null)
+    internal static Dictionary<string, string> RequestPins(SongClipAttempt attempt, IReadOnlyList<ManagedModelArtifactCard> cards,
+        bool deno, PinnedTreeFile[]? preserveUltraPins = null)
     {
-        SongClipUltra.Validate(attempt);
-        var h3 = environment.Motion.H3; var settings = attempt.Settings;
-        var montage = deno is null ? settings.Montage ?? new() : SongClipDeno.Generation(settings, attempt.DenoRevision);
-        var quality = deno is null ? DenoQuality.None : SongClipDeno.Output(settings).Quality;
-        var intermediate = deno is null ? new(settings.Width, settings.Height) : quality.HasFlag(DenoQuality.Kandinsky)
-            ? new(montage.Width, montage.Height) : SongClipDeno.Intermediate(settings);
+        var settings = attempt.Settings;
+        var quality = deno ? SongClipDeno.Output(settings).Quality : DenoQuality.None;
         var accelerated = SongClipDeno.Accelerated(attempt);
         var turbo = SongClipDeno.IsTurbo(attempt);
         var situational = SongClipDeno.IsSituational(attempt);
         var codecOpsd = SongClipDenoCodecOpsd.IsSelected(attempt);
-        var names = VideoH3Profile.Models(false);
-        var pins = environment.Cards.ToDictionary(card => card.ModelArtifactId, card => card.Revision);
-        if (deno is not null)
+        var pins = cards.ToDictionary(card => card.ModelArtifactId, card => card.Revision);
+        if (deno)
         {
             var adapters = H3MontageBinding.IdentityAdapters(attempt);
             pins.Add("lopata-deno-adapter", adapters.Single(file => file.Path == SongClipDeno.Worker).Sha256);
@@ -441,7 +461,46 @@ internal static class H3MontageRunner
                 pins.Add("lopata-codecopsd-adapter", adapters.Single(file => file.Path == SongClipDenoCodecOpsd.Worker).Sha256);
             if (codecOpsd)
                 pins.Add("lopata-codecopsd-local-bundle", SongClipDenoCodecOpsd.Revision);
+            if (settings.Deno?.UltraProfile is { } profile)
+            {
+                pins["lopata-ultra-profile"] = profile;
+                var extras = H3MontageBinding.UltraAdapters(attempt);
+                foreach (var adapter in preserveUltraPins is null ? extras : H3MontageBinding.WithAdapters(extras, preserveUltraPins))
+                    pins["lopata-" + adapter.Path] = adapter.Sha256;
+                if (attempt.UltraMotionRevision != 0)
+                    pins[SongClipUltraMotion.RevisionPin] = attempt.UltraMotionRevision.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
         }
+        return pins;
+    }
+
+    internal static void BindDirection(JsonObject request, SongClipAttempt attempt)
+    {
+        if (attempt.NewDirection)
+        {
+            request["newDirection"] = true;
+            request["strictReferenceIndices"] = JsonSerializer.SerializeToNode(SongClipReferences.For(attempt)
+                .Select((item, index) => (item.Direction, Number: index + 1))
+                .Where(item => item.Direction is { Fidelity: "strict", Traits: null, GroupPart: null }
+                    and not { Category: "appearance" or "style" or "staging" })
+                .Select(item => item.Number).ToArray());
+        }
+    }
+
+    internal static JsonObject Request(SongClipAttempt attempt, SongClipStore store, string job, H3MontageEnvironment environment,
+        SongClipDenoEnvironment? deno, PinnedTreeFile[]? preserveUltraPins = null)
+    {
+        SongClipUltra.Validate(attempt);
+        var h3 = environment.Motion.H3; var settings = attempt.Settings;
+        var montage = deno is null ? settings.Montage ?? new() : SongClipDeno.Generation(settings, attempt.DenoRevision);
+        var quality = deno is null ? DenoQuality.None : SongClipDeno.Output(settings).Quality;
+        var intermediate = deno is null ? new(settings.Width, settings.Height) : quality.HasFlag(DenoQuality.Kandinsky)
+            ? new(montage.Width, montage.Height) : SongClipDeno.Intermediate(settings);
+        var accelerated = SongClipDeno.Accelerated(attempt);
+        var situational = SongClipDeno.IsSituational(attempt);
+        var codecOpsd = SongClipDenoCodecOpsd.IsSelected(attempt);
+        var names = VideoH3Profile.Models(false);
+        var pins = RequestPins(attempt, environment.Cards, deno is not null, preserveUltraPins);
         var request = JsonSerializer.SerializeToNode(new {
             generationMode = "montage", libraries = h3.Libraries, comfy = h3.Comfy, motionSource = environment.Motion.MotionSource,
             analysisLibraries = environment.AnalysisLibraries,
@@ -458,15 +517,7 @@ internal static class H3MontageRunner
         })!.AsObject();
         if (H3MusicRunner.ReferenceStorage(attempt, store, job) is { } referenceStorage)
             request["referenceStorage"] = JsonSerializer.SerializeToNode(referenceStorage);
-        if (attempt.NewDirection)
-        {
-            request["newDirection"] = true;
-            request["strictReferenceIndices"] = JsonSerializer.SerializeToNode(SongClipReferences.For(attempt)
-                .Select((item, index) => (item.Direction, Number: index + 1))
-                .Where(item => item.Direction is { Fidelity: "strict", Traits: null, GroupPart: null }
-                    and not { Category: "appearance" or "style" or "staging" })
-                .Select(item => item.Number).ToArray());
-        }
+        BindDirection(request, attempt);
         if (deno is not null)
         {
             var output = SongClipDeno.Output(settings);
@@ -474,12 +525,6 @@ internal static class H3MontageRunner
             {
                 request["ultraProfile"] = profile;
                 request["ultraRevision"] = output.UltraRevision;
-                request["pins"]!["lopata-ultra-profile"] = profile;
-                var adapters = H3MontageBinding.UltraAdapters(attempt);
-                foreach (var adapter in preserveUltraPins is null ? adapters : H3MontageBinding.WithAdapters(adapters, preserveUltraPins))
-                    request["pins"]!["lopata-" + adapter.Path] = adapter.Sha256;
-                if (attempt.UltraMotionRevision != 0)
-                    request["pins"]![SongClipUltraMotion.RevisionPin] = attempt.UltraMotionRevision.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 if (profile != "SS12") request["ultraFl2va"] = SongClipUltraComponents.Fl2vaPath(attempt.ModelsRoot);
                 if (profile is "RG91" or "RV91") request["ultraAdapter"] = SongClipUltraComponents.AdapterPath(attempt.ModelsRoot);
             }

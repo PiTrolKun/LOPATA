@@ -190,7 +190,7 @@ public sealed partial class SongClipControl
         }
     }
 
-    private static string EngineName(string model) => model switch
+    internal static string EngineName(string model) => model switch
     {
         "glitchframe" => "Glitchframe",
         "h3_music_context" => "MiniMax H3",

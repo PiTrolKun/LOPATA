@@ -1,18 +1,12 @@
 {
-  "from": "0.11.1-beta",
-  "to": "0.11.4-beta",
+  "from": "0.11.5-beta",
+  "to": "0.11.18-beta",
   "projects": {
     "song_clip": {
-      "before": "bdc6aa073f74e18a0e04d9961e03b7ff8446d8ed1c232084f7dc6dc349003059",
-      "after": "e85a7d0666876cf9bcdc20c426d8772551987afd765adda3c9c67e1fd284601b",
-      "reason": "Optional newDirection and one characterDirections card per existing character. The local draft validates the video mode, rejects duplicate IDs and cannot import observations or start generation."
+      "before": "85089a4dd860928919b492380775f500b4c057138cde164ee81866a05d586b22",
+      "after": "5529b9749aadc95c41d8a07aaf35c85e24850ba4499a4db1d2992ee06db41e8d",
+      "reason": "Keep the optional newDirection boolean for existing clients. Deprecate the switch and remove the false default. Deno RTX and ULTRA use the new workflow even if a client sends false. No fields, tools or permissions are added or removed."
     }
   },
-  "operations": {
-    "song_clip/filmier": {
-      "before": "446377e6f6ba71dbd96179db27af9719f972d42300dd7bdcea1e7003b17949d1",
-      "after": "e7d7258bd98fc60d4012d0f9bbf9cd635d9ad6640369b457f403fb9c8aab811a",
-      "reason": "Prepare the separate Filmier story adapter, WaveCut base and NInfer engine for Song to Clip. Readiness checks only read local files. Downloads use the existing consent path."
-    }
-  }
+  "operations": {}
 }

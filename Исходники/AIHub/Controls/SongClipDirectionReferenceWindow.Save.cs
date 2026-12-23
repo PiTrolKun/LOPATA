@@ -27,22 +27,60 @@ internal sealed partial class SongClipDirectionReferenceWindow
         _subjects.IsEnabled = !one;
         if (!_views.IsEnabled && _views.Text != "1") _views.Text = "1";
         if (one && _subjects.Text != "1") _subjects.Text = "1";
-        var parts = new List<string> { L("Category." + type), L("Layout." + layout) };
-        if (_views.IsEnabled && !string.IsNullOrWhiteSpace(_views.Text)) parts.Add(L("Views") + " " + _views.Text.Trim());
-        if (!one && !string.IsNullOrWhiteSpace(_subjects.Text)) parts.Add(L("Subjects") + " " + _subjects.Text.Trim());
+        var parts = new List<string> { type.Length == 0 ? _l("SongClip.ReferenceUnspecified") : L("Category." + type), L("Layout." + layout) };
+        if (_views.IsEnabled && !string.IsNullOrWhiteSpace(_views.Text)) parts.Add(string.Format(L("ViewsSummary"), _views.Text.Trim()));
+        if (!one && !string.IsNullOrWhiteSpace(_subjects.Text)) parts.Add(string.Format(L("SubjectsSummary"), _subjects.Text.Trim()));
         if (GroupPart is not null) parts.Add(L("GroupPart." + GroupPart));
         if (actor) parts.Add(L(_sing.IsChecked == true ? "Sing" : "NoSing"));
         parts.Add(L("Fidelity." + Code(_strict)));
         _summary.Text = string.Join(" · ", parts);
-        _problem.Text = "";
-        _save.IsEnabled = !string.IsNullOrWhiteSpace(_description.Text);
+        ClearIssue();
+        _save.IsEnabled = type.Length > 0 && !string.IsNullOrWhiteSpace(_description.Text);
     }
 
     private static int? Number(TextBox field) =>
         string.IsNullOrWhiteSpace(field.Text) ? null : int.TryParse(field.Text, out var n) ? n : 0;
 
+    private void ClearIssue()
+    {
+        _problem.Text = "";
+        if (_invalidField is not { } field) return;
+        field.ClearValue(BorderBrushProperty);
+        field.ClearValue(BorderThicknessProperty);
+        field.ClearValue(System.Windows.Automation.AutomationProperties.HelpTextProperty);
+        _invalidField = null;
+    }
+
+    private void ShowIssue(TextBox field, string key)
+    {
+        ClearIssue();
+        _invalidField = field;
+        _problem.Text = L(key);
+        System.Windows.Automation.AutomationProperties.SetHelpText(field, _problem.Text);
+        field.BorderBrush = System.Windows.Media.Brushes.IndianRed;
+        field.BorderThickness = new Thickness(2);
+        _advanced.IsExpanded = true;
+        UpdateLayout();
+        field.Focus();
+        field.SelectAll();
+        field.BringIntoView();
+    }
+
     private void Save()
     {
+        var layout = Code(_layout);
+        var views = Number(_views);
+        var subjects = Number(_subjects);
+        if (views < SongClipDirectionReference.MinViews(layout))
+        {
+            ShowIssue(_views, SongClipDirectionReference.MinViews(layout) == 2 ? "CheckViewsMany" : "CheckViews");
+            return;
+        }
+        if (subjects < SongClipDirectionReference.MinSubjects(layout))
+        {
+            ShowIssue(_subjects, SongClipDirectionReference.MinSubjects(layout) == 2 ? "CheckSubjectsMany" : "CheckSubjects");
+            return;
+        }
         var category = Code(_kind);
         var actor = SongClipDirectionReference.Participant(category);
         var linked = Code(_identity);
@@ -50,7 +88,7 @@ internal sealed partial class SongClipDirectionReferenceWindow
             : _identity.Items.Cast<ComboBoxItem>().Skip(1).Any(item => (string)item.Tag == _initial.EntityId) ? "" : _initial.EntityId;
         var card = _initial with
         {
-            EntityId = id, Category = category, Layout = Code(_layout), Fidelity = Code(_strict),
+            EntityId = id, Category = category, Layout = layout, Fidelity = Code(_strict),
             GroupPart = GroupPart, Traits = SelectedTraits(category),
             Role = actor ? Code(_role) : "none", Name = _name.Text.Trim(),
             Gender = actor && _gender.IsEnabled ? Code(_gender) : "unspecified",
@@ -58,7 +96,7 @@ internal sealed partial class SongClipDirectionReferenceWindow
             Lead = actor && _lead.IsChecked == true, CanSing = actor && _sing.IsChecked == true,
             CanSpeak = actor && _speak.IsChecked == true, CanPlay = actor && _play.IsChecked == true,
             CanDance = actor && _dance.IsChecked == true, CanDuplicate = actor && _copies.IsChecked == true,
-            Views = Number(_views), Subjects = Number(_subjects), CountInFrame = _count.Text.Trim(),
+            Views = views, Subjects = subjects, CountInFrame = _count.Text.Trim(),
             Appearances = _appear.Text.Trim(), Rules = _rules.Text.Trim(), Notes = _notes.Text.Trim()
         };
         SongClipReference entry;

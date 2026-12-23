@@ -5,6 +5,7 @@ import numpy as np
 
 
 _UPPER = [33, 133, 362, 263, 168, 6, 197]
+_AMBIGUOUS = object()
 
 
 def _detect(engine, image, mask):
@@ -23,6 +24,41 @@ def _detect(engine, image, mask):
             found.append(p)
     if len(found) == 1:
         return found[0]
+    return _AMBIGUOUS if found else None
+
+
+def _unrotate(points, turn, height, width):
+    # Undo np.rot90 in pixel coordinates. Do not rotate or resample the video.
+    if turn == 2:
+        return np.float32((width - 1, height - 1)) - points
+    if turn == 1:
+        return np.column_stack((width - 1 - points[:, 1], points[:, 0]))
+    if turn == -1:
+        return np.column_stack((points[:, 1], height - 1 - points[:, 0]))
+    return points
+
+
+def _match(engine, source, mask, generated):
+    target = None
+    for turn in (0, 2, 1, -1):
+        area = np.rot90(mask, turn) if turn else mask
+        a = _detect(engine, np.rot90(source, turn) if turn else source, area)
+        if a is _AMBIGUOUS:
+            return None
+        if a is None:
+            continue
+        if target is None:
+            target = generated()
+        b = _detect(engine, np.rot90(target, turn) if turn else target, area)
+        if b is _AMBIGUOUS:
+            return None
+        if b is None:
+            continue
+        # A failed pose check is a disagreement, not a missing detection.
+        a = _unrotate(a, turn, *mask.shape)
+        b = _unrotate(b, turn, *mask.shape)
+        pose = _pose(a, b)
+        return None if pose is None else (a, b, pose, turn)
     return None
 
 
@@ -95,22 +131,21 @@ class Expression:
         self.faces = {}
         self.grid = np.mgrid[:closeup.video.shape[1], :closeup.video.shape[2]][::-1].transpose(1,2,0).copy().astype(np.float32)
         params = np.zeros((count, 5), np.float32)
+        rotated = 0
         with self.detector as engine:
             for i, mask in enumerate(closeup.mask[:count]):
                 if not mask.any():
                     continue
-                a = _detect(engine, closeup.video[i], mask)
-                if a is None:
+                pair = _match(engine, closeup.video[i], mask,
+                              lambda: decoded[i].clamp(0, 1).mul_(255).round_().byte().cpu().contiguous().numpy())
+                if pair is None:
                     continue
-                image = decoded[i].clamp(0, 1).mul_(255).round_().byte().cpu().contiguous().numpy()
-                b = _detect(engine, image, mask)
-                if b is None:
-                    continue
-                pose = _pose(a, b)
-                if pose is not None:
-                    params[i] = [*pose, 1.]
-                    self.faces[i] = (a, b)
-        emit("expression", tracked=len(self.faces), visible=int(closeup.mask[:count].any(axis=(1,2)).sum()))
+                a, b, pose, turn = pair
+                params[i] = [*pose, 1.]
+                self.faces[i] = (a, b)
+                rotated += int(turn != 0)
+        emit("expression", tracked=len(self.faces), visible=int(closeup.mask[:count].any(axis=(1,2)).sum()),
+             reoriented=rotated)
         # Weighted smoothing of the relative alignment, never across missing
         # frames. Preserve the instantaneous mouth aperture during fast vocals.
         for start in self.faces:

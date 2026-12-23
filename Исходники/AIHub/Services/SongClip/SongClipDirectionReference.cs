@@ -49,6 +49,8 @@ internal static partial class SongClipDirectionReference
     internal static readonly string[] Roles = ["none", "leadVocal", "backing", "secondVoice", "instrument", "dance", "band"];
     internal static bool Participant(string category) => category is "performer" or "lead" or "support" or "crowd" or "creature";
     internal static bool One(string layout) => layout is "single" or "views" or "states";
+    internal static int MinViews(string layout) => layout is "views" or "states" ? 2 : 1;
+    internal static int MinSubjects(string layout) => layout is "group" or "kit" ? 2 : 1;
     internal static bool Vocal(string role) => role is "leadVocal" or "backing" or "secondVoice";
 
     // The three transport channels stay byte-compatible with the native H3 reader.
@@ -82,10 +84,8 @@ internal static partial class SongClipDirectionReference
         if (card is null || !Guid.TryParseExact(card.EntityId, "N", out _) || !Categories.Contains(card.Category)
             || !Layouts.Contains(card.Layout) || !Fidelities.Contains(card.Fidelity)
             || !Genders.Contains(card.Gender) || !Roles.Contains(card.Role) || Kind(card) != reference.Kind
-            || card.Subjects is <= 0 || card.Views is <= 0
+            || card.Subjects < MinSubjects(card.Layout) || card.Views < MinViews(card.Layout)
             || (One(card.Layout) && card.Subjects != 1) || (card.Layout == "single" && card.Views != 1)
-            || (card.Layout is "views" or "states" && card.Views is 1)
-            || (card.Layout is "group" or "kit" && card.Subjects is 1)
             || (card.GroupPart is { } part && (card.Layout != "group" || part == "all" || !SongClipDirectionTraits.GroupParts.Contains(part)))
             || (card.Traits is not null && card.Traits.Values.Keys.Except(SongClipDirectionTraits.For(card.Category)).Any())
             || (card.Layout == "group" && card.GroupPart is null && card.Gender != "unspecified")
@@ -160,7 +160,8 @@ internal static partial class SongClipDirectionReference
 
     private static string? Empty(string value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
-    internal static string H3(SongClipAttempt attempt, SongClipMontageShot shot)
+    internal static string H3(SongClipAttempt attempt, SongClipMontageShot shot,
+        IReadOnlyDictionary<int, string[]>? changedTraits = null)
     {
         if (!attempt.NewDirection || shot.ReferenceIndices.Length == 0) return "";
         var references = SongClipReferences.For(attempt);
@@ -198,10 +199,16 @@ internal static partial class SongClipDirectionReference
                 "group" when card.Subjects is int n => $" Group reference of {n} distinct subjects.", _ => ""
             };
             if (int.TryParse(card.CountInFrame, out var count) && count > 0) extra += $" Count on screen: {count}.";
-            if (card.Traits is not null) extra += " " + card.Traits.H3();
+            var traits = card.Traits;
+            if (traits is not null && changedTraits is not null && changedTraits.TryGetValue(index, out var changed))
+                traits = SongClipDirectionTraits.From(traits.Values.Where(pair =>
+                    pair.Value is "ignore" or "free" || !changed.Contains(pair.Key)).ToDictionary());
+            if (traits is not null) extra += " " + traits.H3();
             if (card.Gender is "male" or "female") what = card.Gender + " " + what;
             if (Participant(card.Category) && !card.CanSing) extra += card.CanSpeak ? " No singing." : " No speech or singing.";
-            if (Participant(card.Category) && !card.CanDuplicate) extra += " No cloned faces.";
+            if (Participant(card.Category) && !card.CanDuplicate)
+                extra += changedTraits is null ? " No cloned faces." : " No duplicates.";
+            if (changedTraits is not null) how += " only where visible and unchanged in the directed shot";
             hints.Add($"{tag}: {what}, {how}.{extra}");
         }
         return string.Join(" ", hints);

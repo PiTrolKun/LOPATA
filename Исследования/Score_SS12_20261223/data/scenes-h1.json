@@ -1,0 +1,2011 @@
+{
+  "readings": {
+    "S": {
+      "base-137": {
+        "S7": {
+          "ok": 1,
+          "flags": [
+            "untimed"
+          ],
+          "motion": "11111",
+          "tag": "S7a"
+        },
+        "S12": {
+          "ok": 1,
+          "flags": [
+            "late"
+          ],
+          "tag": "S12c"
+        }
+      },
+      "base-721": {
+        "S7": {
+          "ok": 1,
+          "flags": [
+            "near_end"
+          ],
+          "motion": "11111",
+          "tag": "S7b"
+        },
+        "S12": {
+          "ok": 1,
+          "flags": [
+            "ontime"
+          ],
+          "tag": "S12d"
+        }
+      },
+      "base-42": {
+        "S7": {
+          "ok": 1,
+          "flags": [
+            "ontime"
+          ],
+          "motion": "11111",
+          "tag": "S7c"
+        },
+        "S12": {
+          "ok": 1,
+          "flags": [
+            "late"
+          ],
+          "tag": "S12f"
+        }
+      },
+      "phases-721": {
+        "S7": {
+          "ok": 1,
+          "flags": [
+            "ontime"
+          ],
+          "motion": "11111",
+          "tag": "S7d"
+        },
+        "S12": {
+          "ok": 1,
+          "flags": [
+            "ontime"
+          ],
+          "tag": "S12a"
+        }
+      },
+      "phases-137": {
+        "S7": {
+          "ok": 1,
+          "flags": [
+            "ontime"
+          ],
+          "motion": "11111",
+          "tag": "S7e"
+        },
+        "S12": {
+          "ok": 1,
+          "flags": [
+            "ontime"
+          ],
+          "tag": "S12e"
+        }
+      },
+      "phases-42": {
+        "S7": {
+          "ok": 1,
+          "flags": [
+            "ontime"
+          ],
+          "motion": "11111",
+          "tag": "S7f"
+        },
+        "S12": {
+          "ok": 1,
+          "flags": [
+            "ontime",
+            "holds_two"
+          ],
+          "tag": "S12b"
+        }
+      }
+    },
+    "L": {
+      "span-42": {
+        "L11": {
+          "ok": 1,
+          "flags": [
+            "untimed"
+          ],
+          "tag": "L11a"
+        },
+        "L12": {
+          "ok": 1,
+          "flags": [],
+          "motion": "11101",
+          "tag": "L12g"
+        },
+        "L17": {
+          "ok": 1,
+          "flags": [
+            "ontime"
+          ],
+          "motion": "11111",
+          "tag": "L17d"
+        },
+        "L18": {
+          "ok": 1,
+          "flags": [
+            "low"
+          ],
+          "motion": "11111",
+          "tag": "L18d"
+        }
+      },
+      "base-42": {
+        "L11": {
+          "ok": 1,
+          "flags": [
+            "untimed"
+          ],
+          "tag": "L11b"
+        },
+        "L12": {
+          "ok": 0,
+          "flags": [
+            "reinversion"
+          ],
+          "motion": "11111",
+          "tag": "L12i"
+        },
+        "L17": {
+          "ok": 1,
+          "flags": [
+            "untimed"
+          ],
+          "motion": "11101",
+          "tag": "L17c"
+        },
+        "L18": {
+          "ok": 0,
+          "flags": [
+            "reinversion"
+          ],
+          "motion": "11111",
+          "tag": "L18i"
+        },
+        "L19": {
+          "ok": 1,
+          "flags": [
+            "negative_marker"
+          ],
+          "tag": "L19c"
+        }
+      },
+      "base-137": {
+        "L11": {
+          "ok": 1,
+          "flags": [
+            "untimed"
+          ],
+          "tag": "L11c"
+        },
+        "L12": {
+          "ok": 0,
+          "flags": [
+            "reinversion"
+          ],
+          "motion": "11111",
+          "tag": "L12b"
+        },
+        "L17": {
+          "ok": 1,
+          "flags": [
+            "untimed"
+          ],
+          "motion": "11111",
+          "tag": "L17b"
+        },
+        "L18": {
+          "ok": 1,
+          "flags": [
+            "reinversion",
+            "reverse"
+          ],
+          "motion": "11111",
+          "tag": "L18c"
+        },
+        "L19": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L19a"
+        }
+      },
+      "span-721": {
+        "L11": {
+          "ok": 1,
+          "flags": [
+            "untimed"
+          ],
+          "tag": "L11d"
+        },
+        "L12": {
+          "ok": 1,
+          "flags": [],
+          "motion": "11101",
+          "tag": "L12e"
+        },
+        "L17": {
+          "ok": 1,
+          "flags": [
+            "untimed"
+          ],
+          "motion": "11101",
+          "tag": "L17f"
+        },
+        "L18": {
+          "ok": 1,
+          "flags": [
+            "low"
+          ],
+          "motion": "11101",
+          "tag": "L18f"
+        }
+      },
+      "phases-721": {
+        "L11": {
+          "ok": 1,
+          "flags": [
+            "ontime"
+          ],
+          "tag": "L11e"
+        },
+        "L12": {
+          "ok": 1,
+          "flags": [],
+          "motion": "11111",
+          "tag": "L12a"
+        },
+        "L17": {
+          "ok": 1,
+          "flags": [
+            "ontime",
+            "ends_low"
+          ],
+          "motion": "11110",
+          "tag": "L17a"
+        },
+        "L18": {
+          "ok": 1,
+          "flags": [
+            "low",
+            "side"
+          ],
+          "motion": "11111",
+          "tag": "L18h"
+        }
+      },
+      "phases-137": {
+        "L11": {
+          "ok": 1,
+          "flags": [
+            "ontime"
+          ],
+          "tag": "L11f"
+        },
+        "L12": {
+          "ok": 1,
+          "flags": [],
+          "motion": "11111",
+          "tag": "L12c"
+        },
+        "L17": {
+          "ok": 1,
+          "flags": [
+            "ontime",
+            "ends_low"
+          ],
+          "motion": "11111",
+          "tag": "L17h"
+        },
+        "L18": {
+          "ok": 1,
+          "flags": [
+            "low",
+            "side"
+          ],
+          "motion": "11111",
+          "tag": "L18g"
+        }
+      },
+      "phases-42": {
+        "L11": {
+          "ok": 1,
+          "flags": [
+            "untimed"
+          ],
+          "tag": "L11g"
+        },
+        "L12": {
+          "ok": 1,
+          "flags": [],
+          "motion": "11111",
+          "tag": "L12d"
+        },
+        "L17": {
+          "ok": 1,
+          "flags": [
+            "ontime",
+            "ends_low"
+          ],
+          "motion": "11111",
+          "tag": "L17e"
+        },
+        "L18": {
+          "ok": 1,
+          "flags": [
+            "low",
+            "side",
+            "odd_marker"
+          ],
+          "motion": "11111",
+          "tag": "L18a"
+        }
+      },
+      "base-721": {
+        "L11": {
+          "ok": 1,
+          "flags": [
+            "untimed"
+          ],
+          "tag": "L11h"
+        },
+        "L12": {
+          "ok": 0,
+          "flags": [
+            "ambiguous_circle"
+          ],
+          "motion": "11111",
+          "tag": "L12h"
+        },
+        "L17": {
+          "ok": 1,
+          "flags": [
+            "untimed"
+          ],
+          "motion": "11111",
+          "tag": "L17i"
+        },
+        "L18": {
+          "ok": 1,
+          "flags": [
+            "reinversion"
+          ],
+          "motion": "11111",
+          "tag": "L18b"
+        },
+        "L19": {
+          "ok": 0,
+          "flags": [
+            "person"
+          ],
+          "tag": "L19b"
+        }
+      },
+      "span-137": {
+        "L11": {
+          "ok": 1,
+          "flags": [
+            "untimed"
+          ],
+          "tag": "L11i"
+        },
+        "L12": {
+          "ok": 1,
+          "flags": [],
+          "motion": "11111",
+          "tag": "L12f"
+        },
+        "L17": {
+          "ok": 1,
+          "flags": [
+            "ontime"
+          ],
+          "motion": "11101",
+          "tag": "L17g"
+        },
+        "L18": {
+          "ok": 1,
+          "flags": [
+            "low"
+          ],
+          "motion": "11111",
+          "tag": "L18e"
+        }
+      },
+      "both-721": {
+        "L19": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L19d"
+        }
+      },
+      "both-137": {
+        "L19": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L19e"
+        }
+      },
+      "cast-42": {
+        "L19": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L19f"
+        }
+      },
+      "both-42": {
+        "L19": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L19g"
+        }
+      },
+      "cast-721": {
+        "L19": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L19h"
+        }
+      },
+      "voice-137": {
+        "L19": {
+          "ok": 0,
+          "flags": [
+            "puts_on"
+          ],
+          "tag": "L19i"
+        }
+      },
+      "voice-721": {
+        "L19": {
+          "ok": 0,
+          "flags": [
+            "foot"
+          ],
+          "tag": "L19j"
+        }
+      },
+      "voice-42": {
+        "L19": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L19k"
+        }
+      },
+      "cast-137": {
+        "L19": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L19l"
+        }
+      }
+    }
+  },
+  "timings": {
+    "main_load_s": 39.053,
+    "main_11": {
+      "n": 9,
+      "measured": 9,
+      "errors": 0,
+      "total_s": 13.196,
+      "median_s": 1.209,
+      "max_s": 2.669,
+      "max_tokens": 1463,
+      "input_tokens": 12597,
+      "output_tokens": 1152,
+      "cached_tokens": 10975,
+      "peak_combined_tokens": 1608,
+      "max_guard_error": 9,
+      "gpu_global_mib": 14059,
+      "main_rss_mib": 24467,
+      "main_private_mib": 35282,
+      "helper_rss_mib": 0,
+      "helper_private_mib": 0,
+      "combined_rss_mib": 24467
+    },
+    "main_12": {
+      "n": 15,
+      "measured": 15,
+      "errors": 0,
+      "total_s": 23.224,
+      "median_s": 1.157,
+      "max_s": 2.733,
+      "max_tokens": 1410,
+      "input_tokens": 18870,
+      "output_tokens": 1910,
+      "cached_tokens": 16153,
+      "peak_combined_tokens": 1523,
+      "max_guard_error": 9,
+      "gpu_global_mib": 14082,
+      "main_rss_mib": 24707,
+      "main_private_mib": 35523,
+      "helper_rss_mib": 0,
+      "helper_private_mib": 0,
+      "combined_rss_mib": 24707
+    },
+    "main_17": {
+      "n": 9,
+      "measured": 9,
+      "errors": 0,
+      "total_s": 12.034,
+      "median_s": 1.039,
+      "max_s": 2.534,
+      "max_tokens": 1481,
+      "input_tokens": 12714,
+      "output_tokens": 1065,
+      "cached_tokens": 11250,
+      "peak_combined_tokens": 1609,
+      "max_guard_error": 9,
+      "gpu_global_mib": 14061,
+      "main_rss_mib": 24948,
+      "main_private_mib": 35764,
+      "helper_rss_mib": 0,
+      "helper_private_mib": 0,
+      "combined_rss_mib": 24948
+    },
+    "main_18": {
+      "n": 9,
+      "measured": 9,
+      "errors": 0,
+      "total_s": 13.146,
+      "median_s": 1.139,
+      "max_s": 2.495,
+      "max_tokens": 1425,
+      "input_tokens": 12252,
+      "output_tokens": 1086,
+      "cached_tokens": 10430,
+      "peak_combined_tokens": 1566,
+      "max_guard_error": 9,
+      "gpu_global_mib": 14066,
+      "main_rss_mib": 25188,
+      "main_private_mib": 36004,
+      "helper_rss_mib": 0,
+      "helper_private_mib": 0,
+      "combined_rss_mib": 25188
+    },
+    "main_19": {
+      "n": 12,
+      "measured": 12,
+      "errors": 0,
+      "total_s": 16.793,
+      "median_s": 0.984,
+      "max_s": 2.386,
+      "max_tokens": 1354,
+      "input_tokens": 15912,
+      "output_tokens": 1330,
+      "cached_tokens": 13880,
+      "peak_combined_tokens": 1473,
+      "max_guard_error": 9,
+      "gpu_global_mib": 14062,
+      "main_rss_mib": 25508,
+      "main_private_mib": 36325,
+      "helper_rss_mib": 0,
+      "helper_private_mib": 0,
+      "combined_rss_mib": 25508
+    },
+    "main_7": {
+      "n": 6,
+      "measured": 6,
+      "errors": 0,
+      "total_s": 9.696,
+      "median_s": 1.092,
+      "max_s": 3.364,
+      "max_tokens": 1146,
+      "input_tokens": 6753,
+      "output_tokens": 740,
+      "cached_tokens": 5045,
+      "peak_combined_tokens": 1278,
+      "max_guard_error": 9,
+      "gpu_global_mib": 14064,
+      "main_rss_mib": 19160,
+      "main_private_mib": 29965,
+      "helper_rss_mib": 0,
+      "helper_private_mib": 0,
+      "combined_rss_mib": 19160
+    }
+  },
+  "review": {
+    "S": {
+      "rows": [
+        {
+          "seed": 42,
+          "n": 7,
+          "mode": "base",
+          "tag": "S7c",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "59ce8f4529961d40a0259a1d98ff35bf8d7551a106981dd35cc6f93f404826d4",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 42,
+          "n": 7,
+          "mode": "phases",
+          "tag": "S7f",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "bf6408699951a150a703fe91fa6ac95182ef8c34b829d2231e6b443375d17f73",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 42,
+          "n": 12,
+          "mode": "phases",
+          "tag": "S12b",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "da4a39cc86f9cd1f4ff0f972d26d2ca2188057d770158322584f02df6b3efe20",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 42,
+          "n": 12,
+          "mode": "base",
+          "tag": "S12f",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "ee77b9018472dfb455eed75ceed37a8344821fdce4124bbb3db41120d5975ab0",
+          "extra_face": false,
+          "writer_face": true
+        },
+        {
+          "seed": 137,
+          "n": 7,
+          "mode": "base",
+          "tag": "S7a",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "de913e870a5bba57b50e3a8cd5e2f2b0dce368350daff600f88ebf212d4bbc60",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 137,
+          "n": 7,
+          "mode": "phases",
+          "tag": "S7e",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "48b8a24f95d99932e384199dce787c9bc49979a17fa988001114721f5e179654",
+          "extra_face": false,
+          "writer_face": true
+        },
+        {
+          "seed": 137,
+          "n": 12,
+          "mode": "base",
+          "tag": "S12c",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "18760ac85a39d3717a389a94aa5760fce4aa0da044e39062d3ae89de3e23d751",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 137,
+          "n": 12,
+          "mode": "phases",
+          "tag": "S12e",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "9b6745e98994dcde87559b69bddf4c2a59bba24c22f50f2fea471ee81322bc6c",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 721,
+          "n": 7,
+          "mode": "phases",
+          "tag": "S7d",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "4f64062dd2d0b72757cda082d49042145942d16f4242ab80b8de16fa2780ee74",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 721,
+          "n": 7,
+          "mode": "base",
+          "tag": "S7b",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "d7676f9c2a2ee0a5273792df8516e2b8d58ba66bf233a24a59f1e90a20cbb068",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 721,
+          "n": 12,
+          "mode": "phases",
+          "tag": "S12a",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "59eada9ee2ddaa30031d5b78b60c968c66a95d2e7d0f1379e0e6c8774e721a93",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 721,
+          "n": 12,
+          "mode": "base",
+          "tag": "S12d",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "068df67429d79540c0b4b925cbd1a91abfe3d83bad7452322e05f9bb5ba79b64",
+          "extra_face": false,
+          "writer_face": true
+        }
+      ],
+      "counts": {
+        "7_base": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 0,
+          "marker": 2,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 0,
+          "writer_face": 0
+        },
+        "7_phases": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 0,
+          "marker": 2,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 0,
+          "writer_face": 1
+        },
+        "12_phases": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 0,
+          "marker": 3,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 0,
+          "writer_face": 0
+        },
+        "12_base": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 0,
+          "marker": 3,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 0,
+          "writer_face": 2
+        }
+      }
+    },
+    "L": {
+      "rows": [
+        {
+          "seed": 42,
+          "n": 11,
+          "mode": "span",
+          "tag": "L11a",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "190c634376bd1fea5e1476e8ff7193ca6fb4f16bef08be94cb072befcb9f5d0f",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 42,
+          "n": 11,
+          "mode": "phases",
+          "tag": "L11g",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "3d6c8f92e31422e4c13fb817f98315e3898d7bdd4bd86da70b6954dd4f16e433",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 42,
+          "n": 11,
+          "mode": "base",
+          "tag": "L11b",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "18119809c39fc30261ef3207c5314b99d7b14a39a33769453624262b7b81e66b",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 42,
+          "n": 12,
+          "mode": "phases",
+          "tag": "L12d",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "f2e1d76889b2e6d5f9b1c4f4ffbdda0960554418ba47c785edd8de306cfcfce9",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 42,
+          "n": 12,
+          "mode": "span",
+          "tag": "L12g",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "36ea2736c700779c5bbefef02d2f8beac9d933550ebcd34caad97e8f809399b3",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 42,
+          "n": 12,
+          "mode": "base",
+          "tag": "L12i",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "f18b13ff34eab705ed295915125a3224e6607c211d0295648d0ecfb51287954b",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 42,
+          "n": 17,
+          "mode": "phases",
+          "tag": "L17e",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "87e10b653a903849c3c018a43a6269c98ff7c18e1a8633b33a75bcba68c0de6f",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 42,
+          "n": 17,
+          "mode": "span",
+          "tag": "L17d",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "f19b43fbccd2d12d1577a07795a4fcb9112f094ac732174ee241d2b6141876f5",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 42,
+          "n": 17,
+          "mode": "base",
+          "tag": "L17c",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "cd162a181714345aca4146c9125e50fcba76608a3f044c6f6fc3967304df24fc",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 42,
+          "n": 18,
+          "mode": "span",
+          "tag": "L18d",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "3390cbd6c9c017800b37d7de67af1bc1f839f7a9524ac152e3c533d461a8023e",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 42,
+          "n": 18,
+          "mode": "phases",
+          "tag": "L18a",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "dcab43420b4eaab83865c229701ad08a06d7f0f547c3fb07ef82e49e65a2c4d5",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 42,
+          "n": 18,
+          "mode": "base",
+          "tag": "L18i",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "1808606185f4c6deaabb9276daefd4ad105deed4bc6968e7494e8b6602cdc10b",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 42,
+          "n": 19,
+          "mode": "both",
+          "tag": "L19g",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": false,
+          "photo": false,
+          "intended": true,
+          "previous": false,
+          "sha256": "bb5dfa21964543b5518ea6a78bd06bb3553137102855e226a3957410e94f7b17",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 42,
+          "n": 19,
+          "mode": "voice",
+          "tag": "L19k",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": false,
+          "photo": false,
+          "intended": true,
+          "previous": false,
+          "sha256": "57dd3d2b94a462139b493facdc28ac9e12827773552fc7ae5e0958a2ed651b96",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 42,
+          "n": 19,
+          "mode": "base",
+          "tag": "L19c",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": false,
+          "previous": false,
+          "sha256": "705d03e79929487dbca7833f45d2e8c82a32e926337a23e78c8c7f146cba93c7",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 42,
+          "n": 19,
+          "mode": "cast",
+          "tag": "L19f",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": false,
+          "photo": false,
+          "intended": true,
+          "previous": false,
+          "sha256": "9f606c3f7cd60dd0ed6b9ed70e93c1316e543639ea51193d8425279599251e21",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 137,
+          "n": 11,
+          "mode": "phases",
+          "tag": "L11f",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "ed44074c0288a8e20fbfcedae6c7ea04ac70d75ffd849ba169a2917ea3309244",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 137,
+          "n": 11,
+          "mode": "span",
+          "tag": "L11i",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "5e913542720b70eaff1a9d2f70de8e05daacdcde994d5b691d8d056e239676d7",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 137,
+          "n": 11,
+          "mode": "base",
+          "tag": "L11c",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "6bf3cbb863120f6ef202ef65a97e4850ac60001dc304114288017b996993b295",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 137,
+          "n": 12,
+          "mode": "base",
+          "tag": "L12b",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "bf2c4f0c2204965aace6e4cd0be598ce5ef9afcb7465825e3d24f0041dd58a4d",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 137,
+          "n": 12,
+          "mode": "span",
+          "tag": "L12f",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "bb3d0b254795deaffe9861cf129ebe922ee2e05bb65c4cece18f4dcf61da7878",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 137,
+          "n": 12,
+          "mode": "phases",
+          "tag": "L12c",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "328ade9b3df69154daabef89d74b630b40e32104bbc1cd2627368efc51f8591a",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 137,
+          "n": 17,
+          "mode": "span",
+          "tag": "L17g",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "3e10f04139137ffe7c940d83f563726e0a91628a34fa0682315e1e6610f4f9ca",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 137,
+          "n": 17,
+          "mode": "base",
+          "tag": "L17b",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "e1b870e57e65b9b89c5c68424c161615886b308688c6e20ff48892bcad210b76",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 137,
+          "n": 17,
+          "mode": "phases",
+          "tag": "L17h",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "8a88b9a3bd242ec5ef9dbc19be0359afe1a6f1b934e83383848605c3b5d7c6c6",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 137,
+          "n": 18,
+          "mode": "span",
+          "tag": "L18e",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "19d26a5362161513ec6b0a2442af98e8af6824c75da5432c33e32fd26a475618",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 137,
+          "n": 18,
+          "mode": "base",
+          "tag": "L18c",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "6ec61b9e6db114ac66e85e990b66d750fc619911568475c3955c5de5692aa83f",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 137,
+          "n": 18,
+          "mode": "phases",
+          "tag": "L18g",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "70bd98e802eab12c32feae524b53ca7d1d8dea8e2ee79978876a4feb4599afe9",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 137,
+          "n": 19,
+          "mode": "voice",
+          "tag": "L19i",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": false,
+          "photo": false,
+          "intended": true,
+          "previous": false,
+          "sha256": "5c1342833c795feda8267fced58147059dd36e4bbd14da6164ef5630591c84cb",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 137,
+          "n": 19,
+          "mode": "base",
+          "tag": "L19a",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": false,
+          "photo": false,
+          "intended": true,
+          "previous": false,
+          "sha256": "55b8aed341ce1d20005612b2de8d0c66920f5a72ccf15a996a29dad39cae09a0",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 137,
+          "n": 19,
+          "mode": "both",
+          "tag": "L19e",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": false,
+          "photo": false,
+          "intended": true,
+          "previous": false,
+          "sha256": "93c3fbe6b3af28329b3ab78a8b2b7994c0f01a0170143a5b4ae79ec899de3420",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 137,
+          "n": 19,
+          "mode": "cast",
+          "tag": "L19l",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": false,
+          "photo": false,
+          "intended": true,
+          "previous": false,
+          "sha256": "6021478042941717344169f98dd76fc111137ef2aafe2e1d9f828cffb1f2a7be",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 721,
+          "n": 11,
+          "mode": "base",
+          "tag": "L11h",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "16a28435584f7957853cc61f77630ee38c4d02555f829063c339260d0a623ebe",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 721,
+          "n": 11,
+          "mode": "phases",
+          "tag": "L11e",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "40893a577162734015735ecfd160394dc6e78673b4a36edda5ffd68d487f1210",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 721,
+          "n": 11,
+          "mode": "span",
+          "tag": "L11d",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "42846772025180832ac1857c0a7be7e9eb09a35437bc9bf2c74a50eabc6d9f34",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 721,
+          "n": 12,
+          "mode": "span",
+          "tag": "L12e",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "f261bb9750dba932489d4cb131da74d9aab9b64ede5729ddb3433ac6fa94d477",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 721,
+          "n": 12,
+          "mode": "base",
+          "tag": "L12h",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "7cc516e0786690c72a5b17b7c5aafe3547afb483239be825dc9b7dc23bc6f949",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 721,
+          "n": 12,
+          "mode": "phases",
+          "tag": "L12a",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "a8135c4c0543b9fc250f074ae320b5d07ca9baff506f25fe6d378ca01f2ac281",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 721,
+          "n": 17,
+          "mode": "span",
+          "tag": "L17f",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "02251fccea62a1fff0a865317ea8a7bed43772b0ebd42320f27235cd6e4712e7",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 721,
+          "n": 17,
+          "mode": "phases",
+          "tag": "L17a",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "498e6d9173ddb18e0d0df1a4257920a88d343ecb8480f8ee12e9a4dc1664081b",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 721,
+          "n": 17,
+          "mode": "base",
+          "tag": "L17i",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "20bfc20f937d242e2f937f80d6a5357ca5a6e10ed04675b5af366c598c705b70",
+          "extra_face": true,
+          "writer_face": false
+        },
+        {
+          "seed": 721,
+          "n": 18,
+          "mode": "phases",
+          "tag": "L18h",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "96bc3d6fb1446a9a102be9ec78679a65e2f7de9342d5bb20d0b2e63ca3efc94a",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 721,
+          "n": 18,
+          "mode": "base",
+          "tag": "L18b",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "53764baa7fd2008947003f854de13c693a0ae67b9433174a95110785aad8bbfe",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 721,
+          "n": 18,
+          "mode": "span",
+          "tag": "L18f",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": true,
+          "marker": false,
+          "visible": true,
+          "photo": true,
+          "intended": true,
+          "previous": false,
+          "sha256": "f5ac0b6f32e70f226c31b4749f9b4a2120db177830c45d0449e5622d805908cc",
+          "extra_face": true,
+          "writer_face": true
+        },
+        {
+          "seed": 721,
+          "n": 19,
+          "mode": "cast",
+          "tag": "L19h",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": false,
+          "photo": false,
+          "intended": true,
+          "previous": false,
+          "sha256": "0b99f565b56384b3f975784ba5fd38b4424eee1dc10cbfdd9be72f01aba306ff",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 721,
+          "n": 19,
+          "mode": "base",
+          "tag": "L19b",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": true,
+          "visible": true,
+          "photo": true,
+          "intended": false,
+          "previous": false,
+          "sha256": "2c7528c1a5504bfe1d974a1957993db7a02e4d1a31495bdb84c7b985f0e83eca",
+          "extra_face": false,
+          "writer_face": true
+        },
+        {
+          "seed": 721,
+          "n": 19,
+          "mode": "voice",
+          "tag": "L19j",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": false,
+          "photo": false,
+          "intended": true,
+          "previous": false,
+          "sha256": "f2b6d982ac4cf38842c44d855af7fcb2d207888cf525ec14c5b49fbe7cdcdd90",
+          "extra_face": false,
+          "writer_face": false
+        },
+        {
+          "seed": 721,
+          "n": 19,
+          "mode": "both",
+          "tag": "L19d",
+          "answered": true,
+          "text": true,
+          "pictures": true,
+          "modified": false,
+          "marker": false,
+          "visible": false,
+          "photo": false,
+          "intended": true,
+          "previous": false,
+          "sha256": "7b4f05e87228bc8a110cc4fb71c84ff1d92500b1dbd0982012cd6e7cf179cd61",
+          "extra_face": false,
+          "writer_face": false
+        }
+      ],
+      "counts": {
+        "11_span": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 3
+        },
+        "11_phases": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 3
+        },
+        "11_base": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 1
+        },
+        "12_phases": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 3
+        },
+        "12_span": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 1,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 3
+        },
+        "12_base": {
+          "tries": 3,
+          "recognized": 0,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 2,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 3
+        },
+        "17_phases": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 2
+        },
+        "17_span": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 0
+        },
+        "17_base": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 1
+        },
+        "18_span": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 3
+        },
+        "18_phases": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 1,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 3
+        },
+        "18_base": {
+          "tries": 3,
+          "recognized": 2,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 3,
+          "marker": 0,
+          "visible": 3,
+          "photo": 3,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 3,
+          "writer_face": 3
+        },
+        "19_both": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 0,
+          "marker": 0,
+          "visible": 0,
+          "photo": 0,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 0,
+          "writer_face": 0,
+          "clean_insert": 3
+        },
+        "19_voice": {
+          "tries": 3,
+          "recognized": 1,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 0,
+          "marker": 0,
+          "visible": 0,
+          "photo": 0,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 0,
+          "writer_face": 0,
+          "clean_insert": 1
+        },
+        "19_base": {
+          "tries": 3,
+          "recognized": 2,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 0,
+          "marker": 2,
+          "visible": 2,
+          "photo": 2,
+          "intended": 1,
+          "previous": 0,
+          "extra_face": 0,
+          "writer_face": 1,
+          "clean_insert": 1
+        },
+        "19_cast": {
+          "tries": 3,
+          "recognized": 3,
+          "answered": 3,
+          "text": 3,
+          "pictures": 3,
+          "modified": 0,
+          "marker": 0,
+          "visible": 0,
+          "photo": 0,
+          "intended": 3,
+          "previous": 0,
+          "extra_face": 0,
+          "writer_face": 0,
+          "clean_insert": 3
+        }
+      }
+    }
+  }
+}

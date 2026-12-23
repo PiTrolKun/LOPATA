@@ -45,7 +45,7 @@ internal sealed record SongClipDirectionProduction(SongClipDirectionStory Story,
             ? await SongClipDirectionFiles.ReadAsync<SongClipDirectionBoard.Partial>(partialFile, key, token) : null;
         var board = await SongClipDirectionBoard.CreateAsync(attempt, analysis, story.Text,
             SongClipDirectionReference.Context(attempt), generate, token, unfinished,
-            part => SongClipDirectionFiles.Write(partialFile, key, part), report);
+            part => SongClipDirectionFiles.Write(partialFile, key, part), report, requireScore: true);
         board.Validate(analysis);
         token.ThrowIfCancellationRequested();
         SongClipDirectionFiles.Write(boardFile, key, board);

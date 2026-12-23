@@ -65,8 +65,14 @@ public sealed partial class SongClipControl
         try
         {
             var input = _store.Resolve(_project.Id, result.File);
-            if (_project.IntroEnabled) ExportWithIntro(input, dialog.FileName);
-            else { File.Copy(input, dialog.FileName, true); _status.Text = _l("SongClip.Saved"); }
+            if (!_store.CanExportTo(_project.Id, dialog.FileName)) { _status.Text = _l("SongClip.Library.ExportOutside"); return; }
+            if (_project.IntroEnabled) ExportWithIntro(input, dialog.FileName, result.Id);
+            else
+            {
+                File.Copy(input, dialog.FileName, true);
+                _status.Text = _l("SongClip.Saved");
+                RecordExport(_project, result.Id, false);
+            }
         }
         catch (Exception error) { _status.Text = error.Message; }
     }
@@ -78,18 +84,23 @@ public sealed partial class SongClipControl
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
         try
         {
-            if (_project.IntroEnabled) ExportWithIntro(source.File, dialog.FileName, source);
+            var project = _project;
+            var attemptId = project.PendingAttemptId;
+            if (!_store.CanExportTo(project.Id, dialog.FileName)) { _status.Text = _l("SongClip.Library.ExportOutside"); return; }
+            if (project.IntroEnabled) ExportWithIntro(source.File, dialog.FileName, attemptId, source);
             else
             {
                 await SongClipKandinskyExport.SaveAsync(source, dialog.FileName, ApplicationBackgroundOperations.ExitToken);
                 _status.Text = _l("SongClip.Saved");
+                RecordExport(project, attemptId, true);
             }
         }
         catch (Exception error) { _status.Text = FormatEngineFailure(error); }
     }
 
-    private void ExportWithIntro(string input, string target, SongClipKandinskyExport.Source? intermediate = null)
+    private void ExportWithIntro(string input, string target, string id, SongClipKandinskyExport.Source? intermediate = null)
     {
+        var project = _project;
         if (Window.GetWindow(this) is not { } owner) return;
         if (_project.Song.Length == 0)
         {
@@ -138,6 +149,7 @@ public sealed partial class SongClipControl
                     : File.OpenRead(input);
                 await SongClipIntro.ExportAsync(input, song, fallbackTitle, target, cancel.Token, progress);
                 _status.Text = _l("SongClip.Intro.Exported");
+                RecordExport(project, id, intermediate != null);
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)
             {

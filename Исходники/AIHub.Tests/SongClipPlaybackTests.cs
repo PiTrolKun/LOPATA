@@ -48,7 +48,7 @@ public sealed class SongClipPlaybackTests
                 "The real media clock must stay still while paused, including after fullscreen has been closed.");
 
             Click(fixture.Control, "Play");
-            await WaitForPlaybackAsync(preview);
+            await WaitForPlaybackAsync(preview, pausedPosition);
             Assert.AreEqual(source, preview.Source, "Resume must keep playing the same result.");
             Assert.IsTrue(preview.Position > pausedPosition,
                 "Explicit Resume must unmute and advance beyond the paused position, rather than restart the clip.");
@@ -190,7 +190,8 @@ public sealed class SongClipPlaybackTests
     public Task ImmediateFullscreenCloseCannotRestart() => WithFixture(async fixture =>
     {
         var (window, media) = fixture.OpenFullscreen();
-        // Do not yield between opening and closing: native media may still be opening asynchronously.
+        // Close before the dispatcher can start native playback.
+        Assert.IsNull(media.Source, "Opening a window must defer access to the selected file.");
         window.Close();
         await Task.Delay(1250);
 
@@ -209,21 +210,33 @@ public sealed class SongClipPlaybackTests
         Assert.IsTrue(media.IsMuted, "A retiring decoder must be muted before asynchronous native teardown.");
     }
 
-    private static async Task WaitForPlaybackAsync(MediaElement media)
+    private static async Task WaitForPlaybackAsync(MediaElement media, TimeSpan? resumedFrom = null)
     {
         Exception? failed = null;
+        var readyAt = TimeSpan.FromMilliseconds(80);
+        TimeSpan ReadPosition()
+        {
+            var value = media.Position;
+            if (resumedFrom is { } paused && value > readyAt)
+                Assert.IsTrue(value >= paused - TimeSpan.FromMilliseconds(25),
+                    $"Resume restarted playback at {value} after pausing at {paused}.");
+            return value;
+        }
+
         EventHandler<ExceptionRoutedEventArgs> onFailed = (_, args) => failed = args.ErrorException;
         media.MediaFailed += onFailed;
         try
         {
+            // WPF can briefly report zero between the paused clock and the resumed clock.
+            // Keep the sample that passed readiness. A second read can see that transient zero.
+            var position = TimeSpan.Zero;
             await UntilAsync(() => failed is not null ||
-                (media.NaturalDuration.HasTimeSpan && media.Position > TimeSpan.FromMilliseconds(80)),
+                (media.NaturalDuration.HasTimeSpan && (position = ReadPosition()) > readyAt),
                 "The real WPF decoder must open the own PCM WAV and advance its playback clock.");
             Assert.IsNull(failed, "WPF must accept the test WAV: " + failed);
             Assert.IsNotNull(media.Source);
             Assert.IsFalse(media.IsMuted, "Explicit Play must restore audible playback after earlier teardown muted the decoder.");
-            var position = media.Position;
-            await UntilAsync(() => failed is not null || media.Position > position + TimeSpan.FromMilliseconds(60),
+            await UntilAsync(() => failed is not null || ReadPosition() > position + TimeSpan.FromMilliseconds(60),
                 "Playback must keep advancing across two independent observations, rather than retain a stale position.");
             Assert.IsNull(failed, "WPF playback failed while its clock was advancing: " + failed);
         }

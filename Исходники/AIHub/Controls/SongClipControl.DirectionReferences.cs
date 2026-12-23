@@ -43,8 +43,8 @@ public sealed partial class SongClipControl
 
     private async Task EditDirectionReferenceAsync()
     {
-        if (_busy || !IsNewDirection || _generationAttempt is not null || !Checkpoint()
-            || SongClipReferences.For(_project).ElementAtOrDefault(_referenceIndex) is not { Direction: not null } current) return;
+        if (_busy || OwnOperation || !IsNewDirection || _generationAttempt is not null || !Checkpoint()
+            || SongClipReferences.For(_project).ElementAtOrDefault(_referenceIndex) is not { } current) return;
         _busy = true; SetInputs(false); RefreshActions();
         try
         {
@@ -60,6 +60,8 @@ public sealed partial class SongClipControl
     {
         var project = _project;
         var owner = Window.GetWindow(this);
+        if (editing && source.Direction is null)
+            source = SongClipDirectionMigration.Cards(SongClipReferences.For(project)).First(item => item.File == source.File);
         // A multi-select import can reach its next card while the previous
         // inspection has completed in the tray. Keep the remaining selection.
         if (!CanReviewDirectionVision(owner)) await WaitForDirectionWindowAsync(owner, token);

@@ -23,6 +23,8 @@ public sealed partial class SongClipControl
                 && !controller.HasLiveOperation(own.Id))
             {
                 controller.DiscardPending(own.Id);
+                if (own.Input.Deserialize<SongClipAttempt>() is { } stopped && stopped.Id == _project.PendingAttemptId)
+                    _project.RecordRun(stopped, "stopped");
                 _project.PendingAttemptId = "";
                 _store.Save(_project);
                 _stage = _l("SongClip.Canceled"); _status.Text = _stage;

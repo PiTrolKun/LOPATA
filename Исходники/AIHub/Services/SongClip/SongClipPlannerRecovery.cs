@@ -126,6 +126,8 @@ internal static class SongClipPlannerRecovery
     {
         using var doc = JsonDocument.Parse(input);
         var value = doc.RootElement;
+        if (value.TryGetProperty("score", out var score) && score.TryGetProperty("phases", out var phases))
+            return Math.Min(4096, 1024 + 320 * phases.GetArrayLength());
         if (value.TryGetProperty("slots", out var slots) || value.TryGetProperty("scenes", out slots))
             return 384 + (480 * slots.GetArrayLength());
         if (value.TryGetProperty("references", out var references))

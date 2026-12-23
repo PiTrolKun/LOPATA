@@ -76,7 +76,7 @@ public sealed class SongClipDirectionAgentTests
         var characterId = Guid.NewGuid().ToString("N");
         var data = JsonSerializer.SerializeToElement(new
         {
-            title = "Draft", prompt = "Singer on stage", newDirection = true,
+            title = "Draft", prompt = "Singer on stage",
             characters = new object[] { new { characterId }, new { characterId, additionalImageIds = new[] { Guid.NewGuid().ToString("N") } } }
         });
         var folder = Directory.CreateTempSubdirectory("lopata-agent-views-");

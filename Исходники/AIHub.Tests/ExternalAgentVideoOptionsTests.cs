@@ -37,12 +37,12 @@ public sealed class ExternalAgentVideoOptionsTests
     }
 
     [TestMethod]
-    public void DirectionDraftUsesTheProjectSwitchAndPublishesTheAllowedInputsOnly()
+    public void DirectionDraftAlwaysUsesCardsAndPublishesTheAllowedInputsOnly()
     {
         using var folder = new ProjectFolder();
         var store = new SongClipStore(folder.Path);
         var options = Description(ScenarioNavigationCatalog.SongClip).GetProperty("dataSchema").GetProperty("properties");
-        Assert.IsFalse(options.GetProperty("newDirection").GetProperty("default").GetBoolean());
+        Assert.IsTrue(options.GetProperty("newDirection").GetProperty("deprecated").GetBoolean());
         var card = options.GetProperty("characterDirections").GetProperty("items").GetProperty("properties");
         Assert.IsTrue(card.GetProperty("groupPart").GetProperty("enum").EnumerateArray().Any(v => v.ValueEquals("left")));
         Assert.IsTrue(card.GetProperty("traits").TryGetProperty("description", out _));
@@ -51,8 +51,16 @@ public sealed class ExternalAgentVideoOptionsTests
             """{"title":"Test","prompt":"Slow dolly","deno":{"ultraProfile":"SS12"},"newDirection":true}""", folder.Path);
         var project = store.Load(Text(result, "projectId"));
         Assert.AreEqual(true, project.NewDirection);
-        Assert.IsTrue(project.CanChooseDirection);
+        Assert.AreEqual(1, project.LibraryVersion);
+        Assert.IsFalse(project.HasDirectionCards);
         Assert.IsEmpty(project.PendingAttemptId);
+        foreach (var values in new[] {
+            """{"title":"Default","prompt":"Slow dolly"}""",
+            """{"title":"Old plugin","prompt":"Slow dolly","newDirection":false}""" })
+        {
+            var created = Save(ScenarioNavigationCatalog.SongClip, values, folder.Path);
+            Assert.IsTrue(store.Load(Text(created, "projectId")).NewDirection);
+        }
     }
 
     [TestMethod]

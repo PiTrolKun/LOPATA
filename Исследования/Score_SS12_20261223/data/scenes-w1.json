@@ -1,0 +1,1280 @@
+{
+  "readings": {
+    "S": {
+      "program": {
+        "S1": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S1a"
+        },
+        "S3": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S3c"
+        },
+        "S4": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S4c"
+        },
+        "S6": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S6a"
+        },
+        "S7": {
+          "ok": 0,
+          "flags": [
+            "no_strike"
+          ],
+          "motion": "11111",
+          "tag": "S7c"
+        },
+        "S8": {
+          "ok": 1,
+          "flags": [
+            "embedded",
+            "lets_go"
+          ],
+          "tag": "S8a"
+        },
+        "S9": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S9d"
+        },
+        "S10": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S10c"
+        },
+        "S11": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S11b"
+        },
+        "S12": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S12b"
+        }
+      },
+      "program_helper": {
+        "S1": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S1a"
+        },
+        "S3": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S3d"
+        },
+        "S4": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S4a"
+        },
+        "S6": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S6b"
+        },
+        "S7": {
+          "ok": 1,
+          "flags": [],
+          "motion": "11111",
+          "tag": "S7b"
+        },
+        "S8": {
+          "ok": 1,
+          "flags": [
+            "embedded"
+          ],
+          "tag": "S8c"
+        },
+        "S9": {
+          "ok": 1,
+          "flags": [
+            "embedded"
+          ],
+          "tag": "S9a"
+        },
+        "S10": {
+          "ok": 1,
+          "flags": [
+            "sheathed"
+          ],
+          "tag": "S10d"
+        },
+        "S11": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S11c"
+        },
+        "S12": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S12d"
+        }
+      },
+      "program_main": {
+        "S1": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S1a"
+        },
+        "S3": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S3b"
+        },
+        "S4": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S4c"
+        },
+        "S6": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S6a"
+        },
+        "S7": {
+          "ok": 0,
+          "flags": [
+            "no_strike"
+          ],
+          "motion": "11111",
+          "tag": "S7c"
+        },
+        "S8": {
+          "ok": 1,
+          "flags": [
+            "embedded",
+            "lets_go"
+          ],
+          "tag": "S8a"
+        },
+        "S9": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S9d"
+        },
+        "S10": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S10c"
+        },
+        "S11": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S11b"
+        },
+        "S12": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S12b"
+        }
+      },
+      "main": {
+        "S1": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S1a"
+        },
+        "S3": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S3c"
+        },
+        "S4": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S4c"
+        },
+        "S6": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S6a"
+        },
+        "S7": {
+          "ok": 0,
+          "flags": [
+            "no_strike"
+          ],
+          "motion": "11111",
+          "tag": "S7c"
+        },
+        "S8": {
+          "ok": 1,
+          "flags": [
+            "embedded",
+            "lets_go"
+          ],
+          "tag": "S8a"
+        },
+        "S9": {
+          "ok": 0,
+          "flags": [
+            "embedded",
+            "implied_gaze"
+          ],
+          "tag": "S9e"
+        },
+        "S10": {
+          "ok": 1,
+          "flags": [
+            "held_right"
+          ],
+          "tag": "S10e"
+        },
+        "S11": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S11a"
+        },
+        "S12": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S12c"
+        }
+      },
+      "helper": {
+        "S1": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S1a"
+        },
+        "S3": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S3c"
+        },
+        "S4": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S4c"
+        },
+        "S6": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S6a"
+        },
+        "S7": {
+          "ok": 0,
+          "flags": [
+            "no_strike"
+          ],
+          "motion": "11111",
+          "tag": "S7c"
+        },
+        "S8": {
+          "ok": 1,
+          "flags": [
+            "embedded",
+            "lets_go"
+          ],
+          "tag": "S8a"
+        },
+        "S9": {
+          "ok": 0,
+          "flags": [
+            "embedded",
+            "implied_gaze"
+          ],
+          "tag": "S9c"
+        },
+        "S10": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S10a"
+        },
+        "S11": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S11e"
+        },
+        "S12": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S12b"
+        }
+      },
+      "control": {
+        "S1": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S1b"
+        },
+        "S3": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S3a"
+        },
+        "S4": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S4b"
+        },
+        "S6": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S6c"
+        },
+        "S7": {
+          "ok": 1,
+          "flags": [],
+          "motion": "11111",
+          "tag": "S7a"
+        },
+        "S8": {
+          "ok": 1,
+          "flags": [
+            "embedded"
+          ],
+          "tag": "S8b"
+        },
+        "S9": {
+          "ok": 1,
+          "flags": [
+            "embedded"
+          ],
+          "tag": "S9b"
+        },
+        "S10": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S10b"
+        },
+        "S11": {
+          "ok": 1,
+          "flags": [],
+          "tag": "S11d"
+        },
+        "S12": {
+          "ok": 1,
+          "flags": [
+            "late"
+          ],
+          "tag": "S12a"
+        }
+      }
+    },
+    "L": {
+      "program": {
+        "L1": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L1a"
+        },
+        "L5": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L5b"
+        },
+        "L7": {
+          "ok": 1,
+          "flags": [
+            "tilt"
+          ],
+          "tag": "L7a"
+        },
+        "L11": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L11b"
+        },
+        "L12": {
+          "ok": 0,
+          "flags": [],
+          "motion": "11111",
+          "tag": "L12b"
+        },
+        "L16": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L16d"
+        },
+        "L17": {
+          "ok": 0,
+          "flags": [
+            "hand_only"
+          ],
+          "motion": "11111",
+          "tag": "L17a"
+        },
+        "L18": {
+          "ok": 1,
+          "flags": [
+            "reinversion"
+          ],
+          "motion": "11111",
+          "tag": "L18a"
+        },
+        "L19": {
+          "ok": 1,
+          "flags": [
+            "negative_marker"
+          ],
+          "tag": "L19c"
+        },
+        "L20": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L20a"
+        },
+        "L21": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L21c"
+        },
+        "L22": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L22a"
+        },
+        "L23": {
+          "ok": 0,
+          "flags": [
+            "loosens"
+          ],
+          "tag": "L23a"
+        },
+        "L24": {
+          "ok": 0,
+          "flags": [
+            "opens"
+          ],
+          "tag": "L24a"
+        },
+        "L25": {
+          "ok": 0,
+          "flags": [
+            "previously_open",
+            "drops"
+          ],
+          "tag": "L25d"
+        },
+        "L26": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L26a"
+        }
+      },
+      "program_helper": {
+        "L1": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L1a"
+        },
+        "L5": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L5c"
+        },
+        "L7": {
+          "ok": 1,
+          "flags": [
+            "tilt"
+          ],
+          "tag": "L7d"
+        },
+        "L11": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L11c"
+        },
+        "L12": {
+          "ok": 1,
+          "flags": [
+            "early_bare"
+          ],
+          "motion": "11111",
+          "tag": "L12d"
+        },
+        "L16": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L16b"
+        },
+        "L17": {
+          "ok": 1,
+          "flags": [],
+          "motion": "11111",
+          "tag": "L17c"
+        },
+        "L18": {
+          "ok": 0,
+          "flags": [],
+          "motion": "11101",
+          "tag": "L18d"
+        },
+        "L19": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L19a"
+        },
+        "L20": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L20c"
+        },
+        "L21": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L21a"
+        },
+        "L22": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L22c"
+        },
+        "L23": {
+          "ok": 0,
+          "flags": [
+            "opens",
+            "removed"
+          ],
+          "tag": "L23b"
+        },
+        "L24": {
+          "ok": 0,
+          "flags": [
+            "previously_open",
+            "drops"
+          ],
+          "tag": "L24e"
+        },
+        "L25": {
+          "ok": 0,
+          "flags": [
+            "previously_open",
+            "drops",
+            "profile"
+          ],
+          "tag": "L25b"
+        },
+        "L26": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L26c"
+        }
+      },
+      "program_main": {
+        "L1": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L1a"
+        },
+        "L5": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L5b"
+        },
+        "L7": {
+          "ok": 1,
+          "flags": [
+            "tilt"
+          ],
+          "tag": "L7b"
+        },
+        "L11": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L11b"
+        },
+        "L12": {
+          "ok": 0,
+          "flags": [],
+          "motion": "11111",
+          "tag": "L12b"
+        },
+        "L16": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L16d"
+        },
+        "L17": {
+          "ok": 0,
+          "flags": [
+            "hand_only"
+          ],
+          "motion": "11111",
+          "tag": "L17a"
+        },
+        "L18": {
+          "ok": 1,
+          "flags": [
+            "reinversion"
+          ],
+          "motion": "11111",
+          "tag": "L18a"
+        },
+        "L19": {
+          "ok": 1,
+          "flags": [
+            "negative_marker"
+          ],
+          "tag": "L19c"
+        },
+        "L20": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L20a"
+        },
+        "L21": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L21b"
+        },
+        "L22": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L22d"
+        },
+        "L23": {
+          "ok": 0,
+          "flags": [
+            "opens"
+          ],
+          "tag": "L23d"
+        },
+        "L24": {
+          "ok": 0,
+          "flags": [
+            "opens"
+          ],
+          "tag": "L24b"
+        },
+        "L25": {
+          "ok": 0,
+          "flags": [
+            "previously_open",
+            "drops"
+          ],
+          "tag": "L25c"
+        },
+        "L26": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L26a"
+        }
+      },
+      "main": {
+        "L1": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L1a"
+        },
+        "L5": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L5b"
+        },
+        "L7": {
+          "ok": 1,
+          "flags": [
+            "tilt"
+          ],
+          "tag": "L7a"
+        },
+        "L11": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L11b"
+        },
+        "L12": {
+          "ok": 0,
+          "flags": [],
+          "motion": "11111",
+          "tag": "L12b"
+        },
+        "L16": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L16d"
+        },
+        "L17": {
+          "ok": 0,
+          "flags": [
+            "hand_only"
+          ],
+          "motion": "11111",
+          "tag": "L17a"
+        },
+        "L18": {
+          "ok": 1,
+          "flags": [
+            "reinversion"
+          ],
+          "motion": "11111",
+          "tag": "L18a"
+        },
+        "L19": {
+          "ok": 1,
+          "flags": [
+            "negative_marker"
+          ],
+          "tag": "L19c"
+        },
+        "L20": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L20a"
+        },
+        "L21": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L21c"
+        },
+        "L22": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L22a"
+        },
+        "L23": {
+          "ok": 0,
+          "flags": [
+            "loosens"
+          ],
+          "tag": "L23a"
+        },
+        "L24": {
+          "ok": 0,
+          "flags": [
+            "opens",
+            "drops"
+          ],
+          "tag": "L24c"
+        },
+        "L25": {
+          "ok": 0,
+          "flags": [
+            "previously_open",
+            "drops"
+          ],
+          "tag": "L25a"
+        },
+        "L26": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L26a"
+        }
+      },
+      "helper": {
+        "L1": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L1a"
+        },
+        "L5": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L5b"
+        },
+        "L7": {
+          "ok": 1,
+          "flags": [
+            "tilt"
+          ],
+          "tag": "L7a"
+        },
+        "L11": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L11a"
+        },
+        "L12": {
+          "ok": 0,
+          "flags": [],
+          "motion": "11111",
+          "tag": "L12c"
+        },
+        "L16": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L16c"
+        },
+        "L17": {
+          "ok": 0,
+          "flags": [
+            "no_body_slide"
+          ],
+          "motion": "11111",
+          "tag": "L17b"
+        },
+        "L18": {
+          "ok": 0,
+          "flags": [
+            "reinversion"
+          ],
+          "motion": "11111",
+          "tag": "L18c"
+        },
+        "L19": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L19d"
+        },
+        "L20": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L20a"
+        },
+        "L21": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L21c"
+        },
+        "L22": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L22a"
+        },
+        "L23": {
+          "ok": 0,
+          "flags": [
+            "loosens"
+          ],
+          "tag": "L23a"
+        },
+        "L24": {
+          "ok": 0,
+          "flags": [
+            "opens",
+            "drops"
+          ],
+          "tag": "L24c"
+        },
+        "L25": {
+          "ok": 0,
+          "flags": [
+            "previously_open",
+            "drops"
+          ],
+          "tag": "L25f"
+        },
+        "L26": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L26a"
+        }
+      },
+      "control": {
+        "L1": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L1b"
+        },
+        "L5": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L5a"
+        },
+        "L7": {
+          "ok": 1,
+          "flags": [
+            "tilt"
+          ],
+          "tag": "L7c"
+        },
+        "L11": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L11d"
+        },
+        "L12": {
+          "ok": 0,
+          "flags": [],
+          "motion": "11111",
+          "tag": "L12a"
+        },
+        "L16": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L16a"
+        },
+        "L17": {
+          "ok": 1,
+          "flags": [],
+          "motion": "11101",
+          "tag": "L17d"
+        },
+        "L18": {
+          "ok": 1,
+          "flags": [
+            "reinversion"
+          ],
+          "motion": "11111",
+          "tag": "L18b"
+        },
+        "L19": {
+          "ok": 0,
+          "flags": [
+            "puts_on"
+          ],
+          "tag": "L19b"
+        },
+        "L20": {
+          "ok": 1,
+          "flags": [],
+          "tag": "L20b"
+        },
+        "L21": {
+          "ok": 1,
+          "flags": [
+            "ambiguous_shoes"
+          ],
+          "tag": "L21d"
+        },
+        "L22": {
+          "ok": 1,
+          "flags": [
+            "ambiguous_shoes"
+          ],
+          "tag": "L22b"
+        },
+        "L23": {
+          "ok": 0,
+          "flags": [
+            "strap",
+            "profile"
+          ],
+          "tag": "L23c"
+        },
+        "L24": {
+          "ok": 0,
+          "flags": [
+            "opens",
+            "drops"
+          ],
+          "tag": "L24d"
+        },
+        "L25": {
+          "ok": 0,
+          "flags": [
+            "releases",
+            "drops",
+            "profile"
+          ],
+          "tag": "L25e"
+        },
+        "L26": {
+          "ok": 1,
+          "flags": [
+            "ambiguous_shoes"
+          ],
+          "tag": "L26b"
+        }
+      }
+    }
+  },
+  "timings": {
+    "main_load_s": 38.531,
+    "main_writerL": {
+      "n": 100,
+      "measured": 100,
+      "errors": 0,
+      "total_s": 207.734,
+      "median_s": 2.224,
+      "max_s": 2.671,
+      "max_tokens": 1396,
+      "input_tokens": 130515,
+      "output_tokens": 11689,
+      "cached_tokens": 90801,
+      "peak_combined_tokens": 1504,
+      "max_guard_error": 9,
+      "gpu_global_mib": 14577,
+      "main_rss_mib": 25952,
+      "main_private_mib": 36774,
+      "helper_rss_mib": 0,
+      "helper_private_mib": 0,
+      "combined_rss_mib": 25952
+    },
+    "main_writerS": {
+      "n": 43,
+      "measured": 43,
+      "errors": 0,
+      "total_s": 87.612,
+      "median_s": 2.105,
+      "max_s": 4.613,
+      "max_tokens": 1138,
+      "input_tokens": 45771,
+      "output_tokens": 5111,
+      "cached_tokens": 34619,
+      "peak_combined_tokens": 1278,
+      "max_guard_error": 9,
+      "gpu_global_mib": 14725,
+      "main_rss_mib": 25685,
+      "main_private_mib": 36506,
+      "helper_rss_mib": 0,
+      "helper_private_mib": 0,
+      "combined_rss_mib": 25685
+    }
+  },
+  "validation": {
+    "counts": {
+      "possible": 228,
+      "requests": 143,
+      "accepted": 143,
+      "distinct_texts": 143
+    },
+    "S": {
+      "program": {
+        "stats": {
+          "scenes": 12,
+          "expected_n": 10,
+          "seconds": 30.26,
+          "returned": 12,
+          "linked": 12,
+          "link_no_marker": 9,
+          "rendered_text": 12,
+          "match": 12,
+          "transcript": 12,
+          "received": 12,
+          "expected_ok": 10,
+          "cue": 2,
+          "mentions": 3
+        },
+        "different": [],
+        "errors": {},
+        "valid_plan": true
+      },
+      "program_helper": {
+        "stats": {
+          "scenes": 12,
+          "expected_n": 10,
+          "seconds": 24.785,
+          "returned": 12,
+          "linked": 12,
+          "link_no_marker": 9,
+          "rendered_text": 12,
+          "match": 12,
+          "transcript": 12,
+          "received": 12,
+          "expected_ok": 10,
+          "cue": 2,
+          "mentions": 3
+        },
+        "different": [],
+        "errors": {},
+        "valid_plan": true
+      },
+      "program_main": {
+        "stats": {
+          "scenes": 12,
+          "expected_n": 10,
+          "seconds": 30.183,
+          "returned": 12,
+          "linked": 12,
+          "link_no_marker": 9,
+          "rendered_text": 12,
+          "match": 12,
+          "transcript": 12,
+          "received": 12,
+          "expected_ok": 10,
+          "cue": 2,
+          "mentions": 3
+        },
+        "different": [],
+        "errors": {},
+        "valid_plan": true
+      },
+      "control": {
+        "stats": {
+          "scenes": 12,
+          "expected_n": 10,
+          "seconds": 22.767,
+          "returned": 12,
+          "linked": 12,
+          "link_no_marker": 8,
+          "rendered_text": 12,
+          "match": 12,
+          "transcript": 12,
+          "received": 12,
+          "expected_ok": 10,
+          "cue": 2,
+          "mentions": 4
+        },
+        "different": [],
+        "errors": {},
+        "valid_plan": true
+      },
+      "main": {
+        "stats": {
+          "scenes": 12,
+          "expected_n": 10,
+          "seconds": 29.706,
+          "returned": 12,
+          "linked": 12,
+          "link_no_marker": 10,
+          "rendered_text": 12,
+          "match": 12,
+          "transcript": 12,
+          "received": 12,
+          "expected_ok": 10,
+          "cue": 2,
+          "mentions": 2
+        },
+        "different": [],
+        "errors": {},
+        "valid_plan": true
+      },
+      "helper": {
+        "stats": {
+          "scenes": 12,
+          "expected_n": 10,
+          "seconds": 26.444,
+          "returned": 12,
+          "linked": 12,
+          "link_no_marker": 8,
+          "rendered_text": 12,
+          "match": 12,
+          "transcript": 12,
+          "received": 12,
+          "expected_ok": 10,
+          "cue": 2,
+          "mentions": 4
+        },
+        "different": [],
+        "errors": {},
+        "valid_plan": true
+      }
+    },
+    "L": {
+      "program": {
+        "stats": {
+          "scenes": 26,
+          "expected_n": 26,
+          "seconds": 57.221,
+          "returned": 26,
+          "rendered_text": 26,
+          "match": 26,
+          "transcript": 26,
+          "expected_ok": 25,
+          "linked": 25,
+          "link_no_marker": 20,
+          "received": 25,
+          "cue": 12,
+          "previous": 12,
+          "mentions": 5
+        },
+        "different": [
+          19
+        ],
+        "errors": {},
+        "valid_plan": true
+      },
+      "program_helper": {
+        "stats": {
+          "scenes": 26,
+          "expected_n": 26,
+          "seconds": 56.07,
+          "returned": 26,
+          "rendered_text": 26,
+          "match": 26,
+          "transcript": 26,
+          "expected_ok": 26,
+          "linked": 24,
+          "link_no_marker": 24,
+          "received": 24,
+          "cue": 12,
+          "previous": 12
+        },
+        "different": [],
+        "errors": {},
+        "valid_plan": true
+      },
+      "program_main": {
+        "stats": {
+          "scenes": 26,
+          "expected_n": 26,
+          "seconds": 57.058,
+          "returned": 26,
+          "rendered_text": 26,
+          "match": 26,
+          "transcript": 26,
+          "expected_ok": 25,
+          "linked": 25,
+          "link_no_marker": 21,
+          "received": 25,
+          "cue": 12,
+          "previous": 12,
+          "mentions": 4
+        },
+        "different": [
+          19
+        ],
+        "errors": {},
+        "valid_plan": true
+      },
+      "control": {
+        "stats": {
+          "scenes": 26,
+          "expected_n": 26,
+          "seconds": 50.074,
+          "returned": 26,
+          "rendered_text": 26,
+          "match": 26,
+          "transcript": 26,
+          "expected_ok": 25,
+          "linked": 25,
+          "link_no_marker": 22,
+          "received": 25,
+          "cue": 12,
+          "previous": 12,
+          "mentions": 3
+        },
+        "different": [
+          19
+        ],
+        "errors": {},
+        "valid_plan": true
+      },
+      "main": {
+        "stats": {
+          "scenes": 26,
+          "expected_n": 26,
+          "seconds": 55.891,
+          "returned": 26,
+          "rendered_text": 26,
+          "match": 26,
+          "transcript": 26,
+          "expected_ok": 25,
+          "linked": 25,
+          "link_no_marker": 20,
+          "received": 25,
+          "cue": 12,
+          "previous": 12,
+          "mentions": 5
+        },
+        "different": [
+          19
+        ],
+        "errors": {},
+        "valid_plan": true
+      },
+      "helper": {
+        "stats": {
+          "scenes": 26,
+          "expected_n": 26,
+          "seconds": 56.785,
+          "returned": 26,
+          "rendered_text": 26,
+          "match": 26,
+          "transcript": 26,
+          "expected_ok": 26,
+          "linked": 24,
+          "link_no_marker": 21,
+          "received": 24,
+          "cue": 12,
+          "previous": 12,
+          "mentions": 3
+        },
+        "different": [],
+        "errors": {},
+        "valid_plan": true
+      }
+    }
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "S": {
+    "mapped_8": {
+      "total": 3,
+      "ok": 0,
+      "freed": 3,
+      "no_shaft": 3
+    },
+    "untouched_8": {
+      "total": 3,
+      "ok": 3,
+      "embedded": 3,
+      "lets_go": 1
+    },
+    "untouched_9": {
+      "total": 3,
+      "ok": 2,
+      "no_sword": 1,
+      "embedded": 2,
+      "implied_gaze": 1
+    },
+    "mapped_9": {
+      "total": 3,
+      "ok": 2,
+      "right": 3,
+      "implied_gaze": 1
+    }
+  },
+  "L": {
+    "untouched_24": {
+      "total": 3,
+      "ok": 0,
+      "opens": 3,
+      "route_eye_lips": 3,
+      "route_role": 3,
+      "drops": 1
+    },
+    "cue_24": {
+      "total": 3,
+      "ok": 3,
+      "route_eye_lips": 3,
+      "route_role": 3,
+      "adjustedRoute_eye_lips": 0,
+      "adjustedRoute_role": 3
+    },
+    "mapped_24": {
+      "total": 3,
+      "ok": 3,
+      "route_eye_lips": 3,
+      "route_role": 3
+    },
+    "mapped_25": {
+      "total": 3,
+      "ok": 0,
+      "opens": 3,
+      "drops": 3,
+      "at8": 1,
+      "route_eye_lips": 3,
+      "route_role": 3,
+      "at8_5": 2
+    },
+    "cue_25": {
+      "total": 3,
+      "ok": 0,
+      "opens": 3,
+      "drops": 3,
+      "at8": 2,
+      "route_eye_lips": 3,
+      "route_role": 3,
+      "adjustedRoute_eye_lips": 0,
+      "adjustedRoute_role": 3,
+      "at8_5": 1
+    },
+    "untouched_25": {
+      "total": 3,
+      "ok": 0,
+      "previously_open": 3,
+      "drops": 3,
+      "route_eye_lips": 3,
+      "route_role": 3
+    },
+    "untouched_26": {
+      "total": 3,
+      "ok": 3,
+      "route_eye_lips": 3,
+      "route_role": 3
+    },
+    "cue_26": {
+      "total": 3,
+      "ok": 3,
+      "route_eye_lips": 3,
+      "route_role": 3,
+      "adjustedRoute_eye_lips": 0,
+      "adjustedRoute_role": 3
+    },
+    "mapped_26": {
+      "total": 3,
+      "ok": 1,
+      "profile": 1,
+      "route_eye_lips": 3,
+      "route_role": 3,
+      "late_motion": 1
+    }
+  }
+}

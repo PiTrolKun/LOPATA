@@ -13,9 +13,14 @@ try {
     $existing = Get-LopataApplicationProcess -ExecutablePath $exe
     if ($null -eq $existing) {
         Write-Host 'Building AI_HUB...'
-        & dotnet build $projectPath --nologo 2>&1 | Tee-Object -FilePath $log -Append
-        $buildCode = $LASTEXITCODE
-        if ($buildCode -ne 0) { throw "Build failed with exit code $buildCode. Application was not started." }
+        . (Join-Path $PSScriptRoot 'Инструменты\Starter\Build-Development.ps1')
+        Invoke-LopataDevBuild -OutputDirectory (Split-Path -Parent $exe) -Build {
+            & dotnet build $projectPath --nologo 2>&1 |
+                ForEach-Object { Write-Host $_; $_ } |
+                Out-File -LiteralPath $log -Encoding utf8 -Append -Width 8192
+            $buildCode = $LASTEXITCODE
+            if ($buildCode -ne 0) { throw "Build failed with exit code $buildCode. Application was not started." }
+        }
     } else {
         Write-Host "AI_HUB is already running (PID $($existing.Id)); activating it. Close it before rebuilding changed sources."
     }

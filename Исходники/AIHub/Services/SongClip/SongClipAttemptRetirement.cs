@@ -6,6 +6,21 @@ namespace AIHub.Services.SongClip;
 
 internal static class SongClipAttemptRetirement
 {
+    // A parked script draft has not started rendering. Do not feed its obsolete planning
+    // contract to the new editor. A video job (including an approved script) is never matched.
+    internal static bool LegacyPreparation(BackgroundOperationState state)
+    {
+        if (state.Kind != SongClipScreenwriter.Kind || state.Input.ValueKind != JsonValueKind.Object
+            || !state.Input.TryGetProperty("Attempt", out var input)) return false;
+        try
+        {
+            return input.Deserialize<SongClipAttempt>() is { NewDirection: false, Settings.Motion: not null } attempt
+                && Guid.TryParseExact(attempt.Id, "N", out _) && Guid.TryParseExact(attempt.ProjectId, "N", out _)
+                && attempt.ProjectId == state.Project && SongClipModes.IsDeno(attempt);
+        }
+        catch (JsonException) { return false; }
+    }
+
     internal static SongClipAttempt? RetiredAttempt(BackgroundOperationState state)
     {
         if (state.Kind is not (SongClipAttempt.Kind or H3MusicRunner.Kind)) return null;
@@ -23,9 +38,15 @@ internal static class SongClipAttemptRetirement
     {
         foreach (var state in controller.PendingOperations)
         {
-            if (RetiredAttempt(state) is not { } attempt || controller.HasLiveOperation(state.Id)) continue;
+            if (controller.HasLiveOperation(state.Id)) continue;
             try
             {
+                if (LegacyPreparation(state))
+                {
+                    controller.DiscardPending(state.Id);
+                    continue;
+                }
+                if (RetiredAttempt(state) is not { } attempt) continue;
                 controller.DiscardPending(state.Id);
                 if (controller.PendingOperations.Any(pending => pending.Id == state.Id)) continue;
                 var project = store.Load(attempt.ProjectId);

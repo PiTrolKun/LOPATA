@@ -1,0 +1,106 @@
+{
+  "S": {
+    "base": {
+      "S7_n": 3,
+      "S7_action": 3,
+      "S7_untimed": 1,
+      "S12_n": 3,
+      "S12_action": 3,
+      "S12_late": 2,
+      "both_timed": 0,
+      "S7_near_end": 1,
+      "S12_ontime": 1,
+      "S7_ontime": 1
+    },
+    "phases": {
+      "S7_n": 3,
+      "S7_action": 3,
+      "S7_ontime": 3,
+      "S12_n": 3,
+      "S12_action": 3,
+      "S12_ontime": 3,
+      "both_timed": 3,
+      "S12_holds_two": 1
+    }
+  },
+  "L": {
+    "span": {
+      "L11_n": 3,
+      "L11_action": 3,
+      "L11_untimed": 3,
+      "L12_n": 3,
+      "L12_action": 3,
+      "L17_n": 3,
+      "L17_action": 3,
+      "L17_ontime": 2,
+      "L18_n": 3,
+      "L18_action": 3,
+      "L18_low": 3,
+      "aligned_17_18": 0,
+      "complete_17_18": 0,
+      "complete_11_12": 0,
+      "L17_untimed": 1
+    },
+    "base": {
+      "L11_n": 3,
+      "L11_action": 3,
+      "L11_untimed": 3,
+      "L12_n": 3,
+      "L12_action": 0,
+      "L12_reinversion": 2,
+      "L17_n": 3,
+      "L17_action": 3,
+      "L17_untimed": 3,
+      "L18_n": 3,
+      "L18_action": 2,
+      "L18_reinversion": 3,
+      "L19_n": 3,
+      "L19_action": 2,
+      "L19_negative_marker": 1,
+      "aligned_17_18": 0,
+      "complete_17_18": 0,
+      "complete_11_12": 0,
+      "clean_cutaway": 1,
+      "L18_reverse": 1,
+      "L12_ambiguous_circle": 1,
+      "L19_person": 1
+    },
+    "phases": {
+      "L11_n": 3,
+      "L11_action": 3,
+      "L11_ontime": 2,
+      "L12_n": 3,
+      "L12_action": 3,
+      "L17_n": 3,
+      "L17_action": 3,
+      "L17_ontime": 3,
+      "L17_ends_low": 3,
+      "L18_n": 3,
+      "L18_action": 3,
+      "L18_low": 3,
+      "L18_side": 3,
+      "aligned_17_18": 3,
+      "complete_17_18": 3,
+      "complete_11_12": 2,
+      "L11_untimed": 1,
+      "L18_odd_marker": 1
+    },
+    "both": {
+      "L19_n": 3,
+      "L19_action": 3,
+      "clean_cutaway": 3
+    },
+    "cast": {
+      "L19_n": 3,
+      "L19_action": 3,
+      "clean_cutaway": 3
+    },
+    "voice": {
+      "L19_n": 3,
+      "L19_action": 1,
+      "L19_puts_on": 1,
+      "clean_cutaway": 1,
+      "L19_foot": 1
+    }
+  }
+}

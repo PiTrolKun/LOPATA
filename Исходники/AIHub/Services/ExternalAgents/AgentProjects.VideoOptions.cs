@@ -126,10 +126,10 @@ internal static partial class AgentProjects
                 Choices(lipSync, Enum.GetValues<SongClipLipSync>().Select(SongClipDeno.LipSyncId), allowNull: true);
                 lipSync["default"] = "gentle";
                 lipSync["description"] = "Aligns the singer during Deno generation. Enhanced and maximum can change the shot or the cut. Defaults to gentle.";
-                properties["newDirection"]!["default"] = false;
-                properties["newDirection"]!["description"] = $"Deno RTX and ULTRA only. Filmier story, full storyboard and flexible timing. Automatic unless screenwriterModel is selected. Locked on first reference or start. To prepare the story model separately, use model operation '{FilmierOperation}' in addition to the video model.";
+                properties["newDirection"]!["deprecated"] = true;
+                properties["newDirection"]!["description"] = $"Omit this legacy field. Deno RTX and ULTRA always use Filmier, a timed storyboard, continuity and a final H3 input check, even for old clients sending false. Set screenwriterModel to review and edit before generation. Use model operation '{FilmierOperation}' in addition to the video model to prepare the story model separately. True is invalid for pi-H3 DWD.";
                 var cards = properties["characterDirections"]!;
-                cards["description"] = "Optional with newDirection only. One entry per character, in order. Additional images stay linked to that character. Images are never analyzed on save by the agent.";
+                cards["description"] = "Optional for Deno RTX and ULTRA. One entry per character, in order. Additional images stay linked to that character. Images are never analyzed on save by the agent.";
                 var card = cards["items"]!["properties"]!;
                 Choices(card["category"]!, SongClipDirectionReference.Categories);
                 Choices(card["layout"]!, SongClipDirectionReference.Layouts);
@@ -142,7 +142,7 @@ internal static partial class AgentProjects
                     + string.Join(", ", SongClipDirectionTraits.Levels.Skip(1)) + ". Features vary by category: "
                     + string.Join(", ", SongClipDirectionTraits.Names.Keys) + ".";
                 Choices(properties["screenwriterModel"]!, SongClipScreenwriterChoice.All.Select(choice => choice.Id), allowNull: true);
-                properties["screenwriterModel"]!["description"] = "Deno RTX only. The user approves the script in LOPATA before rendering.";
+                properties["screenwriterModel"]!["description"] = "Deno RTX and ULTRA. The user can set per-scene references and performer visibility in the LOPATA script editor before approval. Text tags alone do not assign pictures.";
                 properties["introEnabled"]!["default"] = false;
                 properties["introEnabled"]!["description"] = "Adds the two LOPATA opening titles and the modem sound to MP4 exports. The user can preview the intro after attaching a song.";
                 break;

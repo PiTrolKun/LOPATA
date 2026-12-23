@@ -123,6 +123,7 @@ public sealed partial class SongClipControl:UserControl
     private void LoadFields()
     {
         SongClipAttemptRetirement.ClearRetiredCheckpoint(_store, _project);
+        RefreshPin();
         _loading=true;
         try{
             _name.Text=_project.Name;_lyrics.Text=_project.Lyrics;_timings.Text=_project.Timings;_prompt.Text=_project.Settings.Prompt;
@@ -204,15 +205,6 @@ public sealed partial class SongClipControl:UserControl
         { OwnedProcessRegistry.Log("song_clip_subtitles_not_available", "SongClip", detail: error.GetType().Name); }
         EditorRequested?.Invoke(_store.Resolve(_project.Id, result.File), cues);
     }
-    private void Manage()
-    {
-        if(_busy||!Checkpoint())return;
-        try{var list=new ListBox();foreach(var p in _store.List())list.Items.Add(new ListBoxItem{Content=(p.Pinned?"★ ":"")+(p.Name.Length==0?_l("SongClip.Draft"):p.Name)+" · "+p.UpdatedUtc.ToLocalTime().ToString("g"),Tag=p.Id});
-            var w=new Window{Owner=Window.GetWindow(this)};MusicWishUi.PrepareWindow(w,_l("SongClip.Projects"),"SongClip.Projects.Window",650);w.Height=450;
-            var panel=new DockPanel{Margin=new(15)};var open=Button("Open",()=>{if(list.SelectedItem is ListBoxItem){w.DialogResult=true;}});DockPanel.SetDock(open,Dock.Bottom);panel.Children.Add(open);panel.Children.Add(list);w.Content=panel;
-            if (w.ShowDialog() == true && list.SelectedItem is ListBoxItem selected) OpenProject((string)selected.Tag);
-        }catch(Exception error){_status.Text=error.Message;}
-    }
     private async Task StartAsync(SongClipAttempt? restoredAttempt=null,BackgroundOperationState? restored=null,CancellationToken token=default)
     {
         try{
@@ -231,8 +223,11 @@ public sealed partial class SongClipControl:UserControl
     {
         if(_busy||!Checkpoint()||_project.Song.Length==0)return;
         if(restored is null&&ApplicationBackgroundOperations.Current is { BlocksNewWork:true } background){background.ReportBlocked();_status.Text=_l("SongClip.OtherOperation");return;}
-        if (restoredAttempt is null && !ResolveStartReferences()) return;
-        var attempt=SelectStartAttempt(restoredAttempt);
+        // A new launch of an old project must not revive its obsolete planning workflow.
+        // Tray and pause-button continuations carry the original snapshot instead.
+        var upgrade = restoredAttempt is null && IsDeno && _project.NewDirection != true;
+        if (restoredAttempt is null && !await ResolveStartReferencesAsync()) return;
+        var attempt=SelectStartAttempt(restoredAttempt, fresh: upgrade);
         if(!TryValidateStartAttempt(attempt))return;
         if (!PrepareClipComponents(attempt)) return;
         _cancel=CancellationTokenSource.CreateLinkedTokenSource(token);_busy=true;_stopRequested=false;_deviceSummary="";SetInputs(false);RefreshActions();_started=DateTimeOffset.UtcNow;_fraction=0;_clock.Start();_progressTimer.Start();
@@ -246,8 +241,10 @@ public sealed partial class SongClipControl:UserControl
                 await MusicLyricsTimingMetadata.AudioPayloadHashAsync(song, _cancel.Token), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("SongClip.VisualPlanMismatch");
             _store.EnsureAttemptSnapshot(attempt);
-            LockDirection();
-            _project.PendingAttemptId=attempt.Id;_store.Save(_project);
+            if (fresh) _project.NewDirection = attempt.NewDirection;
+            _project.PendingAttemptId = attempt.Id;
+            _project.RecordRun(attempt, "running");
+            _store.Save(_project);
             ShowGenerationInputs(attempt);
             var result=await ApplicationBackgroundOperations.RunAsync(attempt.Model==InfiniteTalkRunner.ModelId?InfiniteTalkRunner.Kind:attempt.Model=="h3_music_context"?H3MusicRunner.Kind:SongClipAttempt.Kind,EngineName(attempt.Model),attempt.ProjectId,attempt,
                 async ct =>
@@ -261,16 +258,23 @@ public sealed partial class SongClipControl:UserControl
                     }
                     return published;
                 },_cancel.Token,restored,historyProjectName: _project.Name);
+            result = result with { GeneratedWith = MusicSongMetadata.AppVersion };
             if (!_project.Results.Any(r => r.Id == result.Id)) _project.Results.Add(result);
+            _project.RecordRun(attempt, "ready");
             _project.PendingAttemptId = "";
             _store.Save(_project);
             await Task.Run(() => _store.ReleasePublished(attempt.ProjectId, result));
             _stage = _l("SongClip.Complete");
             _fraction = 1;
-        }catch(OperationCanceledException){if(_stopRequested){_project.PendingAttemptId="";_store.Save(_project);}_stage=_l("SongClip.Canceled");}
+        }
+        catch (OperationCanceledException)
+        {
+            RecordInterruption(attempt, _stopRequested ? "stopped" : "paused");
+            _stage = _l("SongClip.Canceled");
+        }
         catch(AIHub.Services.VideoPreparation.VideoStructuredContextException error)
-        {_stage=string.Format(System.Globalization.CultureInfo.CurrentCulture,_l("SongClip.PlanningContextSize"),error.RequiredTokens,error.Capacity);}
-        catch(Exception error){_stage=FormatEngineFailure(error);}
+        {RecordInterruption(attempt, "failed");_stage=string.Format(System.Globalization.CultureInfo.CurrentCulture,_l("SongClip.PlanningContextSize"),error.RequiredTokens,error.Capacity);}
+        catch(Exception error){RecordInterruption(attempt, "failed");_stage=FormatEngineFailure(error);}
         finally
         {
             _generationAttempt = null;
@@ -280,9 +284,9 @@ public sealed partial class SongClipControl:UserControl
         }
     }
 
-    private bool ResolveStartReferences()
+    private async Task<bool> ResolveStartReferencesAsync()
     {
-        if (IsNewDirection) return VerifyDirectionReferences();
+        if (IsNewDirection) return await ReviewInheritedReferencesAsync() && VerifyDirectionReferences();
         var references = SongClipReferences.For(_project);
         var descriptions = references.Select(reference => new VideoReferenceDescription(
             reference.File, Path.GetFileName(_store.Resolve(_project.Id, reference.File)), reference.Description)).ToArray();

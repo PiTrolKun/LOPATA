@@ -64,12 +64,12 @@ public sealed partial class SongClipControl
     private void LoadReferenceMeaning(SongClipReference[] references)
     {
         var selected = references.Length == 0 ? null : references[_referenceIndex];
-        var directed = selected?.Direction is not null;
+        var directed = selected?.Direction is not null || IsNewDirection && _generationAttempt is null;
         if (_legacyType is not null) _legacyType.Visibility = directed ? Visibility.Collapsed : Visibility.Visible;
         if (_directionEdit is not null)
         {
             _directionEdit.Visibility = directed ? Visibility.Visible : Visibility.Collapsed;
-            _directionEdit.IsEnabled = IsNewDirection && !_busy && _generationAttempt is null && _referenceKind.IsEnabled;
+            _directionEdit.IsEnabled = IsNewDirection && !_busy && !OwnOperation && _generationAttempt is null && _referenceKind.IsEnabled;
         }
         _referenceKind.SelectedItem = _referenceKind.Items.Cast<ComboBoxItem>()
             .FirstOrDefault(item => (string)item.Tag == (selected?.Kind ?? ""));
@@ -85,7 +85,7 @@ public sealed partial class SongClipControl
         if (_loading || _loadingReference || _busy || _referenceRoleInput is null) return;
         var references = SongClipReferences.For(_project).ToArray();
         if (_referenceIndex < 0 || _referenceIndex >= references.Length) return;
-        if (references[_referenceIndex].Direction is not null) return;
+        if (IsNewDirection || references[_referenceIndex].Direction is not null) return;
         var kind = (_referenceKind.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
         references[_referenceIndex] = references[_referenceIndex] with { Kind = kind, Description = _referenceRoleInput.Input.Text };
         _project.References = references; _project.Reference = references[0].File;
@@ -111,7 +111,7 @@ public sealed partial class SongClipControl
         if (_referenceRoleInput is not null)
         {
             _referenceRoleInput.Input.IsEnabled = canRead;
-            _referenceRoleInput.Input.IsReadOnly = !enabled || DisplayedReferences.ElementAtOrDefault(_referenceIndex)?.Direction is not null;
+            _referenceRoleInput.Input.IsReadOnly = !enabled || IsNewDirection;
         }
     }
 
@@ -202,16 +202,15 @@ public sealed partial class SongClipControl
     {
         var old = _project.References;
         var first = _project.Reference;
-        var locked = _project.DirectionLocked;
         var selected = _project.NewDirection;
         _project.References = references;
         _project.Reference = references[0].File;
-        try { LockDirection(); _store.Save(_project); }
+        _project.NewDirection = IsNewDirection;
+        try { _store.Save(_project); }
         catch
         {
             _project.References = old; _project.Reference = first;
-            _project.DirectionLocked = locked; _project.NewDirection = selected;
-            RefreshDirection();
+            _project.NewDirection = selected;
             throw;
         }
         _referenceIndex = index;

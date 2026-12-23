@@ -6,15 +6,14 @@ using AIHub.Models;
 
 namespace AIHub.Services.SongClip;
 
-internal sealed class SongClipProject
+internal sealed partial class SongClipProject
 {
-    // Null belongs to a pre-experiment project. Only a new draft can opt in.
+    // Historical project marker. New work follows the engine, resumed work its own snapshot.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? NewDirection { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool DirectionLocked { get; set; }
-    internal bool CanChooseDirection => NewDirection.HasValue && !DirectionLocked
-        && Reference.Length == 0 && References is not { Length: > 0 } && PendingAttemptId.Length == 0 && Results.Count == 0;
+    internal bool HasDirectionCards => References?.Any(item => item.Direction is not null) == true;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ScreenwriterModel { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
@@ -49,7 +48,8 @@ internal sealed class SongClipProject
 
     internal static SongClipProject CreateDraft() => new()
     {
-        NewDirection = false,
+        LibraryVersion = 1,
+        NewDirection = true,
         Model = SongClipVariantCatalog.Default.Model,
         Settings = DefaultDenoSettings() with { Prompt = "" }
     };
@@ -122,6 +122,10 @@ internal sealed record SongClipMontageSettings
 }
 internal sealed record SongClipResult(string Id, string File, string Model, double Seconds, DateTimeOffset CreatedUtc)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GeneratedWith { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? ExportedUtc { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Mode { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -221,16 +225,14 @@ internal sealed partial class SongClipStore(string? directory = null, string fam
         foreach (var reference in SongClipReferences.For(project)) _ = Resolve(id, reference.File);
         return project;
     }
-    internal IReadOnlyList<SongClipProject> List()
+    internal IReadOnlyList<SongClipProject> List(bool includeHidden = false)
     {
-        var ids = directory is null ? ManagedWorkStorage.Current.Jobs(family)
-            : Directory.Exists(Root) ? Directory.EnumerateDirectories(Root).Select(Path.GetFileName).OfType<string>() : [];
-        return ids.Where(id => Guid.TryParseExact(id, "N", out _))
+        return ProjectIds().Where(id => Guid.TryParseExact(id, "N", out _))
             .Where(id => File.Exists(Path.Combine(Folder(id), "project.json"))).Select(Load)
-            .Where(p => HasDraftContent(p) || HasStoredMaterial(Folder(p.Id)))
+            .Where(p => (includeHidden || !p.Hidden) && (HasDraftContent(p) || HasStoredMaterial(Folder(p.Id))))
             .OrderByDescending(p => p.Pinned).ThenByDescending(p => p.UpdatedUtc).ToArray();
     }
-    private static bool HasDraftContent(SongClipProject project) => project.NewDirection == true || project.Pinned || project.IntroEnabled || project.Results.Count > 0
+    private static bool HasDraftContent(SongClipProject project) => project.ScreenwriterModel is not null || project.Pinned || project.IntroEnabled || project.Results.Count > 0
         || project.UltraSettings is not null
         || project.References is { Length: > 0 }
         || new[] { project.Name, project.Song, project.Reference, project.Lyrics, project.Timings, project.PendingAttemptId }

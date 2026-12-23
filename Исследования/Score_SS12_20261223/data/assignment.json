@@ -1,0 +1,348 @@
+{
+  "run": {
+    "version": "0.11.13-dev",
+    "reloaded": true,
+    "count": 26,
+    "edits": [
+      5,
+      19
+    ],
+    "cuts": [],
+    "assignmentChecked": true,
+    "undoExact": true,
+    "steps": 12,
+    "groups": 3
+  },
+  "plans": [
+    {
+      "scene": 1,
+      "saved": [],
+      "trial": [],
+      "before_marker": false,
+      "after_marker": false,
+      "same_request": true,
+      "previous": false
+    },
+    {
+      "scene": 2,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": false
+    },
+    {
+      "scene": 3,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": true
+    },
+    {
+      "scene": 4,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": true
+    },
+    {
+      "scene": 5,
+      "saved": [],
+      "trial": [
+        1
+      ],
+      "before_marker": false,
+      "after_marker": true,
+      "same_request": false,
+      "previous": false
+    },
+    {
+      "scene": 6,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": false
+    },
+    {
+      "scene": 7,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": false
+    },
+    {
+      "scene": 8,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": false
+    },
+    {
+      "scene": 9,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": false
+    },
+    {
+      "scene": 10,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": true
+    },
+    {
+      "scene": 11,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": true
+    },
+    {
+      "scene": 12,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": true
+    },
+    {
+      "scene": 13,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": false
+    },
+    {
+      "scene": 14,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": false
+    },
+    {
+      "scene": 15,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": true
+    },
+    {
+      "scene": 16,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": true
+    },
+    {
+      "scene": 17,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": true
+    },
+    {
+      "scene": 18,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": true
+    },
+    {
+      "scene": 19,
+      "saved": [],
+      "trial": [
+        1
+      ],
+      "before_marker": false,
+      "after_marker": true,
+      "same_request": false,
+      "previous": false
+    },
+    {
+      "scene": 20,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": false
+    },
+    {
+      "scene": 21,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": false
+    },
+    {
+      "scene": 22,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": false
+    },
+    {
+      "scene": 23,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": false
+    },
+    {
+      "scene": 24,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": true
+    },
+    {
+      "scene": 25,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": true
+    },
+    {
+      "scene": 26,
+      "saved": [
+        1
+      ],
+      "trial": [
+        1
+      ],
+      "before_marker": true,
+      "after_marker": true,
+      "same_request": true,
+      "previous": true
+    }
+  ]
+}

@@ -31,7 +31,11 @@ public sealed partial class SongClipControl
             if (previous?.Settings.Deno?.LipSync == SongClipLipSync.Gentle && comparable.Deno is { LipSync: null } deno)
                 comparable = comparable with { Deno = deno with { LipSync = SongClipLipSync.Gentle } };
             if (previous is { ApprovedScript: null } && !SongClipVariantCatalog.IsRetired(previous)
-                && previous.Model == _project.Model && previous.NewDirection == IsNewDirection
+                && previous.Model == _project.Model
+                // Pre-planner pending renders have no script to upgrade. Keep them resumable
+                // by their exact historical identity, never as input for a fresh launch.
+                && (previous.NewDirection == IsNewDirection ||
+                    previous is { NewDirection: false, PlanningVersion: 0 } && _project.NewDirection != true)
                 && previous.Song == _project.Song && previous.Reference == _project.Reference
                 && previous.Name == _project.Name && previous.Lyrics == _project.Lyrics
                 && previous.Timings == _project.Timings

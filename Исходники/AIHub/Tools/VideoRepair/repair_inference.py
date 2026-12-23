@@ -82,6 +82,7 @@ def apply_control(native, path, source, mask):
 def generate(native, rgb, selection):
     import comfy.model_management as memory
     from repair_frames import write_output
+    from repair_memory import bounded_activations
 
     q = native.request
     edit = q["Edit"]
@@ -125,7 +126,8 @@ def generate(native, rgb, selection):
             mask = torch.from_numpy(selection).float() if selection is not None else None
             apply_control(native, control, source, mask)
         del source
-        samples, _, _ = native.sample({"Seed": seed}, None, positive, latent)
+        with bounded_activations(native, memory):
+            samples, _, _ = native.sample({"Seed": seed}, None, positive, latent)
         if native.lite:
             memory.unload_all_models()
             memory.soft_empty_cache()

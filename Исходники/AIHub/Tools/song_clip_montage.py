@@ -199,10 +199,7 @@ def route_shot(selector, shot, references):
             "index": shot["index"], "performerVisible": shot["performerVisible"], "transition": shot["transition"]}
 
 
-def compose_prompt(composer, plan, shot, references, route, *, preserve_legacy_text_rules=False, strict_references=None):
-    roles = plan.get("referenceRoles", [])
-    if references and (not isinstance(roles, list) or len(roles) != len(references)):
-        raise ValueError("Translated reference roles are missing from the montage plan.")
+def scene_subjects(shot, references, route):
     variants = derived_portrayals(shot, references)
     variant_labels = {}
     next_label = max(route["referenceIndices"], default=0) + 1
@@ -214,10 +211,36 @@ def compose_prompt(composer, plan, shot, references, route, *, preserve_legacy_t
     if variants:
         scene_prompt = SUBJECT_MARKER.sub(
             lambda match: f"<Subject {variant_labels[int(match[1])]}>" if match[2] == ".1" else match[0], scene_prompt)
-    upstream = {"scene_prompt": scene_prompt, "duration_sec": shot["durationSeconds"],
+    return scene_prompt, variants, variant_labels
+
+
+_SCENE = "__LOPATA_APPROVED_SCENE__"
+_MOUTH = "No visible character lip-syncs; any visible mouth stays naturally closed or remains outside clear view."
+_VOICE = {
+    "silent": "The soundtrack is instrumental. Keep the directed action silent.",
+    "soundtrack": "Keep the approved framing. The song is heard independently of the view.",
+    "directed": "Only synchronize a singing performance if shown in the directed action and framing.",
+}
+
+
+def compose_prompt(composer, plan, shot, references, route, *, preserve_legacy_text_rules=False, strict_references=None,
+                   score=None):
+    roles = plan.get("referenceRoles", [])
+    if references and (not isinstance(roles, list) or len(roles) != len(references)):
+        raise ValueError("Translated reference roles are missing from the montage plan.")
+    scene_prompt, variants, variant_labels = scene_subjects(shot, references, route)
+    # Keep approved words outside template substitutions, even when the words match boilerplate.
+    upstream = {"scene_prompt": _SCENE if score else scene_prompt, "duration_sec": shot["durationSeconds"],
                 "shot_size": shot.get("shotSize", "medium"), "camera_angle": shot.get("cameraAngle", "eye_level"),
                 "performance_mode": "narrative", "lighting": "the directed scene lighting",
                 "palette": "consistent song-inspired", "motion_prompt": "Follow the scene's directed action"}
+    if score:
+        # The pinned composer otherwise emits empty camera/action/ending sentences.
+        upstream.update(camera_motion="Follow the specified camera motion", action="Keep prior results until changed",
+                        beat_sequence=["the described actions in order"], motion_prompt="Respect gravity, changing contacts and momentum",
+                        ending_composition="the directed final state")
+        if score["directedView"]:
+            upstream.update(shot_size="directed", camera_angle="the specified viewpoint")
     composed = composer.compose(canonical(upstream), route["identityProfile"], route["strategy"], single_identity_mode=True)
     # Keep the author's shared cinematic shot/beat construction, without his
     # hard-coded Arabic lip-sync text, single-person assumption or wardrobe replacement.
@@ -237,11 +260,21 @@ def compose_prompt(composer, plan, shot, references, route, *, preserve_legacy_t
                 if variants else "Preserve the selected performer references' defining clothing where present.")
     if strict_references is not None:
         wardrobe = "Follow this shot's wardrobe direction, including deliberate changes carried forward from earlier shots."
+    if score and not shot["performerVisible"] and not variants:
+        wardrobe = "Preserve the current state of the setting and props."
     detail = detail.replace("The directed wardrobe is directed plain logo-free wardrobe.", wardrobe)
     detail = detail.replace("Do not slim, enlarge, beautify, age, caricature, duplicate, or reinterpret a referenced person.",
                             "Preserve the selected references according to their roles below.")
-    if shot["performerVisible"]:
-        detail = detail.replace("No visible character lip-syncs; any visible mouth stays naturally closed or remains outside clear view.",
+    if score:
+        detail = detail.replace(_MOUTH, _VOICE[score["voice"]])
+        if detail.count(_SCENE) != 1 or _MOUTH in detail:
+            raise ValueError("Invalid score composition template.")
+        detail = detail.replace("frames " + _SCENE + ".", "is shown. " + _SCENE)
+        detail = detail.replace(_SCENE, scene_prompt if scene_prompt.endswith((".", "!", "?")) else scene_prompt + ".")
+        if score["hints"]:
+            detail += " Picture guidance for visible, unchanged features only. " + score["hints"]
+    elif shot["performerVisible"]:
+        detail = detail.replace(_MOUTH,
                                 "Only performers directed to sing in this shot lip-sync." if strict_references is not None else
                                 "Visible performers follow their stated role, directed action and the supplied song; preserve their identity.")
     definitions, retention = [], []
@@ -265,8 +298,14 @@ def compose_prompt(composer, plan, shot, references, route, *, preserve_legacy_t
             if strict_references is not None:
                 # The legacy channel "object" can now mean a silent participant. Its
                 # role and the limits of visual borrowing come from the selected card.
-                definitions.append(f'<Subject {index}> uses <Picture {picture}> for this role: {role["description"]}')
-                policy = "fully_preserved" if index in strict_references else "partially_preserved"
+                if score and (score["hints"] or index in score["scoped"] or reference["kind"] == "performer"):
+                    # The translated inventory describes the initial photograph. It is
+                    # not a standing costume or visibility instruction for every shot.
+                    definitions.append(f"<Subject {index}> uses <Picture {picture}> within this shot's role and current state.")
+                else:
+                    definitions.append(f'<Subject {index}> uses <Picture {picture}> for this role: {role["description"]}')
+                strict = index in strict_references and (not score or index not in score["scoped"])
+                policy = "fully_preserved" if strict else "partially_preserved"
                 retention.append(f"<Subject {index}>: {policy} - follow the specified traits and directed changes in this shot.")
                 continue
             definitions.append(f'<Subject {index}> is the {names[reference["kind"]]} from <Picture {picture}>. Role: {role["description"]}')
@@ -288,6 +327,57 @@ def compose_prompt(composer, plan, shot, references, route, *, preserve_legacy_t
             + "\n\ndetailed_description:\n" + plan["globalStyle"] + "\n" + detail
             + "\n\noverall_soundscape:\nDo not add unrelated dialogue, narration or a replacement song."
             + "\n\nnon_diegetic_music:\n<Audio 1> is the original source song segment. The host retains the complete original master soundtrack.")
+
+
+def score_rows(request, shots):
+    if "scoreRender" not in request:
+        return [None] * len(shots)
+    score = request["scoreRender"]
+    if (request.get("newDirection") is not True or not isinstance(score, dict)
+            or type(score.get("version")) is not int or score["version"] != 1
+            or not isinstance(score.get("shots"), list) or len(score["shots"]) != len(shots)):
+        raise ValueError("Invalid montage score.")
+    for row, shot in zip(score["shots"], shots):
+        if (not isinstance(row, dict) or type(row.get("index")) is not int or row["index"] != shot["index"]
+                or type(row.get("directedView")) is not bool or not isinstance(row.get("voice"), str) or row["voice"] not in _VOICE
+                or ((row["directedView"] or not shot["performerVisible"]) and row["voice"] != "soundtrack")
+                or not isinstance(row.get("hints"), str) or not isinstance(row.get("scoped"), list)
+                or any(type(i) is not int or i not in shot["referenceIndices"] for i in row["scoped"])):
+            raise ValueError("Invalid montage score shot.")
+    return score["shots"]
+
+
+def verify_score_prompt(shot, references, route, score, prompt):
+    """Run after all adapters (including ULTRA hand focus), before any GPU work."""
+    indices = shot["referenceIndices"]
+    anchor = shot["transition"] != "fresh"
+    if (route["index"] != shot["index"] or route["transition"] != shot["transition"]
+            or route["performerVisible"] != shot["performerVisible"] or route["referenceIndices"] != indices
+            or route["previousFrame"] != anchor or len(indices) + int(anchor) > 9
+            or any(int(i) not in indices for i, _ in SUBJECT_MARKER.findall(shot["prompt"]))):
+        raise ValueError(f"Shot {shot['index']}: selected pictures or transition disagree with the actual route.")
+    scene, variants, labels = scene_subjects(shot, references, route)
+    definitions = prompt.partition("\n\nsummary:\n")[0]
+    detail = prompt.partition("\n\ndetailed_description:\n")[2].rpartition("\n\noverall_soundscape:\n")[0]
+    expected = []
+    for picture, index in enumerate(indices, 1):
+        if index in variants:
+            expected.append((labels[index], picture))
+        if variants.get(index, True):
+            expected.append((index, picture))
+    actual = [(int(subject), int(pic)) for subject, pic in
+              re.findall(r"^<Subject (\d+)> [^\n]*?<Picture (\d+)>", definitions, re.M)]
+    pictures = {int(p) for p in re.findall(r"<Picture (\d+)>", prompt)}
+    subjects = {subject for subject, _ in expected}
+    framing = ("A directed composition from the specified viewpoint" if score["directedView"] else
+               f"A {shot.get('shotSize', 'medium')} composition from {shot.get('cameraAngle', 'eye_level')}")
+    prior = f"<Picture {len(indices) + 1}> is the previous shot's near-final frame"
+    if (actual != expected or pictures != set(range(1, len(indices) + int(anchor) + 1))
+            or (prior in definitions) != anchor or framing not in detail
+            or any(suffix or int(i) not in subjects for i, suffix in SUBJECT_MARKER.findall(prompt))
+            or scene not in detail or score["hints"] not in detail or _VOICE[score["voice"]] not in detail
+            or _MOUTH in detail.replace(scene, "")):
+        raise ValueError(f"Shot {shot['index']}: inconsistent picture, framing, vocal cue or action in final H3 text.")
 
 
 def slice_audio(master, shot):
@@ -432,6 +522,7 @@ def operation_identity(request, duration, files, facts):
     return {"generationMode": "montage", "sourceRevision": SOURCE_REVISION, "anySongSourceRevision": ANY_SONG_REVISION,
             **({"newDirection": True, "strictReferenceIndices": request["strictReferenceIndices"]}
                if request.get("newDirection") is True else {}),
+            **({"scoreRender": request["scoreRender"]} if "scoreRender" in request else {}),
             "sourceSha256": {name: file_hash(path) for name, path in files.items()}, "pins": request["pins"],
             "songSha256": file_hash(request["song"]), "references": facts.get("referenceInputs", []),
             "montagePlan": request["montagePlan"], "referencePromptSha256": facts["referencePromptSha256"],
@@ -460,6 +551,7 @@ PRE_SUBJECT_VARIANTS_ADAPTERS = {
     "stateAdapterSha256": "3df600bb7b9c11061ed9654f3a6d38e013a768ae1c6b4694910fc104306045ce",
 }
 PRE_DIRECTION_ADAPTER = "384303cab3a9dce83aa2e4ba2950495473509cc9e040f673f66fe49ba9969f2b"
+PRE_SCORE_ADAPTER = "7dc7d0a6124435246996e1d2ef98f3a044f3dad48808c6449b1e29eaed81649c"
 PRE_SHARED_SUBJECT_ADAPTERS = {
     "adapterSha256": "e745be02a3b48a96bd92411fd6034fccf8b35d2955e94e7afdfccbc780711e8b",
     "stateAdapterSha256": "9d046aaad1d7a1ae84e1a76ced54996c5dbd675ba353a9cba8c98d95985320a6",
@@ -470,6 +562,10 @@ LEGACY_TEXT_POLICY_ADAPTERS = (
 
 
 def compatible_identity(stored, current):
+    if "scoreRender" in current:
+        return current
+    if stored == {**current, "adapterSha256": PRE_SCORE_ADAPTER}:
+        return stored
     if current.get("newDirection") is True:
         return current
     if stored == {**current, "adapterSha256": PRE_DIRECTION_ADAPTER}:
@@ -501,7 +597,10 @@ def verify_result(request, request_file, state, identity, actual_adapter, facts,
                 "montagePlanSha256": object_hash(request["montagePlan"]), "checkpointHash": previous_hash,
                 "audioMuxRequired": False,
                 "hostRequestSha256": file_hash(request_file), "shotReceipts": receipts, **facts}
-    if (not isinstance(result, dict) or result.get("actualAdapterSha256") not in (identity["adapterSha256"], actual_adapter)
+    compatible = {identity["adapterSha256"], actual_adapter}
+    if "scoreRender" not in request:
+        compatible.add(PRE_SCORE_ADAPTER)
+    if (not isinstance(result, dict) or result.get("actualAdapterSha256") not in compatible
             or any(canonical(result.get(key)) != canonical(value) for key, value in expected.items())
             or type(result.get("seconds")) not in (int, float) or not math.isfinite(result["seconds"]) or result["seconds"] < 0):
         raise ValueError("The completed montage receipt no longer matches its actual inputs, routes, prompts or artifacts.")
@@ -534,9 +633,14 @@ def run(request, request_file=None, verify_only=False):
             if (not isinstance(strict, list) or any(type(i) is not int or i < 1 or i > len(references) for i in strict)
                     or strict != sorted(set(strict))):
                 raise ValueError("Invalid reference fidelity selections.")
-        prompts = [compose_prompt(composer, request["montagePlan"], shot, references, route,
-                                  preserve_legacy_text_rules=preserve_legacy_text_rules, strict_references=strict)
-                   for shot, route in zip(shots, routes)]
+        prompts = []
+        for shot, route, score in zip(shots, routes, score_rows(request, shots)):
+            prompt = compose_prompt(composer, request["montagePlan"], shot, references, route,
+                                    preserve_legacy_text_rules=preserve_legacy_text_rules, strict_references=strict,
+                                    **({"score": score} if score else {}))
+            if score:
+                verify_score_prompt(shot, references, route, score, prompt)
+            prompts.append(prompt)
         facts = reference_receipt(request)
         facts["referencePromptSha256"] = [hashlib.sha256(prompt.encode("utf-8")).hexdigest() for prompt in prompts]
         current_identity = operation_identity(request, duration, files, facts)

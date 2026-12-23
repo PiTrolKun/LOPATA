@@ -47,7 +47,7 @@ internal sealed partial class SongClipScreenwriter
             var shot = shots[index];
             var slot = slots[index];
             var transition = shot.Transition;
-            if (transition != "fresh" && (index == 0 || !CanContinue(shots[index - 1], shot)))
+            if (transition != "fresh" && (index == 0 || !SongClipMontageProtocol.CanContinue(shots[index - 1], shot)))
                 transition = "fresh";
             shots[index] = shot with { Index = slot.Index, StartSeconds = slot.StartSeconds,
                 DurationSeconds = slot.DurationSeconds, Transition = transition };
@@ -91,10 +91,6 @@ internal sealed partial class SongClipScreenwriter
                 ? firstHistory.TurboOverride : null }
             : CopyHistory(history);
     }
-
-    private static bool CanContinue(SongClipMontageShot previous, SongClipMontageShot next) =>
-        previous.PerformerVisible == next.PerformerVisible && previous.ReferenceIndices.SequenceEqual(next.ReferenceIndices)
-        && next.ReferenceIndices.Length < SongClipReferences.MaximumCount;
 
     private static SongClipSceneHistory CopyHistory(SongClipSceneHistory history) =>
         new() { Revisions = [.. history.Revisions], Position = history.Position, TurboOverride = history.TurboOverride };

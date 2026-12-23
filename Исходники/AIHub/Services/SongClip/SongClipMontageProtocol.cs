@@ -135,7 +135,8 @@ internal static class SongClipMontageProtocol
             acceptedPreviousShots = previous.TakeLast(2).ToArray(),
             slots = slots.Select(slot => scenes is not null
                 ? (object)new { slot.Index, slot.StartSeconds, slot.DurationSeconds, approvedScene = scenes[slot.Index],
-                    lyricAnchors = Anchors(source, slot), vocalDirection = SongClipVocalDirection.For(source, slot).Instruction }
+                    lyricAnchors = Anchors(source, slot), vocalDirection = SongClipScoreMemory.Enabled(board!)
+                        ? SongClipVocalDirection.For(source, slot).ScoreInstruction : SongClipVocalDirection.For(source, slot).Instruction }
                 : deno ? new { slot.Index, slot.StartSeconds, slot.DurationSeconds, lyricAnchors = Anchors(source, slot),
                     vocalDirection = SongClipVocalDirection.For(source, slot).Instruction }
                 : new { slot.Index, slot.StartSeconds, slot.DurationSeconds, lyricAnchors = Anchors(source, slot) })
@@ -167,7 +168,7 @@ internal static class SongClipMontageProtocol
     internal static SongClipMontagePlan Parse(string raw, SongClipAttempt attempt, SongClipMontageAnalysis analysis,
         IReadOnlyList<SongClipMontageSlot> slots, OutputModelUse model, SongClipReferenceRole[]? roles,
         SongClipMontageShot? previous = null, bool committedStyle = false, bool supplyTimedAnchors = false,
-        bool repairingReply = false, bool allowEditedPrompts = false, bool englishPrompts = false)
+        bool repairingReply = false, bool allowEditedPrompts = false, bool englishPrompts = false, bool scoreReview = false)
     {
         ValidateInput(attempt, analysis); SongClipReferenceBrief.Validate(roles, attempt);
         if (!KnownModel(model) || slots.Count < 1 || raw is null)
@@ -202,6 +203,8 @@ internal static class SongClipMontageProtocol
                 {
                     shot = SongClipSubjectVariants.ResolveDraft(shot, roles);
                     if (attempt.NewDirection) shot = SongClipDirectionProduction.ResolveCutaway(shot, roles);
+                    if (attempt.NewDirection && scoreReview && repairingReply)
+                        shot = SongClipScoreReview.ResolveVisibility(shot, roles);
                 }
                 var required = Anchors(source, slot);
                 if (englishPrompts && !string.IsNullOrWhiteSpace(shot.Prompt) && !SongClipScreenwriterTranslation.IsEnglish(shot.Prompt))
@@ -228,9 +231,7 @@ internal static class SongClipMontageProtocol
                     || shot.LyricAnchors.Any(anchor => timed.Contains(anchor) && !required.Contains(anchor, StringComparer.Ordinal)))
                     throw new InvalidDataException(InvalidReply);
                 var prior = shots.LastOrDefault() ?? previous;
-                if (shot.Transition != "fresh" && (prior is null || prior.Index != shot.Index - 1
-                    || prior.PerformerVisible != shot.PerformerVisible || !prior.ReferenceIndices.SequenceEqual(shot.ReferenceIndices)
-                    || !SongClipSubjectVariants.Portrayals(prior.Prompt).SequenceEqual(SongClipSubjectVariants.Portrayals(shot.Prompt))))
+                if (shot.Transition != "fresh" && (prior is null || prior.Index != shot.Index - 1 || !SameSubjects(prior, shot)))
                 {
                     if (repairingReply) shot = shot with { Transition = "fresh" };
                     else
@@ -242,7 +243,7 @@ internal static class SongClipMontageProtocol
                     }
                 }
                 ValidateReferences(shot, roles, deno, draft && attempt.NewDirection);
-                if (supplyTimedAnchors && !committedStyle && !allowEditedPrompts && shot.PerformerVisible && deno)
+                if (draft && shot.PerformerVisible && !scoreReview)
                 {
                     var direction = SongClipVocalDirection.For(source, slot);
                     shot = shot with { Prompt = direction.CheckDraft(shot.Index, shot.Prompt, retry: repairingReply) };
@@ -252,6 +253,7 @@ internal static class SongClipMontageProtocol
             var requirePerformer = expected[0].Index == 1 && (!attempt.NewDirection || expected.Length == analysis.Slots.Length);
             if (SequenceRepair(shots, requirePerformer ? roles : null, allowEditedPrompts) is { } repair)
             {
+                if (allowEditedPrompts) throw new InvalidDataException("SongClip.Screenwriter.LastPerformer");
                 var error = new InvalidDataException(InvalidReply);
                 if (attempt.NewDirection) error.Data[SongClipPlannerRecovery.RepairInstruction] = repair;
                 throw error;
@@ -278,6 +280,13 @@ internal static class SongClipMontageProtocol
         ValidateReferences(shot, roles, allowVariants: true);
     }
 
+    internal static bool CanContinue(SongClipMontageShot previous, SongClipMontageShot next) =>
+        next.ReferenceIndices.Length < SongClipReferences.MaximumCount && SameSubjects(previous, next);
+
+    private static bool SameSubjects(SongClipMontageShot previous, SongClipMontageShot next) =>
+        previous.PerformerVisible == next.PerformerVisible && previous.ReferenceIndices.SequenceEqual(next.ReferenceIndices)
+        && SongClipSubjectVariants.Portrayals(previous.Prompt).SequenceEqual(SongClipSubjectVariants.Portrayals(next.Prompt));
+
     internal static SongClipMontagePlan Validate(SongClipMontagePlan plan, SongClipAttempt attempt, SongClipMontageAnalysis analysis,
         IReadOnlyList<SongClipMontageSlot>? slots = null, SongClipMontageShot? previous = null,
         bool allowEditedPrompts = false, bool englishPrompts = false)
@@ -298,7 +307,7 @@ internal static class SongClipMontageProtocol
         return bound ? SongClipSceneTurbo.Freeze(validated, plan) : validated;
     }
 
-    private static void ValidateReferences(SongClipMontageShot shot, SongClipReferenceRole[]? roles, bool allowVariants, bool directionDraft = false)
+    internal static void ValidateReferences(SongClipMontageShot shot, SongClipReferenceRole[]? roles, bool allowVariants, bool directionDraft = false)
     {
         var choices = roles ?? [];
         if (shot.ReferenceIndices.Length + (shot.Transition == "fresh" ? 0 : 1) > SongClipReferences.MaximumCount
@@ -308,11 +317,15 @@ internal static class SongClipMontageProtocol
         var performers = choices.Where(role => role.Kind == "performer").Select(role => role.Index).ToArray();
         var appearanceOnly = SongClipSubjectVariants.Portrayals(shot.Prompt)
             .Where(portrayal => !portrayal.IncludesOriginal).Select(portrayal => portrayal.Source).ToHashSet();
+        var unexpected = selected.FirstOrDefault(role => role.Kind == "performer" && !appearanceOnly.Contains(role.Index));
         if (performers.Length > 0 && (shot.PerformerVisible
             ? !selected.Any(role => role.Kind == "performer")
-            : selected.Any(role => role.Kind == "performer" && !appearanceOnly.Contains(role.Index))))
+            : unexpected is not null))
         {
             var error = new InvalidDataException(InvalidReply);
+            error.Data[nameof(SongClipReferenceIssue)] = shot.PerformerVisible
+                ? new SongClipReferenceIssue("MissingPerformer", shot.Index, string.Join(", ", performers))
+                : new SongClipReferenceIssue("HiddenPerformer", shot.Index, unexpected!.Index.ToString());
             error.Data[SongClipPlannerRecovery.RepairInstruction] =
                 $"In shot {shot.Index}, performerVisible refers only to the song performer, not to other people in the frame. "
                 + $"If the performer is shown, set performerVisible to true and include the matching performer reference from [{string.Join(", ", performers)}]. "
@@ -330,9 +343,14 @@ internal static class SongClipMontageProtocol
                 || allowVariants && subject.Groups[2].Value == ".1" && performers.Contains(index))) continue;
             var error = new InvalidDataException(InvalidReply);
             var chosen = shot.ReferenceIndices.Length == 0 ? "no pictures" : "picture indices " + string.Join(", ", shot.ReferenceIndices);
+            var problem = index < 1 || index > choices.Length ? "UnknownPicture"
+                : shot.ReferenceIndices.Contains(index) ? "InvalidPortrayal" : "UnlinkedPicture";
+            error.Data[nameof(SongClipReferenceIssue)] = new SongClipReferenceIssue(problem, shot.Index, subject.Groups[1].Value, subject.Value);
             error.Data[SongClipPlannerRecovery.RepairInstruction] =
                 $"Shot {shot.Index} uses {subject.Value} but selects {chosen}. "
                 + "Each subject label must match a selected picture index. "
+                + (directionDraft && performers.Contains(index) && !subject.Groups[2].Success
+                    ? "If this performer appears even briefly or as a tiny distant figure, set performerVisible=true and select the picture. For an off-screen performer omit both the performer tag and the picture. " : "")
                 + (allowVariants ? "A derived <Subject N.1> needs a performer picture N, selected once even if <Subject N> also appears." : "");
             throw error;
         }

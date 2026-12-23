@@ -217,7 +217,7 @@ internal sealed partial class SongClipScreenwriterControl
         var revision = await TranslateDescriptionAsync(draft, toRussian: false, job.Scene, token);
         token.ThrowIfCancellationRequested();
         var plan = version.BasePlan!;
-        SongClipMontageProtocol.ValidateEditedShot(plan.Shots[job.Scene - 1] with { Prompt = revision.Text }, plan.ReferenceRoles);
+        SongClipMontageProtocol.ValidateEditedShot(version.CurrentShot(job.Scene) with { Prompt = revision.Text }, plan.ReferenceRoles);
         if (revision.ChineseText is not null && RussianInterface)
         {
             // Commit both translations together. Failed Russian translation must keep the original draft retryable.
@@ -275,7 +275,7 @@ internal sealed partial class SongClipScreenwriterControl
         var english = await TranslateDescriptionAsync(revision.Text, false, index, token);
         token.ThrowIfCancellationRequested();
         var plan = version.BasePlan!;
-        SongClipMontageProtocol.ValidateEditedShot(plan.Shots[index - 1] with { Prompt = english.Text }, plan.ReferenceRoles);
+        SongClipMontageProtocol.ValidateEditedShot(version.CurrentShot(index) with { Prompt = english.Text }, plan.ReferenceRoles);
         history.Revisions[history.Position] = revision with { Text = english.Text, ChineseText = revision.Text,
             Model = english.Model, RelatedModels = revision.EnglishModels.ToArray() };
         try { _script.Save(); }
