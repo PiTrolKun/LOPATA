@@ -774,7 +774,7 @@ Experiments, bug reports, careful improvements and attempts to continue the proj
 
 ## История публикаций
 
-- 24.12.2026. [0.11.19-beta](Документы_проекта/Релизы/0.11.19-beta.md) — исправлена долгая задержка на отдельных сценах ULTRA «Скорость». Уменьшено фоновое чтение при подключении Codex. [Замеры на RTX 4090](https://huggingface.co/datasets/LOPATA-AI-Hub/adaptive-video-memory/blob/main/ss12/README.md)
+- 24.12.2026. [0.11.19-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.11.19-beta) — исправлена долгая задержка на отдельных сценах ULTRA «Скорость». Уменьшено фоновое чтение при подключении Codex. [Замеры на RTX 4090](https://huggingface.co/datasets/LOPATA-AI-Hub/adaptive-video-memory/blob/main/ss12/README.md) · [Проверка обновления](Документы_проекта/Релизы/Проверка_0.11.19-beta.md)
 - 23.12.2026. [0.11.18-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.11.18-beta) — новый сценарист и привязки в Deno RTX и ULTRA LOPATA, библиотека проектов клипов, перенос в ZIP и исправления видеоредактора. [Что изменилось](Документы_проекта/Релизы/0.11.18-beta.md) · [Проверка обновления и отката](Документы_проекта/Релизы/Проверка_0.11.18-beta.md)
 - 23.12.2026. [0.11.5-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.11.5-beta) — управление видеопамятью на длинных сценах ULTRA LOPATA и Deno RTX. [Что изменилось](Документы_проекта/Релизы/0.11.5-beta.md) · [Проверка обновления и отката](Документы_проекта/Релизы/Проверка_0.11.5-beta.md).
 - 22.12.2026. [0.11.4-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.11.4-beta) — тест «Новой режиссуры» в «Песня → клип». [Как попробовать](Документы_проекта/Релизы/0.11.4-beta.md) · [Проверка обновления и отката](Документы_проекта/Релизы/Проверка_0.11.4-beta.md).
