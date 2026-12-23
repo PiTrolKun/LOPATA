@@ -65,12 +65,26 @@ def sage_layout(output_bytes, copies, capacity, reserve, allocated, available, r
     return 1, host
 
 
+def needs_packed_copies(x):
+    return (x.shape[2] - 1) * x.stride(2) >= 2**31
+
+
 def choose_sage_layout(worker, x, capacity):
     torch, device = worker.torch, worker.device
     reserve = int(worker.request.get("vramReserveGb", 2) * GIB)
-    available = worker.memory.get_free_memory(device)
+    copies = needs_packed_copies(x)
+    if copies:
+        # Comfy includes inactive allocator segments, which may not fit even
+        # one contiguous KJ copy. Use driver free space after releasing SOL.
+        # Budget at most one third of usable VRAM for transient attention.
+        # The other two shares cover live QKV/residuals and streaming weights
+        # plus the following projection. A first-block free snapshot alone
+        # can greatly overstate the room available across all 50 blocks.
+        free, _ = torch.cuda.mem_get_info(device)
+        available = min(free, max(0, capacity - reserve) // 3)
+    else:
+        available = worker.memory.get_free_memory(device)
     ram = worker.memory.get_free_memory(torch.device("cpu"))
-    copies = (x.shape[2] - 1) * x.stride(2) >= 2**31
     return sage_layout(x.numel() * x.element_size(), copies, capacity, reserve,
                        torch.cuda.memory_allocated(device), available, ram)
 
@@ -182,9 +196,13 @@ def refinement(worker, shot, emit, *, raised=False):
         if use_sage:
             if x.shape[3] != 128 or x.dtype not in (torch.float16, torch.bfloat16):
                 return attention(*inputs, heads, **options)
-            if raised and plan == "native" and (x.shape[2] - 1) * x.stride(2) < 2**31:
+            if raised and plan == "native" and not needs_packed_copies(x):
                 return attention(*inputs, heads, **options)
             if sage is None:
+                # The row policy can be native even when the real QKV stride
+                # requires copies. Larger SS12 steps already trim at entry.
+                if plan == "native" and needs_packed_copies(x):
+                    release_unused(torch, device)
                 sage = choose_sage_layout(worker, x, capacity)
             group_size, stage = sage
             if group_size == heads:

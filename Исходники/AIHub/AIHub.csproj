@@ -405,9 +405,35 @@
   <!-- A console apphost for the same installed services, independent of WPF startup. -->
   <Target Name="BuildExternalAgentHost" AfterTargets="CopyFilesToOutputDirectory"
           Condition="'$(DesignTimeBuild)' != 'true' And '$(UseAppHost)' == 'true'"
-          Inputs="$(AppHostSourcePath);$(TargetPath)" Outputs="$(TargetDir)Lopata.Agent.exe">
+          Inputs="$(AppHostSourcePath);$(TargetPath);$(MSBuildProjectFullPath);$(ApplicationIcon)" Outputs="$(TargetDir)Lopata.Agent.exe">
+    <!-- Only the Win32 resources are distinct. The stdio host still loads AIHub.dll. -->
+    <PropertyGroup>
+      <_AgentTitle>LOPATA Agent</_AgentTitle>
+      <_AgentTitle Condition="$(AIHubVersion.EndsWith('-dev'))">LOPATA Agent (dev)</_AgentTitle>
+      <_AgentTitle Condition="$(AIHubVersion.EndsWith('-beta'))">LOPATA Agent (beta)</_AgentTitle>
+      <_AgentResourceBase>$(IntermediateOutputPath)Lopata.Agent.Resources</_AgentResourceBase>
+    </PropertyGroup>
+    <ItemGroup>
+      <_AgentAttribute Include="System.Reflection.AssemblyTitleAttribute">
+        <_Parameter1>$(_AgentTitle)</_Parameter1>
+      </_AgentAttribute>
+      <_AgentAttribute Include="System.Reflection.AssemblyProductAttribute">
+        <_Parameter1>$(Product)</_Parameter1>
+      </_AgentAttribute>
+      <_AgentAttribute Include="System.Reflection.AssemblyFileVersionAttribute">
+        <_Parameter1>$(FileVersion)</_Parameter1>
+      </_AgentAttribute>
+      <_AgentAttribute Include="System.Reflection.AssemblyInformationalVersionAttribute">
+        <_Parameter1>$(AIHubVersion)</_Parameter1>
+      </_AgentAttribute>
+      <FileWrites Include="$(_AgentResourceBase).g.cs;$(_AgentResourceBase).dll" />
+    </ItemGroup>
+    <WriteCodeFragment Language="C#" AssemblyAttributes="@(_AgentAttribute)" OutputFile="$(_AgentResourceBase).g.cs" />
+    <Csc Sources="$(_AgentResourceBase).g.cs" OutputAssembly="$(_AgentResourceBase).dll" TargetType="library"
+         NoConfig="true" NoStandardLib="true" References="@(ReferencePathWithRefAssemblies)"
+         Win32Icon="$(ApplicationIcon)" Deterministic="true" UseSharedCompilation="$(UseSharedCompilation)" />
     <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)" AppHostDestinationPath="$(TargetDir)Lopata.Agent.exe"
-                   AppBinaryName="$(TargetFileName)" IntermediateAssembly="$(TargetPath)" WindowsGraphicalUserInterface="false" />
+                   AppBinaryName="$(TargetFileName)" IntermediateAssembly="$(_AgentResourceBase).dll" WindowsGraphicalUserInterface="false" />
   </Target>
   <Target Name="PublishExternalAgentHost" BeforeTargets="ComputeFilesToPublish" DependsOnTargets="BuildExternalAgentHost">
     <ItemGroup>

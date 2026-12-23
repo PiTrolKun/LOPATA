@@ -24,7 +24,9 @@ internal static class AgentInstallation
             // Read the bytes on disk while the updater is not replacing the installation.
             using var update = File.Exists(lockPath) ? File.Open(lockPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite) : null;
             using var image = File.Open(Path.Combine(directory, "AIHub.dll"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var executable = new PEReader(image, PEStreamOptions.PrefetchMetadata);
+            // Each stdio session polls this file. Let PEReader map metadata lazily
+            // instead of copying the entire table for just the MVID every two seconds.
+            using var executable = new PEReader(image);
             var metadata = executable.GetMetadataReader();
             var module = metadata.GetModuleDefinition();
             var moduleId = metadata.GetGuid(module.Mvid);

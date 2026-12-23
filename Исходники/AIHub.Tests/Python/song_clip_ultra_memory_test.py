@@ -307,15 +307,84 @@ class MemoryTest(unittest.TestCase):
             self.assertLessEqual(heads, 56)
         seen = []
         worker = SimpleNamespace(device="cuda:2", request={"vramReserveGb": 3},
-            torch=SimpleNamespace(device=str, cuda=SimpleNamespace(memory_allocated=lambda dev: 10*gib)),
+            torch=SimpleNamespace(device=str, cuda=SimpleNamespace(memory_allocated=lambda dev: 10*gib,
+                mem_get_info=lambda dev: seen.append(("driver", dev)) or (18*gib, 24*gib))),
             memory=SimpleNamespace(get_free_memory=lambda dev: seen.append(dev) or 20*gib))
         for n, copies in ((99865, False), (99866, True)):
             x = SimpleNamespace(shape=(1, 56, n, 128), stride=lambda dim: 21504,
                                 numel=lambda: n*56*128, element_size=lambda: 2)
             with patch.object(policy, "sage_layout") as choose:
                 policy.choose_sage_layout(worker, x, 24*gib)
-                choose.assert_called_once_with(n*56*128*2, copies, 24*gib, 3*gib, 10*gib, 20*gib, 20*gib)
-        self.assertEqual(["cuda:2", "cpu"]*2, seen)
+                choose.assert_called_once_with(n*56*128*2, copies, 24*gib, 3*gib, 10*gib,
+                                               (7 if copies else 20)*gib, 20*gib)
+        self.assertEqual(["cuda:2", "cpu", ("driver", "cuda:2"), "cpu"], seen)
+
+    def test_native_rows_can_need_packed_sage_even_with_apparently_free_cache(self):
+        gib = policy.GIB
+        worker = SimpleNamespace(device="cuda:2", request={"vramReserveGb": 4},
+            torch=SimpleNamespace(device=str, cuda=SimpleNamespace(memory_allocated=lambda dev: 7*gib,
+                mem_get_info=lambda dev: (free*gib, size*gib))),
+            memory=SimpleNamespace(get_free_memory=lambda dev: 32*gib))
+
+        def layout(tokens, stride=21504):
+            x = SimpleNamespace(shape=(1, 56, tokens, 128), stride=lambda dim: stride,
+                                numel=lambda: tokens*56*128, element_size=lambda: 2)
+            return policy.choose_sage_layout(worker, x, size*gib)
+
+        size, free = 24, 16
+        self.assertEqual("native", policy.memory_plan(110482, size*gib, 4*gib))
+        self.assertEqual((56, False), layout(75201))
+        self.assertEqual((56, False), layout(99865))
+        self.assertLess(layout(99866)[0], 56)
+        self.assertEqual((56, False), layout(110482, stride=7168))
+        self.assertEqual((20, False), layout(110482))
+        self.assertEqual((8, True), layout(191923))
+        free = 2
+        self.assertEqual((8, True), layout(110482))
+        size, free = 48, 30
+        self.assertEqual((56, False), layout(110482))
+
+    @unittest.skipIf(torch is None, "Torch unavailable")
+    def test_ss12_native_grid_switches_before_the_first_dense_block(self):
+        # Actual packed dimensions and strides, without allocating a multi-GiB tensor.
+        n, gib = 110482, policy.GIB
+        packed = torch.empty((1, n, 3, 56, 128), device="meta", dtype=torch.bfloat16)
+        tensors = [item.transpose(1, 2) for item in packed.unbind(2)]
+        calls, events = [], []
+        cuda = SimpleNamespace(get_device_properties=lambda dev: SimpleNamespace(total_memory=24*gib),
+            device=lambda dev: nullcontext(), empty_cache=lambda: calls.append("trim"),
+            mem_get_info=lambda dev: calls.append(("free", dev)) or (16*gib, 24*gib),
+            current_stream=lambda dev: SimpleNamespace(synchronize=lambda: None),
+            memory_allocated=lambda dev: 7*gib, memory_reserved=lambda dev: 16394*policy.MIB,
+            max_memory_allocated=lambda dev: 16*gib)
+        backend = SimpleNamespace(cuda=cuda, device=str, is_grad_enabled=lambda: False,
+                                  float16=torch.float16, bfloat16=torch.bfloat16)
+        worker = SimpleNamespace(torch=backend, device="cuda:1", profile="SS12", request={"vramReserveGb": 4},
+            memory=SimpleNamespace(get_free_memory=lambda dev: 32*gib), sage_calls=0, ss12_sage_groups=[],
+            model=SimpleNamespace(model=SimpleNamespace(diffusion_model=SimpleNamespace(blocks=range(50)))))
+
+        def attention(q, k, v, heads, **options):
+            calls.append(heads)
+            worker.sage_calls += 1
+            for item in (q, k, v):
+                self.assertEqual((1, heads, n, 128), tuple(item.take().shape))
+            return packed.new_empty((1, n, heads*128))
+
+        def block(*args):
+            return model.optimized_attention(*(SingleOwner(t) for t in tensors), 56, skip_reshape=True)
+
+        model = SimpleNamespace(AttentionTensorContainer=SingleOwner, optimized_attention=attention,
+                                DiTBlock=SimpleNamespace(forward=block), MLP=SimpleNamespace(forward=None))
+        with patch.dict(sys.modules, {"comfy.ldm.minimax": SimpleNamespace(model=model)}), \
+                policy.refinement(worker, {"index": 4}, lambda kind, **ev: events.append(ev)):
+            for _ in range(3):
+                for index in range(50):
+                    result = model.DiTBlock.forward(None, range(n), None, None, None, {"block_index": index})
+                    self.assertEqual((1, n, 7168), tuple(result.shape))
+        self.assertEqual([56]*100 + ["trim", ("free", "cuda:1")] + [20, 20, 16]*50, calls)
+        self.assertEqual([3]*50, worker.ss12_sage_groups)
+        self.assertEqual(["native"]*20 + ["sage-grouped"]*10, [ev["memoryPlan"] for ev in events])
+        self.assertIs(model.optimized_attention, attention)
 
     @unittest.skipIf(torch is None, "Torch unavailable")
     def test_real_shapes_only_on_final_speed_step_with_unchanged_sequence(self):
