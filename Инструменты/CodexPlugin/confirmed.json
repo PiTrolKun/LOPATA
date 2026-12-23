@@ -1,23 +1,23 @@
 {
   "format": 1,
-  "version": "0.11.5-beta",
-  "capabilitiesRevision": "482ce270b27401d4f03d294aa7ecc50815b4673fe92e5647696a6aa58c630a19",
+  "version": "0.11.18-beta",
+  "capabilitiesRevision": "69a70f567acb931afebdf0e043d3b9ea0c18bccc998219555b3d1293093da35c",
   "files": {
     "app/Lopata.Agent.exe": {
       "size": 338944,
-      "sha256": "ccec33925f14193d9222bb0853d9d1b9fbc46db65e428e308c269f163c431c16"
+      "sha256": "6345fd3e9564e240ae7d4d06722b46e5b41ba830cf9abb12840ceb96ee5b9c95"
     },
     "app/AIHub.dll": {
-      "size": 176847872,
-      "sha256": "a8e222a167d3bda77887e0eb7b6f77b3a2aea8dd784a0b6ab3f775c8f3d7c5a1"
+      "size": 177153536,
+      "sha256": "214d2ab9380c0e1cdc9899db6d30af2933414b49d77ed856d59ed578e3e6124e"
     },
     "app/Assets/ExternalAgents/emblem.png": {
       "size": 16377,
       "sha256": "a256534bb3d1baf7e11ee3074871c46216b8ac19d27bbfe247dbd78005edac0f"
     },
     "app/Assets/ExternalAgents/emblem.svg": {
-      "size": 2622,
-      "sha256": "d490d9db5441ed47a1a9614f573d6a42abfbcba4d43318c1988a79c4dce51164"
+      "size": 2670,
+      "sha256": "97a941a9b36355df70b4b7c54df15486d8cd6061294b4734ad525b360575956f"
     },
     "app/Assets/ExternalAgents/SKILL.md": {
       "size": 2494,
@@ -28,12 +28,12 @@
       "sha256": "797b8c17bd7ed06d331321691ddb6e613dea5629ee049c27e3f8e4298e21261c"
     },
     "market/plugins/lopata/.codex-plugin/plugin.json": {
-      "size": 1321,
-      "sha256": "0401c06fec7b9f5aec580c3f9cab73566e549944bf7f109daec448344281d915"
+      "size": 1322,
+      "sha256": "0e11e39fe7e44efa1f69fd34f76e783806db0df8504bf2a7dd065d244bae1fca"
     },
     "market/plugins/lopata/.mcp.json": {
-      "size": 218,
-      "sha256": "8dfb2c2dc1b47ea8266fde9455b1ee5b80056c23cb3aeada2399a1ccb097d023"
+      "size": 221,
+      "sha256": "65dbbdf29349175ef62bc0d24caa8dadc5db6f0ae28b7a0db3a5c642dc122fda"
     },
     "market/plugins/lopata/assets/emblem.png": {
       "size": 16377,
@@ -64,7 +64,7 @@
     "plugins/lopata/.codex-plugin/plugin.json#$.mcpServers": "./.mcp.json",
     "plugins/lopata/.codex-plugin/plugin.json#$.name": "lopata",
     "plugins/lopata/.codex-plugin/plugin.json#$.skills": "./skills/",
-    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.5-beta",
+    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.18-beta",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.args[0]": "--codex-plugin",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.command": "<app>/Lopata.Agent.exe"
   },
@@ -1163,6 +1163,7 @@
           },
           "newDirection": {
             "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+            "deprecated": true,
             "type": "boolean"
           },
           "piH3Steps": {
@@ -1214,7 +1215,7 @@
         ],
         "type": "object"
       },
-      "digest": "85089a4dd860928919b492380775f500b4c057138cde164ee81866a05d586b22"
+      "digest": "78f2771adea1efef519d9edefc360e756984411e17463a71cead058dfb04f87a"
     },
     "shorts": {
       "schema": {
@@ -3165,6 +3166,7 @@
     "video_repair_layers": "video_repair",
     "video_repair_surface": "video_repair",
     "song_clip_direction": "song_clip",
+    "song_clip_library": "song_clip",
     "song_clip": "song_clip",
     "pi_h3_dwd": "song_clip",
     "shorts": "shorts",
@@ -3180,6 +3182,7 @@
     "song_clip_screenwriter_markdown": "song_clip",
     "song_clip_scene_timing": "song_clip",
     "song_clip_scene_merge": "song_clip",
+    "song_clip_scene_references": "song_clip",
     "song_clip_live_preview": "song_clip",
     "song_clip_generation_settings": "song_clip",
     "shorts_deno": "shorts",
