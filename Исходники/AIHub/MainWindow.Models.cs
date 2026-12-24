@@ -116,6 +116,9 @@ public partial class MainWindow
 
     private bool IsManagedModelActiveOutsideVisual(string modelArtifactId)
     {
+        if (ScenarioNavigationPage.CardsWorkspace?.UsingModels == true &&
+            (modelArtifactId == Services.VisualScenario.VisualComponents.Gemma ||
+             ImageGenerationCatalog.Get(Services.VisualScenario.VisualComponents.Realism).Components.Contains(modelArtifactId))) return true;
         if (_musicPoetryWindow?.IsWorking == true || _musicPoetryWindow?.IsModelDownloadActive == true) return true;
         if (MusicPage.UsesArtifact(modelArtifactId)) return true;
         if (GenerationPage.UsesArtifact(modelArtifactId) || VectorPage.UsesArtifact(modelArtifactId)) return true;

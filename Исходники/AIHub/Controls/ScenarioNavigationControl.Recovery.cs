@@ -17,6 +17,7 @@ public sealed partial class ScenarioNavigationControl
         IsLetItOutChat ? ScenarioNavigationCatalog.LetItOut :
         IsSongClip ? ScenarioNavigationCatalog.SongClip :
         IsShorts ? ScenarioNavigationCatalog.Shorts :
+        IsCharacterCards ? ScenarioNavigationCatalog.CharacterCards :
         IsVisualScenario ? ScenarioNavigationCatalog.VisualScenario :
         IsAnimatedAssets ? ScenarioNavigationCatalog.AnimatedAssets :
         IsVideoPreparation ? ScenarioNavigationCatalog.VideoGeneration :

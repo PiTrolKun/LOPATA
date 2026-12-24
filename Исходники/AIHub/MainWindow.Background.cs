@@ -67,6 +67,10 @@ public partial class MainWindow
         RegisterSongClipBackgroundOperations();
         _backgroundOperations.Register(ExternalSongPreparation.Kind, ExternalSongPreparation.RestoreAsync);
         _backgroundOperations.Register(Services.Shorts.ShortsJob.Kind, (state, token) => OpenShorts().ResumeAsync(state, token));
+        _backgroundOperations.Register(Controls.CharacterCards.CharacterCardsControl.Kind,
+            (state, token) => RevealCharacterCards().RestoreAsync(state, token));
+        _backgroundOperations.Register(Controls.CharacterCards.CharacterCardsControl.WarmupKind,
+            (state, token) => RevealCharacterCards().RestoreWarmupAsync(state, token));
         _backgroundOperations.Register(Controls.VisualScenario.VisualScenarioControl.DrawingKind,
             (state, token) => RevealVisualScenario().RestoreAsync(state, token));
         _backgroundOperations.Register(Services.VisualScenario.VisualAdvisor.ChatKind,
@@ -124,6 +128,7 @@ public partial class MainWindow
                 RefreshBackgroundTray();
                 ScenarioNavigationPage.Shorts?.RefreshActions();
                 ScenarioNavigationPage.VisualWorkspace?.UpdateCommands();
+                ScenarioNavigationPage.CardsWorkspace?.UpdateCommands();
                 ScenarioNavigationPage.AnimatedAssetsWorkspace?.RefreshBackgroundState();
             });
         };
@@ -273,6 +278,8 @@ public partial class MainWindow
         var state = _backgroundOperations?.State;
         var recoveryKey = state switch
         {
+            { Kind: Controls.CharacterCards.CharacterCardsControl.Kind, Phase: BackgroundOperationPhase.Failed,
+                Detail: { } key } when key.StartsWith("Cards.", StringComparison.Ordinal) => key,
             { Phase: BackgroundOperationPhase.Running, Detail: "VideoGeneration.AutoContinuing" } => state.Detail,
             { Phase: BackgroundOperationPhase.Waiting, Detail: SongClipMontageProtocol.InvalidReply } => state.Detail,
             { Phase: BackgroundOperationPhase.Waiting, Detail: { } detail } when MusicFlashGpu.IsStatusKey(detail) => detail,
@@ -389,6 +396,8 @@ public partial class MainWindow
         { StatusText.Text = L(error.Message); return; }
         if (error is System.IO.InvalidDataException { Message: SongClipMontageProtocol.InvalidReply }
             || ImageGenerationNativeFiles.IsFileFailure(error.Message))
+        { StatusText.Text = L(error.Message); return; }
+        if (error is BackgroundOperationFailedException && error.Message.StartsWith("Cards.", StringComparison.Ordinal))
         { StatusText.Text = L(error.Message); return; }
         if (error is BackgroundOperationFailedException { Message: ProfessionalImageJoyType.Filtered })
         { StatusText.Text = L(ProfessionalImageJoyType.Filtered); return; }
@@ -723,6 +732,12 @@ public partial class MainWindow
                 or Services.ProfessionalImages.ProfessionalObjectWork.Kind or Services.ProfessionalImages.ProfessionalImageTextWork.Kind)
             {
                 await OpenProfessionalImageBackgroundResultAsync(notice);
+                return;
+            }
+            if (notice.Kind == Controls.CharacterCards.CharacterCardsControl.Kind && notice.Project is { } cardsId)
+            {
+                RestoreFromTray();
+                if (RevealCharacterCards().ShowResult(cardsId)) _backgroundOperations!.Acknowledge(notice.Id);
                 return;
             }
             if (notice.Kind is Controls.VisualScenario.VisualScenarioControl.DrawingKind or Services.VisualScenario.VisualAdvisor.ChatKind

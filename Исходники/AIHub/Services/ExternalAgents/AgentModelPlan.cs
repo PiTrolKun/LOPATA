@@ -24,6 +24,7 @@ internal static partial class AgentModelPlan
         [ScenarioNavigationCatalog.ThrowingGames] = [.. ThrowingGameItems(new(), 1).Select(item => item.Id)],
         [ScenarioNavigationCatalog.VisualScenario] = [.. VisualComponents.Advisors.Select(id => "advisor/" + id),
             .. VisualComponents.Artists.Select(id => "artist/" + id)],
+        [ScenarioNavigationCatalog.CharacterCards] = ["advisor/" + VisualComponents.Gemma, "artist/" + VisualComponents.Realism],
         [ScenarioNavigationCatalog.SongClip] = [.. SongClipVariantCatalog.VisibleVariants.Where(v => v.Available).Select(v => v.Id),
             AgentProjects.AcceleratedDenoOperation, AgentProjects.TurboDenoOperation, AgentProjects.FilmierOperation]
         };
@@ -69,7 +70,7 @@ internal static partial class AgentModelPlan
                 if (operation.StartsWith("artist/", StringComparison.Ordinal))
                     animation.SelectArtist(operation["artist/".Length..]);
                 return await animation.PrepareSelectedModelAsync(operation != "advisor", download, progress, token);
-            case ScenarioNavigationCatalog.VisualScenario:
+            case ScenarioNavigationCatalog.VisualScenario or ScenarioNavigationCatalog.CharacterCards:
                 var visual = new VisualComponents(storage, connections);
                 var id = operation[(operation.IndexOf('/') + 1)..];
                 return operation.StartsWith("artist/", StringComparison.Ordinal)

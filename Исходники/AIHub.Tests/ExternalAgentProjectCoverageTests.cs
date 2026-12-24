@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using AIHub.Controls;
 using AIHub.Services;
 using AIHub.Services.AnimatedAssets;
+using AIHub.Services.CharacterCards;
 using AIHub.Services.CharacterKnowledge;
 using AIHub.Services.ExternalAgents;
 using AIHub.Services.GameSounds;
@@ -78,6 +79,7 @@ public sealed class ExternalAgentProjectCoverageTests
             SongClip => new { title, prompt = Phrase, lyrics = "Старт", timings = "[00:01.00]Старт", introEnabled = true },
             Shorts => new { title, prompt = Phrase, seconds = 12 },
             VisualScenario => new { title, prompt = Phrase, imageModelId = VisualComponents.Realism, imageSize = "8192x2048" },
+            CharacterCards => new { title, age = 28, beige = true },
             GameSounds => new { title, description = Phrase, loop = true },
             SoundWorkshop => new { title, effects = new[] { new { id = "pitch", value = 1.005 } } },
             ThrowingGames => new { title, imageModelId = VisualComponents.Realism, launcher = new { forceKgf = 30 }, musicVolumePercent = 35 },
@@ -301,6 +303,10 @@ public sealed class ExternalAgentProjectCoverageTests
                 Assert.AreEqual(VisualComponents.Realism, visual.Artist);
                 Assert.AreEqual(("4:1", 8192), (visual.Aspect, visual.Size));
                 Assert.AreEqual((Phrase, Phrase), (visual.PromptDraft, visual.ManualLines.Single()));
+                break;
+            case CharacterCards:
+                var draft = CardDrafts.List().Single(item => item.Id == id);
+                Assert.AreEqual((title, 28, true, true), (draft.Name, draft.Age, draft.Beige, draft.ExternalAgentProject));
                 break;
             case GameSounds:
                 var sound = GameSoundProjects.Default.Load(id);

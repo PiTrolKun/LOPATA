@@ -10,7 +10,7 @@ public partial class MainWindow
         var useWorkspaceLayout = _soundWorkshop is not null || ImageUtilityPage.Visibility == Visibility.Visible ||
             (ScenarioNavigationPage.Visibility == Visibility.Visible && (ScenarioNavigationPage.IsSongClip ||
                 ScenarioNavigationPage.IsLivingArcade || ScenarioNavigationPage.IsOneC || ScenarioNavigationPage.IsGameSounds
-                || ScenarioNavigationPage.IsVisualScenario || ScenarioNavigationPage.IsVisualConstructor || ScenarioNavigationPage.IsAnimatedAssets
+                || ScenarioNavigationPage.IsCharacterCards || ScenarioNavigationPage.IsVisualScenario || ScenarioNavigationPage.IsVisualConstructor || ScenarioNavigationPage.IsAnimatedAssets
                 || ScenarioNavigationPage.IsImageLayers || ScenarioNavigationPage.IsProfessionalImage
                 || ScenarioNavigationPage.IsCharacterKnowledge || ScenarioNavigationPage.IsCollage || ScenarioNavigationPage.HasThrowingGamesNavigation));
         if (ScenarioNavigationPage.Visibility == Visibility.Visible && ScenarioNavigationPage.IsLetItOutChat)

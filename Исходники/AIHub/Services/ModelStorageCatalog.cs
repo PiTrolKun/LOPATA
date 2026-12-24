@@ -76,6 +76,7 @@ internal static class ModelStorageCatalog
             [ScenarioNavigationCatalog.ImageGeneration] = imageGroups,
             [ScenarioNavigationCatalog.ProfessionalImage] = [.. imageGroups.Where(group => professionalImageIds.Contains(group.Id)),
                 .. (samGroup is null ? Array.Empty<ModelStorageGroup>() : new[] { samGroup })],
+            [ScenarioNavigationCatalog.CharacterCards] = imageGroups.Where(group => group.Id == VisualScenario.VisualComponents.Realism).ToArray(),
             [ScenarioNavigationCatalog.VisualScenario] = imageGroups.Where(group => visualIds.Contains(group.Id)).ToArray(),
             [ScenarioNavigationCatalog.VideoGeneration] =
                 [.. imageGroups.Where(group => videoImageIds.Contains(group.Id)), .. videoBundles.OfType<ModelStorageGroup>()],

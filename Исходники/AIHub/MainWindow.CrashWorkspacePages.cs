@@ -35,6 +35,7 @@ public partial class MainWindow
         {
             ScenarioNavigationCatalog.LetItOut => ScenarioNavigationPage.LetItOutChat?.SessionId,
             ScenarioNavigationCatalog.SongClip => ScenarioNavigationPage.SongClip?.RecoveryProjectId,
+            ScenarioNavigationCatalog.CharacterCards => ScenarioNavigationPage.CardsWorkspace?.CurrentProject,
             ScenarioNavigationCatalog.VisualScenario => ScenarioNavigationPage.VisualWorkspace?.RecoveryProjectId,
             ScenarioNavigationCatalog.AnimatedAssets => ScenarioNavigationPage.AnimatedAssetsWorkspace?.RecoveryPath,
             ScenarioNavigationCatalog.Music => MusicPage.RecoveryProjectId,
@@ -94,6 +95,10 @@ public partial class MainWindow
                         break;
                     case ScenarioNavigationCatalog.SongClip: OpenSongClip().RestoreRecoveryProject(page.Project); break;
                     case ScenarioNavigationCatalog.Shorts: OpenShorts(); break;
+                    case ScenarioNavigationCatalog.CharacterCards:
+                        var cards = RevealCharacterCards();
+                        if (page.Project is { } cardId) cards.ShowResult(cardId);
+                        break;
                     case ScenarioNavigationCatalog.VisualScenario:
                         var visual = RevealVisualScenario();
                         if (page.Project is { } projectId) visual.RestoreProject(projectId);

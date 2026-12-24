@@ -64,6 +64,13 @@ internal static partial class AgentProjects
                 fields["imageSize"]!["enum"] = JsonSerializer.SerializeToNode(VisualDrawingSizes.Realism.Select(p => p.Id));
                 fields["imageSize"]!["description"] = $"Optional generation preset in pixels for {VisualComponents.Realism} only.";
                 break;
+            case ScenarioNavigationCatalog.CharacterCards:
+                title["description"] = "Full character name without surrounding spaces, control characters or path separators.";
+                Range(fields["age"]!, 1, 999);
+                fields["gender"]!["enum"] = new JsonArray("female", "male");
+                fields["gender"]!["default"] = "female";
+                fields["beige"]!["description"] = "Defaults on for male and off for female. Men wear plain swim briefs and women a two-piece outfit. Under 18 this is always on, with loose boxer shorts for boys and a T-shirt and knee-length shorts for girls.";
+                break;
             case ScenarioNavigationCatalog.ThrowingGames:
                 fields["imageModelId"]!["enum"] = new JsonArray(VisualComponents.Turbo, VisualComponents.Realism);
                 fields["imageModelId"]!["default"] = VisualComponents.Turbo;

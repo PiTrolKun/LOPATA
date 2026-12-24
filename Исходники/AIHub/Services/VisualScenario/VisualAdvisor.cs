@@ -80,13 +80,14 @@ internal sealed class VisualAdvisor
     }
 
     internal async Task<string> CompleteAsync(VisualPreparedAdvisor prepared, IReadOnlyList<object> messages,
-        CancellationToken token, bool structured = false, object? responseFormat = null, int? maximumReplyTokens = null)
+        CancellationToken token, bool structured = false, object? responseFormat = null, int? maximumReplyTokens = null,
+        double temperature = .65)
     {
         var used = await CountAsync(prepared, messages, token);
         var replyTokens = prepared.ReplyTokens(used);
         if (maximumReplyTokens is int maximum) replyTokens = Math.Min(replyTokens, maximum);
         if (prepared.SenseNova) return await _senseNova!.CompleteAsync(prepared.Model.Path, messages, replyTokens, token);
-        var json = Payload(messages, replyTokens, structured, responseFormat);
+        var json = Payload(messages, replyTokens, structured, responseFormat, temperature);
         if (prepared.Gemma)
         {
             try
@@ -114,11 +115,12 @@ internal sealed class VisualAdvisor
             : _text.CountPrivatePromptAsync(Payload(messages), token);
 
     private static string Payload(IReadOnlyList<object> messages,
-        int replyTokens = LiteraryAutomaticBudget.MinimumReply, bool structured = false, object? responseFormat = null)
+        int replyTokens = LiteraryAutomaticBudget.MinimumReply, bool structured = false, object? responseFormat = null,
+        double temperature = .65)
     {
         var fields = new Dictionary<string, object>
         {
-            ["messages"] = messages, ["stream"] = true, ["max_tokens"] = replyTokens, ["temperature"] = .65,
+            ["messages"] = messages, ["stream"] = true, ["max_tokens"] = replyTokens, ["temperature"] = temperature,
             ["chat_template_kwargs"] = new { enable_thinking = false }
         };
         if (responseFormat is not null) fields["response_format"] = responseFormat;

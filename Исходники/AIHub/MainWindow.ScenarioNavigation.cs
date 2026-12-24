@@ -28,6 +28,7 @@ public partial class MainWindow
         };
         ScenarioNavigationPage.VideoPreparationCreated += ConfigureVideoConcept;
         ScenarioNavigationPage.SongClipCreated += ConfigureSongClip;
+        ScenarioNavigationPage.OpenCards = ConfigureCharacterCards;
         ScenarioNavigationPage.OpenVisualWorkspace = ConfigureVisualScenario;
         ScenarioNavigationPage.CollageAuthor = () => _userProfile.DisplayName;
         ScenarioNavigationPage.LetItOutChatCreated += ConfigureLetItOutChat;
@@ -205,7 +206,7 @@ public partial class MainWindow
             || ScenarioNavigationPage.IsCharacterKnowledge || ScenarioNavigationPage.IsNeuroConstructor || ScenarioNavigationPage.IsCollage
             || ScenarioNavigationPage.IsVisualConstructor || ScenarioNavigationPage.IsThrowingGames)
         { StatusText.Text = ""; return; }
-        if (ScenarioNavigationPage.IsVisualScenario || ScenarioNavigationPage.IsShorts || ScenarioNavigationPage.IsVideoPreparation || ScenarioNavigationPage.IsSongClip || ScenarioNavigationPage.IsLetItOutChat || ScenarioNavigationPage.IsLivingArcade) { StatusText.Text = ""; return; }
+        if (ScenarioNavigationPage.IsCharacterCards || ScenarioNavigationPage.IsVisualScenario || ScenarioNavigationPage.IsShorts || ScenarioNavigationPage.IsVideoPreparation || ScenarioNavigationPage.IsSongClip || ScenarioNavigationPage.IsLetItOutChat || ScenarioNavigationPage.IsLivingArcade) { StatusText.Text = ""; return; }
         if (ScenarioNavigationPage.PlaceholderScenarioId is not null) { StatusText.Text = L("Navigation.Soon"); return; }
         if (RagBooksPageHost.Visibility == Visibility.Visible) { StatusText.Text = ""; return; }
         if (VectorPage.Visibility == Visibility.Visible || MusicPage.Visibility == Visibility.Visible || FinancialPage.Visibility == Visibility.Visible || CapturePage.Visibility == Visibility.Visible || GenerationPage.Visibility == Visibility.Visible || ImageUtilityPage.Visibility == Visibility.Visible) { StatusText.Text = ""; return; }

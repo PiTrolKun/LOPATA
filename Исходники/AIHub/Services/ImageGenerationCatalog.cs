@@ -83,6 +83,7 @@ public static class ImageGenerationCatalog
                 ? new ManagedModelConsumer[]
                 {
                     new() { Id = ScenarioNavigationCatalog.ImageUtility, DisplayName = "Перерисовка изображений / Redraw images", Kind = "utility" },
+                    new() { Id = ScenarioNavigationCatalog.CharacterCards, DisplayName = "2D Конструктор карточек персонажей / 2D Character Cards", Kind = "scenario" },
                     new() { Id = ScenarioNavigationCatalog.VisualScenario, DisplayName = "Пошаговое создание / Step-by-step creation", Kind = "scenario" },
                     new() { Id = ScenarioNavigationCatalog.ProfessionalImage, DisplayName = "Редактор изображений / Image editor", Kind = "scenario" },
                     new() { Id = ScenarioNavigationCatalog.AnimatedAssets, DisplayName = "Анимация / Animation", Kind = "scenario" },

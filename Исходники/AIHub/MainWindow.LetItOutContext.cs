@@ -14,7 +14,7 @@ public partial class MainWindow
         var chat = ScenarioNavigationPage.LetItOutChat;
         if (chat?.IsVisible != true)
         {
-            if (ShowProfessionalPromptInput()) return;
+            if (ShowCardsContext() || ShowProfessionalPromptInput()) return;
             UpdateCoreMemoryIndicator(_debugChatWindow is null ? CoreMemoryStatus.Inactive() : _debugMemoryStatus);
             var description = CoreMemoryIndicatorPanel.ToolTip?.ToString() ?? "";
             System.Windows.Automation.AutomationProperties.SetName(CoreMemoryProgressBar, description);
@@ -42,7 +42,8 @@ public partial class MainWindow
 
     private async void CoreMemoryTrimButton_Click(object sender, RoutedEventArgs e)
     {
-        if (ScenarioNavigationPage.LetItOutChat is { IsVisible: true } chat) await chat.TrimContextAsync();
+        if (ScenarioNavigationPage.CardsWorkspace is { IsVisible: true, InWardrobe: true } cards) await cards.ManageContextAsync();
+        else if (ScenarioNavigationPage.LetItOutChat is { IsVisible: true } chat) await chat.TrimContextAsync();
         RefreshUniversalMemoryIndicator();
     }
 }

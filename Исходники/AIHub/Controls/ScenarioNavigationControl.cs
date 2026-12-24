@@ -30,6 +30,9 @@ public sealed partial class ScenarioNavigationControl : UserControl
     internal ShortsControl? Shorts { get; private set; }
     internal bool IsShorts { get; private set; }
     internal Func<bool>? PrepareShorts { get; set; }
+    internal Func<CharacterCards.CharacterCardsControl>? OpenCards { get; set; }
+    internal CharacterCards.CharacterCardsControl? CardsWorkspace { get; private set; }
+    internal bool IsCharacterCards { get; private set; }
     internal Func<bool, VisualScenario.VisualScenarioControl?>? OpenVisualWorkspace { get; set; }
     internal VisualScenario.VisualScenarioControl? VisualWorkspace { get; private set; }
     internal bool IsVisualScenario { get; private set; }
@@ -119,6 +122,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
             if (LeaveProfessionalImage() && !ReturnFromScenario()) Render();
             return true;
         }
+        if (IsCharacterCards) { if (LeaveCards() && !ReturnFromScenario()) Render(); return true; }
         if (IsVisualScenario) { if (LeaveVisualScenario() && !ReturnFromScenario()) Render(); return true; }
         if (IsGameSounds) { if (LeaveGameSounds() && !ReturnFromScenario()) Render(); return true; }
         if (IsOneC) { if (OneCView?.Checkpoint() == false) return true; IsOneC = false; Render(); return true; }
@@ -169,7 +173,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
     public void ShowHome()
     {
         if (!LeaveCharacterKnowledge() || !LeaveAnimatedAssets()) return;
-        if (!LeaveVisualScenario()) return;
+        if (!LeaveVisualScenario() || !LeaveCards()) return;
         if (!LeaveGameSounds()) return;
         if (!LeaveOneC()) return;
         LeaveSpeechAssets();
@@ -197,7 +201,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
     public void SelectDirection(string id)
     {
         if (!LeaveCharacterKnowledge() || !LeaveAnimatedAssets()) return;
-        if (!LeaveVisualScenario()) return;
+        if (!LeaveVisualScenario() || !LeaveCards()) return;
         if (!LeaveGameSounds()) return;
         if (!LeaveOneC()) return;
         LeaveSpeechAssets();
@@ -238,6 +242,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
             && id != ScenarioNavigationCatalog.ProfessionalImage;
         if (leavingProfessionalImage && IsProfessionalImage && !ProfessionalImageWorkspace!.CanLeave()) return;
         if (!LeaveCharacterKnowledge() || !LeaveAnimatedAssets()) return;
+        if (id != ScenarioNavigationCatalog.CharacterCards && !LeaveCards()) return;
         if (id == ScenarioNavigationCatalog.VisualScenario)
         {
             var workspace = OpenVisualWorkspace?.Invoke(prepareVisual);
@@ -281,6 +286,12 @@ public sealed partial class ScenarioNavigationControl : UserControl
         IsSongClip = id == ScenarioNavigationCatalog.SongClip;
         IsShorts = id == ScenarioNavigationCatalog.Shorts;
         IsVisualScenario = id == ScenarioNavigationCatalog.VisualScenario;
+        if (id == ScenarioNavigationCatalog.CharacterCards)
+        {
+            if (OpenCards?.Invoke() is not { } workspace) return;
+            CardsWorkspace = workspace;
+            IsCharacterCards = true;
+        }
         IsLetItOutChat = false;
         LeaveImageLayers();
         if (id == ScenarioNavigationCatalog.Collage)
@@ -296,7 +307,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
             Render();
             return;
         }
-        if (IsVisualScenario) { Render(); return; }
+        if (IsVisualScenario || IsCharacterCards) { Render(); return; }
         if (id == ScenarioNavigationCatalog.LetItOut)
         {
             // The host verifies the existing core before explicitly opening the chat.
@@ -404,6 +415,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
                 OpenScenario(target.Id);
                 if (target.Id == ScenarioNavigationCatalog.AnimatedAssets && !IsAnimatedAssets && !IsAnimatedAssetsPreparation) _tagReturnDirection = returnDirection;
                 if (target.Id == ScenarioNavigationCatalog.Shorts && !IsShorts
+                    || target.Id == ScenarioNavigationCatalog.CharacterCards && !IsCharacterCards
                     || target.Id == ScenarioNavigationCatalog.VisualScenario && !IsVisualScenario) _tagReturnDirection = returnDirection;
                 break;
         }
@@ -427,6 +439,13 @@ public sealed partial class ScenarioNavigationControl : UserControl
             if (description.ShowDialog() == true) NavigateFromTag(tag);
         }
         finally { TagCloud.SuspendForDescription(false); }
+    }
+
+    private bool LeaveCards()
+    {
+        if (IsCharacterCards && CardsWorkspace?.CanLeave() == false) return false;
+        IsCharacterCards = false;
+        return true;
     }
 
     private bool LeaveVisualScenario()
@@ -479,6 +498,13 @@ public sealed partial class ScenarioNavigationControl : UserControl
             return;
         }
         if (IsProfessionalImage) { StateChanged?.Invoke(); return; }
+        if (IsCharacterCards)
+        {
+            CardsWorkspace!.RefreshLanguage(_localize);
+            Content = CardsWorkspace;
+            StateChanged?.Invoke();
+            return;
+        }
         if (IsVisualScenario) { Content = VisualWorkspace; StateChanged?.Invoke(); return; }
         if (IsGameSounds) { GameSoundsView!.Configure(_localize); Content = GameSoundsView; StateChanged?.Invoke(); return; }
         if (IsOneC) { OneCView!.Configure(_localize); Content = OneCView; StateChanged?.Invoke(); return; }

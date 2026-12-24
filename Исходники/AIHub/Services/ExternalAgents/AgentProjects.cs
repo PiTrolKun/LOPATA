@@ -57,6 +57,9 @@ internal static partial class AgentProjects
         new(ScenarioNavigationCatalog.SongClip, ["SongClip.Projects"], "Prepare the lyrics, timings and visual prompt. The user can attach audio before generating. Optional characters copy the main image and any selected additional images from a user-selected character.", typeof(SongDraft)),
         new(ScenarioNavigationCatalog.Shorts, ["Shorts.Projects.Manage"], "Provide a prompt for a vertical video or set fromSong to true and select the song later in LOPATA. In song mode a prompt is not used. Optional characters copy the main image and selected additional images from the local character library.", typeof(ShortDraft)),
         new(ScenarioNavigationCatalog.VisualScenario, ["Visual.Projects"], "Provide the final image prompt for review before drawing. Set imageModelId to choose the artist. Optional characters add the selected reference images and descriptions. For Realism Engine use at most two reference images and optionally select a listed imageSize. Omit imageSize for other artists.", typeof(VisualDraft)),
+        new(ScenarioNavigationCatalog.CharacterCards, ["Cards.Library"],
+            "Save a local draft in the 2D character library. Use title for the character's full name, age in years, optional gender (female or male) and optional beige for the beige outfit. The outfit is always enabled below age 18. The user adds images and starts creation in LOPATA. This command accepts no files, runs no models and creates no images.",
+            typeof(CharacterCardDraft)),
         new(ScenarioNavigationCatalog.GameSounds, ["GameSounds.Projects"], "Describe a sound effect and whether it loops.", typeof(SoundDraft)),
         new(ScenarioNavigationCatalog.SoundWorkshop, ["SoundWorkshop.Voices"],
             "Create a new named effect preset in My Voices. Use a unique title and list effects in playback order, once per id. " +

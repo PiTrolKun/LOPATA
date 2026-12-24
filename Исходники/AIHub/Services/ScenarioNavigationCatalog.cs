@@ -67,6 +67,7 @@ public static class ScenarioNavigationCatalog
     public const string MailHub = "smart_mail_hub";
     public const string ImageGeneration = "image_generation";
     public const string ProfessionalImage = "professional_image";
+    public const string CharacterCards = "character_cards_2d";
     public const string VisualScenario = "visual_scenario";
     public const string AnimatedAssets = "animated_assets";
     public const string VideoGeneration = "video_generation";
@@ -184,7 +185,9 @@ public static class ScenarioNavigationCatalog
         Node(GameSounds, ScenarioNavigationKind.Scenario, "creation_music", "GameSounds.Title", "GameSounds.Description", "create",
             tags: ["game_sounds", "game_sound_layers", "game_sound_projects", "game_sound_export"], related: [Music, LivingArcade]),
         Node(ImageGeneration, ScenarioNavigationKind.Scenario, "creation_images", "Generation.Title", "Generation.Description", "create",
-            tags: ["image_generation", "image_variation", "generation_history", "image_autosave", "generation_model_switch", "generation_model_remove", "prompt_spelling", "prompt_assistant", "image_reference", "image_metadata", "image_resize", "minimax_h3_image", "image_generation_warmup", "ideogram46"], related: [Images]),
+            tags: ["image_generation", "image_variation", "generation_history", "image_autosave", "generation_model_switch", "generation_model_remove", "prompt_spelling", "prompt_assistant", "image_reference", "image_metadata", "image_resize", "minimax_h3_image", "image_generation_warmup", "ideogram46"], related: [Images, CharacterCards]),
+        Node(CharacterCards, ScenarioNavigationKind.Scenario, "creation_images", "Cards.Title", "Cards.Description", "create",
+            tags: ["character_cards_2d", "character_wardrobe"], related: [ImageGeneration, VisualScenario]),
         Node(ProfessionalImage, ScenarioNavigationKind.Scenario, "creation_images", "ProfessionalImage.Title", "ProfessionalImage.Description", "create",
             tags: [ProfessionalImage, "professional_image_edit", "professional_image_locks", "professional_image_variants", "professional_image_models",
                 "professional_image_selection", "professional_image_canvas_mouse", "professional_image_expand",
@@ -428,6 +431,7 @@ public static class ScenarioNavigationCatalog
         new ScenarioNavigationTag("professional_image_tools", "ProfessionalImage.ToolsTag", "ProfessionalImage.ToolsTagDescription", ProfessionalImage),
         new ScenarioNavigationTag("professional_image_palette", "ProfessionalImage.PaletteTag", "ProfessionalImage.PaletteTagDescription", ProfessionalImage),
         new ScenarioNavigationTag("professional_image_text", "ProfessionalImage.TextTool", "ProfessionalImage.TextTagDescription", ProfessionalImage),
+        Tag("character_cards_2d", CharacterCards), Tag("character_wardrobe", CharacterCards),
         Tag("visual_scenario", VisualScenario), Tag("visual_scenario_references", VisualScenario),
         Tag("visual_sensenova_solo", VisualScenario),
         Tag("visual_realism", VisualScenario), Tag("professional_realism", ProfessionalImage),

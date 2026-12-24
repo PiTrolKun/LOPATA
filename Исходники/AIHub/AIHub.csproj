@@ -22,6 +22,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Resource Include="Assets\CharacterCardMannequins.png" />
+    <Resource Include="Assets\CharacterCardProfile.png" />
     <Reference Include="Microsoft.NET.HostModel" HintPath="$(MSBuildToolsPath)\Microsoft.NET.HostModel.dll" Private="true" />
     <Content Include="Tools\VideoRepair\*.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Tools\VideoRepair\*.py" LogicalName="AIHub.VideoRepair.%(Filename)%(Extension)" />
