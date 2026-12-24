@@ -1,15 +1,15 @@
 {
   "format": 1,
-  "version": "0.11.19-beta",
-  "capabilitiesRevision": "69a70f567acb931afebdf0e043d3b9ea0c18bccc998219555b3d1293093da35c",
+  "version": "0.11.30-beta",
+  "capabilitiesRevision": "4fe64a33440df4f89b6013d19622eaa2e67626113fa1d33e6c6ad9d34456c307",
   "files": {
     "app/Lopata.Agent.exe": {
       "size": 338432,
-      "sha256": "d3e7634b98d2b3d2ba124549497656898a17ad12a5f21604a68fed3ef5a1554c"
+      "sha256": "f5e271caa498dde51b003a51c153e219d773b631eaa385f29aa3997dac8e5500"
     },
     "app/AIHub.dll": {
-      "size": 177154560,
-      "sha256": "517670b5f4bfe0eb952d08caa8c41366902b1f3dd80431530de6b48a11fb3875"
+      "size": 181746688,
+      "sha256": "4532713f437445cdbe2b37e6e9c6ab9f97f2196b2221157abd7f4b1ccfbacdad"
     },
     "app/Assets/ExternalAgents/emblem.png": {
       "size": 16377,
@@ -29,11 +29,11 @@
     },
     "market/plugins/lopata/.codex-plugin/plugin.json": {
       "size": 1322,
-      "sha256": "ed8c7548fe901d78f52fb31cb440f06bb7c1f797b088316ba80d3c011584ef70"
+      "sha256": "ada99197e74d02f328507dfc32baf194b62a8216cc1ccff961addf6dad5c0c30"
     },
     "market/plugins/lopata/.mcp.json": {
-      "size": 221,
-      "sha256": "1d17a31a38e954b7acf09faa5bca42b8e26ea128fb6fd05d455f5876e33cec6d"
+      "size": 237,
+      "sha256": "2ef81048e1e19368bf76f6b69e640e80818868c4fc66e8a908e676bdabf0c301"
     },
     "market/plugins/lopata/assets/emblem.png": {
       "size": 16377,
@@ -64,7 +64,7 @@
     "plugins/lopata/.codex-plugin/plugin.json#$.mcpServers": "./.mcp.json",
     "plugins/lopata/.codex-plugin/plugin.json#$.name": "lopata",
     "plugins/lopata/.codex-plugin/plugin.json#$.skills": "./skills/",
-    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.19-beta",
+    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.30-beta",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.args[0]": "--codex-plugin",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.command": "<app>/Lopata.Agent.exe"
   },
@@ -1366,6 +1366,167 @@
             },
             "type": "array"
           },
+          "imageModelId": {
+            "default": "9208dd4cb0e01455d2935379393384864afce91038af5ff9036c4ecfb8192b19",
+            "enum": [
+              "qwen-image-21-base-gguf",
+              "qwen-image-21-turbo-int8",
+              "sensenova-u1-5",
+              "ideogram46-realism"
+            ],
+            "type": "string"
+          },
+          "imageSize": {
+            "enum": [
+              "512x512",
+              "768x768",
+              "1024x1024",
+              "1280x1280",
+              "1536x1536",
+              "1920x1920",
+              "2048x2048",
+              "2560x2560",
+              "3072x3072",
+              "3840x3840",
+              "4096x4096",
+              "512x384",
+              "768x576",
+              "1024x768",
+              "1280x960",
+              "1536x1152",
+              "1920x1440",
+              "2048x1536",
+              "2560x1920",
+              "3072x2304",
+              "3840x2880",
+              "4096x3072",
+              "4608x3456",
+              "4720x3536",
+              "384x512",
+              "576x768",
+              "768x1024",
+              "960x1280",
+              "1152x1536",
+              "1440x1920",
+              "1536x2048",
+              "1920x2560",
+              "2304x3072",
+              "2880x3840",
+              "3072x4096",
+              "3456x4608",
+              "3536x4720",
+              "512x288",
+              "768x432",
+              "1024x576",
+              "1280x720",
+              "1536x864",
+              "1920x1088",
+              "2048x1152",
+              "2560x1440",
+              "3072x1728",
+              "3840x2160",
+              "4096x2304",
+              "4608x2592",
+              "5120x2880",
+              "5456x3072",
+              "288x512",
+              "432x768",
+              "576x1024",
+              "720x1280",
+              "864x1536",
+              "1088x1920",
+              "1152x2048",
+              "1440x2560",
+              "1728x3072",
+              "2160x3840",
+              "2304x4096",
+              "2592x4608",
+              "2880x5120",
+              "3072x5456",
+              "512x336",
+              "768x512",
+              "1024x688",
+              "1280x848",
+              "1536x1024",
+              "1920x1280",
+              "2048x1360",
+              "2560x1712",
+              "3072x2048",
+              "3840x2560",
+              "4096x2736",
+              "4608x3072",
+              "5008x3344",
+              "336x512",
+              "512x768",
+              "688x1024",
+              "848x1280",
+              "1024x1536",
+              "1280x1920",
+              "1360x2048",
+              "1712x2560",
+              "2048x3072",
+              "2560x3840",
+              "2736x4096",
+              "3072x4608",
+              "3344x5008",
+              "1024x256",
+              "1280x320",
+              "1536x384",
+              "1920x480",
+              "2048x512",
+              "2560x640",
+              "3072x768",
+              "3840x960",
+              "4096x1024",
+              "4608x1152",
+              "5120x1280",
+              "6144x1536",
+              "7168x1792",
+              "8192x2048",
+              "256x1024",
+              "320x1280",
+              "384x1536",
+              "480x1920",
+              "512x2048",
+              "640x2560",
+              "768x3072",
+              "960x3840",
+              "1024x4096",
+              "1152x4608",
+              "1280x5120",
+              "1536x6144",
+              "1792x7168",
+              "2048x8192",
+              "1536x256",
+              "1920x320",
+              "2048x352",
+              "2560x432",
+              "3072x512",
+              "3840x640",
+              "4096x688",
+              "4608x768",
+              "5120x864",
+              "6144x1024",
+              "7168x1200",
+              "8192x1376",
+              "256x1536",
+              "320x1920",
+              "352x2048",
+              "432x2560",
+              "512x3072",
+              "640x3840",
+              "688x4096",
+              "768x4608",
+              "864x5120",
+              "1024x6144",
+              "1200x7168",
+              "1376x8192"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "prompt": {
             "type": "string"
           },
@@ -1381,7 +1542,7 @@
         ],
         "type": "object"
       },
-      "digest": "ba513e81558dd6d33d7dc35c8c0daa8100c848a8f3b48181734c74769367b95a"
+      "digest": "c897d251bc18b2724feac1563182865c93d34fb6aacdab500d7d5678081952b9"
     },
     "game_sounds": {
       "schema": {
@@ -1975,6 +2136,14 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "imageModelId": {
+            "default": "a0e02a85c3fbc9b92b19ee637fae77054d2b53185b85f6074b8b84c2d6868fd9",
+            "enum": [
+              "qwen-image-21-turbo-int8",
+              "ideogram46-realism"
+            ],
+            "type": "string"
+          },
           "launcher": {
             "additionalProperties": false,
             "properties": {
@@ -2256,7 +2425,7 @@
         ],
         "type": "object"
       },
-      "digest": "9b9c7f05e52ed26e9b1b0f70ac2d49b739f6e4bd5e9517242858028a043f70b9"
+      "digest": "d0ab071589e8d57becac9d6982614be5b226bfb3838493aec14c737f6c414776"
     },
     "speech_assets": {
       "schema": {
@@ -2948,8 +3117,12 @@
     "video_generation/minimax-h3-w4a8/deno-turbo": true,
     "animated_assets/advisor": true,
     "animated_assets/artist": true,
+    "animated_assets/artist/qwen-image-21-turbo-int8": true,
+    "animated_assets/artist/qwen-image-21-base-gguf": true,
+    "animated_assets/artist/ideogram46-realism": true,
     "throwing_games/qwen-image-21-turbo-int8": true,
     "throwing_games/qwen-image-21-base-gguf": true,
+    "throwing_games/ideogram46-realism": true,
     "throwing_games/SAM": true,
     "throwing_games/JoyType": true,
     "throwing_games/ThrowingGameTerrain": true,
@@ -2961,6 +3134,7 @@
     "visual_scenario/artist/qwen-image-21-base-gguf": true,
     "visual_scenario/artist/qwen-image-21-turbo-int8": true,
     "visual_scenario/artist/sensenova-u1-5": true,
+    "visual_scenario/artist/ideogram46-realism": true,
     "song_clip/deno": true,
     "song_clip/pi-h3-dwd": true,
     "song_clip/deno-accelerated": true,
@@ -3345,6 +3519,7 @@
     "image_variation": "image_generation",
     "minimax_h3_image": "image_generation",
     "image_generation_warmup": "image_generation",
+    "ideogram46": "image_generation",
     "professional_image": "professional_image",
     "professional_image_edit": "professional_image",
     "professional_image_locks": "professional_image",
@@ -3362,6 +3537,12 @@
     "visual_scenario": "visual_scenario",
     "visual_scenario_references": "visual_scenario",
     "visual_sensenova_solo": "visual_scenario",
+    "visual_realism": "visual_scenario",
+    "professional_realism": "professional_image",
+    "throwing_realism": "throwing_games",
+    "animation_realism": "animated_assets",
+    "video_reference_realism": "video_generation",
+    "image_redraw_realism": "image_utility",
     "animated_assets": "animated_assets",
     "animation_quick": "animated_assets",
     "animation_story": "animated_assets",
