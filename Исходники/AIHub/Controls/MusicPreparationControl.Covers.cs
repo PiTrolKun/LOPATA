@@ -11,12 +11,10 @@ public sealed partial class MusicPreparationControl
     { _coverStorage = storage; _coverModels = models; ConfigureWorkspaceCovers(); }
     private void ConfigureWorkspaceCovers()
     { if (_workspace is not null && _coverStorage is not null && _coverModels is not null) _workspace.Covers.Configure(_coverStorage, _coverModels, _preparation.MaximumParallelConnections); }
-    private bool CoverUsesArtifact(string id) => (_workspace?.Covers.Busy == true
-        || ApplicationBackgroundOperations.Current?.FindOperation(MusicCoverWork.Kind)?.Phase is BackgroundOperationPhase.Running
-            or BackgroundOperationPhase.Pausing or BackgroundOperationPhase.Paused or BackgroundOperationPhase.Waiting or BackgroundOperationPhase.Countdown
-        || ApplicationBackgroundOperations.Current?.PausedOperations.Any(state => state.Kind == MusicCoverWork.Kind) == true)
-        && (ImageGenerationCatalog.Get("z-image").Components.Contains(id) || id == ManagedModelCatalog.CoreArtifactId
-            || id == HardwareRuntimeCatalog.SdCpuId || id == HardwareRuntimeCatalog.SdVulkanId);
+    private bool CoverUsesArtifact(string id) => _workspace?.Covers.UsesArtifact(id) == true
+        || ApplicationBackgroundOperations.Current is { } operations
+            && (MusicCoverModels.UsesArtifact(operations.FindOperation(MusicCoverWork.Kind), id)
+                || operations.PausedOperations.Any(state => MusicCoverModels.UsesArtifact(state, id)));
     public Task ResumeCoverAsync(BackgroundOperationState state, CancellationToken token)
     { ShowWorkspace(); EnsureWorkspace(); return _workspace!.Covers.ResumeAsync(state, token); }
     public void ViewCoverResult(BackgroundOperationState state)

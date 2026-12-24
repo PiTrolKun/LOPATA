@@ -8,6 +8,23 @@ namespace AIHub.Tests;
 public sealed class ImageGenerationFailureRecoveryTests
 {
     [TestMethod]
+    public async Task IdeogramReleasesScratchAfterTemporaryExtensionLock()
+    {
+        using var files = new MusicProjectTests.Files();
+        var scratch = Directory.CreateDirectory(Path.Combine(files.Root, "ideogram-test"));
+        var extension = Path.Combine(scratch.FullName, "_C.abi3.pyd");
+        Task cleanup;
+        using (File.Create(extension))
+        {
+            cleanup = IdeogramSession.CleanupScratchAsync(scratch);
+            Assert.IsFalse(cleanup.IsCompleted);
+        }
+        await cleanup;
+        Assert.IsFalse(Directory.Exists(scratch.FullName));
+        Assert.IsTrue(Directory.Exists(files.Root));
+    }
+
+    [TestMethod]
     public void LegacyMissingEngineFieldNormalizesButUnknownParametersAndDifferentSetDoNot()
     {
         using var files = new MusicProjectTests.Files(); var session = ImageGenerationSessionStore.Create(files.Root);

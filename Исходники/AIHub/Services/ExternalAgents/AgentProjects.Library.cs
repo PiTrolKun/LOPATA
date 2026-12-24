@@ -280,13 +280,25 @@ internal static partial class AgentProjects
 
     private sealed class VisualDraft : Draft
     {
+        public string ImageModelId { get; init; } = VisualComponents.Base;
+        public string? ImageSize { get; init; }
         public required string Prompt { get; init; }
         public CharacterDraft[] Characters { get; init; } = [];
         internal override object Create(Scenario scenario)
         {
             RequireText(Prompt, "prompt");
-            var project = new VisualProject { Name = Title, Manual = true, Persistent = true, Draft = Prompt,
+            if (!VisualComponents.Artists.Contains(ImageModelId))
+                throw new InvalidDataException("Choose a supported visual artist.");
+            var project = new VisualProject { Name = Title, Artist = ImageModelId, Manual = true, Persistent = true, Draft = Prompt,
                 PromptDraft = Prompt, ExternalAgentProject = true };
+            if (ImageSize is not null)
+            {
+                if (ImageModelId != VisualComponents.Realism ||
+                    VisualDrawingSizes.Realism.FirstOrDefault(p => p.Id == ImageSize) is not { } preset)
+                    throw new InvalidDataException("Choose a listed imageSize for Realism Engine only.");
+                project.Aspect = preset.Aspect;
+                project.Size = preset.Side;
+            }
             project.ManualLines.Add(Prompt);
             var store = VisualProjects.Default;
             foreach (var character in Characters.Select(ResolveCharacter))

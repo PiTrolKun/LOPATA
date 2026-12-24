@@ -9,6 +9,7 @@ namespace AIHub.Services.ThrowingGames;
 
 internal sealed class ThrowingGameRoundTargetImageWork(VisualComponents components, bool partTexture = false)
 {
+    internal string ImageModelId { get; set; } = VisualComponents.Turbo;
     internal const string BackgroundKind = "throwing_games.round_target_image";
     internal const string PartTextureKind = "throwing_games.part_texture";
     internal const int MaximumPrompt = 500;
@@ -31,12 +32,15 @@ internal sealed class ThrowingGameRoundTargetImageWork(VisualComponents componen
 
     private readonly ImageRecipe _recipe = partTexture ? PartTexture : RoundTarget;
 
-    private sealed record Job(string Id, string ProjectId, string Style, string EngineSetId, int Seed, DateTimeOffset SubmittedAt);
+    private sealed record Job(string Id, string ProjectId, string Style, string EngineSetId, int Seed, DateTimeOffset SubmittedAt)
+    {
+        public string ImageModelId { get; init; } = VisualComponents.Turbo;
+    }
 
     internal Task<string> GenerateAsync(string projectId, string style, string title, CancellationToken token)
     {
         var job = new Job(Guid.NewGuid().ToString("N"), projectId, style.Trim(), EngineSetSelection.ActiveId,
-            RandomNumberGenerator.GetInt32(int.MaxValue), DateTimeOffset.UtcNow);
+            RandomNumberGenerator.GetInt32(int.MaxValue), DateTimeOffset.UtcNow) { ImageModelId = ImageModelId };
         Validate(job);
         return RunAsync(job, new BackgroundOperationState
         {
@@ -94,7 +98,7 @@ internal sealed class ThrowingGameRoundTargetImageWork(VisualComponents componen
 
     private async Task<string> ExecuteAsync(Job job, string? checkpoint, Action<string> saveCheckpoint, CancellationToken token)
     {
-        var model = ImageGenerationCatalog.Get(VisualComponents.Turbo);
+        var model = ThrowingGameProjects.ImageModel(job.ImageModelId);
         if (job.EngineSetId != EngineSetSelection.ActiveId || !ImageGenerationCatalog.SupportsEngineSet(model, job.EngineSetId))
             throw new BackgroundOperationWaitingException("Generation.Qwen.EngineSetRequired");
         var cards = await components.PrepareArtistAsync(model.Id, images: false, download: false, null, token)
@@ -108,7 +112,7 @@ internal sealed class ThrowingGameRoundTargetImageWork(VisualComponents componen
         var session = Path.Combine(Workspace(job.Id, _recipe), "runtime");
         SafeUpdatePath.RejectLinks(session);
         ImageGenerationSessionStore.EnsureInitialized(session, job.Id);
-        var revision = cards.FirstOrDefault(card => card.Files.Any(file => file.Purpose == "diffusion"))?.Revision;
+        var revision = VisualComponents.ArtistRevision(model.Id, cards);
         var prompt = _recipe.PromptPrefix + job.Style;
         var request = new ImageGenerationRequest(job.Id, model.Id, prompt, Size, Size, [job.Seed], components.Root, session)
         {

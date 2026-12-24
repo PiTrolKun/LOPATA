@@ -68,8 +68,9 @@ public sealed class ImageUtilityQueue
                         item.ErrorKey = (ex as ImageUtilityException)?.MessageKey ?? "ImageUtility.Error.Processing";
                         var skip = item.ErrorKey is "ImageUtility.Error.AiAnimation" or "ImageUtility.Error.AnimationFormat"
                             or "ImageUtility.Error.MultiPage" or "ImageUtility.Error.ApngUnsupported";
+                        var noRetry = !job.Options.FormatOnly && IdeogramSession.Supports(job.Options.MethodId);
                         item.Status = skip ? ImageUtilityItemStatus.Skipped
-                            : item.Attempts >= 4 ? ImageUtilityItemStatus.Failed : ImageUtilityItemStatus.Pending;
+                            : noRetry || item.Attempts >= 4 ? ImageUtilityItemStatus.Failed : ImageUtilityItemStatus.Pending;
                         _store.SaveJob(job);
                         progress?.Report(new(item.Status == ImageUtilityItemStatus.Pending ? "ImageUtility.Event.Retry" : "ImageUtility.Event.Failed",
                             [item.DisplayName, item.Attempts], Fraction(job), item.Id, true));

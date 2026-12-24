@@ -39,7 +39,7 @@ public sealed partial class ImageGenerationControl
             }
             if (Dispatcher.CheckAccess()) Update();
             else if (!Dispatcher.HasShutdownStarted) Dispatcher.BeginInvoke(Update);
-        }));
+        }, OnIdeogramProgress));
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible) TryWarmSelectedWhenIdle();

@@ -76,6 +76,44 @@ public sealed class VideoReferenceDrawingUiTests
         saved = true; Click(window, "VideoPrep.Drawing.Finish"); Assert.AreEqual(2, finished); Assert.IsTrue(closed);
     });
     [TestMethod, DataRow("ru"), DataRow("en")]
+    public Task SwitchingArtistChecksSelectedComponentsAndPreservesTypedSizes(string language) => OnUi(() =>
+    {
+        var l = new LocalizationService(); l.Load(language);
+        var (p, _) = VideoReferenceDrawingTests.Root();
+        var drawing = VideoReferenceDrawings.Ensure(p);
+        var prepared = new List<(string, bool)>();
+        var submitted = new List<(string, int, int)>();
+        var window = new VideoReferenceDrawingWindow(null, l.T, p, () => { },
+            download => { prepared.Add((drawing.ModelId, download)); return Task.CompletedTask; },
+            (_, _, w, h) => { submitted.Add((drawing.ModelId, w, h)); return Task.CompletedTask; }, () => false, () => { }, () => { });
+        try
+        {
+            Find<TextBox>(window, "VideoPrep.Drawing.Width").Text = "1040";
+            Find<TextBox>(window, "VideoPrep.Drawing.Height").Text = "768";
+            Find<ComboBox>(window, "VideoPrep.Drawing.Model").SelectedValue = IdeogramSession.ModelId;
+            Assert.AreEqual((IdeogramSession.ModelId, false), prepared.Single());
+            window.Refresh();
+            Assert.AreEqual("1040", Find<TextBox>(window, "VideoPrep.Drawing.Width").Text);
+            Assert.AreEqual(l.T("Generation.Ideogram.Limits"), Find<TextBlock>(window, "VideoPrep.Drawing.Limits").Text);
+            Click(window, "VideoPrep.Drawing.Generate");
+            Assert.AreEqual((IdeogramSession.ModelId, 1040, 768), submitted.Single());
+            Find<TextBox>(window, "VideoPrep.Drawing.Width").Text = "8192";
+            Find<TextBox>(window, "VideoPrep.Drawing.Height").Text = "8192";
+            Click(window, "VideoPrep.Drawing.Generate");
+            Assert.HasCount(1, submitted);
+            Find<ComboBox>(window, "VideoPrep.Drawing.Model").SelectedValue = "z-image";
+            Assert.AreEqual(("z-image", false), prepared.Last());
+            Find<TextBox>(window, "VideoPrep.Drawing.Width").Text = "1040";
+            Find<TextBox>(window, "VideoPrep.Drawing.Height").Text = "768";
+            Click(window, "VideoPrep.Drawing.Generate");
+            Assert.HasCount(1, submitted);
+            Find<TextBox>(window, "VideoPrep.Drawing.Width").Text = "1024";
+            Click(window, "VideoPrep.Drawing.Generate");
+            Assert.AreEqual(("z-image", 1024, 768), submitted.Last());
+        }
+        finally { window.Close(); }
+    });
+    [TestMethod, DataRow("ru"), DataRow("en")]
     public Task ManualWindowIsCopyOnlyAndAssistedWindowUsesListWithSubmittedPrompt(string language) => OnUi(() =>
     {
         var l = new LocalizationService(); l.Load(language); var (p, item) = VideoReferenceDrawingTests.Root();

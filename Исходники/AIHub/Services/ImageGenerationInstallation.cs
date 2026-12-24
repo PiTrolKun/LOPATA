@@ -1,6 +1,7 @@
 using System.IO;
 using System.IO.Compression;
 using AIHub.Models;
+using AIHub.Services.VideoPreparation;
 
 namespace AIHub.Services;
 
@@ -26,7 +27,11 @@ public sealed class ImageGenerationInstallation : IImageGenerationPreparation
         root = Path.GetFullPath(root);
         var components = ImageGenerationCatalog.Get(modelId).Components
             .Where(id => id != "generation-runtime" || SdRuntimeSelector.AvailableExecutable() is null).ToArray();
-        return ImageGenerationCatalog.CreateCards(root, _store.Addresses).Where(c => components.Contains(c.ModelArtifactId)).Select(card =>
+        var cards = ImageGenerationCatalog.CreateCards(root, _store.Addresses).Where(c => components.Contains(c.ModelArtifactId));
+        if (IdeogramSession.Supports(modelId))
+            cards = cards.Append(_store.Addresses.Resolve(VideoH3RuntimeCatalog.Card(root)))
+                .Append(_store.Addresses.Resolve(VideoH3RuntimeCatalog.Card(root, maintenance: true)));
+        return cards.Select(card =>
         {
             var prior = _store.Load(card.ModelArtifactId);
             if (prior is not null && ManagedModelPathIdentity.SameDirectory(prior.InstallDirectory, card.InstallDirectory))
@@ -41,7 +46,7 @@ public sealed class ImageGenerationInstallation : IImageGenerationPreparation
         return Register(root, modelId).All(card => card.Status == ManagedModelStatuses.Installed && card.Files.All(file =>
         {
             var info = new FileInfo(Path.Combine(card.InstallDirectory, file.RelativePath));
-            return info.Exists && (!ComponentAudit.FullRequired
+            return info.Exists && (!IdeogramSession.Supports(modelId) || info.Length == file.SizeBytes) && (!ComponentAudit.FullRequired
                 || info.Length == file.VerifiedSizeBytes && info.LastWriteTimeUtc == file.VerifiedLastWriteTimeUtc);
         }));
     }
@@ -60,12 +65,20 @@ public sealed class ImageGenerationInstallation : IImageGenerationPreparation
         {
             token.ThrowIfCancellationRequested();
             var verified = await _downloads.VerifyAsync(card.ModelArtifactId, progress, token);
-            if (verified.Status != ManagedModelStatuses.Installed)
+            if (verified.Status != ManagedModelStatuses.Installed ||
+                IdeogramSession.Supports(modelId) && !IdeogramSession.Complete(verified))
             {
                 if (!download) throw new InvalidOperationException("Generation.DownloadRequired");
                 verified = await _downloads.DownloadAsync(card.ModelArtifactId, progress, token);
                 if (verified.Status != ManagedModelStatuses.Installed) throw new InvalidDataException("Generation.VerificationFailed");
             }
+        }
+        if (IdeogramSession.Supports(modelId))
+        {
+            if (!cards.All(IdeogramSession.Complete)) throw new InvalidDataException("Generation.VerificationFailed");
+            if (!new ComponentManager().GetStatus().Any(s => s.IsAvailable &&
+                s.Entry.Id is HardwareRuntimeCatalog.PythonCuda128Id or HardwareRuntimeCatalog.PythonCudaId))
+                throw new InvalidOperationException("Generation.Ideogram.Gpu");
         }
         cards = Register(root, modelId);
         if (cards.SingleOrDefault(c => c.ModelArtifactId == "generation-runtime") is { } legacyRuntime)
@@ -83,7 +96,10 @@ public sealed class ImageGenerationInstallation : IImageGenerationPreparation
         foreach (var card in Register(root, modelId))
         {
             token.ThrowIfCancellationRequested();
-            states.Add(await _downloads.VerifyAsync(card.ModelArtifactId, progress, token));
+            var state = await _downloads.VerifyAsync(card.ModelArtifactId, progress, token);
+            if (IdeogramSession.Supports(modelId) && !IdeogramSession.Complete(state))
+                state.Status = ManagedModelStatuses.NotInstalled;
+            states.Add(state);
         }
         return states;
     }

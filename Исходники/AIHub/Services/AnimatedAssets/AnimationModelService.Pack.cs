@@ -51,16 +51,21 @@ internal sealed partial class AnimationModelService
                     SafeUpdatePath.RejectLinks(source);
                     if (!File.Exists(source)) throw new BackgroundOperationFailedException("Visual.MissingImage");
                 }
-                for (var index = progress.Completed; index < items.Length; index++)
+                var resident = job.Model == VisualComponents.Realism ? new ImageGenerationResident() : null;
+                try
                 {
-                    ct.ThrowIfCancellationRequested();
-                    var item = items[index];
-                    var poseJob = job with { Action = Draw, Id = item.Id, Target = item.Target, Prompt = item.Prompt, Seed = item.Seed, Items = null };
-                    var drawing = await RenderStillAsync(poseJob, directory, source, ct, recordBackgroundCheckpoint: false);
-                    ct.ThrowIfCancellationRequested();
-                    await apply(new(item.Target, Drawing: drawing));
-                    SaveProgress(progress with { Completed = index + 1 });
+                    for (var index = progress.Completed; index < items.Length; index++)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        var item = items[index];
+                        var poseJob = job with { Action = Draw, Id = item.Id, Target = item.Target, Prompt = item.Prompt, Seed = item.Seed, Items = null };
+                        var drawing = await RenderStillAsync(poseJob, directory, source, ct, recordBackgroundCheckpoint: false, resident: resident);
+                        ct.ThrowIfCancellationRequested();
+                        await apply(new(item.Target, Drawing: drawing));
+                        SaveProgress(progress with { Completed = index + 1 });
+                    }
                 }
+                finally { if (resident is not null) await resident.RetireAsync(); }
                 ct.ThrowIfCancellationRequested();
                 if (!progress.Finalized)
                 {
@@ -81,7 +86,7 @@ internal sealed partial class AnimationModelService
     private static PackPoseJob[] ValidatePack(string projectPath, Job job)
     {
         if (!Path.IsPathFullyQualified(projectPath) || job.Action != DrawPack || job.Target != PackTarget
-            || !job.HasImage || job.Model is not (VisualComponents.Turbo or VisualComponents.Base)
+            || !job.HasImage || !Artists.Contains(job.Model)
             || job.Items is not { Length: > 0 } items)
             throw new InvalidDataException("Visual.InvalidProject");
         var ids = new HashSet<Guid>();

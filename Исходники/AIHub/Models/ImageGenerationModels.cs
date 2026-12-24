@@ -10,6 +10,7 @@ public sealed record ImageGenerationModel(string Id, string Name, string[] Compo
     public string? Family { get; init; }
     public string? Variant { get; init; }
     public string? Sigmas { get; init; }
+    public double? AdapterStrength { get; init; }
     public bool RequiresGpu { get; init; }
     public string? RequiredEngineSet { get; init; }
 }

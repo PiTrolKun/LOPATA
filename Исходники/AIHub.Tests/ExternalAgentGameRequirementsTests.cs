@@ -28,6 +28,9 @@ public sealed class ExternalAgentGameRequirementsTests
             .EnumerateArray().Select(i => i.GetString()).ToArray());
         CollectionAssert.Contains(requirements, "ThrowingGameTerrain");
         CollectionAssert.Contains(requirements, "ThrowingGameMusic");
+        CollectionAssert.Contains(requirements, IdeogramSession.ModelId);
+        AgentModelPlan.Validate(ScenarioNavigationCatalog.VisualScenario, "artist/" + IdeogramSession.ModelId);
+        AgentModelPlan.Validate(ScenarioNavigationCatalog.AnimatedAssets, "artist/" + IdeogramSession.ModelId);
         Assert.Throws<ArgumentException>(() => AgentModelPlan.Validate(Scenario, "remove"));
     }
 

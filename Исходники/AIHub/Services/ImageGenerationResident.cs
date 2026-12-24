@@ -15,8 +15,10 @@ using Lopata.Inspector;
 namespace AIHub.Services;
 
 /// <summary>Owns the pinned sd.cpp server while an image workspace is active.</summary>
-internal sealed class ImageGenerationResident
+internal sealed class ImageGenerationResident : IAsyncDisposable
 {
+    public ValueTask DisposeAsync() => new(RetireAsync());
+
     internal const string Interrupted = "Generation.Qwen.ResidentInterrupted";
 
     // The older visual worker persisted the transport exception type rather than a recovery reason.
@@ -24,6 +26,7 @@ internal sealed class ImageGenerationResident
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Session? _session;
+    private IdeogramSession? _ideogram;
     private volatile bool _warm;
 
     internal ImageGenerationResident() =>
@@ -184,9 +187,49 @@ internal sealed class ImageGenerationResident
         return new(Interrupted);
     }
 
+    internal async Task<ImageGenerationRuntimeReceipt> IdeogramAsync(ImageGenerationRequest request,
+        IReadOnlyList<ManagedModelArtifactCard> cards, int index, string? output, Action<bool>? starting, CancellationToken token,
+        Action<string, int>? report = null)
+    {
+        await _gate.WaitAsync(token);
+        try
+        {
+            if (_ideogram is null || !_ideogram.Matches(request.ModelId, cards))
+            {
+                await CloseSessionAsync();
+                starting?.Invoke(true);
+                try
+                {
+                    _ideogram = new IdeogramSession(request.ModelId, cards);
+                    await _ideogram.StartAsync(token);
+                    _warm = true;
+                }
+                finally { starting?.Invoke(false); }
+            }
+            var placement = output is null ? null : await _ideogram.DrawAsync(request, index, output, token, report);
+            return _ideogram.Receipt(request, placement);
+        }
+        catch (BackgroundOperationFailedException error) when (error.Message == "Generation.Ideogram.ReferenceUnreadable")
+        {
+            // The worker explicitly acknowledged a bad attachment and is ready for the next request.
+            throw;
+        }
+        catch
+        {
+            await CloseSessionAsync();
+            throw;
+        }
+        finally { _gate.Release(); }
+    }
+
     private async Task CloseSessionAsync()
     {
         _warm = false;
+        if (_ideogram is not null)
+        {
+            await _ideogram.StopAsync();
+            _ideogram = null;
+        }
         if (_session is not { } session) return;
         await session.StopAsync();
         _session = null;

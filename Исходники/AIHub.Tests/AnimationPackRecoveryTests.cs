@@ -12,7 +12,9 @@ namespace AIHub.Tests;
 public sealed class AnimationPackRecoveryTests
 {
     [TestMethod]
-    public async Task RestoredPackSkipsFirstPoseAndCheckpointsOnlyAfterTheSecondIsSaved()
+    [DataRow(VisualComponents.Turbo)]
+    [DataRow(VisualComponents.Realism)]
+    public async Task RestoredPackSkipsFirstPoseAndCheckpointsOnlyAfterTheSecondIsSaved(string artist)
     {
         var id = Guid.NewGuid().ToString("N");
         var first = Guid.NewGuid().ToString("N");
@@ -30,7 +32,7 @@ public sealed class AnimationPackRecoveryTests
             Phase = BackgroundOperationPhase.Waiting,
             Input = JsonSerializer.SerializeToElement(new
             {
-                Id = id, Action = "draw-pack", Target = "pack", Prompt = "", Model = VisualComponents.Turbo,
+                Id = id, Action = "draw-pack", Target = "pack", Prompt = "", Model = artist,
                 // An accidental fresh generation must fail before preparing or starting an artist.
                 EngineSet = "recovery-fixture", Author = "Test", SubmittedAt = DateTimeOffset.UtcNow,
                 HasImage = true, Transparent = false, Seed = 1, Duration = 0, Keep = "", Language = "English",
@@ -42,7 +44,7 @@ public sealed class AnimationPackRecoveryTests
             }),
             Checkpoint = JsonSerializer.SerializeToElement(new { Id = id, Target = "pack", Completed = 1, Total = 2, Finalized = false })
         };
-        var request = new ImageGenerationRequest(second, VisualComponents.Turbo, "Second pose", 4, 4, [22], "", directory);
+        var request = new ImageGenerationRequest(second, artist, "Second pose", 4, 4, [22], "", directory);
         var pngPath = ImageGenerationSessionStore.ResultPath(request, 0);
         var sourcePath = Path.Combine(directory, "source.png");
         var sessionPath = Path.Combine(directory, "session.json");
@@ -61,6 +63,7 @@ public sealed class AnimationPackRecoveryTests
             store.Save(operation);
             var controller = new BackgroundOperationController(store);
             var service = new AnimationModelService(new StorageSettings(), parallel: 1, localize: key => key);
+            service.SelectArtist(VisualComponents.Base);
             var applied = new List<string>();
             controller.Register(AnimationModelService.OperationKind, (state, token) => service.RestoreAsync(state, result =>
             {
@@ -70,6 +73,7 @@ public sealed class AnimationPackRecoveryTests
                 if (result.Target == secondTarget)
                 {
                     Assert.AreEqual(1, checkpoint.GetProperty("Completed").GetInt32());
+                    Assert.AreEqual(artist, result.Drawing!.Model.Id);
                     File.WriteAllBytes(appliedPath, result.Drawing!.Image);
                 }
                 else

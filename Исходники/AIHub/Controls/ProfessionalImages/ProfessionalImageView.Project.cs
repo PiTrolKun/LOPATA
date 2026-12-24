@@ -92,7 +92,13 @@ internal sealed partial class ProfessionalImageView
         project.Overrides.TryGetValue(key, out var overridden);
         var active = EffectiveModel(project, key);
         if (operation == ProfessionalImageOperation.Generate)
+        {
+            var ideogram = IdeogramSession.Supports(active);
+            _widthSlider.TickFrequency = _heightSlider.TickFrequency =
+                _widthSlider.SmallChange = _heightSlider.SmallChange = ideogram ? 16 : 64;
             _widthSlider.Maximum = _heightSlider.Maximum = ImageGenerationCatalog.Get(active).MaximumSide;
+            _width.ToolTip = _height.ToolTip = ideogram ? _localize("Generation.Ideogram.Limits") : null;
+        }
         button.ToolTip = string.Format(T("ExecutorTooltip"), AutomationProperties.GetName(button), ModelName(active));
         AutomationProperties.SetHelpText(button, (string)button.ToolTip);
         var menu = new ContextMenu();

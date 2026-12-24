@@ -4,6 +4,7 @@ using AIHub.Services.AnimatedAssets;
 using AIHub.Services.CharacterKnowledge;
 using AIHub.Services.Shorts;
 using AIHub.Services.ThrowingGames;
+using AIHub.Services.VisualScenario;
 
 namespace AIHub.Services.ExternalAgents;
 
@@ -57,7 +58,15 @@ internal static partial class AgentProjects
                 fields["cycles"]!["minimum"] = 1;
                 fields["attempts"]!["minimum"] = 1;
                 break;
+            case ScenarioNavigationCatalog.VisualScenario:
+                fields["imageModelId"]!["enum"] = JsonSerializer.SerializeToNode(VisualComponents.Artists);
+                fields["imageModelId"]!["default"] = VisualComponents.Base;
+                fields["imageSize"]!["enum"] = JsonSerializer.SerializeToNode(VisualDrawingSizes.Realism.Select(p => p.Id));
+                fields["imageSize"]!["description"] = $"Optional generation preset in pixels for {VisualComponents.Realism} only.";
+                break;
             case ScenarioNavigationCatalog.ThrowingGames:
+                fields["imageModelId"]!["enum"] = new JsonArray(VisualComponents.Turbo, VisualComponents.Realism);
+                fields["imageModelId"]!["default"] = VisualComponents.Turbo;
                 Range(fields["musicVolumePercent"]!, 0, 100);
                 fields["parts"]!["maxItems"] = ThrowingGamePart.MaximumParts;
                 var launcher = fields["launcher"]!["properties"]!;

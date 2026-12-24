@@ -92,6 +92,7 @@ internal sealed partial class ThrowingGamesProjectControl
         var available = !_restoringStep && !_saving && !_expanding && !_perspectiveBusy && !IsRefinementBusy && !IsTerrainBusy
             && !IsCollisionBusy && !_sideAssemblyLoading && !_calibrationLoading && !_objectZonesLoading && _audioWorkspace?.MusicBusy != true;
         _save.IsEnabled = _back.IsEnabled = _home.IsEnabled = available;
+        if (_imageModel is not null) _imageModel.IsEnabled = available && !IsStageBusy;
         _save.IsEnabled = available && _projectileEditor?.IsInputValid != false && _partsEditor?.IsInputValid != false;
         _refinementExport.Visibility = RefinementStage ? Visibility.Visible : Visibility.Collapsed;
         _refinementExport.IsEnabled = RefinementStage && available && _refinementBasis is not null;

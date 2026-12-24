@@ -28,8 +28,10 @@ public sealed partial class MusicCoverController
         if (ApplicationBackgroundOperations.Current is { BlocksNewWork: true } blocker) { blocker.ReportBlocked(); throw new InvalidOperationException("Music.Poetry.OtherOperation"); }
         var options = _view.Generation.Options;
         artist ??= _window?.Artist ?? options.Artist; title ??= _window?.SongTitle ?? options.Title;
+        var imageModelId = _store.Read(artist, title).ImageModelId;
         var previous = _store.Latest(artist, title);
-        if (!force && previous is { Stage: "Ready", Ready.Length: 4 }) { Changed?.Invoke(); return; }
+        if (!force && previous is { Stage: "Ready", Ready.Length: 4 } && previous.Input.ImageModelId == imageModelId)
+        { Changed?.Invoke(); return; }
         if (_storage is null || _models is null) throw new InvalidOperationException("Music.Rhyme.Unavailable");
         var textModel = MusicPoetryModelCatalog.Choices(_storage).FirstOrDefault(c => c.Candidate.Id == "core")?.Model;
         if (string.IsNullOrWhiteSpace(prompt) && textModel is null) throw new InvalidOperationException("Music.Poetry.ModelMissing");
@@ -39,15 +41,16 @@ public sealed partial class MusicCoverController
         var current = MusicCoverStore.Key(artist, title) == MusicCoverStore.Key(options.Artist, options.Title);
         var lyrics = jobId is not null ? job!.Lyrics : current ? _view.Editor.Lyrics : job?.Lyrics ?? previous?.Input.Lyrics ?? "";
         var style = jobId is not null ? job!.Style : current ? _view.Wishes.RequestStyle : job?.Style ?? previous?.Input.Style ?? "";
-        var input = new MusicCoverInput(Guid.NewGuid().ToString("N"), artist, title, lyrics, style, root, textModel?.Path ?? "", id, prompt);
-        if (!await EnsureComponentsAsync(root) || _disposed || _active is not null) return;
+        var input = new MusicCoverInput(Guid.NewGuid().ToString("N"), artist, title, lyrics, style, root, textModel?.Path ?? "", id, prompt)
+            { ImageModelId = imageModelId };
+        if (!await EnsureComponentsAsync(root, imageModelId) || _disposed || _active is not null) return;
         if (ApplicationBackgroundOperations.Current is { BlocksNewWork: true } preparedBlocker) { preparedBlocker.ReportBlocked(); throw new InvalidOperationException("Music.Poetry.OtherOperation"); }
         _store.Create(input); await RunAsync(input, ApplicationBackgroundOperations.ExitToken);
     }
     public async Task ResumeAsync(BackgroundOperationState state, CancellationToken token)
     {
         var input = state.Input.Deserialize<MusicCoverInput>() ?? throw new InvalidDataException("Music.Cover.Invalid");
-        if (!await EnsureComponentsAsync(input.ModelsRoot)) throw new OperationCanceledException(token);
+        if (!await EnsureComponentsAsync(input.ModelsRoot, input.ImageModelId)) throw new OperationCanceledException(token);
         await RunAsync(input, token, state);
     }
     public void ViewResult(BackgroundOperationState state)

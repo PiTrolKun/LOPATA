@@ -68,6 +68,20 @@ public sealed class MusicCoverUiTests
                 prompt.Text = "A warm room and a cat"; chooser.Refresh(); Assert.AreEqual("A warm room and a cat", prompt.Text);
                 buttons[2].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                 Assert.IsTrue(Desc<System.Windows.Controls.Button>(chooser).Single(b => AutomationProperties.GetAutomationId(b) == "Music.Cover.Use").IsEnabled);
+                var models = Desc<ComboBox>(chooser).Single(b => AutomationProperties.GetAutomationId(b) == "Music.Cover.ImageModel");
+                Assert.IsTrue(models.IsVisible && models.IsEnabled && models.ActualWidth > 200);
+                Assert.AreEqual("z-image", models.SelectedValue);
+                Assert.AreNotEqual("Music.Cover.ImageModel", localization.T("Music.Cover.ImageModel"));
+                CollectionAssert.AreEquivalent(new[] { "z-image", IdeogramSession.ModelId },
+                    models.Items.Cast<ImageGenerationModel>().Select(m => m.Id).ToArray());
+                models.SelectedValue = IdeogramSession.ModelId;
+                chooser.UpdateLayout();
+                Assert.AreEqual(IdeogramSession.ModelId, workspace.Covers.Current.ImageModelId);
+                Assert.AreEqual("z-image", store.Read(input.Artist, "Другой трек").ImageModelId);
+                Assert.AreEqual("A warm room and a cat", prompt.Text);
+                StringAssert.Contains(button.ToolTip.ToString()!, ImageGenerationCatalog.Get(IdeogramSession.ModelId).Name);
+                var oldVariant = Desc<Button>(chooser).Single(b => AutomationProperties.GetAutomationId(b) == "Music.Cover.Variant.2");
+                StringAssert.Contains(oldVariant.ToolTip.ToString()!, "Z-Image Turbo");
                 if (Environment.GetEnvironmentVariable("LOPATA_COVER_EVIDENCE") is { Length: > 0 } evidence)
                 {
                     Directory.CreateDirectory(evidence); chooser.UpdateLayout();

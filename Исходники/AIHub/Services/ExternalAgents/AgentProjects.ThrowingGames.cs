@@ -16,6 +16,7 @@ internal static partial class AgentProjects
 
     private sealed class ThrowingGameDraft : Draft
     {
+        public string ImageModelId { get; init; } = VisualScenario.VisualComponents.Turbo;
         public ProjectileDraft? Projectile { get; init; }
         public LauncherDraft? Launcher { get; init; }
         public RoundTargetDraft? RoundTarget { get; init; }
@@ -28,6 +29,8 @@ internal static partial class AgentProjects
         {
             if (!ThrowingGameProjects.IsValidRequestedTitle(Title))
                 throw new InvalidDataException("Use a valid project filename of at most 160 characters.");
+            if (!ThrowingGameProjects.SupportsImageModel(ImageModelId))
+                throw new InvalidDataException("Choose a supported game image model.");
             var settings = Projectile?.Settings();
             if (settings is { IsValid: false })
                 throw new InvalidDataException("Projectile settings are outside the supported ranges.");
@@ -53,6 +56,7 @@ internal static partial class AgentProjects
                 if (sound.Code is not null) GameSoundRecipes.Validate(sound.Code);
             var projects = new ThrowingGameProjects();
             var project = projects.Create(Title);
+            if (project.ImageModelId != ImageModelId) project = projects.SaveImageModel(project, ImageModelId);
             if (settings is not null) project = projects.SaveProjectile(project, settings);
             if (launcher is not null) project = projects.SaveLauncher(project, launcher);
             if (target is not null) project = projects.SaveRoundTarget(project, target);

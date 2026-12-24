@@ -78,6 +78,7 @@ public sealed partial class MusicCoverController : IDisposable
             else button.SetResourceReference(Control.BackgroundProperty, "SecondaryButtonBackgroundBrush");
             var hint = _l(_preparation is not null ? "Generation.Preparation.Title" : Busy ? "Music.Cover.Generating" : entry.IsEnabled && entry.Selected is null && CanGenerate
                 ? "Music.Cover.ReadyToGenerate" : entry.IsEnabled ? "Music.Cover.Enabled" : "Music.Cover.Disabled");
+            hint += Environment.NewLine + _l("Music.Cover.ImageModel") + " · " + MusicCoverModels.Get(entry.ImageModelId).Name;
             button.ToolTip = hint; AutomationProperties.SetName(button, hint);
             var pulse = entry.IsEnabled && entry.Selected is null && CanGenerate && !Busy && _view.IsVisible && SystemParameters.ClientAreaAnimation;
             if (pulse) _blink.Start(); else { _blink.Stop(); button.Opacity = 1; }
@@ -109,6 +110,19 @@ public sealed partial class MusicCoverController : IDisposable
         }
         Item("Music.Cover.Preview", !Busy && CanGenerate, () => { Open(); _ = GenerateHandledAsync(); });
         Item("Music.Cover.Open", true, () => Open());
+        MusicCoverEntry target;
+        try { target = Current; }
+        catch (Exception error) { args.Handled = true; Report(error); return; }
+        var models = new MenuItem { Header = _l("Music.Cover.ImageModel"), IsEnabled = !Busy && target.Title.Length > 0 };
+        AutomationProperties.SetAutomationId(models, "Music.Cover.ImageModel");
+        foreach (var model in MusicCoverModels.Choices)
+        {
+            var item = new MenuItem { Header = model.Name, IsChecked = model.Id == target.ImageModelId };
+            AutomationProperties.SetAutomationId(item, "Music.Cover.ImageModel." + model.Id);
+            item.Click += (_, _) => SelectImageModel(target.Artist, target.Title, model.Id);
+            models.Items.Add(item);
+        }
+        menu.Items.Add(models);
         Item("Music.Cover.Toggle", !Busy, () => { var entry = Current; _store.SetEnabled(entry.Artist, entry.Title, !entry.IsEnabled); Refresh(); });
         _view.TextActions.CoverButton.ContextMenu = menu;
         args.Handled = true; menu.PlacementTarget = _view.TextActions.CoverButton; menu.IsOpen = true;
@@ -130,6 +144,17 @@ public sealed partial class MusicCoverController : IDisposable
     }
     public MusicCoverRun? Latest(string artist, string title) => _store.Latest(artist, title);
     public MusicCoverEntry Entry(string artist, string title) => _store.Read(artist, title);
+    internal void SelectImageModel(string artist, string title, string modelId)
+    {
+        try
+        {
+            if (Busy || _disposed || string.IsNullOrWhiteSpace(title) || Entry(artist, title).ImageModelId == modelId) return;
+            _store.SetImageModel(artist, title, modelId);
+            Error = null;
+            Refresh();
+        }
+        catch (Exception error) { Report(error); }
+    }
     internal async Task ChooseAsync(MusicCoverRun run, string path)
     {
         if (Busy || ApplicationBackgroundOperations.Current?.BlocksNewWork == true) {

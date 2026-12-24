@@ -1,6 +1,7 @@
 using System.IO;
 using AIHub.Models;
 using AIHub.Services.OfficeReader;
+using AIHub.Services.VideoPreparation;
 
 namespace AIHub.Services.VisualScenario;
 
@@ -13,17 +14,35 @@ internal sealed partial class VisualComponents(StorageSettings settings, int par
     internal const string Gemma = ManagedModelCatalog.LetItOutArtifactId;
     internal const string Base = "qwen-image-21-base-gguf";
     internal const string Turbo = "qwen-image-21-turbo-int8";
+    internal const string Realism = IdeogramSession.ModelId;
     private const string VisionEncoder = "generation-qwen-image-21-vision-gguf";
     private const string Revision = "f982a07559d4a2f6c8744d840bf6fccab30eea96";
     private const string Repository = "Qwen/Qwen3-VL-8B-Instruct-GGUF";
     private const string Projector = "mmproj-Qwen3VL-8B-Instruct-F16.gguf";
 
     internal static readonly string[] Advisors = [Core, Literary, Gemma, VisualSenseNova.Id];
-    internal static readonly string[] Artists = [Base, Turbo, VisualSenseNova.Id];
+    internal static readonly string[] Artists = [Base, Turbo, VisualSenseNova.Id, Realism];
     internal string Root { get; } = settings.Models.Locations.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.Path))?.Path ?? "";
     private readonly ManagedModelLibraryStore _library = new();
 
-    internal static int ImageLimit(string artist) => artist == Base ? 10 : 4;
+    internal static int ImageLimit(string artist) => artist switch
+    {
+        Realism => IdeogramReferences.Limit,
+        Base => 10,
+        _ => 4
+    };
+
+    internal static (int Width, int Height) ArtistSize(ImageGenerationModel model, int width, int height, int longest) =>
+        model.Id == Realism ? IdeogramSizes.Fit(width, height, longest)
+            : ImageGenerationDimensions.Fit(width, height, longest, model.MaximumSide);
+
+    internal static string? ArtistRevision(string artist, IReadOnlyList<ManagedModelArtifactCard> cards)
+    {
+        if (artist == VisualSenseNova.Id) return VisualSenseNova.Revision;
+        var purpose = artist == Realism ? "model" : "diffusion";
+        return cards.FirstOrDefault(card => card.Files.Any(file => file.Purpose == purpose))?.Revision;
+    }
+
     internal static bool CanSeeImages(string id) => id is Gemma or VisualSenseNova.Id;
     internal string AdvisorName(string id) => id == Literary ? LiteraryModelLocation.DisplayName : AdvisorCard(id).DisplayName;
     internal OutputModelUse AdvisorUse(string id) => new(id, AdvisorName(id), AdvisorCard(id).Revision, "visual-scenario/advisor");
@@ -64,8 +83,13 @@ internal sealed partial class VisualComponents(StorageSettings settings, int par
         if (id == VisualSenseNova.Id) return VisualSenseNova.Present(Root);
         if (string.IsNullOrWhiteSpace(Root) || !Artists.Contains(id)) return false;
         var model = ImageGenerationCatalog.Get(id);
-        if (!ImageGenerationCatalog.SupportsEngineSet(model, EngineSetSelection.ActiveId) || SdRuntimeSelector.AvailableExecutable() is null) return false;
-        var cards = ImageGenerationCatalog.CreateCards(Root).Where(card => model.Components.Contains(card.ModelArtifactId));
+        if (!ImageGenerationCatalog.SupportsEngineSet(model, EngineSetSelection.ActiveId)) return false;
+        var cards = ImageGenerationCatalog.CreateCards(Root, _library.Addresses).Where(card => model.Components.Contains(card.ModelArtifactId));
+        if (id == Realism)
+            return cards.Append(_library.Addresses.Resolve(VideoH3RuntimeCatalog.Card(Root)))
+                .Append(_library.Addresses.Resolve(VideoH3RuntimeCatalog.Card(Root, maintenance: true)))
+                .All(IdeogramSession.Complete);
+        if (SdRuntimeSelector.AvailableExecutable() is null) return false;
         return cards.All(card => card.Files.All(file => File.Exists(Path.Combine(card.InstallDirectory, file.RelativePath))))
             && (!images || id != Base || File.Exists(Path.Combine(VisionDirectory, Projector)));
     }
@@ -126,7 +150,7 @@ internal sealed partial class VisualComponents(StorageSettings settings, int par
             return await VisualSenseNova.PrepareAsync(Root, _library, parallel, download, progress, token) is { } sense ? [sense] : null;
         if (!ImageGenerationCatalog.SupportsEngineSet(ImageGenerationCatalog.Get(id), EngineSetSelection.ActiveId))
             throw new InvalidOperationException("Generation.Qwen.EngineSetRequired");
-        if (SdRuntimeSelector.AvailableExecutable() is null)
+        if (id != Realism && SdRuntimeSelector.AvailableExecutable() is null)
         {
             if (!download) return null;
             await DownloadEngineSetAsync(progress, token);
@@ -136,7 +160,7 @@ internal sealed partial class VisualComponents(StorageSettings settings, int par
         IReadOnlyList<ManagedModelArtifactCard> cards;
         try { cards = await generation.PrepareAsync(Root, id, download, progress, token); }
         catch (InvalidOperationException error) when (!download && error.Message == "Generation.DownloadRequired") { return null; }
-        if (!images || id == Turbo) return cards;
+        if (!images || id != Base) return cards;
         var vision = await PrepareArtistProjectorAsync(download, progress, token);
         return vision is null ? null : [.. cards, vision];
     }

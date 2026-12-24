@@ -7,6 +7,7 @@ public static class ImageUtilityCatalog
     public static IReadOnlyList<ImageUtilityMethod> Methods { get; } = new[]
     {
         Method("real-esrgan", true), Method("real-cugan", true), Method("swinir", true), Method(ImageUtilityAiCatalog.Kandinsky, true),
+        Method(IdeogramSession.ModelId, true),
         Method("lanczos3"), Method("catmull-rom"), Method("mitchell"), Method("hq2x"),
         Method("bilinear"), Method("nearest"), Method("area")
     };

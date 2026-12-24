@@ -81,6 +81,40 @@ public sealed class ImageGenerationModelRemovalTests
         }
     });
 
+    [TestMethod]
+    public void RealismRechecksRemovalIfQwenStartsUsingTheEncoder()
+    {
+        using var fixture = new Fixture();
+        const string id = "ideogram46-realism", encoder = "generation-qwen-image-21-text-int8";
+        var profile = ImageGenerationCatalog.Get(id);
+        var files = profile.Components.ToDictionary(component => component, component => fixture.Write(component));
+        var plan = fixture.Service.Preview(fixture.Models, id);
+        CollectionAssert.AreEquivalent(profile.Components, plan.Components.Select(c => c.Card.ModelArtifactId).ToArray());
+        var qwen = fixture.Write("generation-qwen-image-21-turbo-int8");
+        Assert.ThrowsExactly<InvalidOperationException>(() => fixture.Service.Remove(plan));
+        var shared = fixture.Service.Preview(fixture.Models, id);
+        CollectionAssert.AreEquivalent(profile.Components.Except([encoder]).ToArray(),
+            shared.Components.Select(c => c.Card.ModelArtifactId).ToArray());
+        Assert.AreEqual(1, shared.Preserved.Length);
+        Assert.AreEqual(3L * (profile.Components.Length - 1), fixture.Service.Remove(shared));
+        Assert.IsTrue(File.Exists(files[encoder]));
+        Assert.IsTrue(File.Exists(qwen));
+        Assert.IsFalse(ImageGenerationModelRemoval.HasModelFiles(fixture.Models, profile));
+    }
+
+    [TestMethod]
+    [DataRow("ideogram46-dmd2")]
+    [DataRow("ideogram46-fusion")]
+    [DataRow("ideogram46-distill4")]
+    public void RetiredProfilesCannotRemoveRealismFiles(string id)
+    {
+        using var fixture = new Fixture();
+        var files = ImageGenerationCatalog.Get("ideogram46-realism").Components
+            .Select(component => fixture.Write(component)).ToArray();
+        Assert.ThrowsExactly<InvalidOperationException>(() => fixture.Service.Preview(fixture.Models, id));
+        Assert.IsTrue(files.All(File.Exists));
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), "lopata-image-removal-test-" + Guid.NewGuid().ToString("N"));

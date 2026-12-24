@@ -88,8 +88,11 @@ internal sealed partial class AnimationWorkshopControl
         var missing = cards.Where(card => !AnimationEmojiPackPlan.IsReady(card))
             .Select(card => new AnimationPackDrawItem($"card/{card.Id}/pose/{card.Poses[0].Id}", card.Poses[0].Prompt))
             .ToArray();
-        if (missing.Length > 0 && !_models.Prepare(OwnerWindow, artist: true, withImages: true))
-            return;
+        if (missing.Length > 0)
+        {
+            await _models.CheckPackSourceAsync(reference, ApplicationBackgroundOperations.ExitToken);
+            if (!_models.Prepare(OwnerWindow, artist: true, withImages: true)) return;
+        }
 
         _project.Cards = cards;
         _project.AutoPackEmojis = cards.Select(card => card.TargetEmoji).ToList();

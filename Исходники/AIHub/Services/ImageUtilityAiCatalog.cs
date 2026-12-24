@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using AIHub.Models;
 using AIHub.Services.VideoUpscale;
+using AIHub.Services.VideoPreparation;
 
 namespace AIHub.Services;
 
@@ -22,7 +23,7 @@ public sealed class ImageUtilityAiArtifact
 public static class ImageUtilityAiCatalog
 {
     internal const string Kandinsky = "kandinsky-imagesr-2";
-    public static bool IsAi(string id) => id is "real-esrgan" or "real-cugan" or "swinir" or Kandinsky;
+    public static bool IsAi(string id) => id is "real-esrgan" or "real-cugan" or "swinir" or Kandinsky or IdeogramSession.ModelId;
     public static string StorageRoot
     {
         get
@@ -46,6 +47,10 @@ public static class ImageUtilityAiCatalog
     {
         if (!IsAi(methodId)) throw new ArgumentException("Unknown image AI method.", nameof(methodId));
         root ??= StorageRoot;
+        if (IdeogramSession.Supports(methodId))
+            return [.. ImageGenerationCatalog.CreateCards(root)
+                    .Where(c => ImageGenerationCatalog.Get(methodId).Components.Contains(c.ModelArtifactId)),
+                VideoH3RuntimeCatalog.Card(root), VideoH3RuntimeCatalog.Card(root, maintenance: true)];
         var cards = Artifacts.Where(a => a.MethodId == methodId).Select(a => new ManagedModelArtifactCard
         {
             ModelArtifactId = a.Id, DisplayName = a.Name, Family = "ImageUtility", Role = ManagedModelRoles.Tool,
@@ -62,6 +67,7 @@ public static class ImageUtilityAiCatalog
     }
     public static IReadOnlyList<ImageUtilityAiSetting> Settings(string id)
     {
+        if (IdeogramSession.Supports(id)) return [Setting("prompt", "RealismPrompt", "", null)];
         var result = new List<ImageUtilityAiSetting>();
         if (id == Kandinsky)
             return [Setting("creativity", "KandinskyCreativity", "4", ["0", "1", "2", "3", "4", "5", "6", "7", "8"])];

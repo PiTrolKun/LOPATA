@@ -28,9 +28,9 @@ internal sealed partial class ThrowingGamesProjectControl
                     Trace.TraceWarning("Throwing game projectile texture {0}: {1}.", ProjectId, error.GetType().Name);
                 }
 
-                var work = _createExpansion?.Invoke().CreateProjectileTextureWork();
+                var create = _createExpansion;
                 _projectileEditor = new ThrowingGameProjectileControl(_localize, settings, paths,
-                    work is null ? null : (style, token) => work.GenerateAsync(project.Id, style,
+                    create is null ? null : (style, token) => create().CreateProjectileTextureWork().GenerateAsync(project.Id, style,
                         _localize("ThrowingGames.Projectile.Generate"), token));
                 _projectileEditor.Changed += () =>
                 {

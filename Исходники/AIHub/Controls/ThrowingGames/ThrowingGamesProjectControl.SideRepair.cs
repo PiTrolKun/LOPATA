@@ -9,10 +9,9 @@ internal sealed partial class ThrowingGamesProjectControl
     private void ConfigureSideRepair(ThrowingGameSideSceneAssemblyControl editor, ThrowingGameCollisionScene scene,
         BitmapSource frame, string fingerprint)
     {
-        var work = _createExpansion?.Invoke().CreateSideRepairWork();
-        if (work is null) return;
+        if (_createExpansion is not { } create) return;
         editor.EnableRepairs(fingerprint, (layer, token) => _sideAssembly is { } current && current.Scene == scene
-            ? work.GenerateAsync(scene, frame, current.Assembly, layer, _localize(SideAssemblyPrefix + "Repair"), token)
+            ? create().CreateSideRepairWork().GenerateAsync(scene, frame, current.Assembly, layer, _localize(SideAssemblyPrefix + "Repair"), token)
             : Task.FromResult<ThrowingGameSideRepairResult?>(null), Apply);
         if (ApplicationBackgroundOperations.Current is { } operations)
         {

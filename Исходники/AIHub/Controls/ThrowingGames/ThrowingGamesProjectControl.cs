@@ -9,6 +9,7 @@ using AIHub.Services;
 using AIHub.Services.ThrowingGames;
 using AIHub.Services.VisualScenario;
 using Button = System.Windows.Controls.Button;
+using ComboBox = System.Windows.Controls.ComboBox;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using ListBox = System.Windows.Controls.ListBox;
 using ListBoxItem = System.Windows.Controls.ListBoxItem;
@@ -26,6 +27,8 @@ internal sealed partial class ThrowingGamesProjectControl : UserControl
     private readonly FrameworkElement? _worldStage;
     private readonly Border? _nextStage;
     private readonly TextBlock? _status;
+    private readonly TextBlock? _imageModelLabel;
+    private readonly ComboBox? _imageModel;
     private readonly Button? _save;
     private readonly Button? _open;
     private readonly ListBox? _list;
@@ -112,7 +115,13 @@ internal sealed partial class ThrowingGamesProjectControl : UserControl
     {
         _project = project;
         _store = store;
-        _createExpansion = createExpansion;
+        if (createExpansion is not null)
+            _createExpansion = () =>
+            {
+                var expansion = createExpansion();
+                expansion.ImageModelId = _project!.ImageModelId;
+                return expansion;
+            };
         _refinementAuthor = metadataAuthor ?? (() => project.Provenance.Author);
         _createRefinementComponents = createRefinementComponents;
         _heading.Text = project.Title;
@@ -146,6 +155,26 @@ internal sealed partial class ThrowingGamesProjectControl : UserControl
         _refinementExport.Click += async (_, _) => await ExportRefinedSceneAsync();
         var savePanel = new StackPanel();
         savePanel.Children.Add(_save);
+        if (_createExpansion is not null)
+        {
+            _imageModelLabel = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new(0, 10, 0, 4) };
+            _imageModelLabel.SetResourceReference(TextBlock.FontSizeProperty, "UiSmallFontSize");
+            _imageModelLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            _imageModel = new ComboBox
+            {
+                HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 160, MaxWidth = 204,
+                ItemsSource = new[] { VisualComponents.Turbo, VisualComponents.Realism }.Select(id => new ComboBoxItem
+                {
+                    Tag = id, Content = id == VisualComponents.Realism ? "Realism Engine" : "Qwen 2.1 Turbo",
+                    ToolTip = ImageGenerationCatalog.DisplayName(id)
+                }).ToArray(),
+                SelectedValuePath = nameof(ComboBoxItem.Tag), SelectedValue = project.ImageModelId
+            };
+            AutomationProperties.SetAutomationId(_imageModel, "ThrowingGames.Project.ImageModel");
+            _imageModel.SelectionChanged += async (_, _) => await SaveImageModelChoiceAsync();
+            savePanel.Children.Add(_imageModelLabel);
+            savePanel.Children.Add(_imageModel);
+        }
         savePanel.Children.Add(_status);
         savePanel.Children.Add(_refinementExport);
         if (project.ExampleId == ThrowingGameExample.Id) savePanel.Children.Add(CreateResetExampleButton());
@@ -200,6 +229,13 @@ internal sealed partial class ThrowingGamesProjectControl : UserControl
         if (_save is not null) _save.Content = localize("ThrowingGames.Project.Save");
         if (_resetExample is not null) _resetExample.Content = localize("ThrowingGames.Project.ResetExample");
         if (_status is not null) _status.Text = localize(_statusKey);
+        if (_imageModel is not null)
+        {
+            _imageModelLabel!.Text = localize("ThrowingGames.Project.ImageModel");
+            AutomationProperties.SetName(_imageModel, _imageModelLabel.Text);
+            AutomationProperties.SetHelpText(_imageModel, localize("ThrowingGames.Project.ImageModelHint"));
+            RefreshImageModelHint();
+        }
         _world?.Configure(localize);
         _gameLayout?.Configure(localize);
         _perspectiveEditor?.Configure(localize);
@@ -224,6 +260,37 @@ internal sealed partial class ThrowingGamesProjectControl : UserControl
         _back.Content = localize("Literary.Back");
         _home.Content = localize("Literary.Home");
     }
+
+    private async Task SaveImageModelChoiceAsync()
+    {
+        if (_imageModel?.SelectedValue is not string id || _project is not { } project || id == project.ImageModelId) return;
+        if (_restoringStep || IsStageBusy)
+        {
+            _imageModel.SelectedValue = project.ImageModelId;
+            return;
+        }
+        _saving = true;
+        SetBusy(true);
+        try
+        {
+            _project = await Task.Run(() => _store!.SaveImageModel(project, id));
+            RefreshImageModelHint();
+        }
+        catch (Exception error) when (IsTerrainReadError(error))
+        {
+            Trace.TraceWarning("Throwing game image model {0}: {1}.", project.Id, error.GetType().Name);
+            _imageModel.SelectedValue = project.ImageModelId;
+            ShowStatus("ThrowingGames.Project.SaveFailed");
+        }
+        finally
+        {
+            _saving = false;
+            SetBusy(false);
+        }
+    }
+
+    private void RefreshImageModelHint() => _imageModel!.ToolTip =
+        ImageGenerationCatalog.DisplayName(_project!.ImageModelId) + Environment.NewLine + _localize("ThrowingGames.Project.ImageModelHint");
 
     internal bool TryHandleBack()
     {

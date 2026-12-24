@@ -304,7 +304,7 @@ internal sealed partial class AnimationWorkshopControl
     {
         if (prepare && !_models.Prepare(OwnerWindow, artist: true, withImages: source is not null)) return;
         await CheckpointAsync();
-        await _models.DrawAsync(_recoveryPath, prompt, source, _project.Transparent, target, ApplyModelResultAsync,
+        await _models.DrawAsync(_recoveryPath, prompt, source, _models.SupportsTransparency && _project.Transparent, target, ApplyModelResultAsync,
             ApplicationBackgroundOperations.ExitToken);
     }
 

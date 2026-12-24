@@ -146,16 +146,23 @@ internal sealed partial class ProfessionalImageView
         }
         var modelId = EffectiveModel(project, operation);
         var model = ImageGenerationCatalog.Get(modelId);
+        if (withoutBackground && !ProfessionalImageExecutor.SupportsTransparency(modelId))
+        {
+            _status.Text = T("IdeogramOpaque");
+            return;
+        }
         if (!ImageGenerationCatalog.SupportsEngineSet(model, EngineSetSelection.ActiveId))
         {
             _status.Text = T("ProfileUnavailable");
             return;
         }
         int targetWidth = source?.Width ?? 0, targetHeight = source?.Height ?? 0;
+        var ideogram = IdeogramSession.Supports(modelId);
         if (source is null && (!TryParseSize(_width.Text, model.MaximumSide, out targetWidth) ||
-            !TryParseSize(_height.Text, model.MaximumSide, out targetHeight)))
+            !TryParseSize(_height.Text, model.MaximumSide, out targetHeight) ||
+            ideogram && !IdeogramSizes.Valid(targetWidth, targetHeight)))
         {
-            _status.Text = string.Format(T("SizeError"), model.MaximumSide);
+            _status.Text = ideogram ? _localize("Generation.Ideogram.Limits") : string.Format(T("SizeError"), model.MaximumSide);
             return;
         }
         var restriction = useSelectedArea ? _region : null;
@@ -186,7 +193,7 @@ internal sealed partial class ProfessionalImageView
         int referenceCount = project.References.Count + (source is null || fitSceneObjectToArea ? 0 : 1) + (appearance is null ? 0 : 1);
         if (referenceCount > limit)
         {
-            _status.Text = string.Format(_localize("Visual.ImageLimit"), limit);
+            _status.Text = ideogram ? T("IdeogramReferences") : string.Format(_localize("Visual.ImageLimit"), limit);
             return;
         }
         var (width, height) = fitSceneObjectToArea && restriction is { } objectArea

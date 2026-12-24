@@ -7,6 +7,7 @@ namespace AIHub;
 public partial class MainWindow
 {
     private AnimationWorkshopControl? _animationWorkshop;
+    private string? _animationArtist;
 
     private AnimationModelService AnimationModels() => new(_storageSettings,
         _appSettings.ModelDownloads.MaximumParallelConnections, L, () => _userProfile.DisplayName,
@@ -16,10 +17,15 @@ public partial class MainWindow
     private void OpenAnimatedAssets(bool returnToWorkshop = false)
     {
         var models = AnimationModels();
+        if (_animationArtist is { } artist) models.SelectArtist(artist);
         var preparation = new AnimationPreparationControl(L,
             () => new(models.AdvisorName, models.AdvisorPresent, models.ArtistName, models.ArtistPresent, models.StorageConfigured),
-            AnimationModelService.PrepareBaseAsync, models.DownloadMissingModelsAsync);
-        preparation.ContinueRequested += () => ShowAnimatedAssets(models);
+            AnimationModelService.PrepareBaseAsync, models.DownloadMissingModelsAsync, models);
+        preparation.ContinueRequested += () =>
+        {
+            _animationArtist = models.ArtistId;
+            ShowAnimatedAssets(models);
+        };
         ScenarioNavigationPage.ShowAnimatedAssetsPreparation(preparation, returnToWorkshop);
     }
 

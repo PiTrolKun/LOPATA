@@ -3,7 +3,9 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using AIHub.Models;
 using AIHub.Services;
+using AIHub.Services.AnimatedAssets;
 using Button = System.Windows.Controls.Button;
+using ComboBox = System.Windows.Controls.ComboBox;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using ProgressBar = System.Windows.Controls.ProgressBar;
 using UserControl = System.Windows.Controls.UserControl;
@@ -24,6 +26,8 @@ internal sealed class AnimationPreparationControl : UserControl
     private readonly TextBlock _base = Text();
     private readonly TextBlock _advisor = Text();
     private readonly TextBlock _artist = Text();
+    private readonly ComboBox? _artistPicker;
+    private readonly TextBlock _artistHint = Text();
     private readonly TextBlock _status = Text();
     private readonly ProgressBar _progress = new() { Height = 10, Maximum = 100, Margin = new(0, 10, 0, 14) };
     private readonly Button _check;
@@ -40,7 +44,8 @@ internal sealed class AnimationPreparationControl : UserControl
     internal event Action? ContinueRequested;
 
     internal AnimationPreparationControl(Func<string, string> localize, Func<AnimationPreparationModels> inspectModels,
-        Func<CancellationToken, Task> verify, Func<IProgress<ManagedModelDownloadProgress>, CancellationToken, Task> download)
+        Func<CancellationToken, Task> verify, Func<IProgress<ManagedModelDownloadProgress>, CancellationToken, Task> download,
+        AnimationModelService? artists = null)
     {
         Resources.MergedDictionaries.Add(new ResourceDictionary
         {
@@ -61,7 +66,26 @@ internal sealed class AnimationPreparationControl : UserControl
         };
 
         var panel = new StackPanel { MaxWidth = 1000, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new(24) };
-        foreach (var row in new[] { _title, _hint, _base, _advisor, _artist, _status }) panel.Children.Add(row);
+        foreach (var row in new[] { _title, _hint, _base, _advisor, _artist }) panel.Children.Add(row);
+        if (artists is not null)
+        {
+            _artistPicker = new ComboBox { MinWidth = 280, HorizontalAlignment = HorizontalAlignment.Left, SelectedValuePath = "Tag" };
+            foreach (var id in AnimationModelService.Artists)
+                _artistPicker.Items.Add(new ComboBoxItem { Tag = id, Content = ImageGenerationCatalog.DisplayName(id) });
+            _artistPicker.SelectedValue = artists.ArtistId;
+            AutomationProperties.SetAutomationId(_artistPicker, "Animation.Preparation.Artist");
+            _artistPicker.SelectionChanged += (_, _) =>
+            {
+                if (_operation is not null || _closed || _artistPicker.SelectedValue is not string selected) return;
+                artists.SelectArtist(selected);
+                try { _models = _inspectModels(); }
+                catch (Exception error) { ReportFailure(error); }
+                Refresh();
+            };
+            panel.Children.Add(_artistPicker);
+            panel.Children.Add(_artistHint);
+        }
+        panel.Children.Add(_status);
         _progress.SetResourceReference(ProgressBar.ForegroundProperty, "AccentBrush");
         _progress.SetResourceReference(ProgressBar.BackgroundProperty, "PanelBrush");
         panel.Children.Add(_progress);
@@ -170,9 +194,17 @@ internal sealed class AnimationPreparationControl : UserControl
         _base.Text = _localize("Animation.Preparation.Base") + " — " +
             _localize(_baseReady ? "Music.Available" : "Animation.Preparation.Unchecked");
         _advisor.Text = ModelLine("Visual.Advisor", _models?.AdvisorName, _models?.AdvisorPresent);
-        _artist.Text = ModelLine("Visual.Artist", _models?.ArtistName, _models?.ArtistPresent);
+        _artist.Text = ModelLine("Visual.Artist", _artistPicker is null ? _models?.ArtistName : "", _models?.ArtistPresent);
         _status.Text = _localize(_statusKey) + (_error is null ? "" : "\n" + _localize(_error.Message));
         bool idle = _operation is null && !_closed;
+        if (_artistPicker is not null)
+        {
+            _artistPicker.IsEnabled = idle;
+            AutomationProperties.SetName(_artistPicker, _localize("Visual.Artist"));
+            _artistHint.Text = _localize("Animation.RealismOpaque");
+            _artistHint.Visibility = _artistPicker.SelectedValue is string id && IdeogramSession.Supports(id)
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
         _progress.IsIndeterminate = !idle && !_closed;
         _progress.Value = _baseReady && idle ? 100 : 0;
         _check.Content = _localize("Music.Verify");
@@ -185,9 +217,9 @@ internal sealed class AnimationPreparationControl : UserControl
         _continue.IsEnabled = idle && _baseReady;
     }
 
-    private string ModelLine(string role, string? name, bool? present) => name is null
-        ? _localize(role)
-        : _localize(role) + " · " + name + " — " + _localize(present == true ? "Visual.Present" : "Visual.ComponentsMissing");
+    private string ModelLine(string role, string? name, bool? present) => _localize(role)
+        + (string.IsNullOrEmpty(name) ? "" : " · " + name)
+        + (present is null ? "" : " — " + _localize(present == true ? "Visual.Present" : "Visual.ComponentsMissing"));
 
     private static TextBlock Text(bool heading = false)
     {

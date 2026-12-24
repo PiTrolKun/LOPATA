@@ -35,12 +35,12 @@ public sealed partial class ImageGenerationControl
     private async Task SwitchModelAsync(string id)
     {
         if (!CanChangeModel || id == _modelId || !_installation.IsReady(_modelsRoot, id)) return;
-        var previous = _modelId; _modelId = id;
         // Installed profiles still require integrity and license checks before use.
-        if (!await PrepareAsync(false)) _modelId = previous;
-        else
+        if (await PrepareAsync(false, id))
         {
-            (_width, _height) = ImageGenerationDimensions.Fit(_width, _height, Math.Max(_width, _height), ImageGenerationCatalog.Get(id).MaximumSide);
+            (_width, _height) = IdeogramSession.Supports(id)
+                ? IdeogramSizes.Fit(_width, _height, Math.Max(_width, _height))
+                : ImageGenerationDimensions.Fit(_width, _height, Math.Max(_width, _height), ImageGenerationCatalog.Get(id).MaximumSide);
             await WarmSelectedModelAsync(_preparationCards);
         }
         Render();

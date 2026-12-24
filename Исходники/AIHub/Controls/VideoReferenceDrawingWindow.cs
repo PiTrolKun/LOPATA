@@ -24,7 +24,7 @@ public sealed class VideoReferenceDrawingWindow : Window
     private readonly Func<bool> _canPause;
     private readonly Func<bool>? _finish;
     private string _selected = "", _message = "";
-    private int _width = 768, _height = 768;
+    private string _width = "768", _height = "768";
     private string _viewVariant = "";
     private readonly System.Windows.Threading.DispatcherTimer _draftTimer = new() { Interval = TimeSpan.FromMilliseconds(700) };
     private bool _draftChanged;
@@ -54,10 +54,19 @@ public sealed class VideoReferenceDrawingWindow : Window
         var top = new StackPanel(); DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
         top.Children.Add(VideoReferenceWindowUi.Text(T("RefDrawingHint")));
         var tools = new WrapPanel();
+        string Limits() => IdeogramSession.Supports(drawing.ModelId) ? _localize("Generation.Ideogram.Limits")
+            : string.Format(_localize("Generation.SizeHint"), ImageGenerationCatalog.Get(drawing.ModelId).MaximumSide);
+        var limits = VideoReferenceWindowUi.Text(Limits());
+        AutomationProperties.SetAutomationId(limits, "VideoPrep.Drawing.Limits");
         var models = new ComboBox { ItemsSource = ImageGenerationCatalog.VideoReferenceModels, DisplayMemberPath = "Name", SelectedValuePath = "Id",
             SelectedValue = drawing.ModelId, MinWidth = 230, IsEnabled = !busy, Margin = new Thickness(4) };
         AutomationProperties.SetAutomationId(models, "VideoPrep.Drawing.Model");
-        models.SelectionChanged += (_, _) => { if (models.SelectedValue is string id) { drawing.ModelId = id; _message = ""; _save(); } };
+        models.SelectionChanged += (_, _) =>
+        {
+            if (_busy() || models.SelectedItem is not ImageGenerationModel model || model.Id == drawing.ModelId) return;
+            drawing.ModelId = model.Id; _message = ""; limits.Text = Limits(); _save();
+            _ = _prepare(false);
+        };
         tools.Children.Add(models);
         var prepare = VideoReferenceWindowUi.Button(T("RefDrawingPrepare"), "Drawing.Prepare", () => _ = _prepare(false)); prepare.IsEnabled = !busy; tools.Children.Add(prepare);
         var download = VideoReferenceWindowUi.Button(T("RefDrawingDownload"), "Drawing.Download", () => _ = _prepare(true)); download.IsEnabled = !busy; tools.Children.Add(download);
@@ -131,14 +140,25 @@ public sealed class VideoReferenceDrawingWindow : Window
             prompt.TextChanged += (_, _) => { item.English = prompt.Text; if (item.DirectPrompt) item.Native = prompt.Text; UpdateSummary(); _draftChanged = true; _draftTimer.Stop(); _draftTimer.Start(); };
             prompt.LostKeyboardFocus += (_, _) => FlushDraft();
             var sizes = new WrapPanel();
-            var width = new TextBox { Text = _width.ToString(), Width = 90, IsReadOnly = busy, Margin = new Thickness(4) };
-            var height = new TextBox { Text = _height.ToString(), Width = 90, IsReadOnly = busy, Margin = new Thickness(4) };
+            var width = new TextBox { Text = _width, Width = 90, IsReadOnly = busy, Margin = new Thickness(4) };
+            var height = new TextBox { Text = _height, Width = 90, IsReadOnly = busy, Margin = new Thickness(4) };
+            AutomationProperties.SetAutomationId(width, "VideoPrep.Drawing.Width");
+            AutomationProperties.SetAutomationId(height, "VideoPrep.Drawing.Height");
+            AutomationProperties.SetName(width, _localize("Generation.Width"));
+            AutomationProperties.SetName(height, _localize("Generation.Height"));
+            width.TextChanged += (_, _) => _width = width.Text;
+            height.TextChanged += (_, _) => _height = height.Text;
             sizes.Children.Add(VideoReferenceWindowUi.Text(T("RefDrawingSize"))); sizes.Children.Add(width); sizes.Children.Add(height); editor.Children.Add(sizes);
+            editor.Children.Add(limits);
             var run = VideoReferenceWindowUi.Button(T("RefDrawingGenerate"), "Drawing.Generate", () =>
             {
-                if (!int.TryParse(width.Text, out _width) || !int.TryParse(height.Text, out _height)) { _message = T("RefDrawingInvalidSize"); Refresh(); return; }
+                var ideogram = IdeogramSession.Supports(drawing.ModelId);
+                var max = ImageGenerationCatalog.Get(drawing.ModelId).MaximumSide;
+                if (!int.TryParse(width.Text, out var w) || !int.TryParse(height.Text, out var h)
+                    || (ideogram ? !IdeogramSizes.Valid(w, h) : w < 256 || h < 256 || w > max || h > max || w % 64 != 0 || h % 64 != 0))
+                { Refresh(ideogram ? _localize("Generation.Ideogram.Invalid") : T("RefDrawingInvalidSize")); return; }
                 if (string.IsNullOrWhiteSpace(item.Name) || string.IsNullOrWhiteSpace(prompt.Text)) { Refresh(T("RefDrawingMissingInput")); return; }
-                _ = _generate(item, prompt.Text, _width, _height);
+                _ = _generate(item, prompt.Text, w, h);
             }); run.IsEnabled = !busy; editor.Children.Add(run);
             var variants = drawing.Variants.Where(v => v.PromptId == item.Id).ToArray();
             var variant = variants.FirstOrDefault(v => v.Id == _viewVariant) ?? variants.LastOrDefault();

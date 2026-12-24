@@ -16,6 +16,74 @@ namespace AIHub.Tests;
 public sealed class ProfessionalImageViewTests
 {
     [STATestMethod]
+    public void RealismSelectionUpdatesTheGridAndAlphaControlsIncludingPerToolOverrides()
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var store = new ProfessionalImageStore(files.File("projects"));
+        var project = store.Create("Canvas", ProfessionalImageExecutor.Profiles[0]);
+        var view = new ProfessionalImageView(key => key, store: store,
+            components: () => throw new AssertFailedException("Invalid dimensions must be rejected before preparation."));
+        var picker = FindElement<ComboBox>(view, "MainModel");
+        var alpha = FindElement<CheckBox>(view, "WithoutBackground");
+        alpha.IsChecked = true;
+        picker.SelectedItem = picker.Items.Cast<object>().Single(item =>
+            item.ToString() == ImageGenerationCatalog.DisplayName(IdeogramSession.ModelId));
+        Assert.AreEqual(IdeogramSession.ModelId, store.Open(project.RootFolder).ModelId);
+        Assert.AreEqual(ImageGenerationCatalog.DisplayName(IdeogramSession.ModelId), view.PromptInput?.ModelName);
+        Assert.IsFalse(alpha.IsEnabled);
+        Assert.IsFalse(alpha.IsChecked == true);
+        Assert.AreEqual("ProfessionalImage.IdeogramOpaque", alpha.ToolTip);
+        Assert.AreEqual(16d, FindElement<Slider>(view, "Width.Slider").TickFrequency);
+        Assert.AreEqual(8192d, FindElement<Slider>(view, "Height.Slider").Maximum);
+        FindElement<TextBox>(view, "Width").Text = "8192";
+        FindElement<TextBox>(view, "Height").Text = "8192";
+        FindPrompt(view).Text = "An apple";
+        var action = FindButton(view, "ToolAction");
+        action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.AreEqual("Generation.Ideogram.Limits", FindElement<TextBlock>(view, "Status").Text);
+        ((MenuItem)action.ContextMenu!.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Assert.IsTrue(alpha.IsEnabled);
+        Assert.AreEqual(64d, FindElement<Slider>(view, "Width.Slider").TickFrequency);
+        Assert.AreEqual(ImageGenerationCatalog.DisplayName(ProfessionalImageExecutor.Profiles[0]), view.PromptInput?.ModelName);
+
+        var saved = store.Open(project.RootFolder);
+        store.Import(saved, WriteSourceImage(files.Root));
+        Assert.IsTrue(view.OpenBackgroundResult(saved.RootFolder));
+        var tools = FindElement<ComboBox>(view, "TaskPreset");
+        tools.SelectedItem = tools.Items.Cast<object>().Single(item => item.ToString() == "ProfessionalImage.ToolOverlay");
+        Assert.IsFalse(action.IsEnabled);
+        Assert.AreEqual(Visibility.Visible, action.Visibility);
+        Assert.IsTrue(ContextMenuService.GetShowOnDisabled(action));
+        Assert.AreEqual("ProfessionalImage.IdeogramOpaque", FindElement<TextBlock>(view, "TaskPresetHint").Text);
+        ((MenuItem)action.ContextMenu!.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Assert.AreEqual("ProfessionalImage.TaskNeedArea", FindElement<TextBlock>(view, "TaskPresetHint").Text);
+        Assert.AreEqual(IdeogramSession.ModelId, store.Open(saved.RootFolder).ModelId);
+    }
+
+    [STATestMethod]
+    public void EmbeddedSceneRetainsItsRealismChoiceAndOffersOnlySupportedTools()
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var store = new ProfessionalImageStore(files.File("scene"));
+        var project = store.Create("Scene", ProfessionalImageExecutor.Profiles[0]);
+        store.Import(project, WriteSourceImage(files.Root));
+        var view = new ProfessionalImageView(key => key, store: store, sceneRefinement: true);
+        view.OpenSceneProject(project);
+        var picker = Find<ComboBox>("Model");
+        picker.SelectedItem = picker.Items.Cast<object>().Single(item =>
+            item.ToString() == ImageGenerationCatalog.DisplayName(IdeogramSession.ModelId));
+        Assert.AreEqual(IdeogramSession.ModelId, store.Open(project.RootFolder).ModelId);
+        Assert.IsFalse(Find<Button>("Add").IsEnabled);
+        Assert.AreEqual("ProfessionalImage.IdeogramOpaque", Find<Button>("Add").ToolTip);
+        Assert.IsTrue(Find<Button>("Remove").IsEnabled);
+        picker.SelectedIndex = 0;
+        Assert.IsTrue(Find<Button>("Add").IsEnabled);
+
+        T Find<T>(string id) where T : DependencyObject => ScenarioNavigationTests.LogicalDescendants(view)
+            .OfType<T>().Single(element => AutomationProperties.GetAutomationId(element) == "ThrowingGames.Refine." + id);
+    }
+
+    [STATestMethod]
     public void PinsRenderTheActiveThemeAndHistoryOpensOnlyWhenThereAreEntries()
     {
         var stand = Directory.CreateTempSubdirectory("LOPATA-ProTheme-");

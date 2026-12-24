@@ -138,15 +138,24 @@ internal sealed partial class ProfessionalImageView
         _promptPanel.Visibility = useText ? Visibility.Visible : Visibility.Collapsed;
         var task = SelectedTask.Kind;
         var alphaChoice = task is EditTask.Manual or EditTask.Create;
+        var opaqueOnly = _project is { } project &&
+            !ProfessionalImageExecutor.SupportsTransparency(EffectiveModel(project, ToolOperation));
+        if (alphaChoice && opaqueOnly) _withoutBackground.IsChecked = false;
+        var alphaHint = T(opaqueOnly ? "IdeogramOpaque" : "WithoutBackgroundHint");
+        _withoutBackground.ToolTip = alphaHint;
+        AutomationProperties.SetHelpText(_withoutBackground, alphaHint);
         _withoutBackground.Visibility = alphaChoice && !DirectPixelTool ? Visibility.Visible : Visibility.Collapsed;
-        _withoutBackground.IsEnabled = ready && alphaChoice;
+        _withoutBackground.IsEnabled = ready && alphaChoice && !opaqueOnly;
         _dimensions.IsEnabled = ready && CreatingTool;
+        var unsupportedOverlay = opaqueOnly && task == EditTask.PlaceOverlay;
         var contextIssue = !CreatingTool && accepted is null ? "TaskNeedBasis"
-            : !CreatingTool && !editingBasis ? "ToolReturnBasis" : null;
+            : !CreatingTool && !editingBasis ? "ToolReturnBasis" : unsupportedOverlay ? "IdeogramOpaque" : null;
         var inputIssue = contextIssue ?? (ready ? ToolInputIssue() : null);
         _toolAction.IsEnabled = ready && inputIssue is null && !DirectPixelTool &&
             !LayerSelectionToolActive && !ObjectToolActive && !TransformActive && !WarpActive;
-        _toolAction.Visibility = running || _toolAction.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
+        // Keep the per-tool model menu accessible when the current model cannot produce an alpha layer.
+        _toolAction.Visibility = running || _toolAction.IsEnabled || (ready && unsupportedOverlay && !_sceneRefinement)
+            ? Visibility.Visible : Visibility.Collapsed;
         var pinsCanBeEdited = _toolAction.IsEnabled && editingBasis && accepted is not null && CanMarkPixels &&
             (task is EditTask.Manual or EditTask.PlaceOverlay or EditTask.Fill or EditTask.Remove or EditTask.Replace or EditTask.Retouch) &&
             _store.ActivePins(_project!, accepted).Any(pin => pin.Region.Intersect(_region!) is not null);

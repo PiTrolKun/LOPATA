@@ -76,6 +76,33 @@ public sealed class ImageUtilityTests
     }
 
     [TestMethod]
+    public async Task RealismContinuesAfterOneFailureAndOnlyRetriesByRequest()
+    {
+        var job = Job("bad.png", "good.png");
+        job.Options.MethodId = IdeogramSession.ModelId;
+        var calls = new List<string>();
+        var processor = new FakeProcessor((item, _, folder, _, _, _) =>
+        {
+            calls.Add(item.DisplayName);
+            if (calls.Count == 1) throw new ImageUtilityException("ImageUtility.Ai.RealismAspect");
+            return Task.FromResult(Path.Combine(folder, item.DisplayName));
+        });
+        var store = new ImageUtilityStore(Path.Combine(_root, "store"));
+        var queue = new ImageUtilityQueue(processor, store);
+        await queue.RunAsync(job);
+        var saved = store.LoadJob(job.Id)!;
+        Assert.AreEqual(ImageUtilityItemStatus.Failed, saved.Items[0].Status);
+        Assert.AreEqual(1, saved.Items[0].Attempts);
+        Assert.AreEqual("ImageUtility.Ai.RealismAspect", saved.Items[0].ErrorKey);
+        Assert.AreEqual(ImageUtilityItemStatus.Completed, saved.Items[1].Status);
+        ImageUtilityQueue.RetryFailed(saved);
+        await queue.RunAsync(saved);
+        CollectionAssert.AreEqual(new[] { "bad.png", "good.png", "bad.png" }, calls);
+        Assert.AreEqual(ImageUtilityItemStatus.Completed, saved.Items[0].Status);
+        Assert.IsNull(saved.Items[0].ErrorKey);
+    }
+
+    [TestMethod]
     public async Task PauseRestartsOnlyUnfinishedFileWithoutSpendingRetry()
     {
         using var cancellation = new CancellationTokenSource();
@@ -199,14 +226,16 @@ public sealed class ImageUtilityTests
     }
 
     [TestMethod]
-    public async Task AiPostprocessingRestoresOriginalAlphaAndAuthor()
+    [DataRow("real-esrgan")]
+    [DataRow(IdeogramSession.ModelId)]
+    public async Task AiPostprocessingRestoresOriginalAlphaAndAuthor(string methodId)
     {
         var source = Path.Combine(_root, "alpha.png");
         Run("-size", "32x32", "xc:none", "-fill", "red", "-draw", "rectangle 8,8 24,24", "-set", "Author", "Original author", source);
         var ai = new FakeAi((input, output) => Run(input, "-background", "white", "-alpha", "remove", "-alpha", "off", output));
         var processor = new ImageUtilityProcessor(Magick, ai);
         var item = new ImageUtilityItem { Source = source, DisplayName = "ai-alpha" };
-        var output = await processor.ProcessAsync(item, new() { MethodId = "real-esrgan", Preset = 360 }, _root);
+        var output = await processor.ProcessAsync(item, new() { MethodId = methodId, Preset = 360 }, _root);
         Assert.AreEqual("Original author", Run("identify", "-format", "%[Author]", output));
         Assert.AreEqual("0", Run("identify", "-format", "%[fx:p{0,0}.a]", output));
         Assert.AreEqual("1", Run("identify", "-format", "%[fx:p{320,320}.a]", output));

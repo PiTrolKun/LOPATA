@@ -10,6 +10,18 @@ public sealed record VideoReferenceImageRequest(string ProjectId, string Project
 public static class VideoReferenceImageWork
 {
     public const string Kind = "video.preparation.reference_images";
+    internal static bool UsesArtifact(string modelId, string id) => IdeogramSession.Supports(modelId)
+        ? IdeogramSession.UsesArtifact(id)
+        : id.StartsWith("runtime.sd.", StringComparison.Ordinal)
+            || ImageGenerationCatalog.IsAvailable(modelId) && ImageGenerationCatalog.Get(modelId).Components.Contains(id);
+
+    internal static bool UsesArtifact(BackgroundOperationState state, string id) =>
+        state.Kind == Kind && state.Phase is not (BackgroundOperationPhase.Completed or BackgroundOperationPhase.Failed or BackgroundOperationPhase.Canceled)
+        && state.Input.ValueKind == JsonValueKind.Object
+        && state.Input.TryGetProperty(nameof(VideoReferenceImageRequest.Image), out var image) && image.ValueKind == JsonValueKind.Object
+        && image.TryGetProperty(nameof(ImageGenerationRequest.ModelId), out var model)
+        && model.ValueKind == JsonValueKind.String && UsesArtifact(model.GetString()!, id);
+
     public static void Validate(VideoReferenceImageRequest r)
     {
         if (r is null || r.Image is null || !Guid.TryParseExact(r.ProjectId, "N", out _)
@@ -30,6 +42,7 @@ public static class VideoReferenceImageWork
             Project = r.ProjectPath, Input = JsonSerializer.SerializeToElement(r) };
         return ApplicationBackgroundOperations.RunAsync(Kind, title, r.ProjectPath, r, async attempt =>
         {
+            using var audit = ComponentAudit.CaptureOperation();
             var cards = await installation.PrepareAsync(r.Image.ModelsRoot, r.Image.ModelId, false, null, attempt);
             attempt.ThrowIfCancellationRequested();
             await ApplicationBackgroundOperations.RetireModelsAsync();
@@ -51,9 +64,13 @@ public static class VideoReferenceImageWork
         if (result.ProcessingError is not null) throw new IOException(result.ProcessingError);
         var file = await VideoReferenceFiles.ImportAsync(ImageGenerationSessionStore.ResultPath(r.Image, 0), directory, token);
         file.Image.Origin = "generated-reference";
-        var models = ImageGenerationCatalog.Manifest.Artifacts.Where(a => a.Id != "generation-runtime" && ImageGenerationCatalog.Get(r.Image.ModelId).Components.Contains(a.Id))
+        var profile = ImageGenerationCatalog.Get(r.Image.ModelId);
+        var models = ImageGenerationCatalog.Manifest.Artifacts.Where(a => !ImageGenerationCatalog.IsRuntimeArtifact(a.Id)
+                && profile.Components.Contains(a.Id))
             .Select(a => new OutputModelUse(a.Id, a.Name, a.Revision, "reference-image"))
-            .Concat(result.Runtime is { } executed ? new[] { new OutputModelUse(executed.ComponentId, "stable-diffusion.cpp", executed.BackendCommit, "reference-image-executor") } : [])
+            .Concat(result.Runtime is { } executed ? new[] { new OutputModelUse(executed.ComponentId,
+                executed.ComponentId == IdeogramSession.RuntimeId ? executed.RuntimeVersion : "stable-diffusion.cpp",
+                executed.BackendCommit, "reference-image-executor") } : [])
             .ToArray();
         var variant = new VideoReferenceVariant(r.Image.Id, r.PromptId, file.Image.Id, r.Image.Prompt,
             r.Definition, r.CardId, r.Purpose, r.SourceDescription, r.Image.ModelId, r.Image.Seeds[0], models, result.Runtime);

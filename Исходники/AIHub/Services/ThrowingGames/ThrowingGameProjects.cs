@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Lopata.Updates;
+using AIHub.Services.VisualScenario;
 
 namespace AIHub.Services.ThrowingGames;
 
@@ -20,6 +21,7 @@ internal sealed record ThrowingGameProject
     public required int Schema { get; init; }
     public required string Id { get; init; }
     public required string Title { get; init; }
+    public string ImageModelId { get; init; } = VisualComponents.Turbo;
     public required OutputProvenance Provenance { get; init; }
     public JsonObject Scene { get; init; } = new();
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -145,6 +147,30 @@ internal sealed partial class ThrowingGameProjects(ManagedWorkStorage? storage =
         Directory.CreateDirectory(directory);
         SaveManifest(Path.Combine(directory, title + Extension), project);
         return project;
+    }
+
+    internal static bool SupportsImageModel(string id) => id is VisualComponents.Turbo or VisualComponents.Realism;
+
+    internal static AIHub.Models.ImageGenerationModel ImageModel(string id) => SupportsImageModel(id)
+        ? ImageGenerationCatalog.Get(id) : throw new InvalidDataException("Generation.InvalidInput");
+
+    internal ThrowingGameProject SaveImageModel(ThrowingGameProject project, string modelId)
+    {
+        if (!SupportsImageModel(modelId)) throw new ArgumentOutOfRangeException(nameof(modelId));
+        var manifest = FindProjectFile(storage ?? ManagedWorkStorage.Current, project.Id);
+        using var mutex = new Mutex(false, @"Local\LOPATA-ThrowingGameProject-" + project.Id);
+        try
+        {
+            if (!mutex.WaitOne(TimeSpan.FromSeconds(10))) throw new IOException("Проект занят.");
+        }
+        catch (AbandonedMutexException) { /* Windows transferred ownership. */ }
+        try
+        {
+            var updated = ReadProject(project.Id, manifest) with { ImageModelId = modelId };
+            SaveManifest(manifest, updated, overwrite: true);
+            return updated;
+        }
+        finally { mutex.ReleaseMutex(); }
     }
 
     internal ThrowingGameProject Load(string id)
@@ -348,7 +374,7 @@ internal sealed partial class ThrowingGameProjects(ManagedWorkStorage? storage =
         var project = JsonSerializer.Deserialize<ThrowingGameProject>(file, Json);
         if (project is not { Schema: CurrentSchema, Scene: not null, Provenance: { Program: "LOPATA", Scenario: Scenario, CreatedUtc: not null } }
             || project.Id != id || !IsValidTitle(project.Title) || project.CreatedUtc == default
-            || project.AutomaticNumber is <= 0
+            || !SupportsImageModel(project.ImageModelId) || project.AutomaticNumber is <= 0
             || string.IsNullOrWhiteSpace(project.Provenance.ProgramVersion))
             throw new InvalidDataException("Некорректный или неподдерживаемый проект.");
 

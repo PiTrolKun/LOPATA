@@ -91,12 +91,14 @@ internal sealed partial class AnimationWorkshopControl
         var transparency = new CheckBox
         {
             Content = LiteraryUi.Text(T("Transparent")),
-            IsChecked = _project.Transparent,
+            IsChecked = _models.SupportsTransparency && _project.Transparent,
+            IsEnabled = _models.SupportsTransparency,
             Margin = new Thickness(0, 4, 0, 8)
         };
         transparency.Checked += (_, _) => { _project.Transparent = true; ScheduleSave(); };
         transparency.Unchecked += (_, _) => { _project.Transparent = false; ScheduleSave(); };
         _form.Children.Add(transparency);
+        if (!_models.SupportsTransparency) _form.Children.Add(LiteraryUi.Text(T("RealismOpaque")));
         AddButtons(Command("DrawReference", () => DrawReferenceAsync(editCurrent: false), true));
         if (_project.Reference is not null)
             AddButtons(Command("EditReference", () => DrawReferenceAsync(editCurrent: true)));

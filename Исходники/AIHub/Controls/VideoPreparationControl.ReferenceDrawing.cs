@@ -17,12 +17,14 @@ public sealed partial class VideoPreparationControl
     private Func<string> _drawingAuthor = () => "";
     private Action<VideoPreparationProject>? _manualDrawing;
     private bool _drawingBusy, _drawingStage, _drawingGenerating;
+    private string? _drawingModelId;
     private CancellationTokenSource? _drawingCancel;
     private bool CanEditDrawingPrompts => Session.Project.References?.Plan is { } plan && plan.Items.Any(i => i.Selected)
         && plan.Items.Where(i => i.Selected).All(i => i.DirectPrompt || VideoReferencePlans.Ready(Session.Project, i));
-    public bool UsesDrawingArtifact(string id) => _drawingBusy && _drawingInstallation is not null
-        && (id.StartsWith("runtime.sd.", StringComparison.Ordinal)
-            || ImageGenerationCatalog.Get(VideoReferenceDrawings.Ensure(Session.Project).ModelId).Components.Contains(id));
+    public bool UsesDrawingArtifact(string id) =>
+        _drawingModelId is { } modelId && VideoReferenceImageWork.UsesArtifact(modelId, id)
+        || ApplicationBackgroundOperations.Current is { } operations
+            && operations.PausedOperations.Any(state => VideoReferenceImageWork.UsesArtifact(state, id));
     public void ConfigureReferenceDrawing(string modelsRoot, int connections, Func<string> author,
         Action<VideoPreparationProject> manual, IImageGenerationPreparation? installation = null, ImageGenerationRuntime? runtime = null)
     {
@@ -81,19 +83,21 @@ public sealed partial class VideoPreparationControl
     private async Task PrepareReferenceDrawingAsync(bool download)
     {
         if (_drawingBusy || PendingConcept || _drawingInstallation is null) return;
+        var modelId = VideoReferenceDrawings.Ensure(Session.Project).ModelId;
+        _drawingModelId = modelId;
         _drawingBusy = true; _drawingCancel = CancellationTokenSource.CreateLinkedTokenSource(ApplicationBackgroundOperations.ExitToken);
         _drawingWindow?.Refresh(T("RefDrawingPreparing")); Render();
         try
         {
             using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
             if (Resident is not null) await Resident.RetireAsync();
-            await _drawingInstallation.PrepareAsync(_drawingModelsRoot, VideoReferenceDrawings.Ensure(Session.Project).ModelId,
+            await _drawingInstallation.PrepareAsync(_drawingModelsRoot, modelId,
                 download, null, _drawingCancel.Token);
             _drawingWindow?.Refresh(T("RefDrawingPrepared"));
         }
         catch (OperationCanceledException) { _drawingWindow?.Refresh(T("AiCanceled")); }
         catch (Exception e) { ComponentAuditFailures.Report(e); _drawingWindow?.Refresh(DrawingError(e)); }
-        finally { _drawingBusy = false; _drawingCancel.Dispose(); _drawingCancel = null; _drawingWindow?.Refresh(); Render(); }
+        finally { _drawingBusy = false; _drawingModelId = null; _drawingCancel.Dispose(); _drawingCancel = null; _drawingWindow?.Refresh(); Render(); }
     }
     private string DrawingError(Exception e)
     {
@@ -124,6 +128,7 @@ public sealed partial class VideoPreparationControl
     {
         if (_drawingInstallation is null) throw new InvalidOperationException("VideoPrep.AiUnavailable");
         var p = Session.Project; _drawingStage = true; _drawingBusy = true; _drawingGenerating = true;
+        _drawingModelId = request.Image.ModelId;
         _drawingCancel = CancellationTokenSource.CreateLinkedTokenSource(token, ApplicationBackgroundOperations.ExitToken);
         _drawingWindow?.Refresh(T("RefDrawingWorking")); Render();
         try
@@ -142,7 +147,7 @@ public sealed partial class VideoPreparationControl
         }
         catch (OperationCanceledException) { _drawingWindow?.Refresh(T("AiCanceled")); }
         catch (Exception e) { _drawingWindow?.Refresh(DrawingError(e)); }
-        finally { _drawingBusy = false; _drawingGenerating = false; _drawingCancel.Dispose(); _drawingCancel = null; _drawingWindow?.Refresh(); Render(); }
+        finally { _drawingBusy = false; _drawingGenerating = false; _drawingModelId = null; _drawingCancel.Dispose(); _drawingCancel = null; _drawingWindow?.Refresh(); Render(); }
     }
     private async Task ToggleReferenceDrawingPauseAsync()
     {

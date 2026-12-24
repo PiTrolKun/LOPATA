@@ -92,9 +92,107 @@
       "DefaultHeight": 1024,
       "MaximumSide": 4096,
       "Sigmas": "minimax-h3-image"
+    },
+    {
+      "Id": "ideogram46-realism",
+      "Name": "Ideogram 4.6 · Realism Engine · INT8",
+      "Components": [
+        "generation-ideogram46-base",
+        "generation-ideogram46-vae",
+        "generation-ideogram46-comfy",
+        "generation-qwen-image-21-text-int8",
+        "generation-ideogram46-realism"
+      ],
+      "Steps": 12,
+      "Cfg": 1,
+      "Sampler": "euler",
+      "ClipSkip": 0,
+      "DefaultWidth": 1024,
+      "DefaultHeight": 1024,
+      "MaximumSide": 8192,
+      "RequiresGpu": true,
+      "AdapterStrength": 1
     }
   ],
   "Artifacts": [
+    {
+      "Id": "generation-ideogram46-base",
+      "Name": "Ideogram 4.6 · INT8",
+      "Repository": "ausboss/Ideogram-4.6-dev-Comfy",
+      "Revision": "460b90b26f1da1e2a15200b10e9d82925f5f192a",
+      "License": "Ideogram Non-Commercial Model Agreement",
+      "Files": [
+        {
+          "RelativePath": "ideogram_4.6_int8_convrot.safetensors",
+          "SourceUrl": "https://huggingface.co/ausboss/Ideogram-4.6-dev-Comfy/resolve/460b90b26f1da1e2a15200b10e9d82925f5f192a/diffusion_models/ideogram_4.6_int8_convrot.safetensors",
+          "Sha256": "065b12b2ccd96cf7a79a89d8bb8bd932e7fd756b24ed249c980d1a712042d5af",
+          "SizeBytes": 9588217306,
+          "Purpose": "model"
+        }
+      ]
+    },
+    {
+      "Id": "generation-ideogram46-vae",
+      "Name": "FLUX.2 VAE",
+      "Repository": "Comfy-Org/flux2-klein-4B",
+      "Revision": "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965",
+      "License": "Apache-2.0",
+      "Files": [
+        {
+          "RelativePath": "flux2-vae.safetensors",
+          "SourceUrl": "https://huggingface.co/Comfy-Org/flux2-klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/vae/flux2-vae.safetensors",
+          "Sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+          "SizeBytes": 336211292,
+          "Purpose": "vae"
+        }
+      ]
+    },
+    {
+      "Id": "generation-ideogram46-realism",
+      "Name": "Ideogram 4.6 · Realism Engine",
+      "Repository": "RazzzHF/Realism_Engine_Ideogram_4.6",
+      "Revision": "470ac555b1da5d78f12fef2cd6661360f75a9f42",
+      "License": "CC-BY-4.0",
+      "Files": [
+        {
+          "RelativePath": "Realism_Engine_Ideogram_4_6_V1.safetensors",
+          "SourceUrl": "https://huggingface.co/RazzzHF/Realism_Engine_Ideogram_4.6/resolve/470ac555b1da5d78f12fef2cd6661360f75a9f42/Realism_Engine_Ideogram_4_6_V1.safetensors",
+          "Sha256": "47073fc566c27eb0863fc0efa1298f517e4fbbad78886de1d2495495c5685502",
+          "SizeBytes": 1123105192,
+          "Purpose": "accelerator"
+        }
+      ]
+    },
+    {
+      "Id": "generation-ideogram46-comfy",
+      "Name": "Ideogram 4.6 · ComfyUI 0.50.0",
+      "Repository": "Comfy-Org/ComfyUI",
+      "Revision": "908b255d84823bcd8449ce149bdd1ef3706a6490",
+      "License": "GPL-3.0 / Apache-2.0 / BSD-3-Clause",
+      "Files": [
+        {
+          "RelativePath": "comfy.zip",
+          "SourceUrl": "https://codeload.github.com/Comfy-Org/ComfyUI/zip/908b255d84823bcd8449ce149bdd1ef3706a6490",
+          "Sha256": "27157c9600699b0f4e23771d214fb166f764169f20cd6beb1e9a9f336e57d8a9",
+          "SizeBytes": 14096591,
+          "Purpose": "comfy"
+        },
+        {
+          "RelativePath": "comfy_kitchen-0.2.45-cp312-abi3-win_amd64.whl",
+          "SourceUrl": "https://files.pythonhosted.org/packages/31/79/d1af7198c183eed91377d84c557a9cc4690adb401dcb9ef72645164b46a3/comfy_kitchen-0.2.45-cp312-abi3-win_amd64.whl",
+          "Sha256": "ec8a5524cafee047243c5a4d4c61d3c66a5407f29247ced3af9d1df2cc6a29fb",
+          "SizeBytes": 94458381,
+          "Purpose": "wheel"
+        },
+        {
+          "RelativePath": "comfy_aimdo-0.6.2-cp39-abi3-win_amd64.whl",
+          "SourceUrl": "https://files.pythonhosted.org/packages/0c/97/271fc9f367758db4c169e7882be840464cc9bbaf7ba97372f06207642d47/comfy_aimdo-0.6.2-cp39-abi3-win_amd64.whl",
+          "Sha256": "912ad7a9a3548ac1dbd7717563d1b752afefa60a22f2680b82a21f5a7de66e60",
+          "SizeBytes": 284462,
+          "Purpose": "wheel"
+        }
+      ]
+    },
     {
       "Files": [
         {

@@ -67,12 +67,16 @@ public sealed class FileMetadataTests
             Assert.AreEqual(tags["LOPATA_MODEL"],after.Tags["LOPATA_MODEL"]);Assert.AreEqual(tags["LOPATA_LYRICS"],after.Tags["LOPATA_LYRICS"]);
             Assert.AreEqual(cover.SourceName,after.Tags["LOPATA_COVER_MODEL"]);Assert.AreEqual("user-declared",after.Tags["LOPATA_COVER_SOURCE"]);
             Assert.IsTrue(after.Tags["LOPATA_COVER_ORIGINAL"].Contains("Z-Image Turbo"));CollectionAssert.AreEqual(cover.Bytes,after.Covers.Single().Data);
-            if(format==MusicAudioFormat.Mp3)
+            if(format is MusicAudioFormat.Mp3 or MusicAudioFormat.Flac)
             {
-                var again=await reader.ReadAsync(path,default);var alternate=new FileMetadataCover(Picture(SKColors.Blue,"JPEG"),"image/jpeg","krea",null);
+                var modelId=format==MusicAudioFormat.Mp3?"krea":IdeogramSession.ModelId;
+                var again=await reader.ReadAsync(path,default);var alternate=new FileMetadataCover(Picture(SKColors.Blue,"JPEG"),"image/jpeg",modelId,null);
                 var second=await new FileMetadataEditor().SaveAsync(again,new(new Dictionary<string,string>(),alternate),default);Assert.IsTrue(second.Saved,second.Error);
                 var metadata=await AudioConversionMetadata.ReadAsync(MusicAudioRuntime.Default,path,default);
-                Assert.AreEqual(ImageGenerationCatalog.Get("krea").Name,metadata.Tags["LOPATA_COVER_MODEL"]);
+                Assert.AreEqual(ImageGenerationCatalog.Get(modelId).Name,metadata.Tags["LOPATA_COVER_MODEL"]);
+                Assert.AreEqual("user-declared",metadata.Tags["LOPATA_COVER_SOURCE"]);
+                CollectionAssert.AreEqual(alternate.Bytes,metadata.Covers.Single().Data);
+                Assert.AreEqual(hash,await MusicLyricsTimingMetadata.AudioPayloadHashAsync(path,default));
                 Assert.AreEqual(after.Tags["LOPATA_COVER_ORIGINAL"],metadata.Tags["LOPATA_COVER_ORIGINAL"]);
                 Assert.AreEqual(tags["LOPATA_MODEL"],metadata.Tags["LOPATA_MODEL"]);
             }

@@ -133,7 +133,7 @@ public sealed partial class ImageUtilityProcessor : IImageUtilityProcessor
                 await RunAsync([source, "-auto-orient", "-colorspace", "sRGB", "-depth", "8", "PNG32:" + normalized], token);
                 input = Path.Combine(scratch, "upscaled.png");
                 IReadOnlyDictionary<string, string> parameters = options.Parameters;
-                if (method.Id == ImageUtilityAiCatalog.Kandinsky)
+                if (method.Id is ImageUtilityAiCatalog.Kandinsky or IdeogramSession.ModelId)
                     parameters = new Dictionary<string, string>(options.Parameters)
                     {
                         ["target-width"] = size.Width.ToString(CultureInfo.InvariantCulture),

@@ -35,8 +35,10 @@ public sealed class ImageOutputUiTests
             Assert.AreEqual(1280, ((BitmapSource)image.Source).PixelWidth);
             Assert.HasCount(6, image.ContextMenu!.Items); Assert.IsTrue(image.ContextMenu.Items.OfType<MenuItem>().All(i => i.IsEnabled));
             var output = Element<Button>(control, "Generation.OutputSize"); Assert.AreEqual("▦⤢", output.Content);
-            var toolbar = (WrapPanel)output.Parent; Assert.AreEqual(output, toolbar.Children[^1]);
-            Assert.AreEqual("Generation.Variants", AutomationProperties.GetAutomationId(toolbar.Children[^2]));
+            var toolbar = (WrapPanel)output.Parent;
+            Assert.AreEqual("Generation.Variants", AutomationProperties.GetAutomationId(toolbar.Children[^3]));
+            Assert.AreEqual(output, toolbar.Children[^2]);
+            Assert.AreEqual("Generation.Lora", AutomationProperties.GetAutomationId(toolbar.Children[^1]));
             Assert.IsTrue(output.ToolTip.ToString()!.Contains("256×256", StringComparison.Ordinal));
             Assert.HasCount(4, output.ContextMenu!.Items);
             ((MenuItem)output.ContextMenu.Items[3]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
@@ -44,6 +46,9 @@ public sealed class ImageOutputUiTests
             Assert.IsTrue(Element<Button>(control, "Generation.OutputSize").ToolTip.ToString()!.Contains("3840×3840", StringComparison.Ordinal));
             Assert.IsTrue(Element<Button>(control, "Generation.Resolution").ToolTip.ToString()!.Contains("256×256", StringComparison.Ordinal));
             Assert.AreEqual(1280, ImageGenerationSessionStore.Load(request.SessionDirectory).Turns.Single().Request.OutputLongestSide);
+            var selected = Element<TextBlock>(control, "Generation.SelectedSize").Text;
+            StringAssert.Contains(selected, "256×256");
+            StringAssert.Contains(selected, "1280×1280");
             var settingsControl = new ImageGenerationSettingsControl(); settingsControl.Configure(settings, localizer.T);
             var changed = 0; settingsControl.Changed += () => changed++;
             var combo = Element<ComboBox>(settingsControl, "Generation.OutputSizeSetting"); Assert.AreEqual(3, combo.SelectedIndex);

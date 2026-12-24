@@ -3,7 +3,7 @@ using AIHub.Models;
 
 namespace AIHub.Services;
 
-/// <summary>One durable operation: plain summary, independent Z-Image batch, programmatic caption.</summary>
+/// <summary>One durable operation: plain summary, independent image batch, programmatic caption.</summary>
 public sealed class MusicCoverWork(MusicCoverStore store, Func<IMusicRhymeModel> models,
     ImageGenerationRuntime? images = null,
     Func<string, CancellationToken, Task<IReadOnlyList<ManagedModelArtifactCard>>>? prepare = null)
@@ -16,7 +16,9 @@ public sealed class MusicCoverWork(MusicCoverStore store, Func<IMusicRhymeModel>
 
     private async Task<MusicCoverRun> ExecuteAsync(MusicCoverInput input, Action<MusicCoverRun> changed, CancellationToken token)
     {
+        using var audit = ComponentAudit.CaptureOperation();
         var run = store.Load(input);
+        if (input.ImageModelId != run.Input.ImageModelId) throw new InvalidDataException("Music.Cover.Invalid");
         MusicCoverRun Save(MusicCoverRun value)
         {
             token.ThrowIfCancellationRequested(); run = store.SaveRun(value);
@@ -50,21 +52,14 @@ public sealed class MusicCoverWork(MusicCoverStore store, Func<IMusicRhymeModel>
             if (run.Images is null)
             {
                 var session = ImageGenerationSessionStore.Create(store.RunFolder(input));
-                var request = new ImageGenerationRequest(input.Id, "z-image", run.Prompt, 1024,
+                var request = new ImageGenerationRequest(input.Id, input.ImageModelId, run.Prompt, 1024,
                     MusicCoverLayout.Create(input.Artist, input.Title).ImageHeight,
                     Enumerable.Range(0, 4).Select(_ => (long)System.Security.Cryptography.RandomNumberGenerator.GetInt32(int.MaxValue)).ToArray(), input.ModelsRoot, session)
                     { SubmittedAt = DateTimeOffset.Now, Metadata = new("LOPATA"), EngineSetId = EngineSetSelection.ActiveId };
                 run = Save(run with { Images = request });
             }
             await ApplicationBackgroundOperations.RetireModelsAsync();
-            IReadOnlyList<ManagedModelArtifactCard> cards;
-            if (prepare is not null) cards = await prepare(input.ModelsRoot, token);
-            else
-            {
-                using var installation = new ImageGenerationInstallation();
-                cards = await installation.PrepareAsync(input.ModelsRoot, "z-image", false, null, token);
-            }
-            await (images ?? new ImageGenerationRuntime()).RunAsync(run.Images!, cards, () => changed(store.Load(input)), token);
+            await GenerateBatchAsync(run.Images!, () => changed(store.Load(input)), token);
             for (var i = 0; i < 4; i++)
             {
                 token.ThrowIfCancellationRequested(); var path = Path.Combine(store.RunFolder(input), "cover-" + i + ".jpg");
@@ -93,6 +88,25 @@ public sealed class MusicCoverWork(MusicCoverStore store, Func<IMusicRhymeModel>
             throw new BackgroundOperationFailedException(error.Message);
         }
     }
+    private async Task GenerateBatchAsync(ImageGenerationRequest request, Action changed, CancellationToken token)
+    {
+        IReadOnlyList<ManagedModelArtifactCard> cards;
+        if (prepare is not null) cards = await prepare(request.ModelsRoot, token);
+        else
+        {
+            using var installation = new ImageGenerationInstallation();
+            cards = await installation.PrepareAsync(request.ModelsRoot, request.ModelId, false, null, token);
+        }
+        // Keep Realism warm for the four variants, never beyond this attempt or pause.
+        var resident = images is null && IdeogramSession.Supports(request.ModelId) ? new ImageGenerationResident() : null;
+        try
+        {
+            var runtime = images ?? new ImageGenerationRuntime(new ImageGenerationNativeWorker(null, resident));
+            await runtime.RunAsync(request, cards, changed, token);
+        }
+        finally { if (resident is not null) await resident.RetireAsync(); }
+    }
+
     public static string SummaryPrompt(MusicCoverInput input) =>
         "Опиши на английском языке одну цельную зрительную сцену, передающую события, основные образы и настроение текста ниже. "
         + "Укажи персонажей, их действия, предметы, окружение, освещение, цветовую палитру и композицию. "

@@ -22,13 +22,17 @@ public sealed class ImageUtilityIntegrationTests
     {
         var node = ScenarioNavigationCatalog.Get(ScenarioNavigationCatalog.ImageUtility);
         Assert.AreEqual(ScenarioNavigationCatalog.Utilities, ScenarioNavigationCatalog.Get(node.ParentId!).ParentId);
-        Assert.HasCount(11, ImageUtilityCatalog.Methods);
-        Assert.AreEqual(4, ImageUtilityCatalog.Methods.Count(x => x.IsAi));
+        Assert.HasCount(12, ImageUtilityCatalog.Methods);
+        Assert.AreEqual(5, ImageUtilityCatalog.Methods.Count(x => x.IsAi));
+        Assert.IsTrue(ImageUtilityCatalog.GetMethod(IdeogramSession.ModelId).IsAi);
         CollectionAssert.Contains(node.Tags.ToArray(), "image_upscale_kandinsky");
         foreach (var language in new[] { "ru", "en" })
         {
             var l = new LocalizationService(); l.Load(language);
             foreach (var key in ImageUtilityCatalog.Methods.SelectMany(x => new[] { x.NameKey, x.DescriptionKey }))
+                Assert.AreNotEqual(key, l.T(key));
+            foreach (var key in new[] { "ImageUtility.Ai.RealismPrompt", "ImageUtility.Ai.RealismPromptHelp",
+                         "ImageUtility.Ai.RealismStep", "ImageUtility.Ai.RealismAspect" })
                 Assert.AreNotEqual(key, l.T(key));
             foreach (var tag in node.Tags.Select(ScenarioNavigationCatalog.GetTag))
             {
@@ -155,6 +159,21 @@ public sealed class ImageUtilityIntegrationTests
                     Assert.AreEqual("2", Job(control).Options.Parameters["scale"]);
                     Assert.AreEqual("0", Job(control).Options.Parameters["noise"]);
                     Assert.AreEqual("0", Job(control).Options.Parameters["syncgap"]);
+                }
+                if (method.Id == IdeogramSession.ModelId)
+                {
+                    const string prompt = "Поставь яблоко на зелёную тарелку.";
+                    var input = Element<TextBox>(control, "Ai.RealismPrompt");
+                    Assert.AreEqual(ImageGenerationCatalog.PromptLengthLimit, input.MaxLength);
+                    Assert.AreEqual(l.T("ImageUtility.Ai.RealismPrompt"), AutomationProperties.GetName(input));
+                    input.Text = prompt;
+                    Assert.AreEqual(prompt, Job(control).Options.Parameters["prompt"]);
+                    Element<CheckBox>(control, "FormatOnly").IsChecked = true;
+                    Assert.IsFalse(Elements(control).Any(e => AutomationProperties.GetAutomationId(e) == "ImageUtility.Ai.RealismPrompt"));
+                    Element<CheckBox>(control, "FormatOnly").IsChecked = false;
+                    control.Localize(l.T);
+                    Assert.AreEqual(prompt, Element<TextBox>(control, "Ai.RealismPrompt").Text);
+                    Assert.AreEqual(prompt, store.LoadPreferences().Options.Parameters["prompt"]);
                 }
                 if (method.Id == "lanczos3")
                 {

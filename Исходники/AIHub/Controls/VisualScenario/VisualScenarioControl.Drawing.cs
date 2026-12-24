@@ -199,21 +199,23 @@ internal sealed partial class VisualScenarioControl
         return BackgroundUserDecision.ShowDialog(window, OwnerWindow, ApplicationBackgroundOperations.ExitToken) == true ? cards : null;
     }
 
-    private void CheckImages(VisualInput[] images, string artist)
+    private string[] CheckImages(VisualInput[] images, string artist)
     {
         if (images.Length > VisualComponents.ImageLimit(artist))
             throw new InvalidOperationException(string.Format(T("ImageLimit"), VisualComponents.ImageLimit(artist)));
-        if (images.Any(image => !File.Exists(_projects.ImagePath(_project, image.ImageId))))
+        var paths = images.Select(image => _projects.ImagePath(_project, image.ImageId)).ToArray();
+        if (paths.Any(path => !File.Exists(path)))
             throw new InvalidDataException("Visual.MissingImage");
+        if (artist == VisualComponents.Realism) IdeogramReferences.Validate(paths);
+        return paths;
     }
 
     private async Task StartDrawingAsync(VisualPrompt prompt)
     {
-        CheckImages(prompt.Images, _project.Artist);
+        var files = CheckImages(prompt.Images, _project.Artist);
         if (!Path.IsPathFullyQualified(_project.Folder)) throw new InvalidOperationException("Generation.FolderRequired");
         var model = ImageGenerationCatalog.Get(_project.Artist);
-        var ratio = ImageGenerationDimensions.Ratios.FirstOrDefault(value => $"{value.Item1}:{value.Item2}" == _project.Aspect, (1, 1));
-        var size = ImageGenerationDimensions.Fit(ratio.Item1, ratio.Item2, _project.Size, model.MaximumSide);
+        var size = VisualDrawingSizes.Resolve(_project, model);
         var withImages = prompt.Images.Length > 0;
         var cards = await RequirePreparationAsync(token => _components.PrepareArtistAsync(model.Id, withImages, false, null, token),
             () => PrepareArtist(model.Id, withImages));
@@ -227,10 +229,9 @@ internal sealed partial class VisualScenarioControl
             Metadata = new(ImageGenerationMetadata.Author(_metadataAuthor()), "image-generation/visual-scenario")
             {
                 AdditionalModels = prompt.Advisor is { } advisor ? [advisor] : [],
-                ArtistRevision = model.Id == VisualSenseNova.Id ? VisualSenseNova.Revision
-                    : cards.FirstOrDefault(card => card.Files.Any(file => file.Purpose == "diffusion"))?.Revision
+                ArtistRevision = VisualComponents.ArtistRevision(model.Id, cards)
             },
-            ReferenceImages = prompt.Images.Select(input => _projects.ImagePath(_project, input.ImageId)).ToArray()
+            ReferenceImages = files
         };
         _project.Persistent = true;
         _project.PromptRevisionId = null;
@@ -297,7 +298,10 @@ internal sealed partial class VisualScenarioControl
                 job = job with { Standalone = true };
                 state = state with { Input = JsonSerializer.SerializeToElement(job) };
             }
-            CheckImages(job.Prompt.Images, job.Request.ModelId);
+            var files = CheckImages(job.Prompt.Images, job.Request.ModelId);
+            if (job.Request.ModelId == VisualComponents.Realism &&
+                (job.Request.ReferenceImages is null || !files.SequenceEqual(job.Request.ReferenceImages, StringComparer.OrdinalIgnoreCase)))
+                throw new InvalidDataException("Visual.InvalidProject");
             var cards = await _components.PrepareArtistAsync(job.Request.ModelId, job.Prompt.Images.Length > 0, false, null, token);
             if (cards is null) throw new InvalidOperationException("Generation.DownloadRequired");
             await RunDrawingAsync(job, cards, state, token);

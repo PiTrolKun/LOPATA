@@ -90,7 +90,7 @@ public sealed partial class ImageUtilityControl : UserControl
     public void DownloadConnections(int value) => _ai.MaximumParallelConnections = value;
     public bool UsesArtifact(string id) => (_busy && ImageUtilityAiService.UsesArtifact(Options.MethodId, id)) || _methodWindow?.UsesArtifact(id) == true;
     public void DisposeRuntime() { _cancel?.Cancel(); _importCancel?.Cancel(); _walker?.SetCurrentValue(VisibilityProperty, Visibility.Collapsed); _ai.Dispose(); }
-    private string L(string key) => _l(key.StartsWith("ImageUtility.", StringComparison.Ordinal) ? key : "ImageUtility." + key);
+    private string L(string key) => _l(key.StartsWith("ImageUtility.", StringComparison.Ordinal) || key.StartsWith("Generation.", StringComparison.Ordinal) ? key : "ImageUtility." + key);
     private static ImageUtilityOptions Clone(ImageUtilityOptions options) => JsonSerializer.Deserialize<ImageUtilityOptions>(JsonSerializer.Serialize(options))!;
     private Button ActionButton(string key, Func<Task> action) => ImageUtilityUi.Button(L(key), key, action, Error);
     private Button ActionButton(string key, Action action) => ActionButton(key, () => { action(); return Task.CompletedTask; });
@@ -102,7 +102,8 @@ public sealed partial class ImageUtilityControl : UserControl
     }
     private void Error(Exception error)
     {
-        var message = error is ImageUtilityException known ? ImageUtilityUi.ErrorText(L, known.MessageKey, known.Message) : L("Error") + " " + error.Message;
+        var message = error is ImageUtilityException known ? ImageUtilityUi.ErrorText(L, known.MessageKey, known.Message) :
+            error.Message.StartsWith("Generation.", StringComparison.Ordinal) ? L(error.Message) : L("Error") + " " + error.Message;
         AppendLog(message, true); if (_status is not null) _status.Text = message;
     }
     private void AppendLog(string text, bool error = false, bool success = false)

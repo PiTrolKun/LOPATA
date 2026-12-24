@@ -48,9 +48,8 @@ internal sealed partial class ThrowingGamesProjectControl
                     ShowStatus("ThrowingGames.Project.Unsaved");
                 };
                 editor.InputValidityChanged += UpdateRefinementControls;
-                var work = _createExpansion?.Invoke().CreatePartTextureWork();
-                if (work is not null)
-                    editor.ConfigureTextureGenerator((prompt, token) => work.GenerateAsync(_project!.Id, prompt,
+                if (_createExpansion is { } create)
+                    editor.ConfigureTextureGenerator((prompt, token) => create().CreatePartTextureWork().GenerateAsync(_project!.Id, prompt,
                         _localize("ThrowingGames.Parts.TextureGenerateTitle"), token));
                 if (ApplicationBackgroundOperations.Current is { } operations)
                 {

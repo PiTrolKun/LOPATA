@@ -116,6 +116,7 @@ internal sealed partial class VisualScenarioControl : UserControl
             if (_project.Advisor != pair.Advisor) _meter = null;
             _project.Advisor = pair.Advisor;
             _project.Artist = pair.Artist;
+            VisualDrawingSizes.Normalize(_project);
             if (pair.Confirmed) Save();
         }
         Render();
@@ -286,8 +287,9 @@ internal sealed partial class VisualScenarioControl : UserControl
         inputs.Children.Add(MusicWishUi.Text(T("References"), true));
         if (_project.BaseImage is { } source)
             inputs.Children.Add(ImageCard(source, T("BaseImage"), () => { _project.BaseImage = null; Save(); RenderLeft(); }));
-        var refs = _project.Images.Where(image => image.Selected).ToArray();
-        inputs.Children.Add(MusicWishUi.Text($"{refs.Length} / {VisualComponents.ImageLimit(_project.Artist)}"));
+        var refs = _project.Images.Where(image => image.Selected && image.Id != _project.BaseImage).ToArray();
+        var inputCount = refs.Length + (_project.BaseImage is null ? 0 : 1);
+        inputs.Children.Add(MusicWishUi.Text($"{inputCount} / {VisualComponents.ImageLimit(_project.Artist)}"));
         foreach (var image in refs) inputs.Children.Add(ImageCard(image.Id, image.Name, () => SelectImage(image.Id, false)));
 
         var manual = new TextBox { Margin = new(0, 6, 0, 3), TextWrapping = TextWrapping.Wrap };
@@ -348,17 +350,33 @@ internal sealed partial class VisualScenarioControl : UserControl
         grid.ColumnDefinitions.Add(new());
         grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        var aspect = Options(new[] { "1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3" }
-            .Select(value => (value, value)), _project.Aspect, value => { _project.Aspect = value; ScheduleSave(); });
-        var size = Options(new[] { 512, 768, 1024, 1536, 2048 }.Select(value => (value.ToString(), value.ToString())),
-            _project.Size.ToString(), value => { _project.Size = int.Parse(value); ScheduleSave(); });
+        var realism = _project.Artist == VisualComponents.Realism;
+        VisualDrawingSizes.Normalize(_project);
+        IEnumerable<(string Id, string Label)> Sizes() =>
+            VisualDrawingSizes.Options(_project).Select(item => (item.Side.ToString(), item.Label));
+        var size = Options(Sizes(), _project.Size.ToString(), value =>
+        {
+            _project.Size = int.Parse(value);
+            ScheduleSave();
+        });
+        var aspects = VisualDrawingSizes.Ratios(_project.Artist).Select(r => $"{r.Width}:{r.Height}");
+        var aspect = Options(aspects.Select(value => (value, value)), _project.Aspect, value =>
+        {
+            _project.Aspect = value;
+            if (realism)
+            {
+                VisualDrawingSizes.Normalize(_project);
+                FillOptions(size, Sizes(), _project.Size.ToString());
+            }
+            ScheduleSave();
+        });
         Add("Aspect", aspect, 0);
         Add("Size", size, 2);
         return grid;
 
         void Add(string key, ComboBox box, int column)
         {
-            var label = MusicWishUi.Text(T(key));
+            var label = MusicWishUi.Text(realism && key == "Size" ? _localize("Generation.Resolution") : T(key));
             Grid.SetColumn(label, column);
             grid.Children.Add(label);
             AutomationProperties.SetName(box, label.Text);
@@ -372,6 +390,14 @@ internal sealed partial class VisualScenarioControl : UserControl
     private static ComboBox Options(IEnumerable<(string Id, string Label)> values, string selected, Action<string> changed)
     {
         var box = new ComboBox { Margin = new(0, 3, 0, 7) };
+        FillOptions(box, values, selected);
+        box.SelectionChanged += (_, _) => { if (box.SelectedItem is ComboBoxItem { Tag: string id }) changed(id); };
+        return box;
+    }
+
+    private static void FillOptions(ComboBox box, IEnumerable<(string Id, string Label)> values, string selected)
+    {
+        box.Items.Clear();
         foreach (var (id, label) in values)
         {
             var item = new ComboBoxItem { Content = label, Tag = id };
@@ -379,8 +405,6 @@ internal sealed partial class VisualScenarioControl : UserControl
             box.Items.Add(item);
             if (id == selected) box.SelectedItem = item;
         }
-        box.SelectionChanged += (_, _) => { if (box.SelectedItem is ComboBoxItem { Tag: string id }) changed(id); };
-        return box;
     }
 
     private void AddField(Panel parent, string key, string value, Action<string> changed)

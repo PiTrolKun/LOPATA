@@ -11,6 +11,25 @@ public sealed partial class ImageUtilityControl
     private void RenderCompactAiSettings(StackPanel panel)
     {
         var id = Options.MethodId;
+        if (IdeogramSession.Supports(id))
+        {
+            EndSettingsFlow(panel);
+            var label = L("Ai.RealismPrompt");
+            panel.Children.Add(ImageUtilityUi.Text(label));
+            var input = new System.Windows.Controls.TextBox
+            {
+                Text = Parameter("prompt", ""), TextWrapping = System.Windows.TextWrapping.Wrap,
+                AcceptsReturn = true, MinHeight = 80, MaxHeight = 165,
+                MaxLength = ImageGenerationCatalog.PromptLengthLimit, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(input, "ImageUtility.Ai.RealismPrompt");
+            System.Windows.Automation.AutomationProperties.SetName(input, label);
+            input.TextChanged += (_, _) => Options.Parameters["prompt"] = input.Text;
+            input.LostKeyboardFocus += (_, _) => SavePreferences();
+            panel.Children.Add(input);
+            SettingHint(panel, "Ai.RealismPromptHelp");
+            return;
+        }
         foreach (var setting in ImageUtilityAiCatalog.Settings(id))
         {
             if (setting.Key is "device" or "tile" or "threads" or "overlap") continue;

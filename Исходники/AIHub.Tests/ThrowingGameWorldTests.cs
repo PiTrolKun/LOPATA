@@ -22,6 +22,51 @@ namespace AIHub.Tests;
 public sealed class ThrowingGameWorldTests
 {
     [STATestMethod]
+    public void ProjectImageModelPersistsIndependentlyOfUncommittedWorldChangesAndUpdatesAllNewImageJobs()
+    {
+        using var fixture = new VideoPreparationTests.TestFiles();
+        var store = new ThrowingGameProjects(new ManagedWorkStorage(fixture.File("profile"), () => new()));
+        var draft = store.Create("Остров", "Автор");
+        var previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        try
+        {
+            ThrowingGamesProjectControl Open(ThrowingGameProject project) => new(key => key, () => { }, () => { },
+                project, store, createExpansion: () => new(new(new(), 1, new DelegateModelUsageGuard(_ => true))));
+            var page = Open(draft);
+            const string id = "ThrowingGames.Project.ImageModel";
+            var picker = Find<ComboBox>(page, id);
+            Assert.AreEqual(draft.ImageModelId, picker.SelectedValue);
+            Assert.AreEqual(2, picker.Items.Count);
+            var create = (Func<ThrowingGameExpansion>)typeof(ThrowingGamesProjectControl)
+                .GetField("_createExpansion", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(page)!;
+            var previous = create();
+            var expand = Find<CheckBox>(page, "ThrowingGames.World.ExpandWorld");
+            expand.IsChecked = true;
+            picker.SelectedValue = IdeogramSession.ModelId;
+            PumpUntil(() => picker.IsEnabled);
+            var saved = store.Load(draft.Id);
+            Assert.AreEqual(IdeogramSession.ModelId, saved.ImageModelId);
+            Assert.AreEqual(draft.WorldSettings, saved.WorldSettings);
+            Assert.IsTrue(expand.IsChecked == true);
+            Assert.AreEqual(draft.ImageModelId, previous.ImageModelId);
+            var current = create();
+            Assert.AreEqual(saved.ImageModelId, current.ImageModelId);
+            Assert.AreEqual(saved.ImageModelId, current.CreatePerspectiveWork().ImageModelId);
+            Assert.AreEqual(saved.ImageModelId, current.CreateProjectileTextureWork().ImageModelId);
+            Assert.AreEqual(saved.ImageModelId, current.CreateRoundTargetImageWork().ImageModelId);
+            Assert.AreEqual(saved.ImageModelId, current.CreatePartTextureWork().ImageModelId);
+            Assert.AreEqual(saved.ImageModelId, current.CreateSideRepairWork().ImageModelId);
+            var reopened = Find<ComboBox>(Open(saved), id);
+            Assert.AreEqual(saved.ImageModelId, reopened.SelectedValue);
+            reopened.SelectedValue = draft.ImageModelId;
+            PumpUntil(() => reopened.IsEnabled);
+            Assert.AreEqual(draft.ImageModelId, store.Load(draft.Id).ImageModelId);
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(previousContext); }
+    }
+
+    [STATestMethod]
     public void ProjectKeepsSetupWhenReturningFromTheWorldLayoutsAndReopensSavedWorld()
     {
         using var fixture = new VideoPreparationTests.TestFiles();

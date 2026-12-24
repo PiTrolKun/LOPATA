@@ -113,6 +113,28 @@ public sealed class FileMetadataUiTests
         finally{dialog.Close();owner.Close();}
         return Task.CompletedTask;
     });
+    [TestMethod]
+    public Task ExistingCoverCanBeAttributedToRealismWithoutGeneratingIt()=>Sta(()=>
+    {
+        var owner=new Window();Theme(owner,true);owner.Show();var l=new LocalizationService();l.Load("ru");
+        try
+        {
+            var bytes=FileMetadataTests.Picture(SKColors.Green,"PNG");
+            var dialog=new FileMetadataCoverWindow(owner,bytes,"image/png",l.T);
+            var combo=Desc<ComboBox>(dialog).Single();
+            combo.SelectedIndex=Array.FindIndex(ImageGenerationCatalog.Manifest.Models,m=>m.Id==IdeogramSession.ModelId);
+            var apply=Desc<Button>(dialog).Single(b=>AutomationProperties.GetAutomationId(b)=="Metadata.CoverApply");
+            Assert.IsTrue(apply.IsEnabled);
+            dialog.Loaded+=(_,_)=>apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.IsTrue(dialog.ShowDialog()==true);
+            Assert.IsNotNull(dialog.Result);
+            Assert.AreEqual(IdeogramSession.ModelId,dialog.Result.ModelId);
+            Assert.AreEqual(ImageGenerationCatalog.Get(IdeogramSession.ModelId).Name,dialog.Result.SourceName);
+            CollectionAssert.AreEqual(bytes,dialog.Result.Bytes);
+        }
+        finally{owner.Close();}
+        return Task.CompletedTask;
+    });
     private static IEnumerable<T> Desc<T>(DependencyObject root)where T:DependencyObject
     {if(root is T found)yield return found;foreach(var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())foreach(var value in Desc<T>(child))yield return value;}
     private static Task Sta(Func<Task> action)

@@ -29,6 +29,7 @@ public static class ImageGenerationMetadata
     {
         var model = ImageGenerationCatalog.Get(request.ModelId);
         var senseNova = model.Id == VisualSenseNova.Id;
+        var ideogram = IdeogramSession.Supports(model.Id);
         if (senseNova) runtime = VisualSenseNova.NormalizeReceipt(runtime);
         var engineSetId = senseNova ? null : runtime?.EngineSetId;
         var author = Author(request.Metadata?.Author);
@@ -36,6 +37,7 @@ public static class ImageGenerationMetadata
         var version = typeof(ImageGenerationMetadata).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
         var producer = model.Id switch
         {
+            _ when ideogram => $"LOPATA {version}, ComfyUI 0.50.0",
             VisualSenseNova.Id => $"LOPATA {version}, {VisualSenseNova.Backend}",
             MiniMaxImageRuntime.ModelId => $"LOPATA {version}, stable-diffusion.cpp",
             _ => EngineSetMetadataIdentity.Producer(version, engineSetId)
@@ -46,6 +48,8 @@ public static class ImageGenerationMetadata
         var size = $"{request.Width}x{request.Height}";
         var parameters = request.Prompt + "\n" + FormattableString.Invariant(
             $"Steps: {model.Steps}, Sampler: {model.Sampler}, CFG scale: {model.Cfg}, Seed: {seed}, Size: {size}, Model: {model.Name}");
+        if (model.AdapterStrength is { } strength)
+            parameters += FormattableString.Invariant($", Adapter strength: {strength}");
         if (model.ClipSkip > 0) parameters += FormattableString.Invariant($", Clip skip: {model.ClipSkip}");
         if (model.Id == "krea") parameters += ", Flow shift: 1.15";
         if (runtime?.Schedule is { } schedule) parameters += ", Schedule: " + schedule;
@@ -76,17 +80,22 @@ public static class ImageGenerationMetadata
             request.Prompt, request.SubmittedAt, CreatedAt = createdAt, Seed = seed, request.Width, request.Height,
             OutputWidth = request.Width, OutputHeight = request.Height, OutputLongestSide = 0, ResizeAlgorithm = "None",
             OutputFormat = "PNG", ReferenceImageCount = request.ReferenceImages.Length,
-            model.Steps, model.Cfg, model.Sampler, model.ClipSkip,
+            model.Steps, model.Cfg, model.Sampler, model.ClipSkip, model.AdapterStrength,
             FlowShift = model.Id == "krea" ? (double?)1.15 : null,
-            Backend = senseNova ? VisualSenseNova.Backend : "stable-diffusion.cpp", BackendCommit = runtime?.BackendCommit,
+            Backend = ideogram ? "ComfyUI" : senseNova ? VisualSenseNova.Backend : "stable-diffusion.cpp", BackendCommit = runtime?.BackendCommit,
             Runtime = runtime, RuntimeHistory = runtime is null ? "unknown" : "executed-receipt",
             AppliedLoras = runtime?.Loras ?? [],
             LoraPrompt = runtime?.Loras.Length > 0 ? string.Join(", ", runtime.Loras.Select(l => l.Trigger).Where(t => t.Length > 0 && !request.Prompt.Contains(t, StringComparison.OrdinalIgnoreCase))
                 .Distinct().Append(request.Prompt)) : null,
-            DiffusionFlashAttention = senseNova ? (bool?)null : true,
-            OffloadToCpu = runtime is null ? (bool?)null
-                : runtime.Placement == (senseNova ? "balanced" : nameof(ImageGenerationGpuPlacement.Hybrid)),
-            VaeTiling = senseNova ? (bool?)null : true,
+            DiffusionFlashAttention = senseNova || ideogram ? (bool?)null : true,
+            OffloadToCpu = runtime?.Placement switch
+            {
+                nameof(ImageGenerationGpuPlacement.Hybrid) when ideogram => true,
+                nameof(ImageGenerationGpuPlacement.Vram) when ideogram => false,
+                _ when ideogram || runtime is null => (bool?)null,
+                var mode => mode == (senseNova ? "balanced" : nameof(ImageGenerationGpuPlacement.Hybrid))
+            },
+            VaeTiling = senseNova || ideogram ? (bool?)null : true,
             // Engine delivery is recorded above from the actual attempt; static model weights stay separate.
             Components = model.Components.Where(id => !ImageGenerationCatalog.IsRuntimeArtifact(id)).Select(id =>
             {

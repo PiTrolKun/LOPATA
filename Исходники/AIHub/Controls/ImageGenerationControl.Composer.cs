@@ -68,28 +68,38 @@ public sealed partial class ImageGenerationControl
     private FrameworkElement ComposerToolbar()
     {
         var toolbar = new WrapPanel(); var enabled = !_busy && !HasPendingGeneration();
-        toolbar.Children.Add(Icon("ReferenceTitle", "📎", AttachReferenceAsync, "Attach", enabled && _referenceAnalyzer is not null));
-        var ratio = Icon("AspectRatio", ImageGenerationDimensions.Ratio(_width, _height), () => Task.CompletedTask, "AspectRatio", enabled);
+        var ideogram = IdeogramSession.Supports(_modelId);
+        if (ideogram) AddIdeogramReferenceControls(toolbar, enabled);
+        else toolbar.Children.Add(Icon("ReferenceTitle", "📎", AttachReferenceAsync, "Attach", enabled && _referenceAnalyzer is not null));
+        var ratio = Icon("AspectRatio", ideogram ? IdeogramSizes.Label(_width, _height) : ImageGenerationDimensions.Ratio(_width, _height), () => Task.CompletedTask, "AspectRatio", enabled);
         ratio.Click += (_, _) =>
         {
             var menu = new ContextMenu();
-            foreach (var item in ImageGenerationDimensions.Ratios)
+            foreach (var item in ideogram ? IdeogramSizes.Ratios : ImageGenerationDimensions.Ratios)
             {
                 var option = new MenuItem { Header = item.Width + ":" + item.Height };
-                option.Click += (_, _) => { (_width, _height) = ImageGenerationDimensions.Fit(item.Width, item.Height, Math.Max(_width, _height), ImageGenerationCatalog.Get(_modelId).MaximumSide); Render(); };
+                option.Click += (_, _) => { (_width, _height) = ideogram
+                    ? IdeogramSizes.Fit(item.Width, item.Height, Math.Max(_width, _height))
+                    : ImageGenerationDimensions.Fit(item.Width, item.Height, Math.Max(_width, _height), ImageGenerationCatalog.Get(_modelId).MaximumSide); Render(); };
                 menu.Items.Add(option);
             }
             ShowMenu(ratio, menu);
         }; toolbar.Children.Add(ratio);
-        var size = Icon("Resolution", ImageGenerationDimensions.Quality(Math.Max(_width, _height)), () => Task.CompletedTask, "Resolution", enabled);
-        size.ToolTip = L("Resolution") + " · " + _width + "×" + _height;
+        var size = Icon("Resolution", ideogram ? $"{_width}×{_height}" : ImageGenerationDimensions.Quality(Math.Max(_width, _height)), () => Task.CompletedTask, "Resolution", enabled);
+        size.ToolTip = L(ideogram ? "Ideogram.Native" : "Resolution") + " · " + _width + "×" + _height;
         size.Click += (_, _) =>
         {
             var menu = new ContextMenu();
-            foreach (var value in new[] { 512, 1024, 1536, 2048, 3072, 4096 }.Where(n => n <= ImageGenerationCatalog.Get(_modelId).MaximumSide))
+            var limit = ImageGenerationCatalog.Get(_modelId).MaximumSide;
+            var sizes = ideogram ? IdeogramSizes.Options(_width, _height)
+                : new[] { 512, 1024, 1536, 2048, 3072, 4096 }.Where(n => n <= limit)
+                    .Select(n => ImageGenerationDimensions.Fit(_width, _height, n, limit));
+            if (ideogram) menu.Items.Add(new MenuItem { Header = L("Ideogram.Native"), IsEnabled = false });
+            foreach (var dims in sizes)
             {
-                var dims = ImageGenerationDimensions.Fit(_width, _height, value, ImageGenerationCatalog.Get(_modelId).MaximumSide);
-                var option = new MenuItem { Header = ImageGenerationDimensions.Quality(value) + " · " + dims.Width + "×" + dims.Height };
+                var prefix = ideogram ? "" : ImageGenerationDimensions.Quality(Math.Max(dims.Width, dims.Height)) + " · ";
+                var option = new MenuItem { Header = prefix + dims.Width + "×" + dims.Height,
+                    IsChecked = dims == (_width, _height), ToolTip = ideogram ? L("Ideogram.Limits") : null };
                 option.Click += (_, _) => { (_width, _height) = dims; Render(); }; menu.Items.Add(option);
             }
             var custom = new MenuItem { Header = L("CustomSize") }; custom.Click += (_, _) => CustomSize(); menu.Items.Add(custom); ShowMenu(size, menu);
@@ -104,6 +114,7 @@ public sealed partial class ImageGenerationControl
             ShowMenu(variants, menu);
         }; toolbar.Children.Add(variants);
         toolbar.Children.Add(OutputSizeButton(enabled));
+        if (ideogram) return toolbar;
         var loraCount = _settings.Loras.Enabled ? (_settings.Loras.ByModel.GetValueOrDefault(_modelId) ?? []).Count(c => c.Enabled && c.Strength > 0) : 0;
         var lora = Icon("Lora.Title", "LoRA" + (loraCount > 0 ? " · " + loraCount : ""), OpenLorasAsync, "Lora", enabled);
         lora.Opacity = loraCount > 0 ? 1 : .6; toolbar.Children.Add(lora); return toolbar;
@@ -111,21 +122,10 @@ public sealed partial class ImageGenerationControl
 
     private void CustomSize()
     {
-        var panel = new StackPanel { Margin = new Thickness(20) };
-        var window = new Window { Owner = Window.GetWindow(this), Title = L("CustomSize"), Content = panel,
-            Width = 350, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        window.SetResourceReference(Window.BackgroundProperty, "PanelBrush"); window.Resources.MergedDictionaries.Add(Resources.MergedDictionaries[0]);
-        panel.Children.Add(Text(L("Width"))); var width = new TextBox { Text = _width.ToString() }; panel.Children.Add(width);
-        panel.Children.Add(Text(L("Height"))); var height = new TextBox { Text = _height.ToString() }; panel.Children.Add(height);
-        var hint = Text(L("SizeHint")); panel.Children.Add(hint);
-        panel.Children.Add(Button("ApplySize", () =>
-        {
-            var maximum = ImageGenerationCatalog.Get(_modelId).MaximumSide;
-            if (!int.TryParse(width.Text, out var w) || !int.TryParse(height.Text, out var h) || w < 256 || h < 256 || w > maximum || h > maximum || w % 64 != 0 || h % 64 != 0)
-            { hint.Text = L("InvalidSize") + " · 256–" + maximum; return Task.CompletedTask; }
-            (_width, _height) = (w, h); window.DialogResult = true; return Task.CompletedTask;
-        }, "ApplySize"));
-        if (window.ShowDialog() == true) Render();
+        var dialog = new ImageGenerationSizeWindow(this, _l, _modelId, _width, _height);
+        if (dialog.ShowDialog() != true) return;
+        (_width, _height) = dialog.Value;
+        Render();
     }
 
     private Button Icon(string key, string symbol, Func<Task> action, string id, bool enabled = true)

@@ -19,7 +19,8 @@ internal static class ProfessionalImagePreparation
         var components = new VisualComponents(storage, connections, guard);
         foreach (var id in ProfessionalImageExecutor.Profiles)
         {
-            yield return new(id, ImageGenerationCatalog.DisplayName(id), "QwenUse", async (download, progress, token) =>
+            var ideogram = IdeogramSession.Supports(id);
+            yield return new(id, ImageGenerationCatalog.DisplayName(id), ideogram ? "IdeogramUse" : "QwenUse", async (download, progress, token) =>
             {
                 if (!ImageGenerationCatalog.SupportsEngineSet(ImageGenerationCatalog.Get(id), EngineSetSelection.ActiveId))
                     throw new InvalidOperationException("Generation.Qwen.EngineSetRequired");
@@ -29,7 +30,8 @@ internal static class ProfessionalImagePreparation
                     && await components.PrepareArtistAsync(id, images: false, download: false, progress, token) is not null;
                 if (!baseReady && download)
                     baseReady = await components.PrepareArtistAsync(id, images: false, download: true, progress, token) is not null;
-                if (!baseReady || !await VerifyImageRuntimeAsync(download, progress, token))
+                // Ideogram's own ComfyUI bundle is checked by PrepareArtistAsync.
+                if (!baseReady || !ideogram && !await VerifyImageRuntimeAsync(download, progress, token))
                     return ProfessionalImagePreparationState.Missing;
                 if (id == VisualComponents.Base && await components.PrepareArtistProjectorAsync(download, progress, token) is null)
                     return ProfessionalImagePreparationState.MissingProjector;

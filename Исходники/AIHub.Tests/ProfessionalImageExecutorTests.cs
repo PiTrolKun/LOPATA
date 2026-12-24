@@ -17,7 +17,90 @@ public sealed class ProfessionalImageExecutorTests
     {
         Assert.AreEqual((1024, 768), ProfessionalImageExecutor.Fit(VisualComponents.Base, 1040, 790));
         Assert.AreEqual((2048, 1024), ProfessionalImageExecutor.Fit(VisualComponents.Base, 4000, 2000));
+        Assert.AreEqual((1040, 784), ProfessionalImageExecutor.Fit(VisualComponents.Realism, 1040, 784));
+        Assert.AreEqual((4096, 4096), ProfessionalImageExecutor.Fit(VisualComponents.Realism, 8192, 8192));
+        Assert.AreEqual((8192, 2048), ProfessionalImageExecutor.Fit(VisualComponents.Realism, 8192, 2048));
         Assert.ThrowsExactly<ArgumentException>(() => ProfessionalImageExecutor.Fit("z-image", 1024, 1024));
+    }
+
+    [TestMethod]
+    public async Task RealismAcceptsTwoDirectImagesForCreationAndPreservesTheEditedCanvasAndHistory()
+    {
+        using var stand = new ExecutorStand();
+        var model = ImageGenerationCatalog.Get(VisualComponents.Realism);
+        var cards = ImageGenerationCatalog.CreateCards(stand.Project.Folder)
+            .Where(card => model.Components.Contains(card.ModelArtifactId)).ToArray();
+        var first = Path.Combine(stand.Project.Folder, "object.png");
+        var second = Path.Combine(stand.Project.Folder, "appearance.png");
+        WriteRaster(first, 72, 48, SKColors.Blue);
+        WriteRaster(second, 96, 80, SKColors.Gold);
+        var create = new ProfessionalImageJob(Guid.NewGuid().ToString("N"), stand.Project.Id, stand.Project.Folder,
+            ProfessionalImageOperation.Generate, model.Id, "A green desk", 272, 256, 27, [first, second],
+            EngineSetId: "002", SubmittedAt: DateTimeOffset.UtcNow, ApplyOnCompletion: true);
+        stand.Worker.PauseFirstAttempt = true;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var work = stand.Executor.RunAsync(create, cards, null, timeout.Token);
+        await stand.Worker.Started.Task.WaitAsync(timeout.Token);
+        await stand.Controller.PauseAsync().WaitAsync(timeout.Token);
+        Assert.AreEqual(BackgroundOperationPhase.Paused, stand.Controller.State!.Phase);
+        Assert.AreEqual(model.Id, stand.Controller.State.Input.Deserialize<ProfessionalImageJob>()?.ModelId);
+        await stand.Controller.ResumeAsync(timeout.Token);
+        var generated = await work.WaitAsync(timeout.Token);
+        Assert.IsNotNull(generated.Request);
+        Assert.IsNull(generated.Request.Initialization);
+        CollectionAssert.AreEqual(new[] { first, second }, generated.Request.ReferenceImages);
+        Assert.AreEqual(cards.Single(c => c.Files.Any(f => f.Purpose == "model")).Revision,
+            generated.Request.Metadata?.ArtistRevision);
+        var project = stand.Store.Open(stand.Project.Folder);
+        var source = project.CurrentVersion!;
+        Assert.AreEqual((272, 256), (source.Width, source.Height));
+        stand.Store.AddPin(project, new(3, 3, 1, 1), "Keep this pixel");
+        stand.Worker.OutputColor = SKColors.Green;
+        var edit = stand.Job(source, second, new(2, 2, 16, 16)) with
+        {
+            ModelId = model.Id, Width = 272, ApplyOnCompletion = true, BasisAtSubmissionId = source.Id
+        };
+        var result = await stand.Executor.RunAsync(edit, cards, null, default);
+        Assert.IsNotNull(result.Request);
+        CollectionAssert.AreEqual(new[] { stand.Store.GetAssetPath(project, source), second }, result.Request.ReferenceImages);
+        Assert.IsNull(result.Request.Initialization);
+        Assert.IsNotNull(result.Candidate);
+        var facts = result.Candidate.Provenance;
+        Assert.AreEqual("ComfyUI", facts.Provider);
+        Assert.AreEqual("source", facts.Parameters["referenceRole/0"]);
+        Assert.AreEqual("appearance", facts.Parameters["referenceRole/1"]);
+        var reopened = stand.Store.Open(project.Folder);
+        var version = reopened.CurrentVersion!;
+        using var bitmap = SKBitmap.Decode(stand.Store.GetAssetPath(reopened, version));
+        Assert.AreEqual(SKColors.Coral, bitmap.GetPixel(0, 0));
+        Assert.AreEqual(SKColors.Coral, bitmap.GetPixel(3, 3));
+        Assert.AreEqual(SKColors.Green, bitmap.GetPixel(4, 4));
+        var output = Path.Combine(Path.GetDirectoryName(reopened.Folder)!, "export.png");
+        ProfessionalImageExport.Write(stand.Store, reopened, version, output, null);
+        var lineage = PngTextMetadata.Read(output)["LOPATA"];
+        StringAssert.Contains(lineage, cards.Single(c => c.Files.Any(f => f.Purpose == "accelerator")).Revision);
+        StringAssert.Contains(lineage, "ComfyUI");
+        Assert.IsFalse(lineage.Contains("appearance.png", StringComparison.Ordinal));
+        await stand.Executor.RunAsync(edit, cards, null, default);
+        Assert.AreEqual(3, stand.Worker.Calls);
+    }
+
+    [TestMethod]
+    [DataRow(true, "ProfessionalImage.IdeogramOpaque")]
+    [DataRow(false, "ProfessionalImage.IdeogramReferences")]
+    public async Task RealismRejectsUnsupportedProfessionalInputsBeforeGeneration(bool alpha, string expected)
+    {
+        using var stand = new ExecutorStand();
+        var reference = stand.ImportReference();
+        var job = stand.Job(stand.ImportSource(), reference) with
+        {
+            ModelId = VisualComponents.Realism, WithoutBackground = alpha,
+            ReferenceImages = alpha ? [reference] : [reference, reference], ReferenceRoles = null
+        };
+        var error = await Assert.ThrowsExactlyAsync<BackgroundOperationFailedException>(() =>
+            stand.Executor.RunAsync(job, stand.Cards, null, default));
+        Assert.AreEqual(expected, error.Message);
+        Assert.AreEqual(0, stand.Worker.Calls);
     }
 
     [TestMethod]

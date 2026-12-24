@@ -42,7 +42,7 @@ public sealed class ImageUtilityMethodWindow : Window
         dock.Children.Add(new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }); Content = dock;
         Closing += (_, _) => _cancel?.Cancel(); Render();
     }
-    private string L(string key) => _l(key.StartsWith("ImageUtility.", StringComparison.Ordinal) ? key : "ImageUtility." + key);
+    private string L(string key) => _l(key.StartsWith("ImageUtility.", StringComparison.Ordinal) || key.StartsWith("Generation.", StringComparison.Ordinal) ? key : "ImageUtility." + key);
     private void Render()
     {
         _list.Children.Clear(); bool? previousAi = null;
@@ -57,8 +57,14 @@ public sealed class ImageUtilityMethodWindow : Window
             {
                 var components = _ai.Register(method.Id);
                 panel.Children.Add(ImageUtilityUi.Text(string.Join(" · ", components.Select(x => x.DisplayName))));
-                var bytes = ImageUtilityAiService.DownloadBytes(method.Id);
-                panel.Children.Add(ImageUtilityUi.Text(string.Format(CultureInfo.CurrentCulture, L("DownloadSize"), (bytes / 1048576d).ToString("N1", CultureInfo.CurrentCulture))));
+                var bytes = IdeogramSession.Supports(method.Id)
+                    ? components.Sum(card => card.Files.Sum(file =>
+                    {
+                        var info = new System.IO.FileInfo(System.IO.Path.Combine(card.InstallDirectory, file.RelativePath));
+                        return info.Exists && info.Length == file.SizeBytes ? 0L : file.SizeBytes;
+                    }))
+                    : ImageUtilityAiService.DownloadBytes(method.Id);
+                panel.Children.Add(ImageUtilityUi.Text(string.Format(CultureInfo.CurrentCulture, L(IdeogramSession.Supports(method.Id) ? "RealismMissingSize" : "DownloadSize"), (bytes / 1048576d).ToString("N1", CultureInfo.CurrentCulture))));
                 if (ImageUtilityAiService.NeedsSharedPython(method.Id)) panel.Children.Add(ImageUtilityUi.Text(L("PythonRequired")));
             }
             var actions = new WrapPanel();
@@ -87,5 +93,6 @@ public sealed class ImageUtilityMethodWindow : Window
         catch (OperationCanceledException) { _status.Text = L("Stopped"); }
         finally { _cancel.Dispose(); _cancel = null; _downloadingMethod = null; _progress.IsIndeterminate = false; if (IsLoaded) Render(); DownloadFinished?.Invoke(); }
     }
-    private void ShowError(Exception error) => _status.Text = error is ImageUtilityException known ? ImageUtilityUi.ErrorText(L, known.MessageKey, known.Message) : L("Error") + " " + error.Message;
+    private void ShowError(Exception error) => _status.Text = error is ImageUtilityException known ? ImageUtilityUi.ErrorText(L, known.MessageKey, known.Message) :
+            error.Message.StartsWith("Generation.", StringComparison.Ordinal) ? L(error.Message) : L("Error") + " " + error.Message;
 }

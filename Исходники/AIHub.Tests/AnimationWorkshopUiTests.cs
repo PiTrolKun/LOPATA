@@ -8,12 +8,56 @@ using AIHub.Controls.AnimatedAssets;
 using AIHub.Models;
 using AIHub.Services;
 using AIHub.Services.AnimatedAssets;
+using AIHub.Services.VisualScenario;
 
 namespace AIHub.Tests;
 
 [TestClass, DoNotParallelize]
 public sealed class AnimationWorkshopUiTests
 {
+    [TestMethod]
+    public Task PreparationKeepsTheExplicitArtistEvenWhenTheFilesAreMissing() => ScenarioNavigationTests.Sta(() =>
+    {
+        var service = new AnimationModelService(new StorageSettings(), 1, key => key);
+        var downloaded = "";
+        var preparation = new AnimationPreparationControl(key => key,
+            () => new("Gemma", true, service.ArtistName, false, true), _ => Task.CompletedTask,
+            (_, _) => { downloaded = service.ArtistId; return Task.CompletedTask; }, service);
+        preparation.CheckAsync().GetAwaiter().GetResult();
+        var combo = ScenarioNavigationTests.LogicalDescendants(preparation).OfType<ComboBox>()
+            .Single(item => AutomationProperties.GetAutomationId(item) == "Animation.Preparation.Artist");
+        Assert.AreEqual(VisualComponents.Turbo, combo.SelectedValue);
+        combo.SelectedValue = VisualComponents.Realism;
+        Assert.AreEqual(VisualComponents.Realism, service.ArtistId);
+        Assert.IsFalse(service.SupportsTransparency);
+        Assert.AreEqual("", downloaded);
+        Click(FindButton(preparation, "Animation.Preparation.Download"));
+        Assert.AreEqual(VisualComponents.Realism, downloaded);
+        combo.SelectedValue = VisualComponents.Base;
+        Assert.IsTrue(service.SupportsTransparency);
+        Assert.AreEqual(VisualComponents.Base, service.ArtistId);
+        Assert.ThrowsExactly<InvalidDataException>(() => service.SelectArtist("ideogram46-fusion"));
+        Assert.AreEqual(VisualComponents.Base, service.ArtistId);
+    });
+
+    [TestMethod]
+    public async Task RealismRejectsTransparentPackBeforeReplacingAnyArtwork()
+    {
+        var service = new AnimationModelService(new StorageSettings(), 1, key => key);
+        service.SelectArtist(VisualComponents.Realism);
+        using var bitmap = new SkiaSharp.SKBitmap(64, 64);
+        bitmap.Erase(SkiaSharp.SKColors.Red);
+        using var opaque = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        await service.CheckPackSourceAsync(opaque.ToArray(), CancellationToken.None);
+        bitmap.SetPixel(0, 0, SkiaSharp.SKColors.Transparent);
+        using var transparent = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CheckPackSourceAsync(transparent.ToArray(), CancellationToken.None));
+        Assert.AreEqual("Animation.RealismOpaque", error.Message);
+        service.SelectArtist(VisualComponents.Turbo);
+        await service.CheckPackSourceAsync(transparent.ToArray(), CancellationToken.None);
+    }
+
     [TestMethod]
     public Task HomeSmileIsNextToGameAndUsesPreparationBeforeOpeningSameHost() => ScenarioNavigationTests.Sta(() =>
     {

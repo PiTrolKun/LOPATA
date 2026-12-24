@@ -68,6 +68,7 @@ internal sealed partial class VisualScenarioControl
                     if (_project.Artist == VisualSenseNova.Id && _project.Advisor != VisualSenseNova.Id)
                         await _senseNova.RetireAsync();
                     _project.Artist = id;
+                    VisualDrawingSizes.Normalize(_project);
                 }
             }
             else if (PrepareAdvisor(id) is not null)

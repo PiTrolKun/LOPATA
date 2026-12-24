@@ -25,6 +25,7 @@ internal sealed partial class AnimationModelService
     internal async Task<AnimationDrawing> DrawAsync(string projectPath, string prompt, byte[]? image,
         bool transparent, string target, Func<AnimationModelResult, Task> apply, CancellationToken token = default)
     {
+        if (transparent && !SupportsTransparency) throw new InvalidOperationException("Animation.RealismOpaque");
         var job = CreateJob(Draw, target, prompt, ArtistId, image is not null, transparent);
         var keepSourceBackground = image is not null && target != "reference";
         var sourceIsTransparent = await StageImageAsync(job, image, token);
@@ -78,7 +79,7 @@ internal sealed partial class AnimationModelService
     {
         if (!Path.IsPathFullyQualified(projectPath) || string.IsNullOrWhiteSpace(job.Target)
             || job.Action is not (Draw or Plan) || job.Action == Plan && (job.Model != AdvisorId || !job.HasImage || !ValidDuration(job.Duration))
-            || job.Action == Draw && job.Model is not (VisualComponents.Turbo or VisualComponents.Base))
+            || job.Action == Draw && !Artists.Contains(job.Model))
             throw new InvalidDataException("Visual.InvalidProject");
         var directory = JobDirectory(job);
         var result = await ApplicationBackgroundOperations.RunAsync(OperationKind, _localize("Animation.Title"), projectPath, job,
@@ -103,7 +104,7 @@ internal sealed partial class AnimationModelService
     }
 
     private async Task<AnimationDrawing> RenderStillAsync(Job job, string directory, string? source, CancellationToken token,
-        bool recordBackgroundCheckpoint = true)
+        bool recordBackgroundCheckpoint = true, ImageGenerationResident? resident = null)
     {
         var sessionPath = Path.Combine(directory, "session.json");
         SafeUpdatePath.RejectLinks(sessionPath);
@@ -119,7 +120,12 @@ internal sealed partial class AnimationModelService
                         saved.Runtime?.ArtistRevision ?? savedTurn.Request.Metadata?.ArtistRevision));
             }
         }
-        RequireEngineSet(job);
+        if (job.Model == VisualComponents.Realism)
+        {
+            if (job.Transparent) throw new BackgroundOperationFailedException("Animation.RealismOpaque");
+            if (source is not null) IdeogramReferences.Validate([source]);
+        }
+        else RequireEngineSet(job);
         var cards = await _components.PrepareArtistAsync(job.Model, job.HasImage, false, null, token)
             ?? throw new BackgroundOperationWaitingException("Generation.DownloadRequired");
         var model = ImageGenerationCatalog.Get(job.Model);
@@ -128,9 +134,9 @@ internal sealed partial class AnimationModelService
         {
             using var stream = File.OpenRead(source);
             var image = BitmapFrame.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.OnLoad);
-            size = ImageGenerationDimensions.Fit(image.PixelWidth, image.PixelHeight, 768, model.MaximumSide);
+            size = VisualComponents.ArtistSize(model, image.PixelWidth, image.PixelHeight, 768);
         }
-        var revision = cards.FirstOrDefault(card => card.Files.Any(file => file.Purpose == "diffusion"))?.Revision;
+        var revision = VisualComponents.ArtistRevision(job.Model, cards);
         var request = new ImageGenerationRequest(job.Id, job.Model, StillPrompt(job), size.Width, size.Height,
             [job.Seed], _components.Root, directory)
         {
@@ -140,8 +146,9 @@ internal sealed partial class AnimationModelService
             Metadata = new(job.Author, "animated-assets") { ArtistRevision = revision }
         };
         ImageGenerationSessionStore.EnsureInitialized(directory, job.Id);
-        await ApplicationBackgroundOperations.RetireModelsAsync();
-        var turn = await new ImageGenerationRuntime().RunAsync(request, cards, null, token, recordBackgroundCheckpoint);
+        await ApplicationBackgroundOperations.RetireModelsExceptAsync(resident);
+        var runtime = new ImageGenerationRuntime(new ImageGenerationNativeWorker(null, resident));
+        var turn = await runtime.RunAsync(request, cards, null, token, recordBackgroundCheckpoint);
         var result = turn.Results.Single();
         if (result.ProcessingError is { } error) throw new BackgroundOperationFailedException(error);
         var bytes = await File.ReadAllBytesAsync(ImageGenerationSessionStore.ResultPath(request, result.Index), token);
@@ -207,17 +214,29 @@ internal sealed partial class AnimationModelService
         return directory;
     }
 
+    internal Task CheckPackSourceAsync(byte[] input, CancellationToken token) => ArtistId == VisualComponents.Realism
+        ? Task.Run(() => CheckRealismSource(LayerSource.Load("source.png", input)), token)
+        : Task.CompletedTask;
+
+    private static void CheckRealismSource(LayerSource image)
+    {
+        IdeogramReferences.ValidateDimensions(image.Width, image.Height);
+        for (var alpha = 3; alpha < image.Pixels.Length; alpha += 4)
+            if (image.Pixels[alpha] != 255) throw new InvalidOperationException("Animation.RealismOpaque");
+    }
+
     private static async Task<bool> StageImageAsync(Job job, byte[]? input, CancellationToken token)
     {
         var directory = JobDirectory(job);
-        Directory.CreateDirectory(directory);
-        if (input is null) return false;
+        if (input is null) { Directory.CreateDirectory(directory); return false; }
         return await Task.Run(() =>
         {
             token.ThrowIfCancellationRequested();
             var image = LayerSource.Load("source.png", input);
+            if (job.Model == VisualComponents.Realism) CheckRealismSource(image);
             var png = image.Encode(image.Frame, forModel: false);
             token.ThrowIfCancellationRequested();
+            Directory.CreateDirectory(directory);
             using var file = new FileStream(Path.Combine(directory, "source.png"), FileMode.CreateNew, FileAccess.Write,
                 FileShare.None, 4096, FileOptions.WriteThrough);
             file.Write(png);

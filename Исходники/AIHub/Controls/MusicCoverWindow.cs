@@ -8,6 +8,7 @@ using System.Windows.Media.Imaging;
 using AIHub.Models;
 using AIHub.Services;
 using Button = System.Windows.Controls.Button;
+using ComboBox = System.Windows.Controls.ComboBox;
 using TextBox = System.Windows.Controls.TextBox;
 using Image = System.Windows.Controls.Image;
 using Brushes = System.Windows.Media.Brushes;
@@ -20,6 +21,11 @@ public sealed class MusicCoverWindow : Window
     private readonly MusicCoverController _controller;
     private readonly Func<string, string> _l;
     private readonly UniformGrid _images = new() { Columns = 2, Rows = 2 };
+    private readonly ComboBox _model = new()
+    {
+        ItemsSource = MusicCoverModels.Choices.ToArray(), DisplayMemberPath = nameof(ImageGenerationModel.Name),
+        SelectedValuePath = nameof(ImageGenerationModel.Id), VerticalContentAlignment = VerticalAlignment.Center
+    };
     private readonly TextBox _prompt = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 105, MaxLength = 12000,
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new(0, 5, 0, 8) };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new(4, 5, 4, 8) };
@@ -41,6 +47,16 @@ public sealed class MusicCoverWindow : Window
         var heading = new TextBlock { Text = string.Join(" — ", new[] { artist, title }.Where(s => s.Length > 0)), FontSize = 20,
             FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new(4, 0, 4, 8) };
         heading.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush"); DockPanel.SetDock(heading, Dock.Top); root.Children.Add(heading);
+        var picker = new DockPanel { Margin = new(4, 0, 4, 8) };
+        var caption = new TextBlock { Text = l("Music.Cover.ImageModel"), VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 12, 0) };
+        picker.Children.Add(caption);
+        AutomationProperties.SetAutomationId(_model, "Music.Cover.ImageModel");
+        AutomationProperties.SetLabeledBy(_model, caption);
+        picker.Children.Add(_model); DockPanel.SetDock(picker, Dock.Top); root.Children.Add(picker);
+        _model.SelectionChanged += (_, _) =>
+        {
+            if (_model.SelectedItem is ImageGenerationModel model) _controller.SelectImageModel(Artist, SongTitle, model.Id);
+        };
         var bottom = new StackPanel(); DockPanel.SetDock(bottom, Dock.Bottom);
         var label = new TextBlock { Text = l("Music.Cover.Prompt"), TextWrapping = TextWrapping.Wrap };
         label.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush"); bottom.Children.Add(label);
@@ -77,6 +93,9 @@ public sealed class MusicCoverWindow : Window
     private void RefreshCore()
     {
         var run = _controller.Latest(Artist, SongTitle); var busy = _controller.IsWorkingFor(Artist, SongTitle);
+        var entry = _controller.Entry(Artist, SongTitle);
+        _model.IsEnabled = !_controller.Busy && !_saving && entry.Title.Length > 0;
+        if (!Equals(_model.SelectedValue, entry.ImageModelId)) _model.SelectedValue = entry.ImageModelId;
         if (run?.Input.Id != _runId || _prompt.Text.Length == 0 && run?.Prompt.Length > 0)
         { _runId = run?.Input.Id; _prompt.Text = run?.Prompt is { Length: > 0 } prompt ? prompt : run?.Input.PromptOverride ?? ""; }
         _images.Children.Clear();
@@ -86,7 +105,10 @@ public sealed class MusicCoverWindow : Window
             var button = new Button { Content = image, Margin = new(4), Padding = new(2), BorderThickness = new(_selected == path ? 3 : 1), Background = Brushes.Transparent };
             button.SetResourceReference(Control.BorderBrushProperty, _selected == path ? "AccentBrush" : "LineBrush");
             AutomationProperties.SetAutomationId(button, "Music.Cover.Variant." + _images.Children.Count);
-            AutomationProperties.SetName(button, string.Format(_l("Music.Cover.Variant"), _images.Children.Count + 1));
+            var variant = string.Format(_l("Music.Cover.Variant"), _images.Children.Count + 1)
+                + " · " + MusicCoverModels.Get(run!.Input.ImageModelId).Name;
+            button.ToolTip = variant;
+            AutomationProperties.SetName(button, variant);
             button.Click += (_, _) => { _selected = path; Refresh(); };
             button.MouseDoubleClick += (_, _) => Preview(path);
             _images.Children.Add(button);
@@ -100,7 +122,7 @@ public sealed class MusicCoverWindow : Window
         _use.IsEnabled = !_controller.Busy && !_saving && _selected is not null && run?.Ready.Contains(_selected) == true;
         _pause.Visibility = _cancel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         _pause.Content = _l(paused ? "Music.Cover.Resume" : "Music.Cover.Pause");
-        var applied = _controller.Entry(Artist, SongTitle).Selected?.Path == _selected && _selected is not null;
+        var applied = entry.Selected?.Path == _selected && _selected is not null;
         _status.Text = _controller.Error ?? (run?.Error is { } error ? _l(error) : _l(busy ? "Music.Cover." + (run?.Stage ?? "Images")
             : applied ? "Music.Cover.Applied" : "Music.Cover.Help"));
     }

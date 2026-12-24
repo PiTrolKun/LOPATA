@@ -35,13 +35,16 @@ internal sealed class ProfessionalImageExecutor(VisualComponents components, Pro
 
     internal const string BackgroundKind = "image_generation.professional";
     internal const string Scenario = "image-generation/professional";
-    internal static IReadOnlyList<string> Profiles { get; } = Array.AsReadOnly(new[] { VisualComponents.Turbo, VisualComponents.Base });
+    internal static IReadOnlyList<string> Profiles { get; } =
+        Array.AsReadOnly(new[] { VisualComponents.Turbo, VisualComponents.Base, VisualComponents.Realism });
+
+    internal static bool SupportsTransparency(string modelId) => modelId is VisualComponents.Turbo or VisualComponents.Base;
 
     internal static (int Width, int Height) Fit(string modelId, int width, int height, int? longestSide = null)
     {
         var model = GetProfile(modelId);
         if (width < 1 || height < 1) throw new ArgumentException("Generation.InvalidInput");
-        return ImageGenerationDimensions.Fit(width, height, longestSide ?? Math.Max(width, height), model.MaximumSide);
+        return VisualComponents.ArtistSize(model, width, height, longestSide ?? Math.Max(width, height));
     }
 
     internal Task<IReadOnlyList<ManagedModelArtifactCard>?> PrepareAsync(string modelId, ProfessionalImageOperation operation,
@@ -150,7 +153,7 @@ internal sealed class ProfessionalImageExecutor(VisualComponents components, Pro
             if (!job.FitSceneObjectToArea) references = [store.GetAssetPath(project, source), .. references];
         }
         var sessionDirectory = Path.Combine(Path.GetFullPath(job.ProjectFolder), "runtime");
-        var revision = cards.FirstOrDefault(card => card.Files.Any(file => file.Purpose == "diffusion"))?.Revision;
+        var revision = VisualComponents.ArtistRevision(job.ModelId, cards);
         var prompt = job.WithoutBackground
             ? "This is an RGBA image with transparency. " + job.Prompt + "\nThe image has alpha channel and the background is transparent."
             : job.Prompt;
@@ -190,7 +193,7 @@ internal sealed class ProfessionalImageExecutor(VisualComponents components, Pro
         provenance = provenance with
         {
             EngineSet = receipt.EngineSetId, EngineRevision = receipt.BackendCommit,
-            ModelRevision = receipt.ArtistRevision, Components = componentIdentity, Parameters = parameters
+            ModelRevision = receipt.ArtistRevision ?? revision, Components = componentIdentity, Parameters = parameters
         };
 
         var published = await Task.Run(() => PublishResult(job, source, path, request, provenance, receipt, token), token);
@@ -244,6 +247,8 @@ internal sealed class ProfessionalImageExecutor(VisualComponents components, Pro
 
     private (ProfessionalImageProject Project, ProfessionalImageVersion? Source) OpenJobSource(ProfessionalImageJob job)
     {
+        if (job.WithoutBackground && !SupportsTransparency(job.ModelId))
+            throw new BackgroundOperationFailedException("ProfessionalImage.IdeogramOpaque");
         var project = store.Open(job.ProjectFolder, makeCurrent: false);
         if (project.Id != job.ProjectId || job.ReferenceImages is null || !Enum.IsDefined(job.Operation)
             || job.SourceVersionId is not null && job.Operation != ProfessionalImageOperation.Edit
@@ -255,6 +260,9 @@ internal sealed class ProfessionalImageExecutor(VisualComponents components, Pro
         var source = project.Versions.FirstOrDefault(version => version.Id == job.SourceVersionId);
         if (job.Operation == ProfessionalImageOperation.Edit && source is null)
             throw new BackgroundOperationFailedException("Visual.MissingImage");
+        if (IdeogramSession.Supports(job.ModelId) &&
+            job.ReferenceImages.Length + (source is null ? 0 : 1) > VisualComponents.ImageLimit(job.ModelId))
+            throw new BackgroundOperationFailedException("ProfessionalImage.IdeogramReferences");
         if (job.FitSceneObjectToArea && (source is null || job.Restriction is null || !job.WithoutBackground ||
             job.EditorPreset != "PlaceOverlay" || job.Expansion is not null || job.ObjectMove is not null))
             throw new BackgroundOperationFailedException("Generation.InvalidInput");
@@ -389,14 +397,16 @@ internal sealed class ProfessionalImageExecutor(VisualComponents components, Pro
             hashes[index] = Convert.ToHexStringLower(hash);
             parameters[$"referenceSha256/{index}"] = hashes[index];
         }
-        return (new(job.Operation.ToString(), job.ModelId, "stable-diffusion.cpp", request.Prompt)
+        var provider = IdeogramSession.Supports(model.Id) ? "ComfyUI" : "stable-diffusion.cpp";
+        return (new(job.Operation.ToString(), job.ModelId, provider, request.Prompt)
         { Seed = job.Seed, References = references, Parameters = parameters }, hashes);
     }
 
     private static Dictionary<string, string> ComponentIdentity(IReadOnlyList<ManagedModelArtifactCard> cards)
     {
         var result = new Dictionary<string, string>();
-        foreach (var card in cards.Where(card => !ImageGenerationCatalog.IsRuntimeArtifact(card.ModelArtifactId)))
+        foreach (var card in cards.Where(card => card.ModelArtifactId == IdeogramSession.RuntimeId
+            || !ImageGenerationCatalog.IsRuntimeArtifact(card.ModelArtifactId)))
         {
             result[card.ModelArtifactId] = card.Revision;
             foreach (var file in card.Files.Where(file => !string.IsNullOrWhiteSpace(file.Sha256)))

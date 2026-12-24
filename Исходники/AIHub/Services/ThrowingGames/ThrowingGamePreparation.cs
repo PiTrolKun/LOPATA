@@ -23,6 +23,7 @@ internal static class ThrowingGamePreparation
                         return Ready(await expansion().PrepareAsync(false, progress, token));
                     }
                 },
+                VisualComponents.Realism => item with { UseKey = "ThrowingGames.Preparation.RealismUse" },
                 "SAM" => item with { UseKey = "ThrowingGames.Preparation.SelectionUse" },
                 "JoyType" => item with { UseKey = "ThrowingGames.Preparation.TextUse" },
                 _ => item with { UseKey = "ThrowingGames.Preparation.RefineUse" }

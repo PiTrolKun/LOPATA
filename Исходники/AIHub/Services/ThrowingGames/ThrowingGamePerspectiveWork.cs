@@ -15,6 +15,7 @@ internal sealed record ThrowingGamePerspectiveResult(string ProjectId, string So
 
 internal sealed class ThrowingGamePerspectiveWork(VisualComponents components)
 {
+    internal string ImageModelId { get; set; } = VisualComponents.Turbo;
     internal const string BackgroundKind = "throwing_games.perspective";
     private const string Family = "ThrowingGames/Perspective";
     private const string Scenario = "throwing-games/perspective";
@@ -24,11 +25,14 @@ internal sealed class ThrowingGamePerspectiveWork(VisualComponents components)
 
     private sealed record Job(string Id, string ProjectId, string SourcePath, string SourceHash,
         ThrowingGameTilt Tilt, string EngineSetId, int Seed, DateTimeOffset SubmittedAt, ThrowingGamePerspective? View = null,
-        int RecipeVersion = 0);
+        int RecipeVersion = 0)
+    {
+        public string ImageModelId { get; init; } = VisualComponents.Turbo;
+    }
     private sealed record Checkpoint(string Components);
 
     internal Task<bool> PrepareAsync(bool download, CancellationToken token) =>
-        new ThrowingGameExpansion(components).PrepareAsync(download, token);
+        new ThrowingGameExpansion(components) { ImageModelId = ImageModelId }.PrepareAsync(download, token);
 
     internal async Task<ThrowingGamePerspectiveResult> GenerateAsync(string projectId, string sourcePath,
         ThrowingGameTilt tilt, IProgress<BitmapSource>? preview, CancellationToken token, ThrowingGamePerspective? view = null)
@@ -39,7 +43,7 @@ internal sealed class ThrowingGamePerspectiveWork(VisualComponents components)
         var recipe = view == ThrowingGamePerspective.Top && tilt.RequiresAi ? FullFrameRecipe : view.HasValue ? DirectionalRecipe : 0;
         var job = new Job(Guid.NewGuid().ToString("N"), projectId, sourcePath, hash, tilt,
             EngineSetSelection.ActiveId, RandomNumberGenerator.GetInt32(int.MaxValue), DateTimeOffset.UtcNow, view,
-            recipe);
+            recipe) { ImageModelId = ImageModelId };
         var state = new BackgroundOperationState
         {
             Id = job.Id, Project = projectId, Kind = BackgroundKind, Title = "Перспектива игрового мира",
@@ -88,7 +92,7 @@ internal sealed class ThrowingGamePerspectiveWork(VisualComponents components)
         var source = await ThrowingGameExpansion.ReadVerifiedAsync(job.SourcePath, job.SourceHash, token);
         if (!ProfessionalImageCanvas.SupportedSize(source.PixelWidth, source.PixelHeight))
             throw new BackgroundOperationFailedException("Generation.InvalidInput");
-        var model = ImageGenerationCatalog.Get(VisualComponents.Turbo);
+        var model = ThrowingGameProjects.ImageModel(job.ImageModelId);
         var cards = await components.PrepareArtistAsync(model.Id, images: true, download: false, null, token)
             ?? throw new BackgroundOperationWaitingException("Generation.DownloadRequired");
         var identity = ThrowingGameExpansion.ComponentIdentity(cards);
@@ -121,11 +125,19 @@ internal sealed class ThrowingGamePerspectiveWork(VisualComponents components)
             // Turbo uses six denoising steps at .82, keeping the projection while giving it more room to rebuild the scene.
             initialization = new(guide, job.RecipeVersion == FullFrameRecipe ? .82 : .7);
         }
-        var revision = cards.FirstOrDefault(card => card.Files.Any(file => file.Purpose == "diffusion"))?.Revision;
-        var request = new ImageGenerationRequest(job.Id, model.Id, Prompt(job.Tilt, job.View, job.RecipeVersion), width, height,
+        var revision = VisualComponents.ArtistRevision(model.Id, cards);
+        var references = new[] { reference };
+        var prompt = Prompt(job.Tilt, job.View, job.RecipeVersion);
+        if (IdeogramSession.Supports(model.Id) && initialization is not null)
+        {
+            references = [initialization.ImagePath, reference];
+            initialization = null;
+            prompt = "Use image 1 for camera geometry and image 2 for the original scene details. " + prompt;
+        }
+        var request = new ImageGenerationRequest(job.Id, model.Id, prompt, width, height,
             [job.Seed], components.Root, runtimeFolder)
         {
-            EngineSetId = job.EngineSetId, SubmittedAt = job.SubmittedAt, ReferenceImages = [reference],
+            EngineSetId = job.EngineSetId, SubmittedAt = job.SubmittedAt, ReferenceImages = references,
             Initialization = initialization,
             Metadata = new(ImageGenerationMetadata.Author(null), Scenario + "/ai") { ArtistRevision = revision }
         };

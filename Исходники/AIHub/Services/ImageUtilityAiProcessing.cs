@@ -17,6 +17,17 @@ public sealed partial class ImageUtilityAiService
         if (string.Equals(Path.GetFullPath(inputPath), Path.GetFullPath(outputPngPath), StringComparison.OrdinalIgnoreCase)
             || File.Exists(outputPngPath)) throw new IOException("AI output must be a new separate file.");
         if (!IsReady(methodId)) throw new ImageUtilityException("ImageUtility.Ai.DownloadRequired");
+        if (IdeogramSession.Supports(methodId))
+        {
+            try { await RedrawAsync(inputPath, outputPngPath, parameters, progress, token); }
+            catch (Exception error) when (error is not OperationCanceledException &&
+                error.Message.StartsWith("Generation.", StringComparison.Ordinal) &&
+                Regex.IsMatch(error.Message, @"\AGeneration\.[A-Za-z0-9.]+\z", RegexOptions.CultureInvariant))
+            {
+                throw new ImageUtilityException(error.Message);
+            }
+            return;
+        }
         var cards = Register(methodId);
         if (methodId == ImageUtilityAiCatalog.Kandinsky)
         {

@@ -22,6 +22,40 @@ public sealed partial class ImageGenerationControl
     private readonly HashSet<string> _hiddenTurns = [];
     private ProgressBar? _operationProgress;
     private TextBlock? _operationStatus;
+    private int? _ideogramStep;
+    private static bool ProgressPaused => ApplicationBackgroundOperations.Current?.State?.Phase
+        is BackgroundOperationPhase.Paused or BackgroundOperationPhase.Waiting or BackgroundOperationPhase.Pausing;
+
+    internal void OnIdeogramProgress(string requestId, int completed)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            if (!Dispatcher.HasShutdownStarted) Dispatcher.BeginInvoke(() => OnIdeogramProgress(requestId, completed));
+            return;
+        }
+        if (_activeRequest?.Id != requestId || _cancel?.IsCancellationRequested != false || ProgressPaused) return;
+        _ideogramStep = completed;
+        UpdateOperationProgress();
+    }
+
+    private void UpdateOperationProgress()
+    {
+        if (_operationProgress is null || _operationStatus is null) return;
+        var running = _busy && !ProgressPaused;
+        if (running && _ideogramStep is int step && _activeRequest is { } active && IdeogramSession.Supports(active.ModelId))
+        {
+            var steps = ImageGenerationCatalog.Get(active.ModelId).Steps;
+            _operationProgress.Maximum = steps;
+            _operationProgress.Value = step;
+            _operationProgress.IsIndeterminate = step == steps;
+            _operationStatus.Text = step == steps ? L("Ideogram.Decoding")
+                : string.Format(L("Ideogram.Step"), step + 1, steps);
+            return;
+        }
+        _operationProgress.Value = 0;
+        _operationProgress.IsIndeterminate = running;
+        _operationStatus.Text = _statusText;
+    }
     private System.Windows.Controls.Button? _pauseButton, _stopButton;
 
     private ImageGenerationTurn[] VisibleTurns() => _sessionDirectory is null ? [] :
@@ -54,6 +88,8 @@ public sealed partial class ImageGenerationControl
             card.SetResourceReference(Border.BorderBrushProperty, turn == selected ? "AccentBrush" : "LineBrush");
             var content = new StackPanel();
             var label = Text(ImageGenerationCatalog.DisplayName(turn.Request.ModelId) + " · " + turn.Request.Width + "×" + turn.Request.Height);
+            if (turn.Request.ReferenceImages is { Length: > 0 } references)
+                label.Text += " · " + string.Format(L("ReferenceCount"), references.Length);
             label.FontSize = 12; label.Margin = new Thickness(0, 0, 0, 6); content.Children.Add(label);
             label.Cursor = System.Windows.Input.Cursors.Hand;
             label.MouseLeftButtonDown += (_, _) => { _selectedTurnId = turn.Request.Id; _selectedResultIndex = int.MaxValue; Render(); };
@@ -81,10 +117,13 @@ public sealed partial class ImageGenerationControl
         var operation = new StackPanel(); Grid.SetRow(operation, 2); center.Children.Add(operation);
         if (_busy)
         {
-            var running = ApplicationBackgroundOperations.Current?.State?.Phase is not (BackgroundOperationPhase.Paused or BackgroundOperationPhase.Waiting);
-            _operationProgress = new ProgressBar { Height = 5, IsIndeterminate = running, Margin = new Thickness(0, 10, 0, 5) };
+            _operationProgress = new ProgressBar { Height = 5, Margin = new Thickness(0, 10, 0, 5) };
             _operationProgress.SetResourceReference(ProgressBar.ForegroundProperty, "AccentBrush"); operation.Children.Add(_operationProgress);
             _operationStatus = Text(_statusText); operation.Children.Add(_operationStatus);
+            AutomationProperties.SetAutomationId(_operationStatus, "Generation.OperationStatus");
+            UpdateOperationProgress();
+            if (_activeRequest is { } active)
+                operation.Children.Add(SizeSummary(active, active: true));
         }
         var controls = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
         _pauseButton = Icon("PauseResume", "Ⅱ / ▶", PauseResumeAsync, "PauseResume", HasPendingGeneration());
@@ -131,9 +170,7 @@ public sealed partial class ImageGenerationControl
         var footer = new StackPanel(); var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
         foreach (var (key, symbol) in new[] { ("Open", "↗"), ("Copy", "▣"), ("Save", "⇩") }) actions.Children.Add(Icon(key, symbol, () => ImageAction(key, turn, result), key + "." + result.Index));
         footer.Children.Add(actions);
-        var size = ImageOutputDimensions.Fit(turn.Request.Width, turn.Request.Height, turn.Request.OutputLongestSide);
-        var dimensions = Text(L("OutputSize") + " · " + size.Width + "×" + size.Height);
-        dimensions.FontSize = 12; footer.Children.Add(dimensions);
+        footer.Children.Add(SizeSummary(turn.Request, active: false));
         if (result.Exported)
         { var saved = Text(L("AutoSaved")); saved.FontSize = 12; saved.ToolTip = result.ExportPath; footer.Children.Add(saved); }
         else if (result.ExportError is not null)

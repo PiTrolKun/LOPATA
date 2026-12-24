@@ -11,11 +11,15 @@ namespace AIHub.Services.ThrowingGames;
 
 internal sealed class ThrowingGameSideRepairWork(VisualComponents components)
 {
+    internal string ImageModelId { get; set; } = VisualComponents.Turbo;
     internal const string BackgroundKind = "throwing_games.side_layer_repair";
     private const string Scenario = "throwing-games/side-layer-repair";
 
     private sealed record Job(string Id, string ProjectId, string Fingerprint, ThrowingGameSideRepairLayer Layer,
-        string EngineSetId, int Seed, DateTimeOffset Created, int Width, int Height, string ReferenceHash, string MaskHash);
+        string EngineSetId, int Seed, DateTimeOffset Created, int Width, int Height, string ReferenceHash, string MaskHash)
+    {
+        public string ImageModelId { get; init; } = VisualComponents.Turbo;
+    }
 
     internal async Task<ThrowingGameSideRepairResult?> GenerateAsync(ThrowingGameCollisionScene scene, BitmapSource frame,
         ThrowingGameSideSceneAssembly assembly, ThrowingGameSideRepairLayer layer, string title, CancellationToken token)
@@ -29,7 +33,7 @@ internal sealed class ThrowingGameSideRepairWork(VisualComponents components)
             var (referenceHash, maskHash) = WriteInputFiles(Workspace(id), input.Reference, input.Mask, token);
             return new Job(id, scene.ProjectId, ThrowingGameSideRepair.Fingerprint(scene, assembly), layer, engineSet,
                 RandomNumberGenerator.GetInt32(int.MaxValue), DateTimeOffset.UtcNow, input.Reference.PixelWidth,
-                input.Reference.PixelHeight, referenceHash, maskHash);
+                input.Reference.PixelHeight, referenceHash, maskHash) { ImageModelId = ImageModelId };
         }, token);
         if (job is null) return null;
         return await RunAsync(job, new BackgroundOperationState
@@ -90,7 +94,7 @@ internal sealed class ThrowingGameSideRepairWork(VisualComponents components)
     {
         var result = Result(job);
         if (File.Exists(result.Path)) return result;
-        var model = ImageGenerationCatalog.Get(VisualComponents.Turbo);
+        var model = ThrowingGameProjects.ImageModel(job.ImageModelId);
         if (job.EngineSetId != EngineSetSelection.ActiveId || !ImageGenerationCatalog.SupportsEngineSet(model, job.EngineSetId))
             throw new BackgroundOperationWaitingException("Generation.Qwen.EngineSetRequired");
         var workspace = Workspace(job.Id);
@@ -122,7 +126,7 @@ internal sealed class ThrowingGameSideRepairWork(VisualComponents components)
         var generated = turn.Results.Single();
         if (generated.ProcessingError is { } problem) throw new BackgroundOperationFailedException(problem);
         var runtime = generated.Runtime ?? throw new BackgroundOperationFailedException("Generation.InvalidImage");
-        var revision = cards.FirstOrDefault(card => card.Files.Any(file => file.Purpose == "diffusion"))?.Revision;
+        var revision = VisualComponents.ArtistRevision(model.Id, cards);
         var facts = new OutputProvenance
         {
             Scenario = Scenario, CreatedUtc = job.Created,

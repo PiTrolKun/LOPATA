@@ -7138,5 +7138,79 @@
       "texts/Apache-2.0.txt",
       "texts/Filmier-sources.txt"
     ]
+  },
+  {
+    "Id": "generation-ideogram46-base",
+    "Name": "Ideogram 4.6 · INT8",
+    "Author": "Ideogram, Inc. · ausboss",
+    "Version": "460b90b26f1da1e2a15200b10e9d82925f5f192a",
+    "License": "Ideogram Non-Commercial Model Agreement",
+    "Source": "https://huggingface.co/ausboss/Ideogram-4.6-dev-Comfy/tree/460b90b26f1da1e2a15200b10e9d82925f5f192a",
+    "Checked": "2026-12-24",
+    "Ru": "Копия INT8 от ausboss. При скачивании и использовании действуют условия Ideogram, включая ограничения на коммерческое применение и предоставление модели как сервиса (раздел 2). Сохраните соглашение и уведомление об авторстве.",
+    "En": "INT8 mirror by ausboss. The Ideogram agreement applies to downloads and use, including restrictions on commercial use and model services (section 2). Retain the agreement and attribution notice.",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "238FA9A0B492CB6D968E6FDBA0C593F56176C23F04EAF92C476868D93F40FBA2",
+    "Texts": [
+      "texts/Ideogram-4.6.txt",
+      "texts/Ideogram-4.6-NOTICE.txt"
+    ]
+  },
+  {
+    "Id": "generation-ideogram46-vae",
+    "Name": "FLUX.2 VAE",
+    "Author": "Comfy-Org",
+    "Version": "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965",
+    "License": "Apache-2.0",
+    "Source": "https://huggingface.co/Comfy-Org/flux2-klein-4B/tree/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965",
+    "Checked": "2026-12-24",
+    "Ru": "Декодер FLUX.2 из комплекта Klein 4B.",
+    "En": "FLUX.2 decoder from Klein 4B.",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "6B4633C4D9CC696CD78DE8D50CB3E67207CB0B0E5ABA433F16877BC264647D3B",
+    "Texts": [
+      "texts/Apache-2.0.txt"
+    ]
+  },
+  {
+    "Id": "generation-ideogram46-realism",
+    "Name": "Ideogram 4.6 · Realism Engine",
+    "Author": "RazzzHF",
+    "Version": "470ac555b1da5d78f12fef2cd6661360f75a9f42",
+    "License": "CC-BY-4.0",
+    "Source": "https://huggingface.co/RazzzHF/Realism_Engine_Ideogram_4.6/tree/470ac555b1da5d78f12fef2cd6661360f75a9f42",
+    "Checked": "2026-12-24",
+    "Ru": "В карточке RazzzHF для адаптера указана CC BY 4.0. При распространении укажите автора, источник, изменения и ссылку https://creativecommons.org/licenses/by/4.0/. Для базовой модели сохраняются ограничения Ideogram. Право на распространение производной модели отдельно не подтверждено.",
+    "En": "RazzzHF lists CC BY 4.0 for the adapter. When sharing, credit the creator, cite the source, indicate changes and link to https://creativecommons.org/licenses/by/4.0/. Ideogram restrictions still apply to the base model. Rights to redistribute the derivative model have not been independently confirmed.",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "49A9C5BE7C90AB592AA0EA53C440E1931F704A47DE65473F4A858CBB10C4CB30",
+    "Texts": [
+      "texts/dictation-CC-BY-4.0.txt",
+      "texts/Ideogram-4.6.txt",
+      "texts/Ideogram-4.6-NOTICE.txt"
+    ]
+  },
+  {
+    "Id": "generation-ideogram46-comfy",
+    "Name": "Ideogram 4.6 · ComfyUI 0.50.0",
+    "Author": "Comfy-Org",
+    "Version": "908b255d84823bcd8449ce149bdd1ef3706a6490",
+    "License": "GPL-3.0 / Apache-2.0 / BSD-3-Clause",
+    "Source": "https://github.com/Comfy-Org/ComfyUI/tree/908b255d84823bcd8449ce149bdd1ef3706a6490",
+    "Checked": "2026-12-24",
+    "Ru": "Локальный движок, comfy-aimdo 0.6.2 и comfy-kitchen 0.2.45.",
+    "En": "Local runtime, comfy-aimdo 0.6.2 and comfy-kitchen 0.2.45.",
+    "Delivery": "download",
+    "Basic": false,
+    "Terms": "6FF7188591BDA1CBC5DB3FB393F798B9F49195BA80B862A45AA3EA5281E3899C",
+    "Texts": [
+      "texts/GPL-3.0-or-later.txt",
+      "texts/ideogram-comfy_kitchen-0.txt",
+      "texts/ideogram-comfy_kitchen-1.txt",
+      "texts/ideogram-comfy_aimdo-0.txt"
+    ]
   }
 ]

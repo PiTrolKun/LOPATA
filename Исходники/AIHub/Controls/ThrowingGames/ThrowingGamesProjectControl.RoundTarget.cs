@@ -60,9 +60,9 @@ internal sealed partial class ThrowingGamesProjectControl
             if (!ReferenceEquals(host, _roundTargetHost)) return;
             if (_roundTargetEditor is null)
             {
-                var work = _createExpansion?.Invoke().CreateRoundTargetImageWork();
-                var editor = new ThrowingGameRoundTargetControl(_localize, settings, work is null ? null
-                    : (style, cancel) => work.GenerateAsync(project.Id, style, _localize(prefix + "Generate"), cancel));
+                var create = _createExpansion;
+                var editor = new ThrowingGameRoundTargetControl(_localize, settings, create is null ? null
+                    : (style, cancel) => create().CreateRoundTargetImageWork().GenerateAsync(project.Id, style, _localize(prefix + "Generate"), cancel));
                 _roundTargetEditor = editor;
                 editor.Changed += () =>
                 {

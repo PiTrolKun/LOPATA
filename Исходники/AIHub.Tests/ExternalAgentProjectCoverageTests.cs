@@ -77,10 +77,10 @@ public sealed class ExternalAgentProjectCoverageTests
             Music => new { title, lyrics = Phrase, artist = "Сова", durationSeconds = 60 },
             SongClip => new { title, prompt = Phrase, lyrics = "Старт", timings = "[00:01.00]Старт", introEnabled = true },
             Shorts => new { title, prompt = Phrase, seconds = 12 },
-            VisualScenario => new { title, prompt = Phrase },
+            VisualScenario => new { title, prompt = Phrase, imageModelId = VisualComponents.Realism, imageSize = "8192x2048" },
             GameSounds => new { title, description = Phrase, loop = true },
             SoundWorkshop => new { title, effects = new[] { new { id = "pitch", value = 1.005 } } },
-            ThrowingGames => new { title, launcher = new { forceKgf = 30 }, musicVolumePercent = 35 },
+            ThrowingGames => new { title, imageModelId = VisualComponents.Realism, launcher = new { forceKgf = 30 }, musicVolumePercent = 35 },
             SpeechAssets => new { title, lines = new[] { Phrase, "Пуск" } },
             OneC => new { title, task = Phrase, code = "А = 1;" },
             CharacterKnowledge => new { title, entries = new[] { new { input = "Где?", output = Phrase } } },
@@ -166,6 +166,16 @@ public sealed class ExternalAgentProjectCoverageTests
         Assert.AreEqual((0, 1, ""), (edit.StartFrame, edit.EndFrame, edit.SampleId));
         Assert.IsNull(project.Job);
         Assert.IsEmpty(layer.Variants);
+    }
+
+    [TestMethod]
+    [DataRow(VisualComponents.Realism, "1808x1808")]
+    [DataRow(VisualComponents.Base, "8192x2048")]
+    public void VisualArtistRejectsSizesOutsideItsPresets(string imageModelId, string imageSize)
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var data = JsonSerializer.SerializeToElement(new { title = Phrase, prompt = Phrase, imageModelId, imageSize });
+        Assert.Throws<InvalidDataException>(() => AgentProjects.Create(VisualScenario, data, files.Root));
     }
 
     [TestMethod]
@@ -288,6 +298,8 @@ public sealed class ExternalAgentProjectCoverageTests
                 break;
             case VisualScenario:
                 var visual = VisualProjects.Default.Load(id);
+                Assert.AreEqual(VisualComponents.Realism, visual.Artist);
+                Assert.AreEqual(("4:1", 8192), (visual.Aspect, visual.Size));
                 Assert.AreEqual((Phrase, Phrase), (visual.PromptDraft, visual.ManualLines.Single()));
                 break;
             case GameSounds:
@@ -302,6 +314,7 @@ public sealed class ExternalAgentProjectCoverageTests
                 break;
             case ThrowingGames:
                 var game = new ThrowingGameProjects().Load(id);
+                Assert.AreEqual(VisualComponents.Realism, game.ImageModelId);
                 Assert.AreEqual(30d, ThrowingGameProjects.ReadLauncher(game).ForceKgf);
                 Assert.AreEqual(35, ThrowingGameProjects.ReadMusic(game).Volume);
                 break;

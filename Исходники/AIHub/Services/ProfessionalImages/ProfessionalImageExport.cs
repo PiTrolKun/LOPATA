@@ -31,6 +31,7 @@ internal static class ProfessionalImageExport
             {
                 provenance.Operation, provenance.ModelId, provenance.ModelRevision, provenance.Provider,
                 provenance.EngineSet, provenance.EngineRevision, provenance.Seed,
+                Components = IdeogramComponents(provenance),
                 WithoutBackground = provenance.Parameters.GetValueOrDefault("withoutBackground") == "true",
                 ReferenceSha256 = provenance.Parameters.Where(parameter =>
                     parameter.Key.StartsWith("referenceSha256/", StringComparison.Ordinal)).Select(parameter => parameter.Value)
@@ -80,7 +81,8 @@ internal static class ProfessionalImageExport
         }
         var models = store.GetLineage(project, version).Where(step => step.Provenance is not null)
             .Select(step => step.Provenance!).Where(entry => !string.IsNullOrEmpty(entry.ModelId) && entry.Provider != "local")
-            .Select(entry => new OutputModelUse(entry.ModelId, entry.ModelId, entry.ModelRevision ?? "", entry.Operation))
+            .SelectMany(entry => IdeogramComponents(entry).Prepend(
+                new OutputModelUse(entry.ModelId, entry.ModelId, entry.ModelRevision ?? "", entry.Operation)))
             .Distinct().ToArray();
         var facts = new OutputProvenance
         {
@@ -91,6 +93,16 @@ internal static class ProfessionalImageExport
             Models = models
         };
         await processor.ExportComposedImageAsync(store.GetAssetPath(project, version), destination, format, facts, token);
+    }
+
+    private static IEnumerable<OutputModelUse> IdeogramComponents(ProfessionalImageProvenance provenance)
+    {
+        if (!IdeogramSession.Supports(provenance.ModelId)) yield break;
+        // Only recorded component identities. The checkpoint also contains files and their hashes.
+        foreach (var (id, revision) in provenance.Components)
+            if (IdeogramSession.UsesArtifact(id) && !ImageGenerationCatalog.IsRuntimeArtifact(id) &&
+                revision is { Length: 40 } && revision.All(Uri.IsHexDigit))
+                yield return new(id, id, revision, "image-generation/component");
     }
 
     private static string ValidateDestination(ProfessionalImageProject project, string destination)

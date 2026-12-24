@@ -30,8 +30,12 @@ internal sealed partial class ProfessionalImageView
     private void RefreshPromptInput()
     {
         var next = ProfessionalImagePromptInput.ForJob(Pending);
-        if (next is null && _project is { } project && ProfessionalImageExecutor.Profiles.Contains(project.ModelId))
-            next = new(ImageGenerationCatalog.DisplayName(project.ModelId), _prompt.Text.Trim().Length, false);
+        if (next is null && _project is { } project)
+        {
+            var model = ObjectPlacementIsDraft ? EffectiveModel(project, MoveObjectModelKey) : EffectiveModel(project, ToolOperation);
+            if (ProfessionalImageExecutor.Profiles.Contains(model))
+                next = new(ImageGenerationCatalog.DisplayName(model), _prompt.Text.Trim().Length, false);
+        }
         if (next == PromptInput) return;
         PromptInput = next;
         PromptInputChanged?.Invoke();

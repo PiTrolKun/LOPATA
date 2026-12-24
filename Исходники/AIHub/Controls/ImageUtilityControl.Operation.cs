@@ -48,7 +48,7 @@ public sealed partial class ImageUtilityControl
         AppendLog(message, value.IsError, value.MessageKey.EndsWith("Completed", StringComparison.Ordinal) || value.MessageKey.EndsWith("Finished", StringComparison.Ordinal));
         if (_progress is not null && value.Fraction is { } fraction)
         {
-            if (value.MessageKey == "ImageUtility.Ai.Processing")
+            if (value.MessageKey is "ImageUtility.Ai.Processing" or "ImageUtility.Ai.RealismStep")
             {
                 var count = _job.Items.Count(x => x.Status != ImageUtilityItemStatus.Duplicate);
                 var done = _job.Items.Count(x => x.Status is ImageUtilityItemStatus.Completed or ImageUtilityItemStatus.Failed or ImageUtilityItemStatus.Skipped);
@@ -78,7 +78,7 @@ public sealed partial class ImageUtilityControl
                 if (GenerationHistory.CurrentMeasure is { } timing)
                     timing.IsSingleImageUtilityOutput = _job.Items.Count == 1;
                 if (!Options.FormatOnly && ImageUtilityCatalog.GetMethod(Options.MethodId).IsAi) await ApplicationBackgroundOperations.RetireModelsAsync();
-                await new ImageUtilityQueue(_processor, _store).RunAsync(_job, Progress(), attempt);
+                await _ai.RunBatchAsync(new ImageUtilityQueue(_processor, _store), _job, Progress(), attempt);
                 if (_job.Items.Any(item => item.Status == ImageUtilityItemStatus.Failed) &&
                     _job.Items.All(item => item.Status != ImageUtilityItemStatus.Completed))
                     throw new BackgroundOperationFailedException("ImageUtility.Error.NoResult");

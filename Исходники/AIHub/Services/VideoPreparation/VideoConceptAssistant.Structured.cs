@@ -18,7 +18,7 @@ public sealed partial class VideoConceptAssistant
     /// <summary>Tool-free structured generation using the resident model's audited placement and exact private messages.</summary>
     internal async Task<VideoStructuredAnswer> GenerateStructuredAsync(VideoConceptModelRequest model,
         string system, string input, object schema, int maxTokens, CancellationToken token, bool reportFit = false,
-        Action<string>? reasoning = null, bool think = false)
+        Action<string>? reasoning = null, bool think = false, double temperature = .35)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(schema);
@@ -37,7 +37,7 @@ public sealed partial class VideoConceptAssistant
             {
                 model = "local",
                 messages = new[] { new { role = "system", content = system }, new { role = "user", content = input } },
-                max_tokens = maxTokens, temperature = .35, top_p = .9, top_k = 40,
+                max_tokens = maxTokens, temperature, top_p = .9, top_k = 40,
                 min_p = 0, repeat_penalty = 1.05, seed = 42,
                 stream = reportFit, cache_prompt = false,
                 chat_template_kwargs = new { enable_thinking = think },

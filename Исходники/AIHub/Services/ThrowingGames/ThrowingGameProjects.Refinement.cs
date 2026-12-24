@@ -35,7 +35,7 @@ internal sealed partial class ThrowingGameProjects
             var editor = OpenStoredRefinement(root, editorStore);
             if (editor?.CurrentVersion is not null) return editor;
             var raster = ReadRefinementRaster(basis.Name);
-            editor ??= editorStore.Create(project.Title, VisualComponents.Turbo);
+            editor ??= editorStore.Create(project.Title, project.ImageModelId);
             editorStore.Import(editor, raster);
             return editor;
         }

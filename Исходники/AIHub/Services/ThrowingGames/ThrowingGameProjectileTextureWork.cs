@@ -9,20 +9,24 @@ namespace AIHub.Services.ThrowingGames;
 
 internal sealed class ThrowingGameProjectileTextureWork(VisualComponents components)
 {
+    internal string ImageModelId { get; set; } = VisualComponents.Turbo;
     internal const string BackgroundKind = "throwing_games.projectile_texture";
     private const string Scenario = "throwing-games/projectile/texture";
     private const int Size = 512;
     internal const int MaximumStyle = 500;
 
     private sealed record Job(string Id, string ProjectId, string Style, string EngineSetId, string WoodId,
-        int MetalSeed, int WoodSeed, DateTimeOffset SubmittedAt, int Atlas = 0);
+        int MetalSeed, int WoodSeed, DateTimeOffset SubmittedAt, int Atlas = 0)
+    {
+        public string ImageModelId { get; init; } = VisualComponents.Turbo;
+    }
 
     internal Task<ThrowingGameProjectileTextures> GenerateAsync(string projectId, string style, string title,
         CancellationToken token)
     {
         var job = new Job(Guid.NewGuid().ToString("N"), projectId, style.Trim(), EngineSetSelection.ActiveId,
             Guid.NewGuid().ToString("N"), RandomNumberGenerator.GetInt32(int.MaxValue),
-            RandomNumberGenerator.GetInt32(int.MaxValue), DateTimeOffset.UtcNow, ThrowingGameProjectileAtlas.Version);
+            RandomNumberGenerator.GetInt32(int.MaxValue), DateTimeOffset.UtcNow, ThrowingGameProjectileAtlas.Version) { ImageModelId = ImageModelId };
         Validate(job);
         var state = new BackgroundOperationState
         {
@@ -82,7 +86,7 @@ internal sealed class ThrowingGameProjectileTextureWork(VisualComponents compone
     {
         if (job.EngineSetId != EngineSetSelection.ActiveId)
             throw new BackgroundOperationWaitingException("Generation.Qwen.EngineSetRequired");
-        var model = ImageGenerationCatalog.Get(VisualComponents.Turbo);
+        var model = ThrowingGameProjects.ImageModel(job.ImageModelId);
         if (!ImageGenerationCatalog.SupportsEngineSet(model, job.EngineSetId))
             throw new BackgroundOperationWaitingException("Generation.Qwen.EngineSetRequired");
         var usesAtlas = job.Atlas == ThrowingGameProjectileAtlas.Version;
@@ -98,8 +102,9 @@ internal sealed class ThrowingGameProjectileTextureWork(VisualComponents compone
         var session = Path.Combine(Workspace(job.Id), "runtime");
         SafeUpdatePath.RejectLinks(session);
         ImageGenerationSessionStore.EnsureInitialized(session, job.Id);
-        var revision = cards.FirstOrDefault(card => card.Files.Any(file => file.Purpose == "diffusion"))?.Revision;
-        var runtime = new ImageGenerationRuntime();
+        var revision = VisualComponents.ArtistRevision(model.Id, cards);
+        await using var resident = IdeogramSession.Supports(model.Id) ? new ImageGenerationResident() : null;
+        var runtime = new ImageGenerationRuntime(new ImageGenerationNativeWorker(null, resident));
         await DrawAsync(job.Id, job.MetalSeed, "metal finish", files.Metal, wood: false);
         await DrawAsync(job.WoodId, job.WoodSeed, "wood grain running along the long axis", files.Wood, wood: true);
         return files;
@@ -121,7 +126,7 @@ internal sealed class ThrowingGameProjectileTextureWork(VisualComponents compone
             {
                 EngineSetId = job.EngineSetId, SubmittedAt = job.SubmittedAt,
                 ReferenceImages = usesAtlas ? [guide] : [],
-                Initialization = usesAtlas ? new ImageGenerationInitialization(guide, .62) : null,
+                Initialization = usesAtlas && !IdeogramSession.Supports(model.Id) ? new ImageGenerationInitialization(guide, .62) : null,
                 Metadata = new(ImageGenerationMetadata.Author(null), Scenario) { ArtistRevision = revision }
             };
             var turn = await runtime.RunAsync(request, cards, null, token, recordBackgroundCheckpoint: false);

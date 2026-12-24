@@ -29,14 +29,21 @@ public sealed class MusicCoverStore(string root)
             Lopata.Updates.SafeUpdatePath.RejectLinks(path);
             var entry = JsonSerializer.Deserialize<MusicCoverEntry>(File.ReadAllBytes(path)) ?? throw new InvalidDataException("Music.Cover.Invalid");
             if (entry.Artist != Normalize(artist) || entry.Title != Normalize(title)) throw new InvalidDataException("Music.Cover.Invalid");
+            _ = MusicCoverModels.Get(entry.ImageModelId);
             return entry;
         }
     }
     public void SetEnabled(string artist, string title, bool enabled)
     { lock (_gate) Save(Read(artist, title) with { Enabled = enabled }); }
+    internal void SetImageModel(string artist, string title, string modelId)
+    {
+        _ = MusicCoverModels.Get(modelId);
+        lock (_gate) Save(Read(artist, title) with { ImageModelId = modelId });
+    }
     private void Save(MusicCoverEntry entry) => Atomic(Path.Combine(Folder(entry.Artist, entry.Title), "cover.json"), entry);
     public MusicCoverRun Create(MusicCoverInput input)
     {
+        _ = MusicCoverModels.Get(input.ImageModelId);
         if (string.IsNullOrWhiteSpace(input.Title) || string.IsNullOrWhiteSpace(input.Lyrics) || input.Lyrics.Length > 200000
             || input.Artist.Length > 160 || input.Title.Length > 160 || input.Style.Length > 32000
             || input.PromptOverride?.Length > 12000) throw new InvalidDataException("Music.Cover.InputRequired");
@@ -51,7 +58,9 @@ public sealed class MusicCoverStore(string root)
     {
         var path = Path.Combine(RunFolder(input), "run.json"); Lopata.Updates.SafeUpdatePath.RejectLinks(path);
         var run = JsonSerializer.Deserialize<MusicCoverRun>(File.ReadAllBytes(path)) ?? throw new InvalidDataException("Music.Cover.Invalid");
-        if (run.Input.Id != input.Id || Key(run.Input.Artist, run.Input.Title) != Key(input.Artist, input.Title))
+        _ = MusicCoverModels.Get(run.Input.ImageModelId);
+        if (run.Input.Id != input.Id || Key(run.Input.Artist, run.Input.Title) != Key(input.Artist, input.Title)
+            || run.Images is { } images && images.ModelId != run.Input.ImageModelId)
             throw new InvalidDataException("Music.Cover.Invalid");
         return run;
     }
@@ -71,7 +80,7 @@ public sealed class MusicCoverStore(string root)
             throw new InvalidDataException("Music.Cover.Invalid");
         Lopata.Updates.SafeUpdatePath.RejectLinks(path);
         var selection = new MusicCoverSelection(path, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))), "image/jpeg")
-            { ModelName = ImageGenerationCatalog.Get(run.Images?.ModelId ?? "z-image").Name };
+            { ModelName = MusicCoverModels.Get(run.Images?.ModelId ?? run.Input.ImageModelId).Name };
         _ = ReadArtwork(selection);
         lock (_gate) Save(Read(input.Artist, input.Title) with { Selected = selection, Enabled = true });
         return selection;

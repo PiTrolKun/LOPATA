@@ -13,6 +13,22 @@ namespace AIHub.Tests;
 public sealed class ProfessionalImagePreparationTests
 {
     [STATestMethod]
+    public void RealismHasItsOwnPreparationAndDoesNotOfferDownloadsForMissingGpu()
+    {
+        var item = ProfessionalImagePreparation.Items(new(), 1, new DelegateModelUsageGuard(_ => true))
+            .Single(candidate => candidate.Id == IdeogramSession.ModelId);
+        Assert.AreEqual("IdeogramUse", item.UseKey);
+        var page = new ProfessionalImagePreparationControl(key => key, [item with
+        {
+            Prepare = (_, _, _) => throw new InvalidOperationException("Generation.Ideogram.Gpu"),
+            HasRemovableFiles = null, ReviewRemoval = null
+        }]);
+        page.CheckAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(Visibility.Collapsed, Action(page, "Download." + item.Id).Visibility);
+        Assert.IsTrue(Action(page, "Continue").IsEnabled);
+    }
+
+    [STATestMethod]
     public void OpeningScenarioChecksTheModelsBeforeEnteringAndDownloadsOnlyTheChosenOne()
     {
         var calls = new List<(string Id, bool Download)>();

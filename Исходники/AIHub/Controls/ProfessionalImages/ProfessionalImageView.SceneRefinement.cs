@@ -97,7 +97,10 @@ internal sealed partial class ProfessionalImageView
         _import.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
         _import.VerticalAlignment = VerticalAlignment.Bottom;
         AutomationProperties.SetAutomationId(_import, "ThrowingGames.Refine.Import");
-        Add(toolbar, _import, 0, 0);
+        _model.MaxWidth = 280;
+        _model.Margin = new Thickness(6, 0, 0, 0);
+        _model.VerticalAlignment = VerticalAlignment.Bottom;
+        Add(toolbar, new WrapPanel { VerticalAlignment = VerticalAlignment.Bottom, Children = { _import, _model } }, 0, 0);
         Add(toolbar, aiTools, 0, 1);
         Add(toolbar, simpleTools, 0, 2);
         _projectControls = toolbar;
@@ -198,10 +201,16 @@ internal sealed partial class ProfessionalImageView
         _observedSceneId = _project?.Id;
         _observedSceneVersion = _project?.CurrentVersionId;
         var editable = ready && AllowsCanvasExpansion;
-        _import.IsEnabled = _sceneAdd.IsEnabled = _sceneRemove.IsEnabled = _sceneSelect.IsEnabled = editable;
+        var canAdd = _project is not { } currentProject ||
+            ProfessionalImageExecutor.SupportsTransparency(EffectiveModel(currentProject, "Edit.PlaceOverlay"));
+        _import.IsEnabled = _sceneRemove.IsEnabled = _sceneSelect.IsEnabled = editable;
+        _sceneAdd.IsEnabled = editable && canAdd;
+        var addHint = canAdd ? SceneText("Add") : T("IdeogramOpaque");
+        _sceneAdd.ToolTip = addHint;
+        AutomationProperties.SetHelpText(_sceneAdd, addHint);
         _sceneUndo.IsEnabled = editable && _project?.CurrentVersion?.UndoTargetId is not null;
         _sceneRedo.IsEnabled = editable && _sceneRedoVersions.Count > 0;
-        _promptPanel.Visibility = SelectedTask.Kind == EditTask.PlaceOverlay && editable
+        _promptPanel.Visibility = SelectedTask.Kind == EditTask.PlaceOverlay && editable && canAdd
             ? Visibility.Visible : Visibility.Collapsed;
         _toolAction.Visibility = SelectedTask.Kind != EditTask.Manual && _toolAction.Visibility == Visibility.Visible
             ? Visibility.Visible : Visibility.Collapsed;
@@ -213,6 +222,7 @@ internal sealed partial class ProfessionalImageView
         SetActive(_sceneSelect, EditTask.Manual, !TransformActive);
         _hint.Text = editable ? SelectedTask.Kind switch
         {
+            EditTask.PlaceOverlay when !canAdd => addHint,
             EditTask.PlaceOverlay when !CanMarkPixels => SceneText("DrawingAreaHelp"),
             EditTask.Remove when !CanMarkPixels => T("TaskNeedArea"),
             EditTask.Manual when TransformActive => SceneText("ObjectTransformHelp"),

@@ -1,5 +1,6 @@
 using System.Windows.Automation;
 using System.Windows.Controls;
+using AIHub.Models;
 using AIHub.Services;
 using Button = System.Windows.Controls.Button;
 using ContextMenu = System.Windows.Controls.ContextMenu;
@@ -9,6 +10,21 @@ namespace AIHub.Controls;
 
 public sealed partial class ImageGenerationControl
 {
+    // History selection and output settings can change while a different request is running.
+    private TextBlock SizeSummary(ImageGenerationRequest request, bool active)
+    {
+        var (width, height) = ImageOutputDimensions.Fit(request.Width, request.Height, request.OutputLongestSide);
+        var original = $"{request.Width}×{request.Height}";
+        var details = width == request.Width && height == request.Height
+            ? string.Format(L("Size.Unscaled"), original)
+            : string.Format(L("Size.Resized"), original, $"{width}×{height}");
+        var label = Text(L(active ? "Size.Active" : "Size.Selected") + " · " + details);
+        label.FontSize = 12;
+        label.Margin = new System.Windows.Thickness(0, 2, 0, 2);
+        AutomationProperties.SetAutomationId(label, active ? "Generation.ActiveSize" : "Generation.SelectedSize");
+        return label;
+    }
+
     private Button OutputSizeButton(bool enabled)
     {
         var selected = ImageOutputDimensions.Normalize(_settings.OutputLongestSide);

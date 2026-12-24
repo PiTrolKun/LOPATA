@@ -14,20 +14,25 @@ namespace AIHub.Tests;
 public sealed class MusicCoverPreparationTests
 {
     [TestMethod]
-    [DataRow("ru")]
-    [DataRow("en")]
-    public Task MissingComponentsWaitForDownloadAndCloseOnlyAfterSuccessfulPreparation(string language) => ScenarioNavigationTests.Sta(() =>
+    [DataRow("ru", "z-image")]
+    [DataRow("en", "z-image")]
+    [DataRow("ru", IdeogramSession.ModelId)]
+    [DataRow("en", IdeogramSession.ModelId)]
+    public Task MissingComponentsWaitForDownloadAndCloseOnlyAfterSuccessfulPreparation(string language, string modelId) => ScenarioNavigationTests.Sta(() =>
     {
         var fake = new Preparation(); var control = Control(fake, language);
         var localizer = new LocalizationService(); localizer.Load(language);
-        var window = new MusicCoverPreparationWindow(control, localizer.T, null);
+        var window = new MusicCoverPreparationWindow(control, localizer.T, null, modelId);
         try
         {
             window.Show(); Pump(() => Find(window, "Generation.Download") is not null);
+            Assert.AreEqual(modelId, fake.CheckedId);
+            StringAssert.Contains(window.Title, ImageGenerationCatalog.Get(modelId).Name);
             Assert.IsTrue(window.IsVisible); Assert.IsFalse(window.Completion.IsCompleted);
             Assert.IsNull(Find(window, "Generation.OpenChat"));
             Find(window, "Generation.Download")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             Pump(() => fake.PrepareCalls == 1);
+            Assert.AreEqual(modelId, fake.PreparedId);
             Assert.IsTrue(fake.DownloadRequested); Assert.IsTrue(window.IsVisible);
             Assert.AreEqual(8, fake.MaximumParallelConnections);
             fake.Complete.SetResult(); Pump(() => window.Completion.IsCompleted);
@@ -92,16 +97,19 @@ public sealed class MusicCoverPreparationTests
     {
         public int MaximumParallelConnections { get; set; }
         public bool Installed, Disposed, DownloadRequested, Canceled;
+        public string? CheckedId, PreparedId;
         public int PrepareCalls;
         public TaskCompletionSource Complete = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private IReadOnlyList<ManagedModelArtifactCard> Cards() => [new() { ModelArtifactId="generation-z-image", DisplayName="Z-Image Turbo", Status=Installed ? ManagedModelStatuses.Installed : ManagedModelStatuses.NotInstalled }];
+        private IReadOnlyList<ManagedModelArtifactCard> Cards(string modelId) => [new() { ModelArtifactId="generation-" + modelId,
+            DisplayName=ImageGenerationCatalog.Get(modelId).Name, Status=Installed ? ManagedModelStatuses.Installed : ManagedModelStatuses.NotInstalled }];
         public bool IsReady(string root, string modelId) => Installed;
-        public IReadOnlyList<ManagedModelArtifactCard> Register(string root, string modelId) => Cards();
-        public Task<IReadOnlyList<ManagedModelArtifactCard>> CheckAsync(string root, string modelId, IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token) => Task.FromResult(Cards());
+        public IReadOnlyList<ManagedModelArtifactCard> Register(string root, string modelId) => Cards(modelId);
+        public Task<IReadOnlyList<ManagedModelArtifactCard>> CheckAsync(string root, string modelId, IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
+        { CheckedId=modelId; return Task.FromResult(Cards(modelId)); }
         public async Task<IReadOnlyList<ManagedModelArtifactCard>> PrepareAsync(string root, string modelId, bool download, IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
         {
-            PrepareCalls++; DownloadRequested=download;
-            try { await Complete.Task.WaitAsync(token); Installed=true; return Cards(); }
+            PrepareCalls++; DownloadRequested=download; PreparedId=modelId;
+            try { await Complete.Task.WaitAsync(token); Installed=true; return Cards(modelId); }
             catch (OperationCanceledException) { Canceled=true; throw; }
         }
         public void Dispose() => Disposed=true;

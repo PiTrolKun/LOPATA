@@ -73,6 +73,7 @@ internal sealed partial class ProfessionalImageView : UserControl
         if (!_sceneRefinement) ConfigureImportMenu();
         _export = ButtonFor("Export", () => RunUiAsync(ExportAsync));
         _toolAction = ButtonFor("ToolAction", ApplyCanvasTool);
+        ContextMenuService.SetShowOnDisabled(_toolAction, true);
         _clear = ButtonFor("ClearRegion", () => { ClearSelection(); DrawRegions(); UpdateCommands(); });
         _pin = ButtonFor("Pin", AddPin);
         _unpin = ButtonFor("Unpin", RemovePin);
@@ -99,6 +100,7 @@ internal sealed partial class ProfessionalImageView : UserControl
         _model.SelectionChanged += (_, _) => Safe(ChangeModel);
         _pins.SelectionChanged += (_, _) => UpdateCommands();
         AutomationProperties.SetName(_model, T("MainModel"));
+        AutomationProperties.SetAutomationId(_model, _sceneRefinement ? "ThrowingGames.Refine.Model" : "ProfessionalImage.MainModel");
         AutomationProperties.SetName(_prompt, T("Prompt"));
         LiterarySpellChecking.Enable(_prompt, T("PromptSpellingLanguage"));
         AutomationProperties.SetName(_pins, T("Pins"));

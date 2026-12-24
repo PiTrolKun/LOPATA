@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using AIHub.Models;
 using AIHub.Services;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -27,7 +28,42 @@ public sealed class MusicCoverGenerationTests
     }
 
     [TestMethod]
-    public async Task FreshSummaryFourImagesCaptionAndManualRegenerationKeepPreviousChoice()
+    public void CoversSavedBeforeModelSelectionUseZImageAndRejectUnrelatedModels()
+    {
+        var root = MusicOutputTests.Temporary();
+        try
+        {
+            var store = new MusicCoverStore(root);
+            var input = Input();
+            var old = JsonSerializer.SerializeToElement(new
+            {
+                input.Id, input.Artist, input.Title, input.Lyrics, input.Style, input.ModelsRoot, input.ModelPath
+            });
+            Assert.AreEqual("z-image", old.Deserialize<MusicCoverInput>()!.ImageModelId);
+            var operation = new BackgroundOperationState { Kind = MusicCoverWork.Kind, Title = input.Title, Input = old };
+            Assert.IsTrue(MusicCoverModels.UsesArtifact(operation, "generation-z-image"));
+            Assert.IsFalse(MusicCoverModels.UsesArtifact(operation, IdeogramSession.RuntimeId));
+            var path = Path.Combine(root, MusicCoverStore.Key(input.Artist, input.Title), "cover.json");
+            MusicCoverStore.Atomic(path, new { input.Artist, input.Title, Enabled = false });
+            Assert.AreEqual("z-image", store.Read(input.Artist, input.Title).ImageModelId);
+            store.SetImageModel(input.Artist, input.Title, IdeogramSession.ModelId);
+            var changed = new MusicCoverStore(root).Read(input.Artist, input.Title);
+            Assert.AreEqual(IdeogramSession.ModelId, changed.ImageModelId);
+            Assert.IsFalse(changed.IsEnabled);
+            Assert.Throws<InvalidDataException>(() => store.SetImageModel(input.Artist, input.Title, "krea"));
+            Assert.Throws<InvalidDataException>(() => store.Create(input with { ImageModelId = "ideogram46-dev" }));
+            Assert.AreEqual(changed, store.Read(input.Artist, input.Title));
+            var used = ImageGenerationCatalog.CreateCards(root)
+                .Where(c => c.Consumers.Any(consumer => consumer.Id == MusicCoverWork.Kind)).Select(c => c.ModelArtifactId).ToArray();
+            CollectionAssert.AreEquivalent(MusicCoverModels.Choices.SelectMany(m => m.Components).Distinct().ToArray(), used);
+        }
+        finally { Cleanup(root); }
+    }
+
+    [TestMethod]
+    [DataRow("z-image")]
+    [DataRow(IdeogramSession.ModelId)]
+    public async Task FreshSummaryFourImagesCaptionAndManualRegenerationKeepPreviousChoice(string modelId)
     {
         var root = MusicOutputTests.Temporary(); var original = ApplicationBackgroundOperations.Current;
         ApplicationBackgroundOperations.Current = new(new BackgroundOperationStore(Path.Combine(root, "background.json")));
@@ -43,13 +79,19 @@ public sealed class MusicCoverGenerationTests
             StringAssert.Contains(ready.Prompt, model.Summary);
             foreach (var path in ready.Ready) { using var image = SKBitmap.Decode(path); Assert.AreEqual(1024, image.Width); Assert.AreEqual(1024, image.Height); }
             var chosen = store.Confirm(input, ready.Ready[0]);
-            var next = input with { Id = Guid.NewGuid().ToString("N"), PromptOverride = "A blue room with a cat, no text" }; store.Create(next);
+            store.SetImageModel(input.Artist, input.Title, modelId);
+            var next = input with { Id = Guid.NewGuid().ToString("N"), PromptOverride = "A blue room with a cat, no text", ImageModelId = modelId };
+            store.Create(next);
             var another = await work.RunAsync(next, _ => { }, "Covers", default);
             Assert.AreEqual(1, model.Calls, "Edited descriptions bypass the model and stay literal.");
             Assert.AreEqual(next.PromptOverride, another.Images!.Prompt);
+            Assert.AreEqual(modelId, another.Images.ModelId);
+            Assert.HasCount(4, another.Ready);
+            Assert.IsTrue(worker.Models.TakeLast(4).All(id => id == modelId));
             Assert.AreEqual(chosen, store.Read(input.Artist, input.Title).Selected);
             Assert.Throws<InvalidDataException>(() => store.Confirm(input, another.Ready[0]));
-            store.Confirm(next, another.Ready[1]);
+            var replacement = store.Confirm(next, another.Ready[1]);
+            Assert.AreEqual(ImageGenerationCatalog.Get(modelId).Name, MusicCoverProvenance.Tags(replacement)[MusicCoverProvenance.ModelTag]);
             Assert.AreNotEqual(chosen, store.Read(input.Artist, input.Title).Selected);
             var count = worker.Calls.Count;
             await work.RunAsync(next, _ => { }, "Covers", default);
@@ -198,10 +240,11 @@ public sealed class MusicCoverGenerationTests
     internal sealed class ImageWorker : IImageGenerationWorker
     {
         public List<int> Calls { get; } = [];
+        public List<string> Models { get; } = [];
         public Action<int>? Before { get; set; }
         public Task GenerateAsync(ImageGenerationRequest request, int index, IReadOnlyList<ManagedModelArtifactCard> cards, string promptFile, string output, CancellationToken token)
         {
-            Calls.Add(index); Before?.Invoke(index); token.ThrowIfCancellationRequested();
+            Models.Add(request.ModelId); Calls.Add(index); Before?.Invoke(index); token.ThrowIfCancellationRequested();
             using var surface = SKSurface.Create(new SKImageInfo(request.Width, request.Height)); surface.Canvas.Clear(new SKColor((byte)(index * 60), 100, 200));
             using var image = surface.Snapshot(); using var png = image.Encode(SKEncodedImageFormat.Png, 100);
             File.WriteAllBytes(output, png.ToArray()); return Task.CompletedTask;

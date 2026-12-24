@@ -228,6 +228,42 @@ public sealed class VisualScenarioTests
     });
 
     [TestMethod]
+    public void RealismIsAnArtistWithTwoInputsAndPreservesTheTurboTextEncoder()
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var root = files.File("models");
+        var cards = ImageGenerationCatalog.CreateCards(root).ToDictionary(card => card.ModelArtifactId);
+        var settings = new StorageSettings { Models = new() { Locations = [new() { Path = root }] } };
+        var components = new VisualComponents(settings, 1);
+        const string artist = VisualComponents.Realism;
+        Assert.AreEqual(2, VisualComponents.ImageLimit(artist));
+        Assert.AreEqual(10, VisualComponents.ImageLimit(VisualComponents.Base));
+        Assert.AreEqual(4, VisualComponents.ImageLimit(VisualComponents.Turbo));
+        Assert.AreEqual((1024, 576), VisualComponents.ArtistSize(ImageGenerationCatalog.Get(artist), 16, 9, 1024));
+        Assert.AreEqual(cards["generation-ideogram46-base"].Revision, VisualComponents.ArtistRevision(artist,
+            ImageGenerationCatalog.Get(artist).Components.Select(id => cards[id]).ToArray()));
+        string Write(string id)
+        {
+            var card = cards[id];
+            var path = Path.Combine(card.InstallDirectory, card.Files.First().RelativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, [1]);
+            return path;
+        }
+        var shared = Write("generation-qwen-image-21-text-int8");
+        var turbo = Write("generation-qwen-image-21-turbo-int8");
+        var adapter = Write("generation-ideogram46-realism");
+        Assert.IsFalse(components.ArtistPresent(artist));
+        var plan = components.ReviewRemoval(artist, artist: true);
+        Assert.IsNotNull(plan);
+        Assert.HasCount(1, plan.Preserved);
+        Assert.AreEqual(1L, plan.Remove());
+        Assert.IsFalse(File.Exists(adapter));
+        Assert.IsTrue(File.Exists(shared));
+        Assert.IsTrue(File.Exists(turbo));
+    }
+
+    [TestMethod]
     public void VisualRemovalReleasesOnlyTheReviewedBundleAndKeepsSharedFiles()
     {
         using var files = new VideoPreparationTests.TestFiles();
@@ -429,6 +465,57 @@ public sealed class VisualScenarioTests
     });
 
     [TestMethod]
+    public Task RealismSizeListMatchesSimpleGenerationAndReopensTheSelectedPanorama() => ScenarioNavigationTests.Sta(() =>
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var projects = new VisualProjects(files.File("projects"));
+        var project = new VisualProject { Artist = VisualComponents.Realism, Draft = "Test" };
+        projects.Save(project);
+        var components = new VisualComponents(new StorageSettings(), 0);
+        var model = ImageGenerationCatalog.Get(project.Artist);
+        var view = new VisualScenarioControl(key => key, projects);
+        view.Configure(key => key, components, null);
+        ComboBox Field(string name) => ScenarioNavigationTests.LogicalDescendants(view).OfType<ComboBox>()
+            .Single(box => AutomationProperties.GetAutomationId(box) == "Visual." + name);
+        static string[] Labels(ComboBox box) => box.Items.Cast<ComboBoxItem>().Select(item => (string)item.Content).ToArray();
+        var aspect = Field("Aspect");
+        var size = Field("Size");
+        Assert.IsFalse(size.IsEditable);
+        CollectionAssert.AreEqual(IdeogramSizes.Ratios.Select(r => $"{r.Width}:{r.Height}").ToArray(), Labels(aspect));
+        foreach (var (w, h) in IdeogramSizes.Ratios)
+        {
+            aspect.SelectedIndex = Array.IndexOf(Labels(aspect), $"{w}:{h}");
+            var options = IdeogramSizes.Options(w, h).ToArray();
+            CollectionAssert.AreEqual(options.Select(s => $"{s.Width}×{s.Height}").ToArray(), Labels(size));
+            for (var index = 0; index < options.Length; index++)
+            {
+                size.SelectedIndex = index;
+                Assert.IsTrue(view.CanLeave);
+                var saved = projects.Load(project.Id);
+                Assert.AreEqual($"{w}:{h}", saved.Aspect);
+                Assert.AreEqual(options[index], VisualDrawingSizes.Resolve(saved, model));
+            }
+        }
+
+        aspect.SelectedIndex = Array.IndexOf(Labels(aspect), "4:1");
+        size.SelectedIndex = Array.IndexOf(Labels(size), "8192×2048");
+        Assert.IsTrue(view.CanLeave);
+        view = new VisualScenarioControl(key => key, projects);
+        view.Configure(key => key, components, null);
+        aspect = Field("Aspect");
+        size = Field("Size");
+        Assert.AreEqual("4:1", ((ComboBoxItem)aspect.SelectedItem).Content);
+        Assert.AreEqual("8192×2048", ((ComboBoxItem)size.SelectedItem).Content);
+        aspect.SelectedIndex = Array.IndexOf(Labels(aspect), "1:1");
+        Assert.AreEqual("4096×4096", ((ComboBoxItem)size.SelectedItem).Content);
+        aspect.SelectedIndex = Array.IndexOf(Labels(aspect), "1:6");
+        view.Configure(key => key, components, new(VisualComponents.Core, VisualComponents.Turbo, Confirmed: true));
+        Assert.AreEqual("1:1", ((ComboBoxItem)Field("Aspect").SelectedItem).Content);
+        CollectionAssert.AreEqual(new[] { "512", "768", "1024", "1536", "2048" }, Labels(Field("Size")));
+        Assert.AreEqual(2048, projects.Load(project.Id).Size);
+    });
+
+    [TestMethod]
     public Task OpenWorkspaceUpdatesItsControlsAndDropdownWhenThemeChanges() => ScenarioNavigationTests.Sta(() =>
     {
         using var files = new VideoPreparationTests.TestFiles();
@@ -459,6 +546,9 @@ public sealed class VisualScenarioTests
         var composer = elements.OfType<TextBox>().Single(box => box.Text == project.Draft);
         var advisor = elements.OfType<ComboBox>().First();
         var artist = elements.OfType<ComboBox>().Skip(1).First();
+        Assert.IsFalse(advisor.Items.OfType<ComboBoxItem>().Any(item => item.Tag as string == VisualComponents.Realism));
+        Assert.AreEqual(ImageGenerationCatalog.DisplayName(VisualComponents.Realism),
+            artist.Items.OfType<ComboBoxItem>().Single(item => item.Tag as string == VisualComponents.Realism).Content);
         foreach (var modelList in new[] { advisor, artist })
         {
             var senseNova = modelList.Items.OfType<ComboBoxItem>().Single(item => item.Tag as string == VisualSenseNova.Id);

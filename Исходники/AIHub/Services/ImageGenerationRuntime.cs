@@ -24,12 +24,14 @@ public sealed class ImageGenerationNativeWorker : IImageGenerationWorker
     private readonly IProgress<BitmapSource>? _previewFrames;
     private readonly ImageGenerationResident? _resident;
     private readonly Action<bool>? _starting;
+    private readonly Action<string, int>? _ideogramProgress;
 
     public ImageGenerationNativeWorker() { }
 
     internal ImageGenerationNativeWorker(IProgress<BitmapSource>? previewFrames, ImageGenerationResident? resident = null,
-        Action<bool>? starting = null)
+        Action<bool>? starting = null, Action<string, int>? ideogramProgress = null)
     {
+        _ideogramProgress = ideogramProgress;
         _previewFrames = previewFrames;
         _resident = resident;
         _starting = starting;
@@ -104,6 +106,14 @@ public sealed class ImageGenerationNativeWorker : IImageGenerationWorker
         using var operation = ApplicationInspector.EnsureOperation("image.generate");
         token.ThrowIfCancellationRequested();
         var model = ImageGenerationCatalog.Get(request.ModelId);
+        if (IdeogramSession.Supports(model.Id))
+        {
+            if (_resident is not null)
+                return await _resident.IdeogramAsync(request, cards, index, output, _starting, token, _ideogramProgress);
+            var temporary = new ImageGenerationResident();
+            try { return await temporary.IdeogramAsync(request, cards, index, output, _starting, token, _ideogramProgress); }
+            finally { await temporary.RetireAsync(); }
+        }
         var setId = request.EngineSetId ?? EngineSetSelection.ActiveId;
         var selection = await SelectVerifiedRuntimeAsync(request, cards, token);
         using var prepared = ImageGenerationReferences.NeedsPreparation(request)
@@ -189,6 +199,11 @@ public sealed class ImageGenerationNativeWorker : IImageGenerationWorker
     {
         if (_resident is not { } resident) return false;
         using var audit = ComponentAudit.CaptureOperation();
+        if (IdeogramSession.Supports(request.ModelId))
+        {
+            await resident.IdeogramAsync(request, cards, 0, null, null, token);
+            return true;
+        }
         var selection = await SelectVerifiedRuntimeAsync(request, cards, token);
         if (!CanUseServer(request, selection)) return false;
         var (width, height) = ImageGenerationResident.WarmupSize(ImageGenerationCatalog.Get(request.ModelId));

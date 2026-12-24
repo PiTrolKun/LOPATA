@@ -191,6 +191,7 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
             {
                 "Generation.StorageRequired" or "ThrowingGames.Music.StorageRequired" => "StorageRequired",
                 "Generation.Qwen.EngineSetRequired" => "EngineRequired",
+                "Generation.Ideogram.Gpu" => error.Message,
                 _ => "Failed"
             };
         }
@@ -253,9 +254,10 @@ internal sealed class ProfessionalImagePreparationControl : UserControl
         foreach (var row in _rows)
         {
             row.Use.Text = row.Item.UseKey.Contains('.') ? _localize(row.Item.UseKey) : T(row.Item.UseKey);
-            row.State.Text = T(row.StateKey);
+            row.State.Text = row.StateKey.Contains('.') ? _localize(row.StateKey) : T(row.StateKey);
             row.Download.Content = T(row.StateKey == "MissingProjector" ? "DownloadProjector" : "Download");
-            row.Download.Visibility = row.StateKey == "Ready" ? Visibility.Collapsed : Visibility.Visible;
+            row.Download.Visibility = row.StateKey is "Ready" or "Generation.Ideogram.Gpu"
+                ? Visibility.Collapsed : Visibility.Visible;
             row.Download.IsEnabled = _checked && !busy && row.StateKey is not ("EngineRequired" or "StorageRequired");
             row.Remove.Content = T("Remove");
             row.Remove.Visibility = row.CanRemove ? Visibility.Visible : Visibility.Collapsed;

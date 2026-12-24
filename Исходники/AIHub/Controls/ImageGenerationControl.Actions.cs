@@ -81,6 +81,7 @@ public sealed partial class ImageGenerationControl
     {
         if (_busy || HasPendingGeneration()) return;
         foreach (var turn in VisibleTurns()) _hiddenTurns.Add(turn.Request.Id);
+        _ideogramReferences.Clear();
         _selectedTurnId = null; _selectedResultIndex = 0; Status(""); Render();
     }
     private ImageGenerationRequest? SelectedRequest() => VisibleTurns().FirstOrDefault(t => t.Request.Id == _selectedTurnId)?.Request ?? VisibleTurns().LastOrDefault()?.Request;

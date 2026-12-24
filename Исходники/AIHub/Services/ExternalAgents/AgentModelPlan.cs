@@ -19,7 +19,8 @@ internal static partial class AgentModelPlan
         [ScenarioNavigationCatalog.VideoGeneration] = [VideoH3Catalog.ModelId, VideoH3LiteCatalog.ModelId, VideoVaceCatalog.ModelId, VideoLtxCatalog.ModelId,
             .. VideoGeneratorPlan.AvailableCandidates.SelectMany(model => new[]
                 { model.Id + "/deno", model.Id + "/" + AgentProjects.AcceleratedDenoOperation, model.Id + "/" + AgentProjects.TurboDenoOperation })],
-        [ScenarioNavigationCatalog.AnimatedAssets] = ["advisor", "artist"],
+        [ScenarioNavigationCatalog.AnimatedAssets] = ["advisor", "artist",
+            .. AnimationModelService.Artists.Select(id => "artist/" + id)],
         [ScenarioNavigationCatalog.ThrowingGames] = [.. ThrowingGameItems(new(), 1).Select(item => item.Id)],
         [ScenarioNavigationCatalog.VisualScenario] = [.. VisualComponents.Advisors.Select(id => "advisor/" + id),
             .. VisualComponents.Artists.Select(id => "artist/" + id)],
@@ -65,7 +66,9 @@ internal static partial class AgentModelPlan
                 return await requirement.Prepare(download, progress, token) == ProfessionalImagePreparationState.Ready;
             case ScenarioNavigationCatalog.AnimatedAssets:
                 var animation = new AnimationModelService(storage, connections, key => key);
-                return await animation.PrepareSelectedModelAsync(operation == "artist", download, progress, token);
+                if (operation.StartsWith("artist/", StringComparison.Ordinal))
+                    animation.SelectArtist(operation["artist/".Length..]);
+                return await animation.PrepareSelectedModelAsync(operation != "advisor", download, progress, token);
             case ScenarioNavigationCatalog.VisualScenario:
                 var visual = new VisualComponents(storage, connections);
                 var id = operation[(operation.IndexOf('/') + 1)..];

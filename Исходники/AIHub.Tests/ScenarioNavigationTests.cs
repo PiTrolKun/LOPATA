@@ -44,6 +44,19 @@ public sealed class ScenarioNavigationTests
     }
 
     [TestMethod]
+    public void IdeogramTagsOpenSimpleGeneration()
+    {
+        var node = ScenarioNavigationCatalog.Get(ScenarioNavigationCatalog.ImageGeneration);
+        Assert.IsTrue(node.Tags.Contains("ideogram46"));
+        Assert.AreEqual(node.Id, ScenarioNavigationCatalog.GetTag("ideogram46").TargetId);
+        foreach (var id in new[] { "ideogram_composition", "ideogram46_references" })
+        {
+            Assert.IsFalse(node.Tags.Contains(id));
+            Assert.IsFalse(ScenarioNavigationCatalog.CloudTags.Any(tag => tag.Id == id));
+        }
+    }
+
+    [TestMethod]
     public Task MusicLoraTrainingOpensFromUtilitiesCardAndCloud() => Sta(() =>
     {
         var navigation = Create("ru", 1, dark: true);

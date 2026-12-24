@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using AIHub.Controls;
 using AIHub.Controls.VideoEditor;
@@ -24,8 +25,17 @@ internal sealed partial class AnimationModelService
         _language = language;
     }
 
-    private string ArtistId => _components.ArtistPresent(VisualComponents.Turbo) ? VisualComponents.Turbo
-        : _components.ArtistPresent(VisualComponents.Base) ? VisualComponents.Base : VisualComponents.Turbo;
+    internal static IReadOnlyList<string> Artists { get; } =
+        Array.AsReadOnly(new[] { VisualComponents.Turbo, VisualComponents.Base, VisualComponents.Realism });
+    private string? _selectedArtist;
+    internal string ArtistId => _selectedArtist ??= Artists.FirstOrDefault(_components.ArtistPresent) ?? VisualComponents.Turbo;
+    internal bool SupportsTransparency => ArtistId != VisualComponents.Realism;
+
+    internal void SelectArtist(string id)
+    {
+        if (!Artists.Contains(id)) throw new InvalidDataException("Visual.InvalidProject");
+        _selectedArtist = id;
+    }
 
     internal bool StorageConfigured => !string.IsNullOrWhiteSpace(_components.Root);
     internal bool AdvisorPresent => StorageConfigured && _components.AdvisorPresent(AdvisorId);

@@ -62,9 +62,10 @@ public sealed class ImageGenerationTests
     [TestMethod]
     public void ManifestPinsEveryArtifactAndKeepsNavigationResolvable()
     {
-        CollectionAssert.AreEqual(new[] { "z-image", "krea", "qwen-image-21-turbo-int8", "qwen-image-21-base-gguf", MiniMaxImageRuntime.ModelId },
+        CollectionAssert.AreEqual(new[] { "z-image", "krea", "qwen-image-21-turbo-int8", "qwen-image-21-base-gguf", MiniMaxImageRuntime.ModelId,
+            "ideogram46-realism" },
             ImageGenerationCatalog.Manifest.Models.Select(m => m.Id).ToArray());
-        Assert.AreEqual(14, ImageGenerationCatalog.Manifest.Artifacts.Length);
+        Assert.AreEqual(18, ImageGenerationCatalog.Manifest.Artifacts.Length);
         var licenseRoot = Path.Combine(AppContext.BaseDirectory, "Licenses");
         var licenseService = new ComponentLicenseService(licenseRoot, Path.Combine(_root, "licenses.json"));
         foreach (var artifact in ImageGenerationCatalog.Manifest.Artifacts)
@@ -73,7 +74,9 @@ public sealed class ImageGenerationTests
         foreach (var file in artifact.Files)
         {
             Assert.AreEqual(64, file.Sha256.Length); Assert.IsTrue(file.Sha256.All(Uri.IsHexDigit));
-            Assert.IsTrue(file.SourceUrl.Contains(artifact.Revision, StringComparison.Ordinal));
+            if (file.Purpose == "wheel" && artifact.Id == IdeogramSession.RuntimeId)
+                Assert.AreEqual("files.pythonhosted.org", new Uri(file.SourceUrl).Host);
+            else Assert.IsTrue(file.SourceUrl.Contains(artifact.Revision, StringComparison.Ordinal));
             var license = licenseService.Entries.Single(entry => entry.Id == artifact.Id);
             foreach (var text in license.Texts)
                 Assert.IsFalse(string.IsNullOrWhiteSpace(licenseService.ReadText(text)));
@@ -92,6 +95,35 @@ public sealed class ImageGenerationTests
                 Assert.AreNotEqual(key, l.T(key));
             }
         }
+    }
+
+    [TestMethod]
+    public void Ideogram46RealismKeepsItsBaseEncoderDecoderAndAdapter()
+    {
+        const string id = "ideogram46-realism", adapter = "generation-ideogram46-realism";
+        var model = ImageGenerationCatalog.Get(id);
+        Assert.AreEqual(12, model.Steps);
+        Assert.IsTrue(model.RequiresGpu);
+        Assert.IsTrue(ImageGenerationCatalog.VideoWorkspaceModels.Contains(model));
+        Assert.IsTrue(ImageGenerationCatalog.VideoReferenceModels.Contains(model));
+        var common = new[] { "generation-ideogram46-base", "generation-ideogram46-vae",
+            "generation-qwen-image-21-text-int8", IdeogramSession.RuntimeId };
+        Assert.AreEqual(1.0, model.AdapterStrength);
+        var expected = common.Append(adapter).ToArray();
+        CollectionAssert.AreEquivalent(expected, model.Components);
+        using var installation = new ImageGenerationInstallation(new ManagedModelLibraryStore(Path.Combine(_root, "library")));
+        var cards = installation.Register(Path.Combine(_root, "models"), id);
+        Assert.IsTrue(cards.All(c => c.SupportsDirectDownload));
+        Assert.IsTrue(cards.All(c => c.RepositoryId != "ideogram-ai/Ideogram-4.6-dev-Comfy"));
+        Assert.IsFalse(installation.IsReady(Path.Combine(_root, "models"), id));
+        Assert.IsTrue(cards.Any(c => c.ModelArtifactId == "video-h3-runtime-comfy-047"));
+        Assert.IsFalse(cards.Any(c => c.ModelArtifactId == "generation-runtime"));
+        Assert.IsTrue(cards.Where(c => expected.Contains(c.ModelArtifactId))
+            .All(c => c.Consumers.Any(consumer => consumer.Id == "video-reference-images")));
+        var extra = cards.Single(c => c.ModelArtifactId == adapter);
+        Directory.CreateDirectory(extra.InstallDirectory);
+        File.WriteAllBytes(Path.Combine(extra.InstallDirectory, extra.Files.Single().RelativePath), [0]);
+        Assert.IsFalse(IdeogramSession.Complete(extra));
     }
 
     [TestMethod]

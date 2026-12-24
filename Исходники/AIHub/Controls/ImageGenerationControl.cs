@@ -64,7 +64,19 @@ public sealed partial class ImageGenerationControl : UserControl
     }
     public void Localize(Func<string, string> localize, string language = "ru") { _l = localize; _languageCode = language; if (_statusKey is not null) _statusText = L(_statusKey); Render(); }
     public void DownloadConnections(int value) => _installation.MaximumParallelConnections = value;
-    public bool UsesArtifact(string id) => _busy && (ImageGenerationCatalog.Get(_modelId).Components.Contains(id) || id == ManagedModelCatalog.OmniBetaArtifactId || _activeLoraArtifacts.Contains(id));
+    public bool UsesArtifact(string id)
+    {
+        if (_busy && (ImageGenerationCatalog.Get(_modelId).Components.Contains(id)
+            || IdeogramSession.Supports(_modelId) && IdeogramSession.UsesArtifact(id)
+            || id == ManagedModelCatalog.OmniBetaArtifactId && (!IdeogramSession.Supports(_modelId) || IsReferenceOperation)
+            || _activeLoraArtifacts.Contains(id))) return true;
+        // A paused manual video workspace may not have been reopened since app restart.
+        return ApplicationBackgroundOperations.Current is { } operations && IdeogramSession.UsesArtifact(id)
+            && operations.PausedOperations.Any(state => state.Kind is ImageGenerationCatalog.BackgroundKind or WarmupKind
+                && state.Input.ValueKind == JsonValueKind.Object
+                && state.Input.TryGetProperty(nameof(ImageGenerationRequest.ModelId), out var model)
+                && model.ValueKind == JsonValueKind.String && model.GetString() == IdeogramSession.ModelId);
+    }
     public void RefreshBackgroundStatus()
     {
         if (ApplicationBackgroundOperations.Current?.State is { } state && IsGenerationOperation(state.Kind) && _busy)
@@ -72,10 +84,13 @@ public sealed partial class ImageGenerationControl : UserControl
             if (state.Phase is BackgroundOperationPhase.Paused or BackgroundOperationPhase.Waiting) Status(L("Paused"));
             else if (state.Phase == BackgroundOperationPhase.Running) Status(L(_warming ? "Warming" : IsReferenceOperation ? "ReferenceWorking" : IsPromptOperation ? "PromptWorking" : "Generating"));
         }
+        if (ProgressPaused) _ideogramStep = null;
         if (_page == 2)
         {
-            if (_operationProgress is not null) _operationProgress.IsIndeterminate = _busy && ApplicationBackgroundOperations.Current?.State?.Phase == BackgroundOperationPhase.Running;
-            if (_operationStatus is not null) _operationStatus.Text = _statusText;
+            // Discarding a restored job can unblock the editor without ending a local task.
+            if (!_busy && _promptBox?.ReadLocalValue(IsEnabledProperty) is bool enabled && enabled == HasPendingGeneration())
+                Render();
+            UpdateOperationProgress();
             if (_pauseButton is not null) _pauseButton.IsEnabled = HasPendingGeneration();
             if (_stopButton is not null) _stopButton.IsEnabled = _busy || HasPendingGeneration();
             RefreshWarmupIndicator();
@@ -102,6 +117,8 @@ public sealed partial class ImageGenerationControl : UserControl
     private void Render()
     {
         if (_promptBox is not null) _prompt = _promptBox.Text;
+        if (_ideogramReferences.Count > 0 && (_ideogramReferences[0].Session != _sessionDirectory
+            || _page == 2 && !_busy && !IdeogramSession.Supports(_modelId))) _ideogramReferences.Clear();
         WorkspaceChanged?.Invoke();
         var panel = new StackPanel { Margin = new Thickness(12) };
         panel.Children.Add(Text(L("Title"), true));
@@ -111,9 +128,11 @@ public sealed partial class ImageGenerationControl : UserControl
         if (_page == 0) { RenderSelection(panel); panel.Children.Add(_status); }
         else RenderPreparation();
     }
-    private async Task<bool> PrepareAsync(bool download)
+    private async Task<bool> PrepareAsync(bool download, string? switchTo = null)
     {
         if (_busy) return false;
+        var previous = _modelId;
+        if (switchTo is not null) _modelId = switchTo;
         var prepared = false;
         var wasReady = _preparationReady;
         _busy = true; _cancel = new(); _preparationReady = false; Status(L("Verifying")); Render();
@@ -126,7 +145,12 @@ public sealed partial class ImageGenerationControl : UserControl
         }
         catch (OperationCanceledException) { _preparationReady = wasReady; Status(L("Canceled")); }
         catch (Exception e) { ComponentAuditFailures.Report(e); Error(e); }
-        finally { _busy = false; _cancel.Dispose(); _cancel = null; Render(); }
+        finally
+        {
+            // Roll back before rendering the unlocked editor, including its draft attachments.
+            if (!prepared && switchTo is not null) _modelId = previous;
+            _busy = false; _cancel.Dispose(); _cancel = null; Render();
+        }
         return prepared;
     }
     private Task CancelAsync()
@@ -134,7 +158,10 @@ public sealed partial class ImageGenerationControl : UserControl
         _cancel?.Cancel();
         if (_preparationOnly) return Task.CompletedTask;
         if (ApplicationBackgroundOperations.Current is { IsRunning: false, State: { } state } controller && IsGenerationOperation(state.Kind))
+        {
             controller.DiscardPending();
+            if (!_busy) Render();
+        }
         return Task.CompletedTask;
     }
     public bool GoBack()
@@ -148,6 +175,7 @@ public sealed partial class ImageGenerationControl : UserControl
     {
         var request = state.Input.Deserialize<ImageGenerationRequest>() ?? throw new InvalidDataException("Invalid generation checkpoint.");
         if (!ImageGenerationCatalog.IsAvailable(request.ModelId)) throw new InvalidOperationException("Generation.ModelUnavailable");
+        if (IdeogramSession.Supports(request.ModelId)) ImageGenerationCatalog.Validate(request);
         _sessionDirectory = request.SessionDirectory; _modelId = request.ModelId; _modelsRoot = request.ModelsRoot;
         _width = request.Width; _height = request.Height; _page = 2;
         await GenerateAsync(request, token, state);

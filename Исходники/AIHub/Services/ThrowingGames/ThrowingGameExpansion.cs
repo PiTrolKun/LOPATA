@@ -24,6 +24,7 @@ internal sealed record ThrowingGameExpansionResult(string ProjectId, string Sour
 
 internal sealed class ThrowingGameExpansion(VisualComponents components)
 {
+    internal string ImageModelId { get; set; } = VisualComponents.Turbo;
     internal const string BackgroundKind = "throwing_games.world_expansion";
     internal const int MaxWishesLength = ImageGenerationCatalog.PromptLengthLimit - 1024;
     private const string Family = "ThrowingGames/WorldExpansion";
@@ -37,7 +38,10 @@ internal sealed class ThrowingGameExpansion(VisualComponents components)
 
     private sealed record Job(string Id, string ProjectId, string SourcePath, string WorldPath, string SourceHash,
         string WorldHash, ThrowingGameExpansionDirection Direction, int Percent, string EngineSetId, int Seed,
-        DateTimeOffset SubmittedAt, int RecipeVersion = LegacyRecipe, string? Wishes = null);
+        DateTimeOffset SubmittedAt, int RecipeVersion = LegacyRecipe, string? Wishes = null)
+    {
+        public string ImageModelId { get; init; } = VisualComponents.Turbo;
+    }
     private sealed record Checkpoint(string Components, int Completed, int Total);
     internal sealed record Tile(Int32Rect Input, Int32Rect Context, Int32Rect Target, Int32Rect? JoinedEdge);
     internal sealed record Layout(int Width, int Height, int WorldX, int WorldY, Tile[] Tiles);
@@ -57,15 +61,15 @@ internal sealed class ThrowingGameExpansion(VisualComponents components)
 
     internal async Task<bool> PrepareAsync(bool download, IProgress<ManagedModelDownloadProgress>? progress,
         CancellationToken token) =>
-        await components.PrepareArtistAsync(VisualComponents.Turbo, images: true, download, progress, token) is not null;
+        await components.PrepareArtistAsync(ThrowingGameProjects.ImageModel(ImageModelId).Id, images: true, download, progress, token) is not null;
 
-    internal ThrowingGamePerspectiveWork CreatePerspectiveWork() => new(components);
+    internal ThrowingGamePerspectiveWork CreatePerspectiveWork() => new(components) { ImageModelId = ImageModelId };
 
-    internal ThrowingGameProjectileTextureWork CreateProjectileTextureWork() => new(components);
+    internal ThrowingGameProjectileTextureWork CreateProjectileTextureWork() => new(components) { ImageModelId = ImageModelId };
 
-    internal ThrowingGameRoundTargetImageWork CreateRoundTargetImageWork() => new(components);
-    internal ThrowingGameRoundTargetImageWork CreatePartTextureWork() => new(components, partTexture: true);
-    internal ThrowingGameSideRepairWork CreateSideRepairWork() => new(components);
+    internal ThrowingGameRoundTargetImageWork CreateRoundTargetImageWork() => new(components) { ImageModelId = ImageModelId };
+    internal ThrowingGameRoundTargetImageWork CreatePartTextureWork() => new(components, partTexture: true) { ImageModelId = ImageModelId };
+    internal ThrowingGameSideRepairWork CreateSideRepairWork() => new(components) { ImageModelId = ImageModelId };
 
     internal async Task<string> ExpandAsync(string projectId, string sourcePath, string worldPath,
         ThrowingGameExpansionDirection direction, int percent, CancellationToken token,
@@ -81,7 +85,7 @@ internal sealed class ThrowingGameExpansion(VisualComponents components)
         var worldHash = SamePath(sourcePath, worldPath) ? sourceHash : await HashAsync(worldPath, token);
         var job = new Job(Guid.NewGuid().ToString("N"), projectId, sourcePath, worldPath, sourceHash, worldHash,
             direction, percent, EngineSetSelection.ActiveId, RandomNumberGenerator.GetInt32(int.MaxValue), DateTimeOffset.UtcNow,
-            CurrentRecipe, wishes);
+            CurrentRecipe, wishes) { ImageModelId = ImageModelId };
         var state = new BackgroundOperationState
         {
             Id = job.Id, Kind = BackgroundKind, Title = "Дорисовка мира", Project = job.ProjectId,
@@ -131,7 +135,7 @@ internal sealed class ThrowingGameExpansion(VisualComponents components)
         var world = await ReadVerifiedAsync(job.WorldPath, job.WorldHash, token);
         var source = SamePath(job.SourcePath, job.WorldPath) ? world
             : await ReadVerifiedAsync(job.SourcePath, job.SourceHash, token);
-        var model = ImageGenerationCatalog.Get(VisualComponents.Turbo);
+        var model = ThrowingGameProjects.ImageModel(job.ImageModelId);
         var layout = Plan(source, world, job.Direction, job.Percent, model.MaximumSide, job.RecipeVersion);
         var cards = await components.PrepareArtistAsync(model.Id, images: true, download: false, null, token)
             ?? throw new BackgroundOperationWaitingException("Generation.DownloadRequired");
@@ -146,8 +150,9 @@ internal sealed class ThrowingGameExpansion(VisualComponents components)
         ImageGenerationSessionStore.EnsureInitialized(runtimeFolder, job.Id);
         await ApplicationBackgroundOperations.RetireModelsExceptAsync(null);
         var raster = await Task.Run(() => BeginRaster(world, layout), token);
+        await using var resident = IdeogramSession.Supports(model.Id) ? new ImageGenerationResident() : null;
         var models = new HashSet<OutputModelUse>();
-        var revision = cards.FirstOrDefault(card => card.Files.Any(file => file.Purpose == "diffusion"))?.Revision;
+        var revision = VisualComponents.ArtistRevision(model.Id, cards);
         for (var index = 0; index < layout.Tiles.Length; index++)
         {
             token.ThrowIfCancellationRequested();
@@ -164,8 +169,8 @@ internal sealed class ThrowingGameExpansion(VisualComponents components)
                 EngineSetId = job.EngineSetId, SubmittedAt = job.SubmittedAt, ReferenceImages = [reference]
             };
             // The native worker awaits its watcher before returning. The last callback for this region can then be the completed patch.
-            var runtime = new ImageGenerationRuntime(preview is null
-                ? null : new ImageGenerationNativeWorker(new TilePreview(tile, preview, token)));
+            var runtime = new ImageGenerationRuntime(new ImageGenerationNativeWorker(
+                preview is null ? null : new TilePreview(tile, preview, token), resident));
             var turn = await runtime.RunAsync(request, cards, null, token, recordBackgroundCheckpoint: false);
             var result = turn.Results.Single();
             if (result.ProcessingError is { } error) throw new BackgroundOperationFailedException(error);

@@ -19,6 +19,8 @@ public sealed partial class ImageUtilityAiService : IImageUtilityAiProcessor, ID
     public int MaximumParallelConnections { get => _downloads.MaximumParallelConnections; set => _downloads.MaximumParallelConnections = value; }
     public void ConfigureStorage(string root) => _storageRoot = string.IsNullOrWhiteSpace(root) ? null : Path.GetFullPath(root);
     public static bool UsesArtifact(string methodId, string artifactId) =>
+        IdeogramSession.Supports(methodId) && IdeogramSession.UsesArtifact(artifactId)
+        ||
         ImageUtilityAiCatalog.Artifacts.Any(a => a.MethodId == methodId && a.Id == artifactId)
         || methodId == "swinir" && artifactId == GigaEmbeddingInstallation.RuntimeLicenseId
         || methodId == "real-cugan" && artifactId == NcnnMsvcLicenseId
@@ -30,6 +32,11 @@ public sealed partial class ImageUtilityAiService : IImageUtilityAiProcessor, ID
 
     public IReadOnlyList<ManagedModelArtifactCard> Register(string methodId)
     {
+        if (IdeogramSession.Supports(methodId))
+        {
+            using var installation = RealismInstallation();
+            return installation.Register(RealismRoot, methodId);
+        }
         return ImageUtilityAiCatalog.CreateCards(methodId, _storageRoot).Select(card =>
         {
             var prior = _store.Load(card.ModelArtifactId);
@@ -53,6 +60,11 @@ public sealed partial class ImageUtilityAiService : IImageUtilityAiProcessor, ID
         if (!ImageUtilityAiCatalog.IsAi(methodId)) return true;
         try
         {
+            if (IdeogramSession.Supports(methodId))
+            {
+                using var installation = RealismInstallation();
+                return installation.IsReady(RealismRoot, methodId);
+            }
             var expected = ImageUtilityAiCatalog.CreateCards(methodId, _storageRoot);
             var cards = expected.Select(c => _store.Load(c.ModelArtifactId)).ToArray();
             if (cards.Any(c => c is null)) return false;
@@ -78,6 +90,12 @@ public sealed partial class ImageUtilityAiService : IImageUtilityAiProcessor, ID
     public async Task<bool> CheckAsync(string methodId, IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
     {
         using var auditOperation = ComponentAudit.CaptureOperation();
+        if (IdeogramSession.Supports(methodId))
+        {
+            using var installation = RealismInstallation();
+            var checkedCards = await installation.CheckAsync(RealismRoot, methodId, progress, token);
+            return checkedCards.All(c => c.Status == ManagedModelStatuses.Installed) && IsReady(methodId);
+        }
         var cards = Register(methodId);
         foreach (var card in cards)
             if ((await _downloads.VerifyAsync(card.ModelArtifactId, progress, token)).Status != ManagedModelStatuses.Installed) return false;
@@ -112,6 +130,12 @@ public sealed partial class ImageUtilityAiService : IImageUtilityAiProcessor, ID
         await InstallationGate.WaitAsync(token);
         try
         {
+            if (IdeogramSession.Supports(methodId))
+            {
+                using var generation = RealismInstallation();
+                await generation.PrepareAsync(RealismRoot, methodId, true, progress, token);
+                return;
+            }
             var cards = Register(methodId);
             var licenses = cards.Select(c => c.ModelArtifactId).ToList();
             if (methodId == "swinir") licenses.Add(GigaEmbeddingInstallation.RuntimeLicenseId);
