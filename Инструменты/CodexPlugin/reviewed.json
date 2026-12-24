@@ -1,43 +1,23 @@
 {
-  "from": "0.11.19-beta",
-  "to": "0.11.30-beta",
+  "from": "0.11.30-beta",
+  "to": "0.11.36-beta",
   "projects": {
-    "throwing_games": {
-      "before": "0256a141813d31b889c3c863897f35acf4b973ee2ca7789d22a4a3b48b5ded9c",
-      "after": "6f4a9887bda55dea4ae04c30e0a094fb8cfa9131235efcca938e3b6e801197b3",
-      "reason": "Optional imageModelId selects Turbo or Realism for game art. Turbo remains the default. No change to required inputs."
-    },
-    "visual_scenario": {
-      "before": "b265192566797bebe2eb25555f8f207bb4ada267ed8cf279539faf4728abf8e2",
-      "after": "cfd60520ed6404868f48fb738bb5e56109ff6d824bc3974dd80e872d8f93aaa9",
-      "reason": "Optional imageModelId and imageSize select an existing artist and a listed Realism preset. Base remains the default. Tested 143 presets and invalid combinations."
+    "character_cards_2d": {
+      "before": "953e069b61dca35eda4258a531b7ef50edd19f4a2636892c498ff6763b5181bc",
+      "after": "707e6186c216bcbb2b95faa9c0e3c12d4144579a252447df88fc19063391a8d9",
+      "reason": "Save a local 2D character draft with title, age, gender and outfit selection. Covered by CharacterCardDraftTests. No image generation or new tool permission."
     }
   },
   "operations": {
-    "animated_assets/artist/ideogram46-realism": {
-      "before": "0518e0740b149f8d8c7f136ffb46bcc65c6b56e179f13a205e2e9e118979694c",
-      "after": "dd8c444372f3ca1c2c0eee49f9ea1cbff38e1e81eee80f5a68c9dbb6d4ef6c84",
-      "reason": "Prepare the selected Realism artist through AnimationModelService. Existing preparation and download controls apply."
+    "character_cards_2d/advisor/model-gemma4-26b-a4b-it-qat-udq4kxl": {
+      "before": "c504aeb85a7bcf2862727f6cc6f9a5f9eded360e0be13f0d88914bcb57d6a394",
+      "after": "21837e53a0998b1cd585608e3169f7810c9dea052e50851cecdfe8c454b6bee3",
+      "reason": "Use the existing Gemma component preparation route for the card advisor. No new download or execution permissions."
     },
-    "animated_assets/artist/qwen-image-21-base-gguf": {
-      "before": "b071db61eeee603c025e5c3fa865341b15cae66142695b857437f71da900f54c",
-      "after": "b51228a34cb4e63dbd5a5509065a740ff9fd792e27e5228c272f1954e8fc1d11",
-      "reason": "Make the existing Base animation artist selectable for preparation. The original generic artist operation remains available."
-    },
-    "animated_assets/artist/qwen-image-21-turbo-int8": {
-      "before": "1ecbd655724a49e9f461d4cb6011265dc854102c515a834d03df430697887450",
-      "after": "f0bb612fb33dc06a8c5332642f6cbd930b3427eefd36e1f9cf66eb79d448b996",
-      "reason": "Make the existing Turbo animation artist selectable for preparation without changing the existing preparation policy."
-    },
-    "throwing_games/ideogram46-realism": {
-      "before": "306f3c65b4c6b7d3eb37e48becf2eabde2b556e250a026725d9507b38fbe0c09",
-      "after": "857dd8eb0921880a807efeeeba5cab6fb81c1eb7368feec685a5a7754ebc6578",
-      "reason": "Prepare the Realism image model for game art with the existing component checks. No change to generation permissions."
-    },
-    "visual_scenario/artist/ideogram46-realism": {
-      "before": "e8c0c6aee099c94149df231e4dfaeeb9e585d834b20f29299e5da5e45ce999eb",
-      "after": "9a3125c9634793a1b8c2c1466f2ab4ec3d0ed7382141ed0fdb1feb3e4ecccf92",
-      "reason": "Prepare the Realism artist through the standard visual project route. No additional generation or tool permission."
+    "character_cards_2d/artist/ideogram46-realism": {
+      "before": "f3133a964c1d83ddc6418ba4cdea6ec45d5b7ca4ea06716c30a607d37fc52978",
+      "after": "2ab512b393dedc8a0900ebd87da6a786645da7002eb8e03a003824b875a76890",
+      "reason": "Prepare the existing Realism Engine artist for character cards using the visual component checks. No change to generation permissions."
     }
   }
 }
