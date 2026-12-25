@@ -1,15 +1,15 @@
 {
   "format": 1,
-  "version": "0.11.30-beta",
-  "capabilitiesRevision": "4fe64a33440df4f89b6013d19622eaa2e67626113fa1d33e6c6ad9d34456c307",
+  "version": "0.11.36-beta",
+  "capabilitiesRevision": "a068f25e7ece7d450b3a53512885999b31fae49680b911e31e921eb395b1e709",
   "files": {
     "app/Lopata.Agent.exe": {
       "size": 338432,
-      "sha256": "f5e271caa498dde51b003a51c153e219d773b631eaa385f29aa3997dac8e5500"
+      "sha256": "80391236a946fa95b2e2ef1701adcd95c5235a766b62b689be613e6b5db78e46"
     },
     "app/AIHub.dll": {
-      "size": 181746688,
-      "sha256": "4532713f437445cdbe2b37e6e9c6ab9f97f2196b2221157abd7f4b1ccfbacdad"
+      "size": 183535104,
+      "sha256": "57298b3a4e9f77d1e31234b85af287ac990576c830836a877a180c23ff0c76fc"
     },
     "app/Assets/ExternalAgents/emblem.png": {
       "size": 16377,
@@ -29,11 +29,11 @@
     },
     "market/plugins/lopata/.codex-plugin/plugin.json": {
       "size": 1322,
-      "sha256": "ada99197e74d02f328507dfc32baf194b62a8216cc1ccff961addf6dad5c0c30"
+      "sha256": "96aae7a15bd3d1ba3387575f8aa72baed3a18c885d09efd25781fbb2c1d0af96"
     },
     "market/plugins/lopata/.mcp.json": {
-      "size": 237,
-      "sha256": "2ef81048e1e19368bf76f6b69e640e80818868c4fc66e8a908e676bdabf0c301"
+      "size": 235,
+      "sha256": "22f429b871705cb6240fdf0fa580125517918a6f04719a6842429a3426c27e05"
     },
     "market/plugins/lopata/assets/emblem.png": {
       "size": 16377,
@@ -64,7 +64,7 @@
     "plugins/lopata/.codex-plugin/plugin.json#$.mcpServers": "./.mcp.json",
     "plugins/lopata/.codex-plugin/plugin.json#$.name": "lopata",
     "plugins/lopata/.codex-plugin/plugin.json#$.skills": "./skills/",
-    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.30-beta",
+    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.36-beta",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.args[0]": "--codex-plugin",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.command": "<app>/Lopata.Agent.exe"
   },
@@ -1543,6 +1543,40 @@
         "type": "object"
       },
       "digest": "c897d251bc18b2724feac1563182865c93d34fb6aacdab500d7d5678081952b9"
+    },
+    "character_cards_2d": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "age": {
+            "maximum": 999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "beige": {
+            "type": "boolean"
+          },
+          "gender": {
+            "default": "cc897022078deba1549fd03d3e09580e8b66f49a8304ed896f8190dfc1258b81",
+            "enum": [
+              "female",
+              "male"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "age",
+          "title"
+        ],
+        "type": "object"
+      },
+      "digest": "02156109d7e7e8320fa55496306e5c2cb2eafbb422c6f5f99e1e8ea96b2e7c8e"
     },
     "game_sounds": {
       "schema": {
@@ -3135,6 +3169,8 @@
     "visual_scenario/artist/qwen-image-21-turbo-int8": true,
     "visual_scenario/artist/sensenova-u1-5": true,
     "visual_scenario/artist/ideogram46-realism": true,
+    "character_cards_2d/advisor/model-gemma4-26b-a4b-it-qat-udq4kxl": true,
+    "character_cards_2d/artist/ideogram46-realism": true,
     "song_clip/deno": true,
     "song_clip/pi-h3-dwd": true,
     "song_clip/deno-accelerated": true,
@@ -3534,6 +3570,8 @@
     "professional_image_tools": "professional_image",
     "professional_image_palette": "professional_image",
     "professional_image_text": "professional_image",
+    "character_cards_2d": "character_cards_2d",
+    "character_wardrobe": "character_cards_2d",
     "visual_scenario": "visual_scenario",
     "visual_scenario_references": "visual_scenario",
     "visual_sensenova_solo": "visual_scenario",
