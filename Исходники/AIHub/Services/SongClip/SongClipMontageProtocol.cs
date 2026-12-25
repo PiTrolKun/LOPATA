@@ -233,7 +233,11 @@ internal static class SongClipMontageProtocol
                 var prior = shots.LastOrDefault() ?? previous;
                 if (shot.Transition != "fresh" && (prior is null || prior.Index != shot.Index - 1 || !SameSubjects(prior, shot)))
                 {
-                    if (repairingReply) shot = shot with { Transition = "fresh" };
+                    // For a scored draft a change of cast requires a cut. Keep the
+                    // valid staging instead of asking the model to rewrite the shot.
+                    if (repairingReply || (draft && attempt.NewDirection && scoreReview
+                        && prior is not null && prior.Index == shot.Index - 1))
+                        shot = shot with { Transition = "fresh" };
                     else
                     {
                         var error = new InvalidDataException(InvalidReply);

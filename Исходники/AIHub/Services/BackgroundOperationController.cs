@@ -503,6 +503,11 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
         lock (_gate)
         {
             if (_state is null || IsFinal(_state.Phase)) return Task.CompletedTask;
+            // A parked job with no live executor owns no model. Leave its snapshot
+            // and its position in the user's list of paused projects untouched.
+            if (!_running && !_auxiliaryRunning && _restorers.ContainsKey(_state.Kind)
+                && _state is { UserPaused: true, RequiresDecision: false, Phase: BackgroundOperationPhase.Paused })
+                return Task.CompletedTask;
             if (!TryPersist(_state with { Phase = BackgroundOperationPhase.Pausing, UserPaused = true, RequiresDecision = true }))
                 return Task.CompletedTask;
             _emergencyStopRequested = true; _pauseRequested = true;
@@ -519,9 +524,20 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
         lock (_gate)
         {
             if (_running || _auxiliaryRunning) throw new InvalidOperationException("Background.Stop.NotIdle");
-            if (_state is not null && !IsFinal(_state.Phase))
-                if (!TryPersist(_state with { Phase = BackgroundOperationPhase.Canceled, UserPaused = true, RequiresDecision = false,
-                    Detail = _state.GenerationHistory is null ? _state.Detail : "GenerationHistory.ManualReset" })) return;
+            if (!_emergencyStopRequested || _state is null || IsFinal(_state.Phase)) return;
+            // The emergency lease has now confirmed retirement and drained the
+            // executor. Restorable work can be resumed only by an explicit action.
+            if (_restorers.ContainsKey(_state.Kind))
+            {
+                Persist(_state with { Phase = BackgroundOperationPhase.Paused, UserPaused = true, RequiresDecision = false });
+                _emergencyStopRequested = false;
+                _pauseRequested = false;
+            }
+            else
+            {
+                Persist(_state with { Phase = BackgroundOperationPhase.Canceled, UserPaused = true, RequiresDecision = false,
+                    Detail = _state.GenerationHistory is null ? _state.Detail : "GenerationHistory.ManualReset" });
+            }
         }
         NotifyChanged();
     }

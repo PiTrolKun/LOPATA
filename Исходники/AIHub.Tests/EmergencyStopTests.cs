@@ -17,7 +17,7 @@ public sealed class EmergencyStopTests
     };
 
     [TestMethod]
-    public async Task StopCancelsRunningPausedAndWaitingButPreservesCheckpointsResultsAndArtifacts()
+    public async Task StopCancelsTasksWithoutRestoreHandlersButPreservesCheckpointsResultsAndArtifacts()
     {
         using var fixture = new Fixture(); using var registry = new OwnedProcessRegistry();
         var completed = Input("Already completed") with { Phase = BackgroundOperationPhase.Completed };
@@ -213,7 +213,7 @@ public sealed class EmergencyStopTests
         await BackgroundEmergencyStop.ExecuteAsync(controller, registry, BackgroundEmergencyStop.Capture(controller, registry),
             () => Task.CompletedTask).WaitAsync(Timeout);
         await canceled.Task.WaitAsync(Timeout); await Assert.ThrowsAsync<OperationCanceledException>(async () => await resume.WaitAsync(Timeout));
-        AssertCanceled(fixture, input); Assert.IsFalse(controller.BlocksNewWork); fixture.AssertArtifactUnchanged();
+        AssertPaused(fixture, input); Assert.IsFalse(controller.BlocksNewWork); fixture.AssertArtifactUnchanged();
     }
 
     [TestMethod]
@@ -261,6 +261,98 @@ public sealed class EmergencyStopTests
     [DataRow("voiceinput.GigaAm", false)]
     public void DictationExemptionIsAnExactComponentNamespace(string component, bool exempt) =>
         Assert.AreEqual(exempt, OwnedProcessRegistry.IsEmergencyExempt(component));
+
+    private static void AssertPaused(Fixture fixture, BackgroundOperationState original)
+    {
+        var saved = fixture.Store.Operation(original.Id).Load()!;
+        Assert.AreEqual(BackgroundOperationPhase.Paused, saved.Phase);
+        Assert.IsTrue(saved.UserPaused);
+        Assert.IsFalse(saved.RequiresDecision);
+        Assert.AreEqual(original.Id, saved.Id);
+        Assert.IsTrue(JsonElement.DeepEquals(original.Input, saved.Input));
+        Assert.IsTrue(JsonElement.DeepEquals(original.Checkpoint!.Value, saved.Checkpoint!.Value));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task GlobalStopParksRegisteredWorkUntilManualResumeAndDoesNotTouchIdlePauses(bool pauseFirst)
+    {
+        using var fixture = new Fixture();
+        using var registry = new OwnedProcessRegistry();
+        var parked = Input("Already paused") with { Phase = BackgroundOperationPhase.Paused, UserPaused = true };
+        var controller = fixture.Load(parked);
+        var active = Input("New render");
+        var started = Signal();
+        var resumes = new List<string>();
+        Task Restore(BackgroundOperationState state, CancellationToken token)
+        {
+            resumes.Add(state.Id);
+            return controller.RunAsync(state, _ => Task.FromResult(42), () => Task.CompletedTask, token);
+        }
+        controller.Register(active.Kind, Restore);
+        var work = controller.RunAsync(active, async token =>
+        {
+            controller.SaveCheckpoint(new { Completed = new[] { "part-1", "part-2" } });
+            started.SetResult();
+            await Task.Delay(System.Threading.Timeout.Infinite, token);
+            return 0;
+        }, () => Task.CompletedTask, default);
+        await started.Task.WaitAsync(Timeout);
+        var prior = controller.PausedOperations.Single().UpdatedUtc;
+        if (pauseFirst)
+        {
+            await controller.PauseAsync(active.Id).WaitAsync(Timeout);
+            Assert.IsTrue(controller.HasLiveOperation(active.Id));
+            AssertPaused(fixture, active);
+        }
+        Task Stop() => BackgroundEmergencyStop.ExecuteAsync(controller, registry,
+            BackgroundEmergencyStop.Capture(controller, registry), () => Task.CompletedTask).WaitAsync(Timeout);
+        await Stop();
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await work.WaitAsync(Timeout));
+        AssertPaused(fixture, active);
+        AssertPaused(fixture, parked);
+        Assert.IsFalse(controller.IsRunning);
+        Assert.IsFalse(controller.BlocksNewWork);
+        await Stop();
+        Assert.AreEqual(prior, controller.PausedOperations.Single(x => x.Id == parked.Id).UpdatedUtc);
+        Assert.HasCount(2, controller.PausedOperations);
+        Assert.IsEmpty(resumes);
+        await controller.ResumeAsync(active.Id, default).WaitAsync(Timeout);
+        Assert.AreEqual(active.Id, resumes.Single());
+        Assert.AreEqual(BackgroundOperationPhase.Completed, fixture.Store.Operation(active.Id).Load()!.Phase);
+        controller = new BackgroundOperationController(fixture.Store);
+        controller.Register(parked.Kind, Restore);
+        controller.Load();
+        Assert.AreEqual(parked.Id, controller.PausedOperations.Single().Id);
+        controller.SetCountdown(true);
+        AssertPaused(fixture, parked);
+        await controller.ResumeAsync(parked.Id, default).WaitAsync(Timeout);
+        CollectionAssert.AreEqual(new[] { active.Id, parked.Id }, resumes);
+        Assert.IsEmpty(controller.PendingOperations);
+        fixture.AssertArtifactUnchanged();
+    }
+
+    [TestMethod]
+    public async Task FailedRetirementBlocksResumeUntilStopSucceedsAndLocalCancelStillDiscards()
+    {
+        using var fixture = new Fixture();
+        using var registry = new OwnedProcessRegistry();
+        var input = Input("Awaiting a decision") with { Phase = BackgroundOperationPhase.Waiting, RequiresDecision = true };
+        var controller = fixture.Load(input);
+        controller.Register(input.Kind, (_, _) => Task.CompletedTask);
+        await Assert.ThrowsAsync<IOException>(() => BackgroundEmergencyStop.ExecuteAsync(controller, registry,
+            BackgroundEmergencyStop.Capture(controller, registry), () => throw new IOException("model still in use")));
+        Assert.IsTrue(controller.BlocksNewWork);
+        Assert.IsEmpty(controller.PausedOperations);
+        await BackgroundEmergencyStop.ExecuteAsync(controller, registry, BackgroundEmergencyStop.Capture(controller, registry),
+            () => Task.CompletedTask).WaitAsync(Timeout);
+        AssertPaused(fixture, input);
+        Assert.IsFalse(controller.BlocksNewWork);
+        controller.DiscardPending(input.Id);
+        Assert.AreEqual(BackgroundOperationPhase.Canceled, fixture.Store.Operation(input.Id).Load()!.Phase);
+        Assert.IsEmpty(controller.PendingOperations);
+    }
 
     private static void AssertCanceled(Fixture fixture, BackgroundOperationState original)
     {

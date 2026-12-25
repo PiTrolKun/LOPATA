@@ -54,6 +54,8 @@ public sealed partial class SongClipControl:UserControl
     internal SongClipControl(Func<string,string> localize,SongClipStore store)
     {
         _l=localize;_store=store;
+        if (ApplicationBackgroundOperations.Current is { } controller
+            && PausedProject(store, controller) is { } paused) _project = paused;
         Services.VoiceNotifications.VoiceNotificationContext.Bind(this, () => _project.Id);
         _promptInput=new(_l("SongClip.Prompt"),_l("SongClip.PromptExample"),"SongClip.Prompt",multiline:true);
         _prompt=_promptInput.Input;_prompt.Height=double.NaN;
@@ -228,6 +230,8 @@ public sealed partial class SongClipControl:UserControl
         var upgrade = restoredAttempt is null && IsDeno && _project.NewDirection != true;
         if (restoredAttempt is null && !await ResolveStartReferencesAsync()) return;
         var attempt=SelectStartAttempt(restoredAttempt, fresh: upgrade);
+        if (restored is null && restoredAttempt?.ApprovedScript is not null)
+            attempt = SongClipApprovedResume.Resolve(_store, _project, attempt);
         if(!TryValidateStartAttempt(attempt))return;
         if (!PrepareClipComponents(attempt)) return;
         _cancel=CancellationTokenSource.CreateLinkedTokenSource(token);_busy=true;_stopRequested=false;_deviceSummary="";SetInputs(false);RefreshActions();_started=DateTimeOffset.UtcNow;_fraction=0;_clock.Start();_progressTimer.Start();

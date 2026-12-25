@@ -8,6 +8,31 @@ namespace AIHub.Controls;
 
 public sealed partial class SongClipControl
 {
+    // Called only for a new page. Never change the current editor on a queue update.
+    internal static SongClipProject? PausedProject(SongClipStore store, BackgroundOperationController controller)
+    {
+        var selected = controller.State?.Id;
+        foreach (var state in controller.PausedOperations
+            .Where(s => s.Kind is SongClipAttempt.Kind or H3MusicRunner.Kind or InfiniteTalkRunner.Kind)
+            .OrderByDescending(s => s.Id == selected).ThenByDescending(s => s.UpdatedUtc))
+        {
+            try
+            {
+                if (!Guid.TryParseExact(state.Project, "N", out _) || state.Input.ValueKind != JsonValueKind.Object
+                    || state.Input.Deserialize<SongClipAttempt>() is not { } attempt
+                    || attempt.ProjectId != state.Project || !Guid.TryParseExact(attempt.Id, "N", out _)
+                    || SongClipAttemptRetirement.RetiredAttempt(state) is not null) continue;
+                var project = store.Load(attempt.ProjectId);
+                if (!project.Hidden && project.PendingAttemptId == attempt.Id) return project;
+            }
+            catch (Exception error) when (SongClipStore.LibraryReadError(error) || error is NullReferenceException)
+            {
+                OwnedProcessRegistry.Log("song_clip_paused_open_failed", "SongClip", detail: error.GetType().Name);
+            }
+        }
+        return null;
+    }
+
     // The scheduler can select another parked job. Resolve this project's immutable
     // attempt rather than treating the tray's last selected operation as its owner.
     private BackgroundOperationState? OwnOperationState
@@ -43,6 +68,8 @@ public sealed partial class SongClipControl
         RefreshScreenwriter();
         var own = OwnOperationState;
         var resume = own is not null && CanResume(own);
+        if (!_busy && own is { Phase: BackgroundOperationPhase.Paused, RequiresDecision: false })
+            _status.Text = _stage = _l("SongClip.Paused");
         var edit = !_busy && own is null;
         if (_directionEdit is not null) _directionEdit.IsEnabled = edit && IsNewDirection && _generationAttempt is null;
         _model.IsEnabled = !IsUltra && edit;
