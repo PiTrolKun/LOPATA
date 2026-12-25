@@ -1,15 +1,15 @@
 {
   "format": 1,
-  "version": "0.11.36-beta",
+  "version": "0.11.38-beta",
   "capabilitiesRevision": "a068f25e7ece7d450b3a53512885999b31fae49680b911e31e921eb395b1e709",
   "files": {
     "app/Lopata.Agent.exe": {
       "size": 338432,
-      "sha256": "80391236a946fa95b2e2ef1701adcd95c5235a766b62b689be613e6b5db78e46"
+      "sha256": "b36e5e5951d9c38b6c725f1cd7e3d079e9fbcfda0834059c3a0280bea673db61"
     },
     "app/AIHub.dll": {
-      "size": 183535104,
-      "sha256": "57298b3a4e9f77d1e31234b85af287ac990576c830836a877a180c23ff0c76fc"
+      "size": 183537664,
+      "sha256": "8b42d6da13a60d03b0df2ea64ff526ed62b792dace4743060e1be1fcb1cd61fd"
     },
     "app/Assets/ExternalAgents/emblem.png": {
       "size": 16377,
@@ -29,11 +29,11 @@
     },
     "market/plugins/lopata/.codex-plugin/plugin.json": {
       "size": 1322,
-      "sha256": "96aae7a15bd3d1ba3387575f8aa72baed3a18c885d09efd25781fbb2c1d0af96"
+      "sha256": "b827a65014b2c4af77d396d66a01c9c4e34ea1b5f4826728073487e21d49af59"
     },
     "market/plugins/lopata/.mcp.json": {
-      "size": 235,
-      "sha256": "22f429b871705cb6240fdf0fa580125517918a6f04719a6842429a3426c27e05"
+      "size": 229,
+      "sha256": "27f32911edb3bd76de20dada7ae83457d9df943c29b33f8e33290bf7dceeed2e"
     },
     "market/plugins/lopata/assets/emblem.png": {
       "size": 16377,
@@ -64,7 +64,7 @@
     "plugins/lopata/.codex-plugin/plugin.json#$.mcpServers": "./.mcp.json",
     "plugins/lopata/.codex-plugin/plugin.json#$.name": "lopata",
     "plugins/lopata/.codex-plugin/plugin.json#$.skills": "./skills/",
-    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.36-beta",
+    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.38-beta",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.args[0]": "--codex-plugin",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.command": "<app>/Lopata.Agent.exe"
   },
