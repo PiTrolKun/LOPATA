@@ -170,7 +170,14 @@
     <EmbeddedResource Include="Tools\song_clip_deno_finish.py" LogicalName="AIHub.SongClip.DenoFinishWorker" />
     <EmbeddedResource Include="Tools\song_clip_deno_sol.py" LogicalName="AIHub.SongClip.DenoSolWorker" />
     <EmbeddedResource Include="Tools\song_clip_deno_turbo.py" LogicalName="AIHub.SongClip.DenoTurboWorker" />
-    <EmbeddedResource Include="Tools\song_clip_ultra3*.py" LogicalName="AIHub.SongClip.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Tools\song_clip_ultra3.py" LogicalName="AIHub.SongClip.song_clip_ultra3.py" />
+    <EmbeddedResource Include="Tools\song_clip_ultra3_faces.py" LogicalName="AIHub.SongClip.song_clip_ultra3_faces.py" />
+    <EmbeddedResource Include="Tools\song_clip_ultra3_forecast.py" LogicalName="AIHub.SongClip.song_clip_ultra3_forecast.py" />
+    <EmbeddedResource Include="Tools\song_clip_ultra3_grid.py" LogicalName="AIHub.SongClip.song_clip_ultra3_grid.py" />
+    <EmbeddedResource Include="Tools\song_clip_ultra3_mask.py" LogicalName="AIHub.SongClip.song_clip_ultra3_mask.py" />
+    <EmbeddedResource Include="Tools\song_clip_ultra3_post.py" LogicalName="AIHub.SongClip.song_clip_ultra3_post.py" />
+    <EmbeddedResource Include="Tools\song_clip_ultra3_restore.py" LogicalName="AIHub.SongClip.song_clip_ultra3_restore.py" />
+    <EmbeddedResource Include="Tools\song_clip_ultra3_stream.py" LogicalName="AIHub.SongClip.song_clip_ultra3_stream.py" />
     <EmbeddedResource Include="Tools\song_clip_ultra3_files.json" LogicalName="AIHub.SongClip.Ultra3Files" />
     <EmbeddedResource Include="Tools\song_clip_deno_ultra.py" LogicalName="AIHub.SongClip.UltraWorker" />
     <EmbeddedResource Include="Tools\song_clip_deno_ultra_fl.py" LogicalName="AIHub.SongClip.UltraFl" />
