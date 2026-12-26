@@ -194,17 +194,23 @@ internal static class SongClipMontageProtocol
                 Fields(row, ["index", "startSeconds", "durationSeconds", "prompt", "lyricAnchors", "transition", "performerVisible", "referenceIndices", "shotSize", "cameraAngle"]);
                 var slot = expected[offset];
                 var shot = JsonSerializer.Deserialize<SongClipMontageShot>(row) ?? throw new InvalidDataException(InvalidReply);
-                if (shot.Index != slot.Index || shot.ReferenceIndices is null || !double.IsFinite(shot.StartSeconds) || !double.IsFinite(shot.DurationSeconds)
+                if (shot.Index != slot.Index || shot.Prompt is null || shot.ReferenceIndices is null
+                    || !double.IsFinite(shot.StartSeconds) || !double.IsFinite(shot.DurationSeconds)
                     || Math.Abs(shot.StartSeconds - slot.StartSeconds) > .000001 || Math.Abs(shot.DurationSeconds - slot.DurationSeconds) > .000001
                     || shot.Transition is not ("fresh" or "match" or "continue") || !ShotSizes.Contains(shot.ShotSize) || !CameraAngles.Contains(shot.CameraAngle))
                     throw new InvalidDataException(InvalidReply);
                 var draft = deno && supplyTimedAnchors && !committedStyle && !allowEditedPrompts;
+                if (!committedStyle && !allowEditedPrompts)
+                    shot = shot with { Prompt = SongClipGeneratedProse.CheckQuotes(shot.Prompt) };
                 if (draft)
                 {
                     shot = SongClipSubjectVariants.ResolveDraft(shot, roles);
                     if (attempt.NewDirection) shot = SongClipDirectionProduction.ResolveCutaway(shot, roles);
                     if (attempt.NewDirection && scoreReview && repairingReply)
+                    {
+                        shot = SongClipGeneratedProse.ResolveObserver(shot, roles);
                         shot = SongClipScoreReview.ResolveVisibility(shot, roles);
+                    }
                 }
                 var required = Anchors(source, slot);
                 if (englishPrompts && !string.IsNullOrWhiteSpace(shot.Prompt) && !SongClipScreenwriterTranslation.IsEnglish(shot.Prompt))
@@ -353,6 +359,8 @@ internal static class SongClipMontageProtocol
             error.Data[SongClipPlannerRecovery.RepairInstruction] =
                 $"Shot {shot.Index} uses {subject.Value} but selects {chosen}. "
                 + "Each subject label must match a selected picture index. "
+                + (directionDraft && problem == "UnlinkedPicture" && !shot.PerformerVisible && shot.ReferenceIndices.Length == 0
+                    ? "For a first-person view with the observer entirely off screen, describe what the camera sees. Use 'The first-person camera' without naming or tagging its owner. If any part of the subject is shown, select its picture. " : "")
                 + (directionDraft && performers.Contains(index) && !subject.Groups[2].Success
                     ? "If this performer appears even briefly or as a tiny distant figure, set performerVisible=true and select the picture. For an off-screen performer omit both the performer tag and the picture. " : "")
                 + (allowVariants ? "A derived <Subject N.1> needs a performer picture N, selected once even if <Subject N> also appears." : "");

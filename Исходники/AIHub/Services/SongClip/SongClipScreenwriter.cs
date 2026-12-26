@@ -87,6 +87,8 @@ internal sealed class SongClipSceneHistory
 
 internal sealed partial class SongClipScriptVersion
 {
+    private bool _checkedSavedProse;
+
     public List<SongClipScoreChange> ScoreChanges { get; set; } = [];
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
     public required string Model { get; init; }
@@ -113,13 +115,25 @@ internal sealed partial class SongClipScriptVersion
     internal SongClipMontageShot[]? RevisedShots()
     {
         if (BasePlan is null) return null;
-        return BasePlan.Shots.Take(Scenes.Count).Where(s => Scenes[s.Index - 1].Current.Text != s.Prompt ||
-            Scenes[s.Index - 1].Current.Bindings is not null).Select(s => CurrentShot(s.Index)).ToArray();
+        return BasePlan.Shots.Take(Scenes.Count).Where(s =>
+        {
+            var revision = Scenes[s.Index - 1].Current;
+            // Removing padding does not change the outcome of an earlier scene.
+            return revision.Bindings is not null || revision.Text != s.Prompt
+                && revision.Text != SongClipGeneratedProse.WithoutQuoteTail(s.Prompt);
+        }).Select(s => CurrentShot(s.Index)).ToArray();
     }
 
     internal void AcceptPrefix(SongClipMontagePlan plan)
     {
         // A replay of persisted groups may arrive after a manual edit. Keep the revision history.
+        // The last group can also have been saved just before the editor itself was closed.
+        if (!Complete && !_checkedSavedProse && BasePlan is not null && plan.Shots.Length >= Scenes.Count)
+        {
+            for (var i = 0; i < Scenes.Count; ++i)
+                SongClipGeneratedProse.RecoverTail(Scenes[i], plan.Shots[i].Prompt);
+            _checkedSavedProse = true;
+        }
         if (plan.ScoreChanges is { } journal)
             ScoreChanges.AddRange(journal.Where(edit => edit.Scene > Scenes.Count && edit.Scene <= plan.Shots.Length));
         foreach (var shot in plan.Shots.Skip(Scenes.Count))
@@ -375,15 +389,28 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         if (State?.Direction is { } film)
             system += "\n" + SongClipDirectionProduction.Instructions + "\n" + film.Context(attempt, [slot])
                 + "\nPrioritize the user's current revision for this shot while respecting the cast.";
-        VideoStructuredAnswer answer;
-        try { answer = await model.GenerateAsync(system, Context(true), schema, replyBudget, token, reasoning); }
-        catch (VideoStructuredContextException)
-        { answer = await model.GenerateAsync(system, Context(false), schema, replyBudget, token, reasoning); }
-        if (writer is not null && !answer.IsPartial)
-            answer = answer with { Text = writer.Assemble(answer.Text, edit: true, vocals: direction) };
-        return await ReadEditAsync(answer, target, plan.ReferenceRoles, source,
-            (instructions, body, format, reserve, ct) => model.GenerateAsync(instructions, body, format, reserve, ct), token,
-            scored: writer is not null);
+        // A single-scene rewrite bypasses the batch planner. Give a malformed field
+        // one targeted retry before reporting failure, without committing either draft.
+        async Task<SongClipSceneRevision> RewriteAsync(string instructions)
+        {
+            VideoStructuredAnswer answer;
+            try { answer = await model.GenerateAsync(instructions, Context(true), schema, replyBudget, token, reasoning); }
+            catch (VideoStructuredContextException)
+            { answer = await model.GenerateAsync(instructions, Context(false), schema, replyBudget, token, reasoning); }
+            if (writer is not null && !answer.IsPartial)
+                answer = answer with { Text = writer.Assemble(answer.Text, edit: true, vocals: direction) };
+            return await ReadEditAsync(answer, target, plan.ReferenceRoles, source,
+                (request, body, format, reserve, ct) => model.GenerateAsync(request, body, format, reserve, ct), token,
+                scored: writer is not null);
+        }
+
+        try { return await RewriteAsync(system); }
+        catch (InvalidDataException error) when (error.Message == SongClipMontageProtocol.InvalidReply
+            && error.Data[SongClipPlannerRecovery.RepairInstruction] is string instruction)
+        {
+            token.ThrowIfCancellationRequested();
+            return await RewriteAsync(system + "\n" + instruction);
+        }
     }
 
     internal static async Task<SongClipSceneRevision> ReadEditAsync(VideoStructuredAnswer answer, SongClipMontageShot target,
@@ -399,7 +426,7 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
             || !value.TryGetProperty("index", out var returnedIndex) || !returnedIndex.TryGetInt32(out var id) || id != index
             || !value.TryGetProperty("prompt", out var prompt) || prompt.ValueKind != JsonValueKind.String)
             throw new InvalidDataException(SongClipMontageProtocol.InvalidReply);
-        var text = prompt.GetString()!.Trim();
+        var text = SongClipGeneratedProse.CheckQuotes(prompt.GetString()!.Trim());
         text = SongClipMontageProtocol.SeparateQuotedLyrics(text, SongClipMontageProtocol.Anchors(source, slot));
         var translated = await SongClipScenePromptTranslation.TranslateAsync(target with { Prompt = text }, roles, source,
             answer.Model, generate, token);

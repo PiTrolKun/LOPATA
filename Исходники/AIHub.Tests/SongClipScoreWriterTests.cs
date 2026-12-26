@@ -182,10 +182,171 @@ public sealed class SongClipScoreWriterTests
     }
 
     [TestMethod]
+    public void SinglePhaseKeepsAllActionsWithoutInventingCutsOrLosingCaptions()
+    {
+        var writer = SongClipScoreWriter.For(BoardData, Analysis.Slots[1]);
+        const string first = "The traveler turns the key.";
+        const string second = "The door opens onto a yard.";
+        const string third = "He lifts the sign reading \"OPEN\"";
+        var padded = first + " \n\nphase2: " + second + " \n\nphase3: " + third + string.Concat(Enumerable.Repeat(" \"", 273));
+        var raw = JsonSerializer.Serialize(new { shots = new[] { new { index = 2, prompt = new { phase1 = padded } } } });
+        var shot = JsonNode.Parse(writer.Assemble(raw))!["shots"]![0]!;
+        Assert.AreEqual(first + " \n\n" + second + " \n\n" + third, shot["prompt"]!.GetValue<string>());
+        Assert.AreEqual(2, shot["index"]!.GetValue<int>());
+        Assert.AreEqual(third, SongClipGeneratedProse.CheckQuotes(third));
+        Assert.AreEqual("He lifts the sign reading «OPEN»",
+            SongClipGeneratedProse.CheckQuotes("He lifts the sign reading «OPEN»" + new string('"', 20)));
+        var split = SongClipScoreWriter.For(BoardData, Analysis.Slots[0]);
+        var edit = JsonSerializer.Serialize(new { prompt = new { phase1 = "Phase 1: " + first, phase2 = "phase2: " + second } });
+        Assert.AreEqual(first + " At 2.500 seconds into this shot, " + second,
+            JsonNode.Parse(split.Assemble(edit, edit: true))!["prompt"]!.GetValue<string>());
+    }
+
+    [TestMethod]
+    [DataRow("phase2: The traveler takes a step forward.")]
+    [DataRow("The traveler turns the key.\nphase3: The door swings open.")]
+    [DataRow("The traveler turns the key.\nphase2: He stops.\nphase2: He leaves.")]
+    [DataRow("The sign reads phase2: The traveler turns the key.")]
+    [DataRow("The traveler turns the key.\nphase2: ref1 opens the door.")]
+    [DataRow("The traveler turns the key.\nphase2: At 3 seconds he opens the door.")]
+    [DataRow("The traveler turns the key.\nphase2:")]
+    public void AmbiguousPhasesAndUntrustedCuesStillRequireANewAnswer(string text)
+    {
+        var writer = SongClipScoreWriter.For(BoardData, Analysis.Slots[1]);
+        var edit = JsonSerializer.Serialize(new { prompt = new { phase1 = text } });
+        var error = Assert.ThrowsExactly<InvalidDataException>(() => writer.Assemble(edit, edit: true));
+        Assert.Contains("phase labels", (string)error.Data[SongClipPlannerRecovery.RepairInstruction]!);
+    }
+
+    [TestMethod]
+    public async Task InternalOrEmptyQuoteRunsRetryTheSameSceneWithSpecificGuidance()
+    {
+        var writer = SongClipScoreWriter.For(BoardData, Analysis.Slots[1]);
+        const string valid = "The traveler turns the key.";
+        var padding = new string('"', 80);
+        foreach (var bad in new[] { padding, "He" + padding, valid + padding + " The door opens." })
+        {
+            var calls = new List<string?>();
+            var result = await SongClipPlannerRecovery.BatchAsync(1, (_, pass, guidance) =>
+            {
+                calls.Add(guidance);
+                var edit = JsonSerializer.Serialize(new { prompt = new { phase1 = pass == 1 ? bad : valid } });
+                return Task.FromResult(writer.Assemble(edit, edit: true));
+            }, (_, _) => { }, default);
+            Assert.HasCount(2, calls);
+            Assert.Contains("quotation marks", calls[1]!);
+            Assert.AreEqual(valid, JsonNode.Parse(result.Plan)!["prompt"]!.GetValue<string>());
+        }
+    }
+
+    [TestMethod]
+    public void ViewpointOnlyRetryKeepsTheActionWithoutAttachingAnOffscreenPicture()
+    {
+        var card = new SongClipDirectionCard
+        {
+            EntityId = Guid.NewGuid().ToString("N"), Category = "lead", Views = 1, Subjects = 1, Role = "none", CanSing = false
+        };
+        var attempt = Input("") with { Reference = "observer.png", References = [new("observer.png", "object", "A traveler in a blue coat.") { Direction = card }] };
+        const string prefix = "The camera, acting as the eyes of <Subject 1>, ";
+        const string action = "watches the last candle go out. At 2.500 seconds into this shot, the room turns dark.";
+        var shot = new SongClipMontageShot(2, 5, 5, prefix + action, [], "fresh", false, [], "wide", "eye_level");
+        SongClipReferenceRole[] roles = [new(1, "object", "A traveler wearing a blue coat.")];
+        SongClipMontageShot Read(SongClipMontageShot item, bool retry, bool saved = false)
+        {
+            var raw = JsonSerializer.Serialize(new { globalStyle = "A quiet scene at twilight.", shots = new[] { item } });
+            return SongClipMontageProtocol.Parse(raw, attempt, Analysis, [Analysis.Slots[1]], Model, roles,
+                committedStyle: saved, supplyTimedAnchors: true, repairingReply: retry, scoreReview: true).Shots.Single();
+        }
+        var error = Assert.ThrowsExactly<InvalidDataException>(() => Read(shot, false));
+        Assert.Contains("first-person camera", (string)error.Data[SongClipPlannerRecovery.RepairInstruction]!);
+        var accepted = Read(shot, true);
+        Assert.AreEqual("The first-person camera " + action, accepted.Prompt);
+        Assert.IsFalse(accepted.PerformerVisible);
+        Assert.IsEmpty(accepted.ReferenceIndices);
+        Assert.ThrowsExactly<InvalidDataException>(() => Read(shot, true, saved: true));
+        Assert.ThrowsExactly<InvalidDataException>(() => Read(shot with { PerformerVisible = true }, true));
+        Assert.ThrowsExactly<InvalidDataException>(() => Read(shot with { Prompt = shot.Prompt.Replace("Subject 1", "Subject 2") }, true));
+        Assert.ThrowsExactly<InvalidDataException>(() => Read(shot with { Prompt = prefix + "sees <Subject 1> in a reflection." }, true));
+        Assert.ThrowsExactly<InvalidDataException>(() => Read(shot with { Prompt = "The camera shows <Subject 1> by the window." }, true));
+        Assert.AreEqual(shot.Prompt, Read(shot with { ReferenceIndices = [1] }, true).Prompt);
+    }
+
+    [TestMethod]
+    public async Task PlainDescriptionsAndSceneRegenerationFilterOnlyNewModelText()
+    {
+        var attempt = Input("");
+        const string prose = "A traveler looks up at the open window.";
+        var padded = prose + new string('"', 20);
+        var shot = new SongClipMontageShot(2, 5, 5, padded, [], "fresh", true, [], "wide", "eye_level");
+        var raw = JsonSerializer.Serialize(new { globalStyle = "Golden sunlight through the trees.", shots = new[] { shot } });
+        string Read(bool saved, bool manual) =>
+            SongClipMontageProtocol.Parse(raw, attempt, Analysis, [Analysis.Slots[1]], Model, null,
+                committedStyle: saved, allowEditedPrompts: manual).Shots[0].Prompt;
+        Assert.AreEqual(prose, Read(false, false));
+        Assert.AreEqual(padded, Read(true, false));
+        Assert.AreEqual(padded, Read(false, true));
+
+        var edit = new VideoStructuredAnswer(JsonSerializer.Serialize(new { index = 2, prompt = padded }), Model);
+        var result = await SongClipScreenwriter.ReadEditAsync(edit, shot, null, SongClipVisualProtocol.Source(attempt),
+            (_, _, _, _, _) => throw new InvalidOperationException(), default, scored: true);
+        Assert.AreEqual(prose, result.Text);
+    }
+
+    [TestMethod]
+    public void ResumeRepairsOnlyUntouchedGeneratedTextOnceAndSupportsUndo()
+    {
+        const string prose = "A traveler looks up at the open window.";
+        var padded = prose + string.Concat(Enumerable.Repeat(" \"", 273));
+        var saved = new SongClipMontagePlan
+        {
+            Assistants = [Model],
+            Shots = [new(1, 0, 5, padded, [], "fresh", true, [], "wide", "eye_level")]
+        };
+        SongClipScriptVersion Load()
+        {
+            var version = new SongClipScriptVersion { Model = "writer" };
+            version.AcceptPrefix(saved);
+            return version;
+        }
+
+        var resumed = Load();
+        resumed.AcceptPrefix(saved);
+        resumed.AcceptPrefix(saved);
+        Assert.AreEqual(padded, resumed.BasePlan!.Shots[0].Prompt);
+        Assert.AreEqual(prose, resumed.CurrentPlan().Shots[0].Prompt);
+        Assert.IsEmpty(resumed.RevisedShots()!);
+        Assert.HasCount(2, resumed.Scenes[0].Revisions);
+        resumed.Scenes[0].Position = 0;
+        resumed.AcceptPrefix(saved);
+        Assert.AreEqual(padded, resumed.Scenes[0].Current.Text);
+        Assert.HasCount(2, resumed.Scenes[0].Revisions);
+        var ahead = Load();
+        ahead.AcceptPrefix(saved with
+        {
+            Shots = [saved.Shots[0], saved.Shots[0] with { Index = 2, StartSeconds = 5, Prompt = "The traveler waves to a friend." }]
+        });
+        Assert.AreEqual(prose, ahead.CurrentShot(1).Prompt);
+        Assert.AreEqual("The traveler waves to a friend.", ahead.CurrentShot(2).Prompt);
+        var edited = Load();
+        edited.Scenes[0].Add(new("A handwritten scene.", null));
+        edited.AcceptPrefix(saved);
+        Assert.AreEqual("A handwritten scene.", edited.Scenes[0].Current.Text);
+        Assert.HasCount(1, edited.RevisedShots()!);
+        var draft = Load();
+        draft.Scenes[0].PendingRussian = "Черновик";
+        draft.AcceptPrefix(saved);
+        Assert.HasCount(1, draft.Scenes[0].Revisions);
+        var complete = Load();
+        complete.Complete = true;
+        complete.AcceptPrefix(saved);
+        Assert.HasCount(1, complete.Scenes[0].Revisions);
+    }
+
+    [TestMethod]
     public void ContextDoesNotTeachTheWriterToCopyPhaseOffsets()
     {
         const string prompt = "At 2.500 seconds into this shot, the traveler turns the key.";
-        var shot = new { prompt };
+        var shot = new { prompt = prompt + new string('"', 30) };
         var body = JsonSerializer.Serialize(new { target = shot, context = new[] { shot },
             acceptedPreviousShots = new[] { shot }, brief = prompt });
         var writer = SongClipScoreWriter.For(BoardData, Analysis.Slots[1],

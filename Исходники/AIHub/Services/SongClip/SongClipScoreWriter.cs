@@ -55,14 +55,14 @@ internal sealed class SongClipScoreWriter(SongClipScoreContext score)
         Where revisedScenes are supplied, they replace older descriptions of those scenes and their outcomes.
         Where the song is ambiguous, choose a concrete, plausible staging within the brief. Do not invent
         a return to the initial state, a duplicate character, or a new object to bridge a gap.
-        The prompt is split into REQUIRED fields phase1, phase2, ... in the supplied order. Write English prose
-        only in each. Stage the action and its visible result before the next phase. Describe meaningful
+        Use exactly one required prompt field per supplied score phase, in order. Write plain English sentences
+        without headings or numbered paragraphs. Stage each action and its visible result. Describe meaningful
         physical contact, movement, and camera framing. Preserve occluded details without exposing them.
         This is ONE continuous shot. For continuation resume mid-action without restarting it. When completes
         is false, leave the action in progress. Never output phase labels, internal keys or timecodes in prose.
         The host inserts all timing. Do not copy vocal offsets, timestamps, or earlier camera directions.
         Use one to three concise sentences per phase, usually 25 to 70 words. Avoid repeating actions and
-        background details. Finish each field promptly and close the JSON.
+        background details. Close each field immediately after its last sentence. Never pad it with quotes.
         """;
 
     internal SongClipScoreContext Score => score;
@@ -85,7 +85,7 @@ internal sealed class SongClipScoreWriter(SongClipScoreContext score)
         static void WithoutLocalCues(JsonNode? shot)
         {
             if (shot is JsonObject row && row["prompt"] is JsonValue prompt && prompt.TryGetValue<string>(out var text))
-                row["prompt"] = LocalCue.Replace(text, "Then, ");
+                row["prompt"] = LocalCue.Replace(SongClipGeneratedProse.WithoutQuoteTail(text), "Then, ");
         }
     }
 
@@ -119,7 +119,7 @@ internal sealed class SongClipScoreWriter(SongClipScoreContext score)
             {
                 if (fields[Field(i)] is not JsonValue text || !text.TryGetValue<string>(out var value)
                     || value is null) throw BadPhase();
-                value = CheckCues(value.Trim(), i, vocals);
+                value = CheckCues(SongClipGeneratedProse.Phase(value, i, score.Phases.Length), i, vocals);
                 if (i > 0) value = CueText(PhaseStart(i)) + value;
                 if (i + 1 < score.Phases.Length && !".!?…".Contains(value[^1])) value += ".";
                 parts.Add(value);
@@ -166,7 +166,7 @@ internal sealed class SongClipScoreWriter(SongClipScoreContext score)
     {
         var error = new InvalidDataException(SongClipMontageProtocol.InvalidReply);
         error.Data[SongClipPlannerRecovery.RepairInstruction] =
-            "Fill each required prompt phase with distinct visual prose, at least 20 characters. Omit timestamps and internal IDs.";
+            "Fill each required prompt field with distinct visual prose, at least 20 characters. Use only sentences inside each field. Omit headings, phase labels, timestamps and internal IDs.";
         return error;
     }
 }
