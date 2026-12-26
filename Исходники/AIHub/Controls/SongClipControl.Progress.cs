@@ -13,6 +13,7 @@ public sealed partial class SongClipControl
         Interval = TimeSpan.FromMilliseconds(150)
     };
     private readonly Queue<string> _pendingProgress = new();
+    private SongClipRestoreProgress _restoreProgress = new();
     private double _pendingFraction;
     private string? _deferredJournal;
     private DispatcherOperation? _journalRefresh;
@@ -43,6 +44,12 @@ public sealed partial class SongClipControl
         var lines = new List<string>(messages.Length);
         foreach (var message in messages)
         {
+            if (_restoreProgress.TryPresent(message, _l, out var journal, out var status))
+            {
+                if (journal is not null) lines.Add(journal);
+                if (!preserveStage && status is not null) _stage = status;
+                continue;
+            }
             if (KandinskyFrameProgress.TryRead(message, out var frames))
             {
                 if (!preserveStage) _stage = frames.Format(_l);

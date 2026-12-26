@@ -10,7 +10,7 @@ using ListBox = System.Windows.Controls.ListBox;
 namespace AIHub.Controls;
 
 internal sealed record ScenarioProjectRow(string Id, string Name, DateTimeOffset CreatedAt, int Steps, bool Manual, bool Persistent);
-internal sealed record ScenarioProjectHistoryItem(string Caption, Action? OpenResult, Action? RestoreSettings)
+internal sealed record ScenarioProjectHistoryItem(string Caption, Action? OpenResult, Action? RestoreSettings, string? CopyText = null)
 {
     public override string ToString() => Caption;
 }
@@ -19,14 +19,15 @@ internal sealed record ScenarioProjectCommands(
     string Prefix, Func<string, string> Text, Func<bool> Busy, Func<ScenarioProjectRow> Current,
     Func<IReadOnlyList<ScenarioProjectRow>> List, Action Fix, Action New, Action<string> Open,
     Action<string> Rename, Func<string, string>? Details = null,
-    Func<string, IReadOnlyList<ScenarioProjectHistoryItem>>? History = null, Func<string, string>? ErrorText = null);
+    Func<string, IReadOnlyList<ScenarioProjectHistoryItem>>? History = null, Func<string, string>? ErrorText = null,
+    string? CopyHistoryKey = null);
 
 public class ScenarioProjectsWindow : Window
 {
     private readonly ScenarioProjectCommands _projects;
     private readonly DataGrid _manual, _automatic;
     private readonly ListBox? _history;
-    private readonly Button? _openResult, _restoreSettings;
+    private readonly Button? _openResult, _restoreSettings, _copyHistory;
     private readonly TextBox _name = new() { MaxLength = 200 }, _details = new() { IsReadOnly = true, AcceptsReturn = true,
         TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     private readonly TextBlock _current = MusicWishUi.Text("");
@@ -65,6 +66,17 @@ public class ScenarioProjectsWindow : Window
             _openResult = Action("OpenResult", () => SelectedAttempt()?.OpenResult?.Invoke(), refresh: false);
             _restoreSettings = Action("RestoreSettings", () => SelectedAttempt()?.RestoreSettings?.Invoke());
             actions.Children.Add(_openResult); actions.Children.Add(_restoreSettings);
+            if (projects.CopyHistoryKey is { } copyKey)
+            {
+                _copyHistory = Action(copyKey, () =>
+                {
+                    if (SelectedAttempt()?.CopyText is not { } text) return;
+                    try { System.Windows.Clipboard.SetText(text); }
+                    catch (System.Runtime.InteropServices.ExternalException error)
+                    { throw new InvalidOperationException(projects.Text("CopyFailed"), error); }
+                }, refresh: false);
+                actions.Children.Add(_copyHistory);
+            }
             DockPanel.SetDock(actions, Dock.Bottom); historyPanel.Children.Add(actions);
             _history = new ListBox { DisplayMemberPath = nameof(ScenarioProjectHistoryItem.Caption) };
             _history.SetResourceReference(BackgroundProperty, "PanelBrush");
@@ -159,6 +171,7 @@ public class ScenarioProjectsWindow : Window
 
     private void RefreshHistoryActions()
     {
+        if (_copyHistory is not null) _copyHistory.IsEnabled = SelectedAttempt()?.CopyText is not null;
         if (_openResult is not null) _openResult.IsEnabled = SelectedAttempt()?.OpenResult is not null;
         if (_restoreSettings is not null) _restoreSettings.IsEnabled = !_projects.Busy() && SelectedAttempt()?.RestoreSettings is not null;
     }

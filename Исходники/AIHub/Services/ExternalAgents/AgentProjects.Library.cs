@@ -242,7 +242,8 @@ internal static partial class AgentProjects
     private sealed class ShortDraft : Draft
     {
         public string Prompt { get; init; } = "";
-        public int Seconds { get; init; } = 15;
+        private int? _seconds;
+        public int Seconds { get => _seconds ?? 15; init => _seconds = value; }
         public bool FromSong { get; init; }
         public bool FadeEnding { get; init; }
         public string? Variant { get; init; }
@@ -259,16 +260,28 @@ internal static partial class AgentProjects
         {
             if (!FromSong) RequireText(Prompt, "prompt");
             if (Seconds is < 1 or > ShortsJob.MaximumSeconds) throw new InvalidDataException("seconds must be 1–179.");
-            var profile = ShortsProfile(FromSong, Variant, Accelerate, Turbo);
-            if (DenoLightDetail && !FromSong)
-                throw new InvalidDataException("denoLightDetail requires fromSong.");
-            var quality = QualityOptions(DenoPrimary, DenoKandinsky, DenoMotion, DenoBackground, DenoDenseFinish, DenoLightDetail);
-            if (!profile.Deno && quality != DenoQuality.None) throw new InvalidDataException("Quality processing requires the deno variant.");
             var store = DestinationDirectory is { } directory ? new ShortsProjects(directory) : ShortsProjects.Default;
-            var content = new ShortsDraft(FromSong: FromSong, Seconds: Seconds, Prompt: Prompt, FadeEnding: FadeEnding)
+            var content = new ShortsDraft(FromSong: FromSong, Seconds: Seconds, Prompt: Prompt, FadeEnding: FadeEnding);
+            var quality = QualityOptions(DenoPrimary, DenoKandinsky, DenoMotion, DenoBackground, DenoDenseFinish, DenoLightDetail);
+            if (Variant is not null || Accelerate.HasValue || Turbo || quality != DenoQuality.None)
             {
-                UseDeno = profile.Deno, AccelerateDeno = Accelerate ?? FromSong, TurboDeno = profile.Turbo, DenoQuality = quality
-            };
+                // Older clients can still save and inspect their original profile. New spins use Quick in the UI.
+                var profile = ShortsProfile(FromSong, Variant, Accelerate, Turbo);
+                if (DenoLightDetail && !FromSong) throw new InvalidDataException("denoLightDetail requires fromSong.");
+                if (!profile.Deno && quality != DenoQuality.None) throw new InvalidDataException("Quality processing requires the deno variant.");
+                content = content with
+                {
+                    UseDeno = profile.Deno, AccelerateDeno = Accelerate ?? FromSong, TurboDeno = profile.Turbo, DenoQuality = quality
+                };
+            }
+            else
+            {
+                content = ShortsRoulette.Quick(content with
+                {
+                    Timing = FromSong ? ShortsTiming.Legacy : _seconds.HasValue ? ShortsTiming.Fixed : ShortsTiming.Automatic
+                });
+            }
+            if (!FromSong) ShortsJob.Validate(content);
             var draft = store.New(content) with { ExternalAgentProject = true };
             foreach (var character in Characters)
                 content = content with { References = CharacterProjectImports.ShortsAsync(store, draft, content,

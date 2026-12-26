@@ -27,11 +27,21 @@ internal static class ShortsRunner
         if (File.Exists(job.Output))
         {
             await VerifyAsync(job.Output, job, token);
+            RememberPublication(job);
             ReleaseWorkingMedia(job);
             return job.Output;
         }
 
         report("Shorts.Preparing");
+        if (job.NeedsScript)
+        {
+            await ApplicationBackgroundOperations.RetireModelsAsync();
+            job = await ShortsScreenwriter.PrepareAsync(job, report, token);
+        }
+        token.ThrowIfCancellationRequested();
+        void ReportDuration() => report(FormattableString.Invariant(
+            $"Shorts.ScriptReady/{job.OutputSeconds:0.##}/{job.Description!.Items.Length}"));
+        if (job.Script is not null) ReportDuration();
         var kandinsky = job.Description is null ? null
             : await KandinskyVsr.ForDenoAsync(job.Quality, job.ModelsRoot, report, token);
         using var capacity = ManagedWorkStorage.Current.Reserve(
@@ -39,7 +49,18 @@ internal static class ShortsRunner
         if (job.SourceSha256 is null)
         {
             await ApplicationBackgroundOperations.RetireModelsAsync();
+            if (job.PendingDirections is { } pending)
+            {
+                report("Shorts.TranslatingDirections");
+                var (scene, model) = await pending.EnglishAsync(job.ModelsRoot, token);
+                token.ThrowIfCancellationRequested();
+                job = job.WithDirections(scene, model);
+                job.Save();
+                report("Shorts.Preparing");
+            }
             await GenerateAsync(job, report, token, preview);
+            job = job.WithActionEnding();
+            if (job.AutomaticFrames is not null) ReportDuration();
             job = job with { SourceSha256 = await UpscaleMediaTools.Hash(job.SourcePath(), token) };
             job.Save();
             OwnedProcessRegistry.Log("shorts_generation_ready", "Shorts", detail: $"{job.Id} {watch.Elapsed.TotalSeconds:F1}s");
@@ -49,9 +70,21 @@ internal static class ShortsRunner
 
         await PublishAsync(job, job.SourcePath(), report, token, kandinsky,
             () => GenerationHistory.MeasurePublication(ShortsJob.Kind) ?? watch.Elapsed.TotalSeconds);
+        RememberPublication(job);
         ReleaseWorkingMedia(job);
         OwnedProcessRegistry.Log("shorts_result_ready", "Shorts", detail: $"{job.Id} {watch.Elapsed.TotalSeconds:F1}s");
         return job.Output;
+    }
+
+    private static void RememberPublication(ShortsJob job)
+    {
+        if (job.Roll is null || job.Published) return;
+        try { (job with { Published = true }).Save(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // The verified MP4 has already been atomically published. Never report a failed render here.
+            OwnedProcessRegistry.Log("shorts_publication_state_pending", "Shorts", detail: $"{job.Id} {error.GetType().Name}");
+        }
     }
 
     private static void ReleaseWorkingMedia(ShortsJob job)
@@ -89,6 +122,7 @@ internal static class ShortsRunner
             return;
         }
         var request = job.Description ?? throw new InvalidDataException("Shorts.InvalidJob");
+        if (job.NeedsScript) throw new InvalidDataException("Shorts.ScriptFailed");
         if (request.Run.Complete) return;
         var output = Path.Combine(VideoH3Runner.DirectoryFor(request.Run.Id), "output");
         var project = new VideoPreparationProject
@@ -107,6 +141,7 @@ internal static class ShortsRunner
         var stage = Stopwatch.StartNew();
         OutputProvenance original;
         string crop;
+        var holdLastFrame = false;
         using (var probe = await VideoRuntime.ProbeAsync(source, token))
         {
             var video = Stream(probe.RootElement, "video");
@@ -114,9 +149,16 @@ internal static class ShortsRunner
                 throw new InvalidDataException("Shorts.InvalidResult");
             crop = Crop(video.GetProperty("width").GetInt32(), video.GetProperty("height").GetInt32());
             original = Provenance(probe.RootElement);
+            if (!job.FromSong && job.Description is { Deno: not null, Run.Complete: true })
+            {
+                (crop, holdLastFrame) = ShortsDenoFinish.PrepareInput(video, crop, job.OutputFrames);
+                if (holdLastFrame)
+                    OwnedProcessRegistry.Log("shorts_last_frame_held", "Shorts", detail: $"{job.Id} {job.OutputFrames - 1}/{job.OutputFrames}");
+            }
         }
         if (ShortsGenerationProfile.FromJob(job).Deno)
         {
+            var originalMedia = source;
             if (job.Description?.Deno is not null)
             {
                 report("SongClip.DenoFinishing");
@@ -139,7 +181,12 @@ internal static class ShortsRunner
             report("Shorts.Exporting");
             if (job.Quality != DenoQuality.None && elapsed is not null)
                 original = original with { GenerationSeconds = elapsed() };
-            await ExportAsync(job, source, "", original, null, token, direct: canCopy);
+            // Packet cuts in the prepared RTX input can drop the last AAC packets. Take the
+            // sound from the assembled H3 film in that case, keeping the finished picture intact.
+            var recoverAudio = job.Description?.Deno is not null &&
+                (holdLastFrame || Math.Abs(ShortsJob.SongDuration(probe.RootElement) - job.OutputSeconds) > 1d / ShortsJob.Fps);
+            await ExportAsync(job, source, "", original, null, token, direct: canCopy,
+                originalAudio: recoverAudio ? originalMedia : null);
             return;
         }
         report("Shorts.Upscaling");
@@ -157,23 +204,26 @@ internal static class ShortsRunner
     }
 
     internal static async Task ExportAsync(ShortsJob job, string source, string crop, OutputProvenance original,
-        (string File, OutputModelUse Model)? dlss, CancellationToken token, bool direct = false)
+        (string File, OutputModelUse Model)? dlss, CancellationToken token, bool direct = false, string? originalAudio = null)
     {
         var file = job.Output;
         using var capacity = ManagedWorkStorage.Current.Reserve(Path.GetDirectoryName(file)!, new FileInfo(source).Length);
         Lopata.Updates.SafeUpdatePath.RejectLinks(file);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         var staging = Path.Combine(Path.GetDirectoryName(file)!, $".lopata-shorts-{job.Id}-{Guid.NewGuid():N}.partial.mp4");
+        var models = original.Models;
+        if (job.DirectionModel is { } translator) models = [translator, .. models];
         var facts = original with
         {
             Scenario = job.FromSong ? "shorts/from-song" : "shorts/from-description",
             ExportedUtc = DateTimeOffset.UtcNow, CreatedUtc = job.CreatedUtc,
-            Models = dlss is { } enhanced ? [.. original.Models, enhanced.Model] : original.Models
+            ModelHistory = job.Roll is { } roll ? $"{original.ModelHistory} · Shorts Roulette · seed {roll}" : original.ModelHistory,
+            Models = dlss is { } enhanced ? [.. models, enhanced.Model] : models
         };
         var pipe = job.FadeEnding && dlss is not null;
         List<string> args = ["-nostdin", "-v", "error", "-y"];
         args.AddRange(pipe ? ShortsFadePipe.InputArguments : ["-i", dlss?.File ?? source]);
-        if (dlss is not null) args.AddRange(["-i", source]);
+        if (dlss is not null || originalAudio is not null) args.AddRange(["-i", originalAudio ?? source]);
         var normalize = (dlss is null && crop.Length > 0 ? crop + "," : "") +
             $"scale={job.OutputWidth}:{job.OutputHeight}:flags=lanczos,setsar=1,fps={ShortsJob.Fps},format=yuv420p";
         var videoFilter = pipe ? "setsar=1" : normalize;
@@ -182,12 +232,14 @@ internal static class ShortsRunner
             var fadeFrames = ShortsJob.Fps * ShortsJob.FadeSeconds;
             // The first frame of the last second starts the fade; its last displayed frame is black.
             videoFilter += FormattableString.Invariant($",fade=t=out:s={job.OutputFrames - fadeFrames}:n={fadeFrames - 1}");
-            args.AddRange(["-af", ShortsJob.AudioFade(job.OutputSeconds)]);
+            args.AddRange(["-af", (originalAudio is null ? "" : "apad,") + ShortsJob.AudioFade(job.OutputSeconds)]);
         }
-        args.AddRange(["-map", "0:v:0", "-map", dlss is null ? "0:a:0?" : "1:a:0?",
+        else if (originalAudio is not null) args.AddRange(["-af", "apad"]);
+        args.AddRange(["-map", "0:v:0", "-map", dlss is null && originalAudio is null ? "0:a:0?" : "1:a:0",
             "-map_metadata", "-1", "-t", job.OutputSeconds.ToString("0.#########", CultureInfo.InvariantCulture)]);
-        args.AddRange(direct ? ["-c", "copy"] : ["-vf", videoFilter, "-c:v", "libopenh264",
-            "-b:v", job.OutputWidth > ShortsJob.Width ? "32M" : "12M", "-c:a", "aac", "-b:a", "192k"]);
+        args.AddRange(direct ? ["-c:v", "copy"] : ["-vf", videoFilter, "-c:v", "libopenh264",
+            "-b:v", job.OutputWidth > ShortsJob.Width ? "32M" : "12M"]);
+        args.AddRange(direct && originalAudio is null ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "192k"]);
         args.AddRange([
             "-metadata", "encoded_by=LOPATA " + facts.ProgramVersion, "-metadata", "LOPATA_VIDEO=" + facts.Json(),
             "-metadata", "LOPATA_OPERATION=" + job.Id, "-movflags", "+faststart+use_metadata_tags", staging]);

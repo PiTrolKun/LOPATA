@@ -17,6 +17,30 @@ def emit(kind, **data):
     print("@h3 " + json.dumps({"kind": kind, **data}, ensure_ascii=False), flush=True)
 
 
+def generate_pass(native, entry, parent):
+    window = entry.get("Window")
+    if window is None:
+        return native.generate(entry, parent)
+    # A speech-free ending can have a different duration and a shorter sound pin.
+    # Preserve the full picture context and the request used for assembly and retries.
+    original = native.settings
+    seconds, sound = window["ClipSeconds"], window.get("AudioContextFrames")
+    if (type(seconds) not in (int, float) or not 5 <= seconds <= original["ClipSeconds"]
+            or sound is not None and (type(sound) is not int or not 1 <= sound <= original["ContextFrames"])):
+        raise ValueError("VideoPrep.H3PassDuration")
+    native.settings = dict(original, ClipSeconds=seconds)
+    if sound is not None:
+        native.settings["AudioContextFrames"] = sound
+        if sound < original["ContextFrames"]:
+            # Masked pins require identical A/V windows. The native guide route
+            # accepts an independent end-aligned audio anchor on this join.
+            native.settings.update(PinMode="guide", MaskRampFrames=0, MaskHold=0)
+    try:
+        return native.generate(entry, parent)
+    finally:
+        native.settings = original
+
+
 def contained(root, relative):
     root = Path(root).resolve()
     path = (root / relative).resolve()
@@ -115,7 +139,7 @@ def main():
                        for i in request["Items"][item_index:])
             emit("pass", index=len(takes) + 1, total=len(takes) + left, item=item["Id"],
                  item_index=item_index + 1, item_total=len(request["Items"]), extending=extend)
-            relative = native.generate(entry, parent)
+            relative = generate_pass(native, entry, parent)
             path = contained(output, relative)
             seconds = probe_video(path)
             take = {"Id": entry["Id"], "ItemId": item["Id"], "SceneId": item["SceneId"],

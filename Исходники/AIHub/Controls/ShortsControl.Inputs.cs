@@ -40,6 +40,7 @@ internal sealed partial class ShortsControl
     private void SetOutputDisplay(string? activePath = null)
     {
         var path = activePath ?? SelectedOutput;
+        if (activePath is null && File.Exists(path)) path = ShortsRoulette.AvailableOutput(path);
         _exportPath.Text = path;
         _exportPath.ToolTip = path;
     }
@@ -61,7 +62,7 @@ internal sealed partial class ShortsControl
         if (_draft.JobId is { } id && Pending is null)
         {
             var job = ShortsJob.Load(id);
-            if (!File.Exists(job.Output))
+            if (!job.Published && !File.Exists(job.Output))
             {
                 (job with { Output = selected }).Save();
                 _draft = _draft with { OutputPath = selected };
@@ -117,6 +118,7 @@ internal sealed partial class ShortsControl
             form.Children.Add(label);
             var hint = _localize(_draft.FromSong ? "Shorts.Performer" : "VideoRefCheck.ShortDescription");
             var description = new TextBox { Text = reference.Description, ToolTip = hint };
+            if (!_draft.FromSong) description.Loaded += (_, _) => EnableSpelling(description);
             AutomationProperties.SetName(description, hint);
             description.TextChanged += (_, _) =>
             {

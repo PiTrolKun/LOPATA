@@ -210,6 +210,9 @@ public sealed class ExternalAgentProjectCoverageTests
         var saved = AgentProjects.Create(Shorts, song, files.Root);
         var draft = new ShortsProjects(files.Root).Load(Text(JsonSerializer.SerializeToElement(saved), "projectId")).Workspace;
         Assert.IsTrue(draft.FromSong && draft.FadeEnding && draft.UseDeno);
+        var auto = AgentProjects.Create(Shorts, JsonSerializer.SerializeToElement(new { title = Phrase, prompt = Phrase }), files.Root);
+        var promptDraft = new ShortsProjects(files.Root).Load(Text(JsonSerializer.SerializeToElement(auto), "projectId")).Workspace;
+        Assert.AreEqual(ShortsTiming.Automatic, promptDraft.Timing);
         Assert.AreEqual("", draft.Prompt);
         var empty = JsonSerializer.SerializeToElement(new { title = Phrase });
         Assert.Throws<InvalidDataException>(() => AgentProjects.Create(Shorts, empty, files.Root));
@@ -229,7 +232,8 @@ public sealed class ExternalAgentProjectCoverageTests
         var duration = ScenarioNavigationTests.LogicalDescendants(control).OfType<ComboBox>()
             .Single(item => AutomationProperties.GetAutomationId(item) == "Shorts.Duration");
         Assert.AreEqual(seconds, ((ComboBoxItem)duration.SelectedItem).Tag);
-        CollectionAssert.AreEqual(ShortsJob.DurationPresets.Append(seconds).Distinct().Order().ToArray(),
+        Assert.AreEqual(ShortsTiming.Fixed, draft.Timing);
+        CollectionAssert.AreEqual(ShortsJob.DurationPresets.Prepend(0).Append(seconds).Distinct().Order().ToArray(),
             duration.Items.OfType<ComboBoxItem>().Select(item => (int)item.Tag).ToArray());
     });
 

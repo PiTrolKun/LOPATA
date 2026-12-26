@@ -16,6 +16,75 @@ namespace AIHub.Tests;
 public sealed class ShortsTests
 {
     [TestMethod]
+    [DataRow("Кот бежит по кругу с игрушкой.", false)]
+    [DataRow("На коробке написано «Не открывать»", false)]
+    [DataRow("Фокусник «Голос» машет. Он не говорит «Стоп».", false)]
+    [DataRow("Кот говорит «Стоп!»", true)]
+    [DataRow("Она (S1) говорит <d>[Russian] Уже?</d>", true)]
+    [DataRow("Робот скажет фразу «Пора!»", true)]
+    [DataRow("Снимает шляпу и скажет: \"Поздно!\"", true)]
+    [DataRow("She opens the parcel and says “Again?”", true)]
+    [DataRow("Голос за кадром: «Не сейчас!»", true)]
+    [DataRow("Голос за кадром говорит: Осторожно!", true)]
+    public void OnlySpokenWordsAreDirectedAsDialogue(string text, bool spoken)
+    {
+        var items = ShortsDirection.Plan("a", new(Prompt: text), [], 426135);
+        Assert.AreEqual(spoken ? 2 : 1, items.Length);
+        Assert.Contains("overall_soundscape:", items[0].Prompt);
+        var parts = items[0].Prompt.Split("overall_soundscape:");
+        Assert.AreEqual(spoken, parts[0].Contains("<d>"));
+        Assert.DoesNotContain("<d>", parts[1]);
+        Assert.Contains("non_diegetic_music:", parts[1]);
+        if (spoken)
+        {
+            Assert.Contains("(S1)", items[0].Prompt);
+            Assert.DoesNotContain("<d>", items[1].Prompt);
+            Assert.AreEqual("extend", items[1].Operation);
+            Assert.AreEqual(15d, items.Sum(i => i.Seconds), .00001);
+        }
+        else Assert.Contains(text, items[0].Prompt);
+    }
+
+    [TestMethod]
+    public void PreserveRequestsForRepetitionAndDoNotImposeClothesOrOneCharacterPerImage()
+    {
+        var draft = new ShortsDraft(Prompt: "Снимает шляпу и дважды говорит «Привет!»",
+            References: [new("a"), new("b", "Тот же герой")]);
+        var prompt = ShortsDirection.Plan("a", draft, ["a", "b"], 111111)[0].Prompt;
+        Assert.Contains("Привет!", prompt);
+        Assert.AreEqual(2, prompt.Split("<d>[Russian] Привет!</d>").Length - 1);
+        Assert.Contains("Тот же герой", prompt);
+        Assert.DoesNotContain("character 2", prompt);
+        Assert.DoesNotContain("clothing of this character consistent", prompt);
+        Assert.AreEqual(1, ShortsDirection.Plan("a", draft with { Seconds = 5, Prompt = "Кот говорит «Привет!»" },
+            ["a", "b"], 111111).Length);
+    }
+
+    [TestMethod]
+    public void MixedDialogueKeepsExplicitSpeakerNumbersAndQuotedText()
+    {
+        const string first = "Девушка (S1) говорит <d>[Russian] Он говорит «нет».</d>";
+        var script = first + " Друг отвечает «Да!» Девушка (S1) говорит «Ладно».";
+        Assert.AreEqual(first + " Друг (S2) отвечает <d>[Russian] Да!</d> Девушка (S1) говорит <d>[Russian] Ладно</d>.",
+            ShortsDirection.MarkSpeech(script));
+    }
+
+    [TestMethod]
+    public void DirectAndNaturalSpeechMatchTheTestedH3Input()
+    {
+        const string natural = "Девушка открывает коробку, смотрит внутрь и говорит «Опять носки!»";
+        const string tagged = "Девушка открывает коробку, смотрит внутрь и (S1) говорит <d>[Russian] Опять носки!</d>";
+        Assert.AreEqual(tagged, ShortsDirection.MarkSpeech(natural));
+        Assert.AreEqual(tagged, ShortsDirection.MarkSpeech(tagged));
+        var shot = ShortsDirection.Plan("x", new(Prompt: natural), [], 426135)[0];
+        Assert.AreEqual("integrated_multimodal_description:\n[Shot 1] " + tagged +
+            "\n\noverall_soundscape:\nQuiet location ambience with the synchronized sounds of the movement.\n\nnon_diegetic_music:\nN/A", shot.Prompt);
+        var voice = ShortsDirection.MarkSpeech("Голос за кадром говорит «Осторожно!»");
+        Assert.Contains("says in an off-screen voiceover <d>[Russian] Осторожно!</d>", voice);
+        Assert.Contains("lips closed", voice);
+    }
+
+    [TestMethod]
     public void KandinskyReportsVerifiedFramesDuringUpscaling()
     {
         const string message = "{\"kind\":\"kandinsky-progress\",\"index\":25,\"total\":125}";
@@ -66,52 +135,33 @@ public sealed class ShortsTests
     }
 
     [TestMethod]
-    public Task DescriptionVariantsAreSavedAndHiddenInSongMode() => ScenarioNavigationTests.Sta(() =>
+    [DataRow("ru")]
+    [DataRow("en")]
+    public Task NewSpinsUseOneProfileInBothModes(string language) => ScenarioNavigationTests.Sta(() =>
     {
         using var files = new VideoPreparationTests.TestFiles();
         var store = new ShortsProjects(files.File("shorts"));
         var localize = new LocalizationService();
-        localize.Load("ru");
+        localize.Load(language);
         var control = new ShortsControl(localize.T, new(Prompt: "A ticking clock"), store);
         T Find<T>(ShortsControl page, string id) where T : System.Windows.DependencyObject =>
             ScenarioNavigationTests.LogicalDescendants(page).OfType<T>()
                 .Single(item => AutomationProperties.GetAutomationId(item) == "Shorts." + id);
-        var standard = Find<RadioButton>(control, "Variant.Standard");
-        var deno = Find<RadioButton>(control, "Variant.Deno");
-        var accelerate = Find<CheckBox>(control, "Variant.Accelerate");
-        var turbo = Find<CheckBox>(control, "Variant.Turbo");
-        Assert.IsTrue(standard.IsChecked);
-        Assert.AreEqual(System.Windows.Visibility.Collapsed, accelerate.Visibility);
-        Assert.AreEqual(System.Windows.Visibility.Collapsed, turbo.Visibility);
-        deno.IsChecked = true;
-        Assert.IsFalse(standard.IsChecked);
-        Assert.AreEqual(System.Windows.Visibility.Visible, accelerate.Visibility);
-        Assert.IsFalse(accelerate.IsChecked);
-        StringAssert.Contains((string)accelerate.ToolTip, "1–2");
-        StringAssert.Contains((string)turbo.ToolTip, "Быстрые движения могут выглядеть хуже");
-        turbo.IsChecked = true;
-        Assert.IsTrue(accelerate.IsChecked);
-        Assert.IsFalse(accelerate.IsEnabled);
-        turbo.IsChecked = false;
-        Assert.IsFalse(accelerate.IsChecked);
-        Assert.IsTrue(accelerate.IsEnabled);
-        accelerate.IsChecked = true;
-        Find<ComboBox>(control, "Mode").SelectedIndex = 1;
-        Assert.AreEqual(System.Windows.Visibility.Collapsed, deno.Visibility);
-        Assert.AreEqual(System.Windows.Visibility.Collapsed, accelerate.Visibility);
-        Assert.AreEqual(System.Windows.Visibility.Visible, turbo.Visibility);
-        StringAssert.Contains((string)turbo.ToolTip, "Быстрые движения могут выглядеть хуже");
-        turbo.IsChecked = true;
-        Find<ComboBox>(control, "Mode").SelectedIndex = 0;
-        control.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.FrameworkElement.UnloadedEvent));
-
-        var reopened = new ShortsControl(localize.T, projects: store);
-        Assert.IsTrue(Find<RadioButton>(reopened, "Variant.Deno").IsChecked);
-        Assert.IsTrue(Find<CheckBox>(reopened, "Variant.Accelerate").IsChecked);
-        var restoredTurbo = Find<CheckBox>(reopened, "Variant.Turbo");
-        Assert.IsTrue(restoredTurbo.IsChecked);
-        restoredTurbo.IsChecked = false;
-        Assert.IsTrue(Find<CheckBox>(reopened, "Variant.Accelerate").IsChecked);
+        foreach (var mode in new[] { 0, 1 })
+        {
+            Find<ComboBox>(control, "Mode").SelectedIndex = mode;
+            var ids = ScenarioNavigationTests.LogicalDescendants(control).Select(AutomationProperties.GetAutomationId);
+            Assert.IsFalse(ids.Any(id => id.StartsWith("Shorts.Variant.") || id.StartsWith("Shorts.DenoQuality")));
+            Assert.AreEqual(localize.T("Shorts.Create"), Find<Button>(control, "Create").Content);
+            var old = new ShortsDraft(FromSong: mode == 1, Seconds: 17, Prompt: "A ticking clock", JobId: "old")
+                { DenoQuality = AIHub.Models.DenoQuality.Kandinsky };
+            var fast = ShortsRoulette.Quick(old);
+            Assert.AreEqual(17, fast.Seconds);
+            Assert.AreEqual(AIHub.Models.DenoQuality.None, fast.DenoQuality);
+            Assert.IsTrue(ShortsGenerationProfile.FromDraft(fast) is { Turbo: true, Deno: true, Accelerate: true });
+            Assert.IsNull(fast.JobId);
+            Assert.AreEqual("old", old.JobId);
+        }
     });
 
     [TestMethod]
@@ -193,7 +243,11 @@ public sealed class ShortsTests
         Assert.IsTrue(controls.Any(control => AutomationProperties.GetAutomationId(control) == "Shorts.Create"));
         Assert.IsTrue(controls.OfType<CheckBox>().Any(control => AutomationProperties.GetAutomationId(control) == "Shorts.FadeEnding"));
         var duration = controls.OfType<ComboBox>().Single(control => AutomationProperties.GetAutomationId(control) == "Shorts.Duration");
-        CollectionAssert.AreEqual(new[] { 15, 30, 60, 90, 120, 150, 179 }, duration.Items.OfType<ComboBoxItem>().Select(item => (int)item.Tag).ToArray());
+        var fromSong = controls.OfType<ComboBox>().Single(c => AutomationProperties.GetAutomationId(c) == "Shorts.Mode").SelectedIndex == 1;
+        var presets = new[] { 5, 15, 30, 60, 90, 120, 150, 179 };
+        CollectionAssert.AreEqual(fromSong ? presets : new[] { 0 }.Concat(presets).ToArray(),
+            duration.Items.OfType<ComboBoxItem>().Select(item => (int)item.Tag).ToArray());
+        Assert.AreEqual(15, new ShortsDraft().Seconds);
         Assert.AreEqual("2:59", duration.Items.OfType<ComboBoxItem>().Last().Content);
         Assert.IsTrue(page.GoBack());
         Assert.IsFalse(page.IsShorts);
@@ -216,6 +270,8 @@ public sealed class ShortsTests
         Assert.AreEqual(0, progress.Steps);
         Assert.AreEqual(ShortsStage.Save, progress.Update("Shorts.Exporting").Stage);
 
+        var single = new ShortsProgress().Update("""[H3 event] {"kind":"pass","index":1,"total":2}""", singleShot: true);
+        Assert.AreEqual((1, 1, false), (single.Fragment, single.Total, single.EstimatedTotal));
         var description = new ShortsProgress()
             .Update("""[H3 event] {"kind":"pass","index":2,"total":5}""")
             .Update("""[H3 event] {"kind":"stage","text":"sampling"}""")
@@ -224,6 +280,16 @@ public sealed class ShortsTests
         Assert.IsTrue(description.EstimatedTotal);
         Assert.AreEqual(0, description.Update("""[H3 event] {"kind":"stage","text":"decoding"}""").Steps);
         Assert.AreSame(description, description.Update("[H3 event] x"));
+        var song = new ShortsProgress()
+            .Update("""{"kind":"chunk-start","index":2,"total":4}""", 11)
+            .Update("""{"kind":"deno-pass","index":2,"offset":0,"steps":8}""", 11)
+            .Update("""{"kind":"progress","index":2,"step":8,"steps":8}""", 11);
+        Assert.AreEqual((8, 11), (song.Step, song.Steps));
+        song = song.Update("""{"kind":"deno-pass","index":2,"offset":8,"steps":3}""", 11)
+            .Update("""{"kind":"progress","index":2,"step":1,"steps":3}""", 11);
+        Assert.AreEqual((9, 11), (song.Step, song.Steps));
+        var finish = song.Update("""{"kind":"deno-finish-progress","index":240,"total":360}""", 11);
+        Assert.AreEqual((ShortsStage.Upscale, 240, 360), (finish.Stage, finish.Step, finish.Steps));
     }
 
     [TestMethod]
@@ -266,7 +332,7 @@ public sealed class ShortsTests
         var controls = ScenarioNavigationTests.LogicalDescendants(control).OfType<System.Windows.FrameworkElement>().ToArray();
         var button = controls.OfType<Button>().Single(item => AutomationProperties.GetAutomationId(item) == "Shorts.Song");
         var output = controls.OfType<TextBox>().Single(item => AutomationProperties.GetAutomationId(item) == "Shorts.OutputPath");
-        var caption = controls.OfType<TextBlock>().Single(item => item.Text == "Шортсы");
+        var caption = controls.OfType<TextBlock>().Single(item => item.Text == "Рулетка шортов");
         Assert.AreEqual(target, output.Text);
         Assert.IsFalse(controls.OfType<CheckBox>().Single(item => AutomationProperties.GetAutomationId(item) == "Shorts.FadeEnding").IsChecked);
         Assert.IsNotNull(controls.OfType<Image>().SingleOrDefault(item => AutomationProperties.GetAutomationId(item) == "Shorts.Reference.1.Preview"));
@@ -440,6 +506,67 @@ public sealed class ShortsTests
         ShortsJob.Validate(new(Seconds: 179, Prompt: "A short vertical video."));
         Assert.ThrowsExactly<InvalidDataException>(() => ShortsJob.Validate(new(Seconds: 180, Prompt: "Too long.")));
         return VerifyExportAsync(null, seconds: 179, extraSeconds: .5);
+    }
+
+    [TestMethod]
+    public void RtxOnlyExtendsAOneFrameShortfallAtNativeCadence()
+    {
+        const string crop = "crop=576:1024";
+        (string Filter, bool HoldLastFrame) Prepare(int frames, string rate = "24/1") =>
+            ShortsDenoFinish.PrepareInput(System.Text.Json.JsonSerializer.SerializeToElement(
+                new { nb_frames = frames.ToString(CultureInfo.InvariantCulture), avg_frame_rate = rate }), crop, 720);
+
+        Assert.AreEqual((crop, false), Prepare(720));
+        Assert.AreEqual((crop, false), Prepare(724));
+        Assert.AreEqual((crop + ",tpad=stop_mode=clone:stop=1", true), Prepare(719));
+        Assert.AreEqual("Shorts.IncompleteVideo", Assert.ThrowsExactly<InvalidDataException>(() => Prepare(718)).Message);
+        Assert.ThrowsExactly<InvalidDataException>(() => Prepare(719, "25/1"));
+        Assert.ThrowsExactly<InvalidDataException>(() => Prepare(0));
+    }
+
+    [TestMethod]
+    public async Task RtxInputGetsTheMissingLastFrameBeforeNativeProcessing()
+    {
+        using var test = new VideoPreparationTests.TestFiles();
+        var film = test.File("film.mp4");
+        var prepared = test.File("prepared.mp4");
+        await VideoRuntime.PrepareAsync(default);
+        await VideoRuntime.RunAsync(false, ["-v", "error", "-f", "lavfi", "-i", "color=c=red:s=90x160:r=24:d=1",
+            "-frames:v", "23", "-c:v", "libopenh264", film], default);
+        using var input = await VideoRuntime.ProbeAsync(film, default);
+        var (filter, hold) = ShortsDenoFinish.PrepareInput(input.RootElement.GetProperty("streams")[0],
+            ShortsRunner.Crop(90, 160), 24);
+        Assert.IsTrue(hold);
+        await VideoRuntime.RunAsync(false, ["-v", "error", "-i", film, "-t", "1", "-vf", filter + ",setsar=1,format=yuv420p",
+            "-frames:v", "24", "-c:v", "libopenh264", prepared], default);
+        using var check = await VideoRuntime.ProbeAsync(prepared, default);
+        var video = check.RootElement.GetProperty("streams")[0];
+        Assert.AreEqual("24", video.GetProperty("nb_frames").GetString());
+        Assert.AreEqual("24/1", video.GetProperty("avg_frame_rate").GetString());
+        Assert.AreEqual("1.000000", video.GetProperty("duration").GetString());
+    }
+
+    [TestMethod]
+    public async Task NativeAudioTailCanBeTakenFromTheAssembledFilmWithoutEncodingThePictureAgain()
+    {
+        using var test = new VideoPreparationTests.TestFiles();
+        var job = new ShortsJob(Guid.NewGuid().ToString("N"), false, 1, test.File("models"), 2,
+            test.File("clip.mp4"), DateTimeOffset.UtcNow, null, null) { Roll = 426135 };
+        var facts = new OutputProvenance { Scenario = "video-generation/minimax-h3", ModelHistory = "export-test",
+            Models = [new("test-model", "Fixture", "1", "video and audio")] };
+        await VideoRuntime.PrepareAsync(default);
+        var finished = test.File("picture.mp4");
+        var sound = test.File("original.wav");
+        await VideoRuntime.RunAsync(false, ["-v", "error", "-f", "lavfi", "-i", "color=c=red:s=1080x1920:r=24:d=1",
+            "-f", "lavfi", "-i", "anullsrc=r=32000:d=0.93", "-c:v", "libopenh264", "-c:a", "aac", finished], default);
+        await UpscaleFfmpeg.PrepareAsync(default);
+        await UpscaleFfmpeg.RunAsync(false, ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=32000:duration=1.1",
+            "-c:a", "pcm_s16le", sound], default);
+        await ShortsRunner.ExportAsync(job, finished, "", facts, null, default, direct: true, originalAudio: sound);
+        using var probe = await VideoRuntime.ProbeAsync(job.Output, default);
+        Assert.AreEqual(1d, ShortsJob.SongDuration(probe.RootElement), .001);
+        var tags = probe.RootElement.GetProperty("format").GetProperty("tags");
+        Assert.Contains("426135", tags.GetProperty("LOPATA_VIDEO").GetString()!);
     }
 
     private static async Task VerifyExportAsync(string? models, int seconds = 15, double extraSeconds = 0)

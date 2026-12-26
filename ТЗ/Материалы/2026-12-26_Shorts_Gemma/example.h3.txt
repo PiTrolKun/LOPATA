@@ -1,0 +1,8 @@
+integrated_multimodal_description:
+[Shot 1] A man points to his watch while speaking. Visible lettering on the watch face: "08:00". (S1) <d>[Russian] Уже пора?</d>
+
+overall_soundscape:
+Quiet location ambience with the synchronized sounds of the movement.
+
+non_diegetic_music:
+N/A

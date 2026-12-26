@@ -59,7 +59,7 @@ internal sealed class ShortsProgressPanel : StackPanel
         }
         var key = stateKey ?? progress.Detail;
         var detail = _localize(key);
-        if (key == "DenoQuality.Frames") detail = Format(key, progress.Step, progress.Steps);
+        if (key is "DenoQuality.Frames" or "Shorts.FinishingFrames") detail = Format(key, progress.Step, progress.Steps);
         if (detail == key) detail = _localize(StageKeys[(int)progress.Stage]);
         List<string> labels = [detail];
         if (progress.Fragment > 0)
@@ -68,7 +68,7 @@ internal sealed class ShortsProgressPanel : StackPanel
                 progress.EstimatedTotal ? "Shorts.FragmentEstimate" : "Shorts.FragmentCount";
             labels.Add(Format(fragmentKey, progress.Fragment, progress.Total));
         }
-        if (progress.Steps > 0 && progress.Detail is not ("Shorts.FragmentReady" or "DenoQuality.Frames"))
+        if (progress.Steps > 0 && progress.Detail is not ("Shorts.FragmentReady" or "DenoQuality.Frames" or "Shorts.FinishingFrames"))
             labels.Add(Format("Shorts.FragmentStep", progress.Step, progress.Steps));
         _caption.Text = string.Join(" · ", labels);
         _bar.IsIndeterminate = active && progress.Steps == 0;

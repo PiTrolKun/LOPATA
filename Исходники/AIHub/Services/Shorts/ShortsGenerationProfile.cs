@@ -6,7 +6,7 @@ using AIHub.Services.VideoUpscale;
 namespace AIHub.Services.Shorts;
 
 internal readonly record struct ShortsGenerationProfile(bool FromSong, bool Deno, bool Accelerate, bool Turbo = false,
-    bool ManagedCodecOpsd = false, string? VisualEnhancerVersion = null, bool MaintenanceComfy = false)
+    bool ManagedCodecOpsd = false, string? VisualEnhancerVersion = null, bool MaintenanceComfy = false, bool Gemma = false)
 {
     internal static ShortsGenerationProfile FromDraft(ShortsDraft draft) =>
         draft.FromSong ? new(true, true, true, draft.TurboDeno,
@@ -14,7 +14,7 @@ internal readonly record struct ShortsGenerationProfile(bool FromSong, bool Deno
                 MaintenanceComfy: VideoH3RuntimeCatalog.UsesMaintenanceComfy)
             : new(false, draft.UseDeno, draft.UseDeno && (draft.AccelerateDeno || draft.TurboDeno), draft.UseDeno && draft.TurboDeno,
                 VisualEnhancerVersion: draft.UseDeno ? null : UpscaleComponents.VisualEnhancerCurrent,
-                MaintenanceComfy: VideoH3RuntimeCatalog.UsesMaintenanceComfy);
+                MaintenanceComfy: VideoH3RuntimeCatalog.UsesMaintenanceComfy, Gemma: draft.Timing != ShortsTiming.Legacy);
 
     internal static ShortsGenerationProfile FromJob(ShortsJob job) =>
         job.FromSong
@@ -25,7 +25,8 @@ internal readonly record struct ShortsGenerationProfile(bool FromSong, bool Deno
                 MaintenanceComfy: job.Song?.MaintenanceComfy == true)
             : new(false, job.Description?.Deno is not null,
                 job.Description?.Deno?.UsesAcceleration == true, job.Description?.Deno?.Turbo == true,
-                VisualEnhancerVersion: job.VisualEnhancerVersion, MaintenanceComfy: job.Description?.MaintenanceComfy == true);
+                VisualEnhancerVersion: job.VisualEnhancerVersion, MaintenanceComfy: job.Description?.MaintenanceComfy == true,
+                Gemma: job.NeedsScript);
 
     internal ManagedModelArtifactCard[] Cards(string root)
     {
@@ -35,6 +36,7 @@ internal readonly record struct ShortsGenerationProfile(bool FromSong, bool Deno
             return Deno && Turbo && ManagedCodecOpsd ? [.. cards, SongClipDenoCodecOpsd.Card(root)] : cards;
         }
         var baseCards = VideoH3Catalog.RuntimeCards(root, MaintenanceComfy);
+        if (Gemma) baseCards = [ManagedModelCatalog.CreateLetItOut(root), .. baseCards];
         return Deno ? [.. baseCards, .. SongClipDenoComponents.Cards(root, Accelerate)] : [.. baseCards];
     }
 }

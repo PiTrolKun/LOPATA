@@ -1,94 +1,46 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using CheckBox = System.Windows.Controls.CheckBox;
-using RadioButton = System.Windows.Controls.RadioButton;
+using AIHub.Services.Shorts;
+using TextBox = System.Windows.Controls.TextBox;
 
 namespace AIHub.Controls;
 
 internal sealed partial class ShortsControl
 {
-    private readonly RadioButton _standardVariant = new() { GroupName = "ShortsVariations" };
-    private readonly RadioButton _denoVariant = new() { GroupName = "ShortsVariations" };
-    private readonly CheckBox _denoAcceleration = new();
-    private readonly CheckBox _denoTurbo = new();
-
-    private void AddDescriptionVariants(WrapPanel row)
+    private readonly ShortsDice _dice = new();
+    private string? _publishedJob;
+    private readonly TextBox _number = new()
     {
-        Add(_standardVariant, "Shorts.StandardVariant", "Shorts.Variant.Standard");
-        Add(_denoVariant, "Shorts.DenoVariant", "Shorts.Variant.Deno");
-        Add(_denoAcceleration, "SongClip.DenoAccelerate", "Shorts.Variant.Accelerate");
-        Add(_denoTurbo, "SongClip.DenoTurbo", "Shorts.Variant.Turbo");
-        _standardVariant.Checked += (_, _) => ChangeDescriptionVariant(false);
-        _denoVariant.Checked += (_, _) => ChangeDescriptionVariant(true);
-        _denoAcceleration.Checked += (_, _) => ChangeAcceleration(true);
-        _denoAcceleration.Unchecked += (_, _) => ChangeAcceleration(false);
-        _denoTurbo.Checked += (_, _) => ChangeTurbo(true);
-        _denoTurbo.Unchecked += (_, _) => ChangeTurbo(false);
-        ToolTipService.SetShowOnDisabled(_denoAcceleration, true);
-        ToolTipService.SetShowOnDisabled(_denoTurbo, true);
+        IsReadOnly = true, BorderThickness = new(0), Background = System.Windows.Media.Brushes.Transparent,
+        FontWeight = FontWeights.SemiBold, FontSize = 20, MinWidth = 94, TextAlignment = TextAlignment.Center,
+        VerticalContentAlignment = VerticalAlignment.Center, Padding = new(2)
+    };
 
-        void Add(ContentControl control, string label, string id)
-        {
-            control.Margin = new(12, 0, 0, 0);
-            control.VerticalAlignment = VerticalAlignment.Center;
-            control.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
-            AutomationProperties.SetAutomationId(control, id);
-            _localized.Add((control, label));
-            row.Children.Add(control);
-        }
+    private FrameworkElement BuildRoll()
+    {
+        var panel = new StackPanel { Width = 342, Margin = new(0, 0, 0, 12) };
+        AutomationProperties.SetAutomationId(_dice, "Shorts.Dice");
+        AutomationProperties.SetAutomationId(_number, "Shorts.Roll");
+        _number.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
+        panel.Children.Add(_dice);
+        var row = Row();
+        row.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+        var title = Label("Shorts.Number");
+        AutomationProperties.SetLabeledBy(_number, title);
+        row.Children.Add(title);
+        row.Children.Add(_number);
+        panel.Children.Add(row);
+        return panel;
     }
 
-    private void BindDescriptionVariants()
+    private void ShowRoll(ShortsJob? job, bool animate = false)
     {
-        _denoVariant.IsChecked = _draft.UseDeno;
-        _standardVariant.IsChecked = !_draft.UseDeno;
-        _denoTurbo.IsChecked = _draft.TurboDeno;
-        UpdateAccelerationControls();
-    }
-
-    private void ShowDescriptionVariants()
-    {
-        _standardVariant.Visibility = _denoVariant.Visibility = _draft.FromSong ? Visibility.Collapsed : Visibility.Visible;
-        _denoAcceleration.Visibility = !_draft.FromSong && _draft.UseDeno ? Visibility.Visible : Visibility.Collapsed;
-        _denoTurbo.Visibility = _draft.FromSong || _draft.UseDeno ? Visibility.Visible : Visibility.Collapsed;
-        _denoQuality.Visibility = _denoTurbo.Visibility;
-        _denoQuality.Refresh(_draft.DenoQuality, supportsPerformer: _draft.FromSong);
-        UpdateAccelerationControls();
-    }
-
-    private void ChangeDescriptionVariant(bool deno)
-    {
-        if (_binding || _draft.FromSong) return;
-        Edit(_draft with { UseDeno = deno });
-        ShowDescriptionVariants();
-    }
-
-    private void ChangeAcceleration(bool enabled)
-    {
-        if (!_binding && !_draft.FromSong && _draft.UseDeno && !_draft.TurboDeno)
-            Edit(_draft with { AccelerateDeno = enabled });
-    }
-
-    private void ChangeTurbo(bool enabled)
-    {
-        if (_binding || (!_draft.FromSong && !_draft.UseDeno)) return;
-        Edit(_draft with { TurboDeno = enabled });
-        UpdateAccelerationControls();
-    }
-
-    private void UpdateAccelerationControls()
-    {
-        _denoAcceleration.IsChecked = _draft.AccelerateDeno || _draft.TurboDeno;
-        _denoAcceleration.IsEnabled = !_draft.TurboDeno;
-        SetHint(_denoAcceleration, _draft.TurboDeno ? "SongClip.DenoAccelerateWithTurbo" : "SongClip.DenoAccelerateHint");
-        SetHint(_denoTurbo, _draft.FromSong ? "SongClip.DenoTurboHint" : "VideoPrep.H3DenoTurboHint");
-    }
-
-    private void SetHint(CheckBox control, string key)
-    {
-        var hint = _localize(key);
-        control.ToolTip = hint;
-        AutomationProperties.SetHelpText(control, hint);
+        _publishedJob = job?.Published == true ? job.Id : null;
+        var digits = job?.Roll is { } roll && ShortsRoulette.Valid(roll)
+            ? roll.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+        _number.Text = digits.Length == 0 ? "—" : digits;
+        _number.ToolTip = digits.Length == 0 ? null : _localize("Shorts.NumberHint");
+        _dice.Show(digits, animate);
     }
 }

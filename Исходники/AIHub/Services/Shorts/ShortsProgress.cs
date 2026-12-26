@@ -8,10 +8,12 @@ internal enum ShortsStage { Prepare, Generate, Upscale, Save }
 internal sealed record ShortsProgress(ShortsStage Stage = ShortsStage.Prepare, string Detail = "Shorts.Preparing",
     int Fragment = 0, int Total = 0, int Step = 0, int Steps = 0, bool EstimatedTotal = false)
 {
-    internal ShortsProgress Update(string message)
+    private int PassOffset { get; init; }
+
+    internal ShortsProgress Update(string message, int songSteps = 0, bool singleShot = false)
     {
         if (message == "Shorts.Preparing") return new();
-        if (message is "DenoQuality.Preparing" or "DenoQuality.GpuProbeRetry"
+        if (message is "Shorts.ScriptPlanning" or "Shorts.ScriptRetry" or "Shorts.TranslatingDirections" or "DenoQuality.Preparing" or "DenoQuality.GpuProbeRetry"
             || message.StartsWith("Kandinsky · ", StringComparison.Ordinal))
             return new(ShortsStage.Prepare, message);
         if (message.StartsWith("DenoQuality.", StringComparison.Ordinal) &&
@@ -45,6 +47,16 @@ internal sealed record ShortsProgress(ShortsStage Stage = ShortsStage.Prepare, s
             {
                 "deno-quality" when String("key") is { } key && key.StartsWith("DenoQuality.", StringComparison.Ordinal) =>
                     this with { Detail = key },
+                "deno-finish-progress" when total > 0 =>
+                    new(ShortsStage.Upscale, "Shorts.FinishingFrames", Step: Math.Min(index, total), Steps: total),
+                // The song worker numbers each pass from one. The description worker reports cumulative steps.
+                "deno-pass" when !h3 && songSteps > 0 && index == Fragment && Number("offset") < songSteps =>
+                    this with { PassOffset = Number("offset"), Step = Number("offset"), Steps = songSteps },
+                "progress" when !h3 && songSteps > 0 && index == Fragment && index > 0 && Number("steps") > 0 =>
+                    this with { Step = Math.Clamp(PassOffset + Number("step"), 0, songSteps), Steps = songSteps },
+                // The worker estimate subtracts overlap even when there is no preceding fragment.
+                "pass" when h3 && index == 1 && singleShot =>
+                    new(ShortsStage.Generate, "Shorts.Generating", 1, 1),
                 "pass" or "chunk-start" when index > 0 =>
                     new(ShortsStage.Generate, "Shorts.Generating", index, total, EstimatedTotal: h3),
                 "progress" when h3 && Detail == "Shorts.Generating" && Fragment > 0 && Number("total") > 0 =>
@@ -55,7 +67,7 @@ internal sealed record ShortsProgress(ShortsStage Stage = ShortsStage.Prepare, s
                 "chunk" or "cached" when !h3 && index > 0 =>
                     new(ShortsStage.Generate, "Shorts.FragmentReady", index, total, 1, 1),
                 "analysis" or "planner" when !h3 => new(ShortsStage.Prepare, "Shorts.Planning"),
-                "stage" => UpdateEngineStage(h3, String(h3 ? "text" : "stage")),
+                "stage" => UpdateEngineStage(h3, String("stage") ?? String("text")),
                 _ => this
             };
         }

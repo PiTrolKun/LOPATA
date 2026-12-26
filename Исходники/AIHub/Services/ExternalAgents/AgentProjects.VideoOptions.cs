@@ -30,12 +30,12 @@ internal static partial class AgentProjects
     internal static readonly IReadOnlyDictionary<string, ShortsGenerationProfile> ShortsOperations =
         new Dictionary<string, ShortsGenerationProfile>(StringComparer.Ordinal)
         {
-            ["generate"] = new(false, false, false),
-            ["generate/deno"] = new(false, true, false),
-            ["generate/deno-accelerated"] = new(false, true, true),
-            ["generate/deno-turbo"] = new(false, true, true, true),
-            ["generate/from-song"] = new(true, true, true),
-            ["generate/from-song-turbo"] = new(true, true, true, true)
+            ["generate"] = ShortsGenerationProfile.FromDraft(ShortsRoulette.Quick(new() { Timing = ShortsTiming.Automatic })),
+            ["generate/from-song"] = ShortsGenerationProfile.FromDraft(ShortsRoulette.Quick(new(FromSong: true))),
+            ["generate/deno"] = ShortsProfile(false, DenoOperation, false, false),
+            ["generate/deno-accelerated"] = ShortsProfile(false, DenoOperation, true, false),
+            ["generate/deno-turbo"] = ShortsGenerationProfile.FromDraft(ShortsRoulette.Quick(new() { Timing = ShortsTiming.Automatic })),
+            ["generate/from-song-turbo"] = ShortsGenerationProfile.FromDraft(ShortsRoulette.Quick(new(FromSong: true)))
         };
 
     private static ShortsGenerationProfile ShortsProfile(bool fromSong, string? variant, bool? accelerate, bool turbo)
@@ -150,11 +150,13 @@ internal static partial class AgentProjects
                 break;
             case ScenarioNavigationCatalog.Shorts:
                 Choices(properties["variant"]!, [Standard, DenoOperation], allowNull: true);
-                properties["fromSong"]!["description"] = "The user selects source audio in LOPATA. Song shorts use Deno with acceleration.";
+                properties["variant"]!["description"] = "Legacy draft import only. Omit all model and quality options for Shorts Roulette. New spins always use Deno RTX Turbo.";
                 properties["accelerate"]!["description"] = "For Deno. The default is on for song shorts and off for a description.";
                 properties["turbo"]!["description"] = "For Deno. " + TurboDescription;
                 DescribeQuality(properties["denoPrimary"]!, properties["denoKandinsky"]!, properties["denoMotion"]!,
                     properties["denoBackground"]!, properties["denoDenseFinish"]!, properties["denoLightDetail"]!);
+                properties["fromSong"]!["description"] = "The user selects the song excerpt in LOPATA. Both modes use Deno RTX Turbo at 1080 x 1920.";
+                properties["prompt"]!["description"] = "Describe action in plain text. Put visible lettering in parentheses and speech in double quotes, naming the speaker and delivery. Keep camera directions outside both. Gemma prepares the scene locally. Optional (S1) speaker numbers are independent of photos. Ignored for a song.";
                 break;
             case ScenarioNavigationCatalog.VideoGeneration:
                 Choices(properties["model"]!, VideoGeneratorPlan.AvailableCandidates.Select(c => c.Id), allowNull: true);

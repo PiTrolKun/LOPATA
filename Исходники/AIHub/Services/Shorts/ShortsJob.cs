@@ -22,6 +22,8 @@ internal sealed record ShortsDraft(bool FromSong = false, int Seconds = 15, stri
     int? ExcerptFrames = null, bool FadeEnding = false, string? ProjectId = null)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ShortsTiming Timing { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool UseDeno { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AccelerateDeno { get; init; }
@@ -43,11 +45,27 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
     internal const int NativeWidth = 768, NativeHeight = 1344;
     internal const int Width = 1080, Height = 1920, Fps = 24;
     internal const int MaximumSeconds = 179;
-    internal static IReadOnlyList<int> DurationPresets { get; } = Array.AsReadOnly(new[] { 15, 30, 60, 90, 120, 150, MaximumSeconds });
+    internal static IReadOnlyList<int> DurationPresets { get; } = Array.AsReadOnly(new[] { 5, 15, 30, 60, 90, 120, 150, MaximumSeconds });
     internal const int FadeSeconds = 1;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public string? VisualEnhancerVersion { get; init; }
-    internal int OutputFrames => (FromSong ? ExcerptFrames : null) ?? Seconds * Fps;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Roll { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ShortsSceneText? PendingDirections { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OutputModelUse? DirectionModel { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ShortsScriptRequest? Script { get; init; }
+    internal bool NeedsScript => Script is not null && DirectionModel is null;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Published { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? AutomaticFrames { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AllowActionTail { get; init; }
+    internal int OutputFrames => (FromSong ? ExcerptFrames :
+        Script?.Timing == ShortsTiming.Automatic ? AutomaticFrames : null) ?? Seconds * Fps;
     internal DenoQuality Quality => Song?.Settings.Deno?.Quality ?? Description?.Deno?.Quality ?? DenoQuality.None;
     internal int OutputWidth => Quality == DenoQuality.None ? Width : Width * 2;
     internal int OutputHeight => Quality == DenoQuality.None ? Height : Height * 2;
@@ -65,6 +83,24 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
         var artifact = run.Files.Single(file => file.Role == result.VideoRole);
         return RuntimeFileAudit.Contained(Path.Combine(VideoH3Runner.DirectoryFor(run.Id), "output"), artifact.RelativePath);
     }
+    // A closing action (e.g. shutting a book) can land on the last frames of
+    // H3's 5 + 17*n grid. Keep only the actual surplus of that final take.
+    internal ShortsJob WithActionEnding()
+    {
+        if (FromSong || Script?.Timing != ShortsTiming.Automatic || SourceSha256 is not null || Published ||
+            !AllowActionTail || Description is not { Run.Complete: true, Items.Length: > 0 } job ||
+            job.Run.Takes.LastOrDefault() is not { } last || last.ItemId != job.Items[^1].Id ||
+            job.Run.Results.LastOrDefault(r => r.Kind == "whole") is not { } whole)
+            return this;
+
+        var frames = Math.Round(whole.Seconds * Fps);
+        var extra = frames - Seconds * Fps;
+        if (extra is not (> 0 and < 17) || frames > MaximumSeconds * Fps ||
+            Math.Round((last.Seconds - job.Items[^1].Seconds) * Fps) != extra)
+            return this;
+        return this with { AutomaticFrames = (int)frames };
+    }
+
     internal static SongClipStore Assets => new(family: "Shorts/Jobs");
     private static string JobFile(string id) => Assets.Resolve(id, "shorts.json");
 
@@ -74,8 +110,16 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
 
     internal void Save() => SongClipStore.Atomic(JobFile(Id), this);
 
+    internal static Task<ShortsJob> SpinAsync(ShortsDraft draft, string modelsRoot, int connections, CancellationToken token,
+        bool? managedCodecOpsd = null, int? roll = null, long videoBytes = 0)
+    {
+        var number = roll ?? ShortsRoulette.Throw();
+        if (!ShortsRoulette.Valid(number)) throw new InvalidDataException("Shorts.InvalidJob");
+        return CreateAsync(ShortsRoulette.Quick(draft), modelsRoot, connections, token, managedCodecOpsd, number, videoBytes);
+    }
+
     internal static async Task<ShortsJob> CreateAsync(ShortsDraft draft, string modelsRoot, int connections, CancellationToken token,
-        bool? managedCodecOpsd = null)
+        bool? managedCodecOpsd = null, int? roll = null, long videoBytes = 0)
     {
         Validate(draft);
         var profile = ShortsGenerationProfile.FromDraft(draft);
@@ -92,6 +136,8 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
 
         SongClipAttempt? song = null;
         VideoH3Job? description = null;
+        ShortsSceneText? directions = null;
+        ShortsScriptRequest? script = null;
         if (draft.FromSong)
         {
             await VideoRuntime.PrepareAsync(token);
@@ -110,7 +156,7 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
             song = new(id, id, "song.wav", owned.FirstOrDefault()?.File ?? "", Path.GetFileNameWithoutExtension(draft.Song),
                 lyrics, sliceTimings, new SongClipSettings
                 {
-                    Width = Width, Height = Height, Fps = Fps,
+                    Width = Width, Height = Height, Fps = Fps, Seed = roll ?? -1,
                     Prompt = "Create a vertical music video for this excerpt. Cut to the rhythm. Each supplied image represents the named song performer.",
                     Motion = new() { Mode = SongClipDeno.Mode },
                     Deno = new(Width, Height) { Accelerate = true, Turbo = profile.Turbo, Quality = draft.DenoQuality,
@@ -124,26 +170,68 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
         else
         {
             var deno = profile.Deno ? new VideoH3DenoProfile(draft.AccelerateDeno) { Turbo = profile.Turbo, Quality = draft.DenoQuality } : null;
+            if (roll.HasValue && draft.Timing != ShortsTiming.Legacy)
+                script = new(draft.Prompt, owned.Select(x => x.Description).ToArray(), draft.Timing, ShortsDirection.LongPass(videoBytes));
+            var pass = script is null && roll.HasValue && ShortsDirection.SingleSpokenShot(draft, videoBytes) ? draft.Seconds : FastPassSeconds;
             var settings = new VideoH3Settings
             {
                 Aspect = "9:16", Width = deno?.Width ?? NativeWidth, Height = deno?.Height ?? NativeHeight,
-                ClipSeconds = FastPassSeconds, Steps = deno?.Steps ?? FastSteps, VramReserveGb = profile.Deno ? 4 : 2,
+                ClipSeconds = pass, Steps = deno?.Steps ?? FastSteps, VramReserveGb = profile.Deno ? 4 : 2,
                 Continuation = "extend", AudioMode = "native", AudioContextFrames = 39
             };
             VideoH3WorkspaceState.Validate(new() { Settings = settings });
-            // One item lets the existing worker continue its action using the preceding
-            // take's video and audio context. It keeps the model loaded between passes.
             var images = owned.Select(x => Assets.Resolve(id, x.File)).ToArray();
-            var item = new VideoH3Item(id, id, Describe(draft.Prompt, images.Length, draft.Images),
-                draft.Seconds, -1, images, [], [], "extend");
+            directions = script is null && roll.HasValue ? ShortsSceneText.From(draft) : null;
+            VideoH3Item[] items = script is not null ? [new(id, id, "", draft.Seconds, roll!.Value, images, [], [], "extend")] :
+                roll is { } seed ? ShortsDirection.Plan(id, draft, images, seed, pass, directions) :
+                [new(id, id, Describe(draft.Prompt, images.Length, draft.Images), draft.Seconds, -1, images, [], [], "extend")];
             description = VideoH3Job.CreateForItems(new() { Id = id }, JobFile(id), modelsRoot, connections,
-                VideoH3Catalog.ModelId, settings, [item], deno, profile.MaintenanceComfy);
+                VideoH3Catalog.ModelId, settings, items, deno, profile.MaintenanceComfy);
         }
         var job = new ShortsJob(id, draft.FromSong, draft.Seconds, modelsRoot, connections, output, DateTimeOffset.UtcNow, song, description,
             ExcerptFrames: draft.FromSong ? draft.ExcerptFrames : null, FadeEnding: draft.FadeEnding, ProjectId: draft.ProjectId)
-            { VisualEnhancerVersion = profile.VisualEnhancerVersion };
+            {
+                VisualEnhancerVersion = profile.VisualEnhancerVersion, Roll = roll, Script = script,
+                PendingDirections = directions is { NeedsTranslation: true } ? directions : null
+            };
         job.Save();
         return job;
+    }
+
+    internal ShortsJob WithScript(ShortsScriptText source, ShortsScript script, OutputModelUse model)
+    {
+        if (Script is null || !NeedsScript || FromSong || Roll is null || SourceSha256 is not null ||
+            PendingDirections is not null || Description is not { Run.Takes.Count: 0, Run.Complete: false, Items.Length: 1 } job ||
+            script.Roles.Length != job.Items[0].Images.Length)
+            throw new InvalidDataException("Shorts.InvalidJob");
+        var settings = VideoShots.Copy(job.Settings);
+        var plan = ShortsPassPlan.Build(source, script, job.Items[0], Script.Timing == ShortsTiming.Fixed ? Seconds : null,
+            Script.LongPass, settings.ContextFrames);
+        settings.ClipSeconds = plan.ClipSeconds;
+        var prepared = VideoH3Job.CreateForItems(new() { Id = Id }, JobFile(Id), ModelsRoot, Connections,
+            job.ModelId, settings, plan.Items, job.Deno, job.MaintenanceComfy);
+        return this with
+        {
+            Seconds = plan.Seconds, Description = prepared, DirectionModel = model,
+            AllowActionTail = plan.AllowActionTail
+        };
+    }
+
+    // Commit the final prompt and its input hash together, before the first frame.
+    // Old jobs and resumes with a prepared scene never ask the text model again.
+    internal ShortsJob WithDirections(ShortsSceneText translated, OutputModelUse model)
+    {
+        if (PendingDirections is null || FromSong || Roll is null || SourceSha256 is not null ||
+            Description is not { Run.Takes.Count: 0, Run.Complete: false } request ||
+            translated.Roles.Length != request.Items[0].Images.Length)
+            throw new InvalidDataException("Shorts.InvalidJob");
+        var items = request.Items.Select((item, index) => item with
+        {
+            Prompt = ShortsDirection.Compose(translated, continuation: index > 0)
+        }).ToArray();
+        var prepared = VideoH3Job.CreateForItems(new() { Id = Id }, JobFile(Id), ModelsRoot, Connections,
+            request.ModelId, request.Settings, items, request.Deno, request.MaintenanceComfy);
+        return this with { Description = prepared, DirectionModel = model, PendingDirections = null };
     }
 
     internal static string SuggestOutputPath()
@@ -172,10 +260,12 @@ internal sealed record ShortsJob(string Id, bool FromSong, int Seconds, string M
 
     internal static void Validate(ShortsDraft draft)
     {
-        if (!DurationPresets.Contains(draft.Seconds)) throw new InvalidDataException("Shorts.InvalidDuration");
+        if (draft.Seconds is < 1 or > MaximumSeconds) throw new InvalidDataException("Shorts.InvalidDuration");
         if (draft.FromSong && draft.ExcerptFrames is { } frames && (frames < FadeSeconds * Fps || frames > draft.Seconds * Fps))
             throw new InvalidDataException("Shorts.SongRange");
         if (!draft.FromSong && string.IsNullOrWhiteSpace(draft.Prompt)) throw new InvalidDataException("Shorts.PromptRequired");
+        if (!draft.FromSong && draft.Timing != ShortsTiming.Legacy)
+            _ = ShortsScriptText.Parse(new(draft.Prompt, [], draft.Timing, false));
         if (draft.FromSong && !File.Exists(draft.Song)) throw new InvalidDataException("Shorts.SongRequired");
         if (!draft.FromSong && draft.Images.Length > DescriptionImageLimit) throw new InvalidDataException("Shorts.ImageLimit");
         if (draft.FromSong && draft.Images.Any(image => string.IsNullOrWhiteSpace(image.Description)))

@@ -7,6 +7,21 @@ namespace AIHub.Services.Shorts;
 
 internal static class ShortsComponents
 {
+    // Give an actionable reason before requesting several GB of Turbo components.
+    // The audited worker still checks its real device on every launch.
+    internal static async Task<long> CheckTurboDeviceAsync(bool fromSong, CancellationToken token)
+    {
+        try
+        {
+            var selection = await ManagedPythonRuntime.ResolveAsync("cuda", token, requireReliableGpuProbe: true, requireGpu: true);
+            if (selection.Device.StartsWith("cuda:", StringComparison.Ordinal) &&
+                selection.Entry.Id is HardwareRuntimeCatalog.PythonCudaId or HardwareRuntimeCatalog.PythonCuda128Id) return selection.TotalVideoBytes;
+        }
+        catch (ManagedPythonGpuProbeFailedException error) { throw new IOException("SongClip.GpuProbeFailed", error); }
+        catch (PythonHardwareProbeException) { }
+        throw new IOException(fromSong ? "Shorts.TurboSongUnavailable" : "Shorts.TurboDescriptionUnavailable");
+    }
+
     internal static UpscaleStep DlssStep() => new()
     {
         Engine = UpscaleEngine.DlssSr, Width = ShortsJob.Width, Height = ShortsJob.Height,

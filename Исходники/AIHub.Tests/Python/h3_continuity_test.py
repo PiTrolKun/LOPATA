@@ -12,6 +12,9 @@ spec.loader.exec_module(module)
 native_spec = importlib.util.spec_from_file_location("h3_native", TOOLS / "h3_native.py")
 native = importlib.util.module_from_spec(native_spec)
 native_spec.loader.exec_module(native)
+worker_spec = importlib.util.spec_from_file_location("h3_worker", TOOLS / "h3_worker.py")
+worker = importlib.util.module_from_spec(worker_spec)
+worker_spec.loader.exec_module(worker)
 
 
 class ContinuityPlan(unittest.TestCase):
@@ -130,6 +133,29 @@ class ContinuityPlan(unittest.TestCase):
         # Native summary adds the held window, resolver subtracts parent head.
         join_raw = pins[0]["spec"]["source_start"] + pins[0]["spec"]["source_frames"]
         self.assertEqual(join_raw - 39, 60)
+
+    def test_speech_handoff_is_local_to_one_pass(self):
+        settings = dict(ClipSeconds=10.125, ContextFrames=39, AudioContextFrames=39,
+                        PinMode="masked", MaskRampFrames=3, MaskHold=1)
+        engine = SimpleNamespace(settings=settings, generate=lambda item, parent: engine.settings)
+        shorter = dict(Window=dict(ClipSeconds=10))
+        ending = dict(Window=dict(ClipSeconds=10, AudioContextFrames=1))
+        self.assertEqual(worker.generate_pass(engine, shorter, "a"), dict(settings, ClipSeconds=10))
+        self.assertEqual(worker.generate_pass(engine, ending, "b"),
+                         dict(settings, ClipSeconds=10, AudioContextFrames=1, PinMode="guide",
+                              MaskRampFrames=0, MaskHold=0))
+        self.assertIs(worker.generate_pass(engine, {}, "c"), settings)
+        with patch.object(engine, "generate", side_effect=InterruptedError):
+            with self.assertRaises(InterruptedError):
+                worker.generate_pass(engine, ending, "b")
+        self.assertIs(engine.settings, settings)
+        self.assertEqual((settings["PinMode"], settings["AudioContextFrames"]), ("masked", 39))
+
+    def test_invalid_pass_windows_are_rejected_before_sampling(self):
+        engine = SimpleNamespace(settings=dict(ClipSeconds=10, ContextFrames=39))
+        for seconds, sound in [(4, 1), (10.01, 1), (float("nan"), 1), (10, 0), (10, 40), (10, True)]:
+            with self.subTest(seconds=seconds, sound=sound), self.assertRaisesRegex(ValueError, "H3PassDuration"):
+                worker.generate_pass(engine, dict(Window=dict(ClipSeconds=seconds, AudioContextFrames=sound)), "a")
 
     def test_half_second_plan_uses_supported_five_frame_guide(self):
         self.assertEqual(native.continuity_window(39, 12, "masked"), (5, "guide"))

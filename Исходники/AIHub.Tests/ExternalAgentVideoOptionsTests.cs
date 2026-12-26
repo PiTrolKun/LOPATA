@@ -157,25 +157,44 @@ public sealed class ExternalAgentVideoOptionsTests
     }
 
     [TestMethod]
+    public void ShortsLegacyRequestsKeepProfilesAndComponentPlans()
+    {
+        using var folder = new ProjectFolder();
+        var store = new ShortsProjects(folder.Path);
+        foreach (var accelerated in new[] { false, true })
+        {
+            var result = Save(ScenarioNavigationCatalog.Shorts, JsonSerializer.Serialize(new
+                { title = "Legacy", prompt = "A desk", variant = "deno", accelerate = accelerated }), folder.Path);
+            var draft = store.Load(Text(result, "projectId")).Workspace;
+            Assert.AreEqual(ShortsTiming.Legacy, draft.Timing);
+            Assert.AreEqual(15, draft.Seconds);
+            Assert.AreEqual(AgentProjects.ShortsOperations[accelerated ? "generate/deno-accelerated" : "generate/deno"],
+                ShortsGenerationProfile.FromDraft(draft));
+            Assert.IsFalse(draft.TurboDeno);
+            Assert.IsTrue(ShortsRoulette.Quick(draft).TurboDeno);
+        }
+        var standard = Save(ScenarioNavigationCatalog.Shorts,
+            """{"title":"Classic","prompt":"A desk","variant":"standard","seconds":11}""", folder.Path);
+        var saved = store.Load(Text(standard, "projectId")).Workspace;
+        Assert.IsFalse(saved.UseDeno);
+        Assert.AreEqual(11, saved.Seconds);
+    }
+
+    [TestMethod]
     public void ShortsSaveTheSameProfileAsTheDesktop()
     {
         using var folder = new ProjectFolder();
         var store = new ShortsProjects(folder.Path);
-        foreach (var (settings, expected) in new[]
+        foreach (var fromSong in new[] { false, true })
         {
-            ("", new ShortsGenerationProfile(false,false,false)),
-            (",\"variant\":\"deno\",\"accelerate\":true", new(false,true,true)),
-            (",\"fromSong\":true", new(true,true,true)),
-            (",\"variant\":\"deno\",\"turbo\":true", new(false,true,true,true)),
-            (",\"fromSong\":true,\"turbo\":true", new(true,true,true,true))
-        })
-        {
-            var result = Save(ScenarioNavigationCatalog.Shorts, "{\"title\":\"Draft\",\"prompt\":\"A desk\"" + settings + "}", folder.Path);
+            var result = Save(ScenarioNavigationCatalog.Shorts, JsonSerializer.Serialize(new { title = "Draft", prompt = "A desk", fromSong }), folder.Path);
             var project = store.Load(Text(result, "projectId"));
-            var pinned = expected with { VisualEnhancerVersion = expected.Deno ? null : UpscaleComponents.VisualEnhancerCurrent,
-                MaintenanceComfy = VideoH3RuntimeCatalog.UsesMaintenanceComfy };
-            Assert.AreEqual(pinned, ShortsGenerationProfile.FromDraft(project.Workspace));
-            if (expected is { Turbo: true, FromSong: false }) Assert.IsFalse(project.Workspace.AccelerateDeno);
+            var expected = AgentProjects.ShortsOperations[fromSong ? "generate/from-song" : "generate"];
+            Assert.AreEqual(expected, ShortsGenerationProfile.FromDraft(project.Workspace));
+            Assert.AreEqual(fromSong ? ShortsTiming.Legacy : ShortsTiming.Automatic, project.Workspace.Timing);
+            Assert.AreEqual(!fromSong, expected.Gemma);
+            Assert.IsTrue(expected is { Deno: true, Accelerate: true, Turbo: true });
+            Assert.AreEqual(DenoQuality.None, project.Workspace.DenoQuality);
             Assert.IsTrue(project.ExternalAgentProject);
         }
     }

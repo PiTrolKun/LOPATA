@@ -31,6 +31,8 @@ internal sealed partial class ShortsControl : UserControl
     private readonly TextBox _prompt = new() { AcceptsReturn = true, MinHeight = 105, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     private readonly StackPanel _songPanel = new();
     private readonly StackPanel _promptPanel = new();
+    private readonly TextBlock _promptHint = new() { TextWrapping = TextWrapping.Wrap, Opacity = .8 };
+    private readonly TextBlock _scriptDuration = new() { Margin = new(12, 8, 0, 0) };
     private readonly StackPanel _imageRows = new();
     private readonly TextBlock _songName = new() { TextWrapping = TextWrapping.Wrap, Margin = new(0, 6, 0, 3) };
     private readonly TextBlock _range = new();
@@ -47,13 +49,13 @@ internal sealed partial class ShortsControl : UserControl
     private readonly List<(FrameworkElement Element, string Key)> _localized = [];
     private Func<string, string> _localize;
     private ShortsDraft _draft;
-    private readonly DenoQualityOptions _denoQuality;
     private string _root = "";
     private int _connections;
     private double _songSeconds;
     private bool _binding;
     private bool _busy;
     private bool _previewBusy;
+    private long? _turboVideoBytes;
     private bool _playing;
     private string? _previewFile;
     private string? _output;
@@ -65,8 +67,9 @@ internal sealed partial class ShortsControl : UserControl
         _localize = localize;
         _projects = projects ?? ShortsProjects.Default;
         _draft = draft ?? _projects.LoadDraft();
+        var fresh = draft is null && _draft.ProjectId is null && !ShortsProjects.HasContent(_draft);
         _migrateLegacyDraft = draft is null && _draft.ProjectId is null && ShortsProjects.HasContent(_draft);
-        try { _project = _projects.Restore(_draft); }
+        try { _project = fresh ? NewExampleProject() : _projects.Restore(_draft); }
         catch (Exception error) when (ShortsProjects.ExpectedReadError(error))
         {
             OwnedProcessRegistry.Log("shorts_project_read_failed", "Shorts", detail: error.Message);
@@ -90,7 +93,7 @@ internal sealed partial class ShortsControl : UserControl
         _inputs.Children.Add(choices);
         choices.Children.Add(_mode);
         choices.Children.Add(_duration);
-        AddDescriptionVariants(choices);
+        choices.Children.Add(_scriptDuration);
         _inputs.Children.Add(_songPanel);
         _inputs.Children.Add(_promptPanel);
         var songActions = new WrapPanel();
@@ -102,8 +105,17 @@ internal sealed partial class ShortsControl : UserControl
         _songPanel.Children.Add(_timeline);
         _preview = Action("Shorts.Listen", "Listen", ListenAsync);
         _songPanel.Children.Add(_preview);
-        _promptPanel.Children.Add(Label("Shorts.Prompt"));
+        var promptHeader = new WrapPanel();
+        promptHeader.Children.Add(Label("Shorts.Prompt"));
+        var example = Action("Shorts.InsertExample", "InsertExample", InsertExampleAsync);
+        example.Margin = new(8, 0, 0, 4);
+        promptHeader.Children.Add(example);
+        _promptPanel.Children.Add(promptHeader);
+        _prompt.Loaded += (_, _) => EnableSpelling(_prompt);
         _promptPanel.Children.Add(_prompt);
+        _promptPanel.Children.Add(_promptHint);
+        AutomationProperties.SetAutomationId(_promptHint, "Shorts.PromptHint");
+        AutomationProperties.SetAutomationId(_scriptDuration, "Shorts.ScriptDuration");
         var imageActions = new WrapPanel();
         imageActions.Children.Add(Action("Shorts.AddImages", "AddImages", ChooseImagesAsync));
         imageActions.Children.Add(Action("Characters.AddFromLibrary", "Characters.Pick", ChooseCharacterAsync));
@@ -111,8 +123,6 @@ internal sealed partial class ShortsControl : UserControl
         _inputs.Children.Add(_imageRows);
         AddOutputSettings();
         _inputs.Children.Add(_fadeEnding);
-        _denoQuality = new(key => _localize(key), "Shorts.DenoQuality", quality => Edit(_draft with { DenoQuality = quality }));
-        _inputs.Children.Add(_denoQuality);
         AutomationProperties.SetAutomationId(_fadeEnding, "Shorts.FadeEnding");
         _localized.Add((_fadeEnding, "Shorts.FadeEnding"));
         _fadeEnding.Checked += (_, _) => ChangeFade(true);
@@ -121,7 +131,7 @@ internal sealed partial class ShortsControl : UserControl
         AutomationProperties.SetAutomationId(_duration, "Shorts.Duration");
         AutomationProperties.SetAutomationId(_prompt, "Shorts.Prompt");
         AutomationProperties.SetAutomationId(_timeline, "Shorts.ExcerptStart");
-        var commands = Row();
+        var commands = new WrapPanel { Margin = new(0, 8, 0, 8) };
         layout.Children.Add(commands);
         _create = Action("Shorts.Create", "Create", StartAsync);
         _pause = Action("Shorts.Pause", "Pause", PauseOrResumeAsync);
@@ -131,7 +141,6 @@ internal sealed partial class ShortsControl : UserControl
         commands.Children.Add(_create);
         commands.Children.Add(_pause);
         commands.Children.Add(_stop);
-        commands.Children.Add(_open);
         layout.Children.Add(_progressPanel);
         layout.Children.Add(_status);
         Content = BuildWorkspace(layout);
@@ -157,7 +166,7 @@ internal sealed partial class ShortsControl : UserControl
             try
             {
                 var saved = ShortsJob.Load(pendingId);
-                if (!File.Exists(saved.Output)) _suggestedOutput = saved.Output;
+                if (!saved.Published && !File.Exists(saved.Output)) _suggestedOutput = saved.Output;
             }
             catch (Exception error) when (error is IOException or JsonException or UnauthorizedAccessException) { }
         }
@@ -170,6 +179,7 @@ internal sealed partial class ShortsControl : UserControl
         _root = root;
         _connections = connections;
         _progressPanel.Configure(localize);
+        if (_prompt.IsLoaded) EnableSpelling(_prompt);
         foreach (var (element, key) in _localized)
             if (element is ContentControl control) control.Content = localize(key);
             else ((TextBlock)element).Text = localize(key);
@@ -177,7 +187,11 @@ internal sealed partial class ShortsControl : UserControl
         _timeline.ToolTip = localize("Shorts.TimelineHint");
         LoadFields();
         _projectName.Text = ProjectName(_project);
-        if (!_busy) SetOutputDisplay();
+        if (!_busy)
+        {
+            SetOutputDisplay();
+            ShowRoll(TryReadJob(_draft.JobId));
+        }
     }
 
     private static StackPanel Row() => new() { Orientation = Orientation.Horizontal, Margin = new(0, 8, 0, 8) };
@@ -210,36 +224,84 @@ internal sealed partial class ShortsControl : UserControl
         _binding = true;
         _mode.ItemsSource = new[] { _localize("Shorts.FromDescription"), _localize("Shorts.FromSong") };
         _mode.SelectedIndex = _draft.FromSong ? 1 : 0;
-        // A saved project can have a valid duration between the quick choices.
-        var choices = ShortsJob.DurationPresets.AsEnumerable();
-        if (_draft.Seconds is >= 1 and <= ShortsJob.MaximumSeconds && !ShortsJob.DurationPresets.Contains(_draft.Seconds))
-            choices = choices.Append(_draft.Seconds).Order();
-        var durations = choices.Select(seconds => new ComboBoxItem
-        {
-            Content = seconds < 60 ? Format("Shorts.Seconds", seconds)
-                : TimeSpan.FromSeconds(seconds).ToString(@"m\:ss", CultureInfo.InvariantCulture),
-            Tag = seconds
-        }).ToArray();
-        _duration.ItemsSource = durations;
-        _duration.SelectedItem = durations.FirstOrDefault(item => (int)item.Tag == _draft.Seconds) ?? durations[0];
+        BindDuration();
         _prompt.Text = _draft.Prompt;
         _fadeEnding.IsChecked = _draft.FadeEnding;
-        BindDescriptionVariants();
         _binding = false;
         RefreshMode();
+    }
+
+    private void BindDuration()
+    {
+        var binding = _binding;
+        _binding = true;
+        try
+        {
+            var values = ShortsJob.DurationPresets.AsEnumerable();
+            if (_draft.Seconds is >= 1 and <= ShortsJob.MaximumSeconds && !values.Contains(_draft.Seconds))
+                values = values.Append(_draft.Seconds).Order();
+            if (!_draft.FromSong) values = values.Prepend(0);
+            var choices = values.Select(seconds => new ComboBoxItem
+            {
+                Content = seconds == 0 ? _localize("Shorts.AutoDuration") :
+                    seconds < 60 ? Format("Shorts.Seconds", seconds) :
+                    TimeSpan.FromSeconds(seconds).ToString(@"m\:ss", CultureInfo.InvariantCulture),
+                Tag = seconds
+            }).ToArray();
+            _duration.ItemsSource = choices;
+            var selected = !_draft.FromSong && _draft.Timing == ShortsTiming.Automatic ? 0 : _draft.Seconds;
+            _duration.SelectedItem = choices.FirstOrDefault(item => (int)item.Tag == selected) ?? choices[0];
+            _promptHint.Text = _localize(_draft.Timing == ShortsTiming.Legacy ? "Shorts.LegacyHint" : "Shorts.PromptHint");
+            AutomationProperties.SetHelpText(_prompt, _promptHint.Text);
+            _scriptDuration.Text = !_draft.FromSong && TryReadJob(_draft.JobId) is { Script: not null, NeedsScript: false } job
+                ? Format("Shorts.ScriptDuration", job.OutputSeconds.ToString("0.##", CultureInfo.CurrentCulture)) : "";
+        }
+        finally { _binding = binding; }
+    }
+
+    private void EnableSpelling(TextBox input) =>
+        LiterarySpellChecking.Enable(input, _localize("VideoPrep.SpellingLanguage"));
+
+    private Task InsertExampleAsync()
+    {
+        var example = _localize(_draft.Timing == ShortsTiming.Legacy ? "Shorts.LegacyExample" : "Shorts.PromptExample");
+        _prompt.Focus();
+        if (_prompt.Text == example) _prompt.SelectAll();
+        else
+        {
+            // Keep the author's draft. Insertion or replacement of a selection is a single Undo.
+            var start = _prompt.SelectionStart;
+            var end = start + _prompt.SelectionLength;
+            var before = start > 0 && !char.IsWhiteSpace(_prompt.Text[start - 1]) ? Environment.NewLine : "";
+            var after = end < _prompt.Text.Length && !char.IsWhiteSpace(_prompt.Text[end]) ? Environment.NewLine : "";
+            _prompt.SelectedText = before + example + after;
+            _prompt.Select(start + before.Length, example.Length);
+        }
+        return Task.CompletedTask;
     }
 
     private void ChangeOptions()
     {
         if (_binding || _duration.SelectedItem is not ComboBoxItem { Tag: int duration }) return;
         StopPreview();
+        var fromSong = _mode.SelectedIndex == 1;
+        var modeChanged = fromSong != _draft.FromSong;
+        var timing = _draft.Timing;
+        if (!modeChanged && !fromSong)
+            timing = duration == 0 ? ShortsTiming.Automatic :
+                timing == ShortsTiming.Legacy ? ShortsTiming.Legacy : ShortsTiming.Fixed;
+        if (modeChanged && !fromSong && string.IsNullOrWhiteSpace(_prompt.Text))
+        {
+            timing = ShortsTiming.Automatic;
+            _prompt.Text = _localize("Shorts.PromptExample");
+        }
+        var seconds = modeChanged || duration == 0 ? _draft.Seconds : duration;
         Edit(_draft with
         {
-            FromSong = _mode.SelectedIndex == 1,
-            DenoQuality = _mode.SelectedIndex == 1 ? _draft.DenoQuality : _draft.DenoQuality & ~DenoQuality.LightDetail,
-            Seconds = duration,
-            ExcerptFrames = duration == _draft.Seconds ? _draft.ExcerptFrames : null
+            FromSong = fromSong, Timing = timing, Seconds = seconds,
+            ExcerptFrames = seconds == _draft.Seconds ? _draft.ExcerptFrames : null
         });
+        if (modeChanged || !fromSong) BindDuration();
         RefreshMode();
         if (_draft.FromSong && _timeline.Waveform is null && _songRead?.IsCancellationRequested != false) _ = ReadSongAsync();
     }
@@ -255,7 +317,6 @@ internal sealed partial class ShortsControl : UserControl
     {
         _songPanel.Visibility = _draft.FromSong ? Visibility.Visible : Visibility.Collapsed;
         _promptPanel.Visibility = _draft.FromSong ? Visibility.Collapsed : Visibility.Visible;
-        ShowDescriptionVariants();
         if (_draft.FromSong) BindRange();
         else _songRead?.Cancel();
         ReloadImages();
@@ -462,6 +523,7 @@ internal sealed partial class ShortsControl : UserControl
     {
         if (draft == _draft) return;
         _draft = draft with { JobId = null };
+        _scriptDuration.Text = "";
         _saveTimer.Stop();
         _saveTimer.Start();
         RefreshActions();
@@ -489,13 +551,18 @@ internal sealed partial class ShortsControl : UserControl
         var active = phase is BackgroundOperationPhase.Running or BackgroundOperationPhase.Pausing;
         var resume = phase is BackgroundOperationPhase.Waiting or BackgroundOperationPhase.Paused or BackgroundOperationPhase.Countdown;
         var readingDuration = _draft.FromSong && _songRead is not null && _songSeconds == 0;
+        _create.Content = _localize(_draft.JobId is null && _output is null ? "Shorts.Create" :
+            _draft.JobId is not null && _draft.JobId != _publishedJob && _output is null ? "Shorts.Resume" : "Shorts.SpinAgain");
+        _create.Visibility = phase.HasValue ? Visibility.Collapsed : Visibility.Visible;
         _create.IsEnabled = !_busy && !active && !resume && !readingDuration;
         _inputs.IsEnabled = !_busy && !active && !resume;
         _stop.Visibility = phase.HasValue ? Visibility.Visible : Visibility.Collapsed;
         _pause.Visibility = phase.HasValue ? Visibility.Visible : Visibility.Collapsed;
         _pause.IsEnabled = active && phase != BackgroundOperationPhase.Pausing || resume;
         _pause.Content = _localize(resume ? "Shorts.Resume" : "Shorts.Pause");
-        _open.Visibility = _output is not null && File.Exists(_output) ? Visibility.Visible : Visibility.Collapsed;
+        _open.Visibility = !_busy && !active && _output is not null && File.Exists(_output) ? Visibility.Visible : Visibility.Collapsed;
+        _emptyPreview.Visibility = _open.Visibility == Visibility.Visible || _liveImage.Source is not null
+            ? Visibility.Collapsed : Visibility.Visible;
         _progressPanel.Visibility = _busy || active || resume ? Visibility.Visible : Visibility.Collapsed;
         var stateKey = phase switch
         {
@@ -510,44 +577,51 @@ internal sealed partial class ShortsControl : UserControl
 
     private async Task StartAsync()
     {
-        if (_busy) return;
+        if (_busy || Pending is not null) return;
         if (ApplicationBackgroundOperations.Current is { BlocksNewWork: true } controller)
         {
             controller.ReportBlocked();
             return;
         }
         StopPreview();
+        var previous = _draft.JobId is { } id ? ShortsJob.Load(id) : null;
+        var retry = previous is not null && !previous.Published && !File.Exists(previous.Output);
         var draft = _draft;
-        ShortsJob.Validate(draft);
-        var descriptions = draft.Images.Select(image =>
-            new VideoReferenceDescription(image.Path, Path.GetFileName(image.Path), image.Description)).ToArray();
-        var resolved = VideoReferenceDescriptionsWindow.Resolve(this, _localize, descriptions, required: draft.FromSong);
-        if (resolved is null) return;
-        if (resolved != descriptions)
+        if (!retry)
         {
-            Edit(draft with { References = draft.Images.Select((image, index) =>
-                image with { Description = resolved[index].Text }).ToArray() });
-            ReloadImages();
-            SaveDraft();
-            draft = _draft;
+            var descriptions = draft.Images.Select(image =>
+                new VideoReferenceDescription(image.Path, Path.GetFileName(image.Path), image.Description)).ToArray();
+            var resolved = VideoReferenceDescriptionsWindow.Resolve(this, _localize, descriptions, required: draft.FromSong);
+            if (resolved is null) return;
+            if (resolved != descriptions)
+            {
+                Edit(draft with { References = draft.Images.Select((image, index) =>
+                    image with { Description = resolved[index].Text }).ToArray() });
+                ReloadImages();
+                SaveDraft();
+            }
+            draft = ShortsRoulette.Quick(_draft);
+            ShortsJob.Validate(draft);
+            if (draft.FromSong) ShortsJob.ValidateRange(draft.Start, draft.SongSeconds, _songSeconds);
         }
         var token = ApplicationBackgroundOperations.ExitToken;
-        var previous = draft.JobId is { } id ? ShortsJob.Load(id) : null;
-        var retry = previous is not null && !File.Exists(previous.Output);
-        if (!retry && draft.FromSong) ShortsJob.ValidateRange(draft.Start, draft.SongSeconds, _songSeconds);
-        var output = ShortsJob.ValidateOutputPath(retry ? previous!.Output : SelectedOutput);
+        var output = retry ? ShortsJob.ValidateOutputPath(previous!.Output) : ShortsRoulette.AvailableOutput(SelectedOutput);
         _progress = new();
         _status.Text = "";
         _busy = true;
         RefreshActions();
         try
         {
+            if (!retry && _turboVideoBytes is null)
+                _turboVideoBytes = await ShortsComponents.CheckTurboDeviceAsync(draft.FromSong, token);
             var profile = retry ? ShortsGenerationProfile.FromJob(previous!) : ShortsGenerationProfile.FromDraft(draft);
             if (!await PrepareMissingComponentsAsync(retry ? previous!.ModelsRoot : _root, retry ? previous!.Connections : _connections, profile, token))
                 return;
-            var job = retry ? previous! : await ShortsJob.CreateAsync(draft with { OutputPath = output, ProjectId = _project.Id },
-                _root, _connections, token, managedCodecOpsd: profile.ManagedCodecOpsd);
+            var job = retry ? previous! : await ShortsJob.SpinAsync(draft with { OutputPath = output, ProjectId = _project.Id },
+                _root, _connections, token, managedCodecOpsd: profile.ManagedCodecOpsd, videoBytes: _turboVideoBytes ?? 0);
             RecordProjectJob(draft, job);
+            _output = null;
+            ShowRoll(job, animate: !retry);
             await RunAsync(job, null, token);
         }
         finally { _busy = false; RefreshActions(); }
@@ -561,6 +635,7 @@ internal sealed partial class ShortsControl : UserControl
         try
         {
             RestoreJobProject(job);
+            ShowRoll(job);
             if (!File.Exists(job.Output) && !await PrepareMissingComponentsAsync(job.ModelsRoot, job.Connections, ShortsGenerationProfile.FromJob(job), token))
                 throw new BackgroundOperationWaitingException("Tray.NeedsInput");
             if (_draft.OutputPath is null) _suggestedOutput = job.Output;
@@ -581,10 +656,22 @@ internal sealed partial class ShortsControl : UserControl
         _status.Text = "";
         _progress = new();
         RefreshActions();
+        var songSteps = job.Roll is not null && job.Song is { } song
+            ? Services.SongClip.SongClipDeno.Generation(song.Settings, song.DenoRevision).Steps : 0;
+        if (job.NeedsScript) _scriptDuration.Text = "";
+        var singleShot = job.Description is { Items.Length: 1 } plan && job.Seconds <= plan.Settings.ClipSeconds;
         var progress = new Progress<string>(message =>
         {
-            if (!_busy) return;
-            var next = _progress.Update(message);
+            if (!_busy || _draft.JobId != job.Id) return;
+            if (message.StartsWith("Shorts.ScriptReady/", StringComparison.Ordinal) &&
+                message.Split('/') is [_, var seconds, var count] &&
+                double.TryParse(seconds, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var calculated))
+            {
+                _scriptDuration.Text = Format("Shorts.ScriptDuration", calculated);
+                singleShot = count == "1";
+                return;
+            }
+            var next = _progress.Update(message, songSteps, singleShot);
             if (next == _progress) return;
             _progress = next;
             RefreshActions();
@@ -597,11 +684,8 @@ internal sealed partial class ShortsControl : UserControl
             _output = await ShortsRunner.StartAsync(job, _localize("Shorts.Title"),
                 message => ((IProgress<string>)progress).Report(message), cancellation.Token, state, preview);
             _status.Text = Format("Shorts.Ready", _output);
-            if (_draft.OutputPath is null)
-            {
-                _suggestedOutput = null;
-                SetOutputDisplay();
-            }
+            if (_draft.OutputPath is null) _suggestedOutput = null;
+            SetOutputDisplay();
         }
         finally { EndLivePreview(); _operationCancel = null; }
     }
@@ -640,6 +724,7 @@ internal sealed partial class ShortsControl : UserControl
     {
         if (!File.Exists(job.Output)) return false;
         _output = job.Output;
+        ShowRoll(job);
         _status.Text = Format("Shorts.Ready", _output);
         RefreshActions();
         return true;
@@ -653,6 +738,7 @@ internal sealed partial class ShortsControl : UserControl
 
     private void ShowError(Exception error)
     {
+        _turboVideoBytes = null;
         OwnedProcessRegistry.Log("shorts_failed", "Shorts", detail: error.Message);
         var localized = _localize(error.Message);
         _status.Text = localized == error.Message ? _localize("Shorts.Failed") : localized;

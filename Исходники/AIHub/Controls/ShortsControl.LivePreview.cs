@@ -21,6 +21,11 @@ internal sealed partial class ShortsControl
     }
 
     private readonly Image _liveImage = new() { Stretch = Stretch.UniformToFill };
+    private readonly StackPanel _emptyPreview = new()
+    {
+        VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+        MaxWidth = 250
+    };
     private readonly TextBlock _liveCaption = new() { Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap };
     private readonly Border _liveLabel = new()
     {
@@ -40,11 +45,32 @@ internal sealed partial class ShortsControl
         AutomationProperties.SetAutomationId(_liveCaption, "Shorts.LivePreview.Caption");
         RenderOptions.SetBitmapScalingMode(_liveImage, BitmapScalingMode.Linear);
         _liveLabel.Child = _liveCaption;
+        surface.Background = new LinearGradientBrush(Color.FromRgb(25, 38, 63), Color.FromRgb(11, 16, 28), 85);
+        var idle = Label("Shorts.WaitingPreview");
+        idle.TextWrapping = TextWrapping.Wrap;
+        idle.TextAlignment = TextAlignment.Center;
+        idle.FontSize = 19;
+        idle.Foreground = Brushes.White;
+        idle.Opacity = .85;
+        _emptyPreview.Children.Add(new TextBlock
+        {
+            Text = "\uE714", FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
+            FontSize = 42, Foreground = Brushes.LightSteelBlue, TextAlignment = TextAlignment.Center,
+            Margin = new(0, 0, 0, 10)
+        });
+        _emptyPreview.Children.Add(idle);
+        _open.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+        _open.VerticalAlignment = VerticalAlignment.Center;
+        surface.Children.Add(_emptyPreview);
+        surface.Children.Add(_open);
         surface.Children.Add(_liveImage);
         surface.Children.Add(_liveLabel);
+        var player = new StackPanel();
+        player.Children.Add(BuildRoll());
+        player.Children.Add(surface);
         workspace.Children.Add(new Viewbox
         {
-            Child = surface, Margin = new(24, 16, 0, 16), VerticalAlignment = VerticalAlignment.Center,
+            Child = player, Margin = new(24, 16, 0, 16), VerticalAlignment = VerticalAlignment.Center,
             Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly
         });
         var editor = new ScrollViewer { Content = layout, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -64,6 +90,7 @@ internal sealed partial class ShortsControl
     private void FlushLivePreview()
     {
         if (!IsVisible || _liveSlot?.Take() is not { } frame) return;
+        _emptyPreview.Visibility = Visibility.Collapsed;
         _liveImage.Source = frame.Image;
         _liveCaption.Text = Format("Shorts.LivePreviewFrame", frame.Scene, frame.Pass, frame.Step, frame.Steps);
         _liveLabel.Visibility = Visibility.Visible;

@@ -235,6 +235,7 @@ public sealed partial class SongClipControl:UserControl
         if(!TryValidateStartAttempt(attempt))return;
         if (!PrepareClipComponents(attempt)) return;
         _cancel=CancellationTokenSource.CreateLinkedTokenSource(token);_busy=true;_stopRequested=false;_deviceSummary="";SetInputs(false);RefreshActions();_started=DateTimeOffset.UtcNow;_fraction=0;_clock.Start();_progressTimer.Start();
+        _restoreProgress = new();
         var preview = BeginLivePreview(SongClipModes.IsDeno(attempt));
         try{
             var song = _store.Resolve(attempt.ProjectId, attempt.Song);

@@ -1,0 +1,67 @@
+{
+  "type": "json_schema",
+  "json_schema": {
+    "name": "shorts_scene_clock",
+    "strict": true,
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "intervals"
+      ],
+      "properties": {
+        "intervals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "sound": {
+                "type": "string"
+              },
+              "lineId": {
+                "type": "string",
+                "enum": [
+                  "",
+                  "Q1"
+                ]
+              },
+              "speaker": {
+                "type": "string"
+              },
+              "rate": {
+                "type": "number"
+              },
+              "textId": {
+                "type": "string",
+                "enum": [
+                  "",
+                  "T2"
+                ]
+              },
+              "surface": {
+                "type": "string"
+              },
+              "motionSeconds": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "action",
+              "sound",
+              "lineId",
+              "speaker",
+              "rate",
+              "textId",
+              "surface",
+              "motionSeconds"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

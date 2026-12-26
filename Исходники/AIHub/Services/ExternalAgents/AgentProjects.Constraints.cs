@@ -35,7 +35,9 @@ internal static partial class AgentProjects
                 break;
             case ScenarioNavigationCatalog.Shorts:
                 Range(fields["seconds"]!, 1, ShortsJob.MaximumSeconds);
+                // Keep the numeric fallback in the published schema for older clients.
                 fields["seconds"]!["default"] = 15;
+                fields["seconds"]!["description"] = "Omit for automatic timing with Gemma. Set 1–179 whole seconds for a fixed length. Song excerpts and legacy drafts default to 15 seconds.";
                 fields["fadeEnding"]!["description"] = "Fade out the ending. Also fades the audio in song mode.";
                 fields["fadeEnding"]!["default"] = false;
                 fields["prompt"]!["description"] = "Required for description mode only. Not used in song mode.";

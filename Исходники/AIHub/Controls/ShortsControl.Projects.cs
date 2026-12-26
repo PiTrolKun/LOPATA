@@ -57,7 +57,7 @@ internal sealed partial class ShortsControl
         RequireProjectIdle();
         var commands = new ScenarioProjectCommands("Shorts.Projects", ProjectText, () => ProjectsBusy, () => ProjectRow(_project),
             () => _projects.List().Select(ProjectRow).ToArray(), FixCurrentProject, NewProject, OpenProject, RenameProject,
-            History: ProjectHistory, ErrorText: _localize);
+            History: ProjectHistory, ErrorText: _localize, CopyHistoryKey: "CopyRoll");
         new ScenarioProjectsWindow(commands) { Owner = Window.GetWindow(this) }.ShowDialog();
         return Task.CompletedTask;
     }
@@ -77,11 +77,13 @@ internal sealed partial class ShortsControl
         SaveProjectDraft(keepTemporary: true);
     }
 
+    private ShortsProject NewExampleProject() => _projects.New(new(Prompt: _localize("Shorts.PromptExample")) { Timing = ShortsTiming.Automatic });
+
     private void NewProject()
     {
         RequireProjectIdle();
         SaveProjectDraft(keepTemporary: true);
-        var project = _projects.New();
+        var project = NewExampleProject();
         ActivateProject(project, project.Workspace);
         SaveProjectDraft();
     }
@@ -109,7 +111,7 @@ internal sealed partial class ShortsControl
         _project = project;
         _draft = draft;
         LoadFields();
-        if (_draft.OutputPath is null && TryReadJob(_draft.JobId) is { } job && !File.Exists(job.Output))
+        if (_draft.OutputPath is null && TryReadJob(_draft.JobId) is { Published: false } job && !File.Exists(job.Output))
             _suggestedOutput = job.Output;
         SetOutputDisplay();
 
@@ -121,6 +123,15 @@ internal sealed partial class ShortsControl
 
     private void ShowLatestProjectResult()
     {
+        ShowRoll(null);
+        if (TryReadJob(_draft.JobId) is { } pending && !File.Exists(pending.Output))
+        {
+            if (pending.Published) _status.Text = ProjectText("ResultMissing");
+            ShowRoll(pending);
+            _output = null;
+            RefreshActions();
+            return;
+        }
         foreach (var id in _project.Steps.Reverse().Select(step => (string?)step.JobId).Prepend(_draft.JobId).Distinct())
             if (TryReadJob(id) is { } recent && DisplayResult(recent)) return;
     }
@@ -128,7 +139,10 @@ internal sealed partial class ShortsControl
     private void SaveProjectDraft(bool keepTemporary = false)
     {
         _saveTimer.Stop();
-        if (_project.Persistent || keepTemporary && (ShortsProjects.HasContent(_draft) || _project.Name.Length > 0))
+        // Opening the page and leaving the built-in example untouched should not create a history entry.
+        var content = _draft.Prompt == _localize("Shorts.PromptExample") && _draft.Timing == ShortsTiming.Automatic
+            ? _draft with { Prompt = "", Timing = ShortsTiming.Legacy } : _draft;
+        if (_project.Persistent || keepTemporary && (ShortsProjects.HasContent(content) || _project.Name.Length > 0))
         {
             _project = _projects.SaveWorkspace(_project, _draft);
             _draft = _project.Workspace;
@@ -157,14 +171,15 @@ internal sealed partial class ShortsControl
                 SaveProjectDraft(keepTemporary: true);
                 var song = job.Song;
                 var item = job.Description?.Items.FirstOrDefault();
-                var draft = new ShortsDraft(job.FromSong, job.Seconds, item?.Prompt ?? "",
+                var draft = new ShortsDraft(job.FromSong, job.Seconds, job.Script?.Prompt ?? item?.Prompt ?? "",
                     song is null ? "" : ShortsJob.Assets.Resolve(job.Id, song.Song),
                     References: song is not null
                         ? SongClipReferences.For(song).Select(reference =>
                             new ShortsReference(ShortsJob.Assets.Resolve(job.Id, reference.File), reference.Description)).ToArray()
-                        : item?.Images.Select(image => new ShortsReference(image)).ToArray(),
+                        : item?.Images.Select((image, i) => new ShortsReference(image, job.Script?.Roles.ElementAtOrDefault(i) ?? "")).ToArray(),
                     JobId: job.Id, OutputPath: job.Output, ExcerptFrames: job.ExcerptFrames, FadeEnding: job.FadeEnding)
                 {
+                    Timing = job.Script?.Timing ?? ShortsTiming.Legacy,
                     UseDeno = job.Description?.Deno is not null,
                     AccelerateDeno = job.Description?.Deno?.Accelerate == true,
                     TurboDeno = ShortsGenerationProfile.FromJob(job).Turbo,
@@ -193,7 +208,7 @@ internal sealed partial class ShortsControl
             var job = TryReadJob(step.JobId);
             var output = job is not null && File.Exists(job.Output) ? job.Output : null;
             var phase = ApplicationBackgroundOperations.Current?.FindOperations(ShortsJob.Kind, step.JobId).FirstOrDefault()?.Phase;
-            var status = output is not null ? "Completed" : phase switch
+            var status = output is not null ? "Completed" : job?.Published == true ? "ResultMissing" : phase switch
             {
                 BackgroundOperationPhase.Running or BackgroundOperationPhase.Pausing => "Running",
                 BackgroundOperationPhase.Paused or BackgroundOperationPhase.Waiting or BackgroundOperationPhase.Countdown => "Paused",
@@ -203,9 +218,11 @@ internal sealed partial class ShortsControl
             };
             var caption = string.Format(ProjectText("Step"), index + 1, project.Steps.Length) + " · "
                 + (job?.CreatedUtc ?? step.CreatedAt).ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") + " · " + ProjectText(status)
+                + (job?.Roll is { } number ? $" · {_localize("Shorts.Number")} {number} · Deno RTX Turbo" : "")
                 + (output is null ? "" : " · " + Path.GetFileName(output));
             return new ScenarioProjectHistoryItem(caption,
-                output is null ? null : () => PlayProjectFile(output), () => RestoreProjectStep(project.Id, step.JobId));
+                output is null ? null : () => PlayProjectFile(output), () => RestoreProjectStep(project.Id, step.JobId),
+                job?.Roll?.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }).Reverse().ToArray();
     }
 
@@ -215,7 +232,15 @@ internal sealed partial class ShortsControl
         SaveProjectDraft(keepTemporary: true);
         var project = _projects.Load(id);
         var step = project.Steps.Single(item => item.JobId == jobId);
+        var selected = TryReadJob(jobId);
         ActivateProject(project, step.Snapshot with { JobId = null, OutputPath = null, ProjectId = id });
+        if (selected is null || !DisplayResult(selected))
+        {
+            _output = null;
+            _status.Text = "";
+            ShowRoll(selected);
+            RefreshActions();
+        }
         SaveProjectDraft();
     }
 

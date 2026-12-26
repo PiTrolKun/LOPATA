@@ -15,6 +15,70 @@ namespace AIHub.Tests;
 public sealed class ShortsProjectTests
 {
     [TestMethod]
+    [DataRow(111111)]
+    [DataRow(426135)]
+    [DataRow(666666)]
+    public async Task SpinsPersistAndIdenticalNumbersRemainIndependent(int number)
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        using var isolated = ManagedWorkStorage.Use(new ManagedWorkStorage(files.File("profile"), () => new()));
+        var store = new ShortsProjects(files.File("shorts"));
+        var project = store.New();
+        var output = files.File("Мой мем.mp4");
+        var draft = new ShortsDraft(Seconds: 17, Prompt: "Открывает коробку и говорит «Опять носки!»",
+            OutputPath: output, ProjectId: project.Id);
+        var first = await ShortsJob.SpinAsync(draft, files.Root, 2, default, roll: number);
+        var restored = ShortsJob.Load(first.Id);
+        Assert.AreEqual(number, restored.Roll);
+        Assert.AreEqual((1080, 1920), (restored.OutputWidth, restored.OutputHeight));
+        Assert.AreEqual(11, restored.Description!.Settings.Steps);
+        Assert.IsTrue(restored.Description.Items.All(item => item.Seed == number));
+        Assert.AreEqual(17d, restored.Description.Items.Sum(item => item.Seconds), .00001);
+        Assert.AreEqual(first.Description!.Run.Id, restored.Description.Run.Id);
+        project = store.Record(project, draft, first.Id, first.CreatedUtc);
+        File.WriteAllText(output, "previous export");
+        var next = ShortsRoulette.AvailableOutput(output);
+        Assert.AreNotEqual(output, next);
+        var second = await ShortsJob.SpinAsync(draft with { OutputPath = next }, files.Root, 2, default, roll: number);
+        Assert.AreNotEqual(first.Id, second.Id);
+        Assert.AreNotEqual(first.Description.Run.Id, second.Description!.Run.Id);
+        Assert.AreEqual("previous export", File.ReadAllText(output));
+        store.Record(project, draft, second.Id, second.CreatedUtc);
+        var steps = store.Load(project.Id).Steps;
+        Assert.AreEqual(2, steps.Length);
+        Assert.IsTrue(steps.All(step => step.Snapshot.Prompt == draft.Prompt && ShortsJob.Load(step.JobId).Roll == number));
+        Assert.IsTrue(Enumerable.Range(0, 100).All(_ => ShortsRoulette.Valid(ShortsRoulette.Throw())));
+        Assert.IsFalse(ShortsRoulette.Valid(123457));
+        Assert.IsFalse(ShortsRoulette.Valid(12345));
+    }
+
+    [TestMethod]
+    [DataRow(24, 15, true, 15, 1)]
+    [DataRow(24, 10, true, 10, 1)]
+    [DataRow(24, 15, false, 5, 1)]
+    [DataRow(24, 17, true, 5, 2)]
+    [DataRow(8, 15, true, 5, 2)]
+    [DataRow(0, 15, true, 5, 2)]
+    public async Task ShortSpokenShotPersistsOnlyOnCapableDevices(int gib, int seconds, bool spoken, int pass, int items)
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        using var isolated = ManagedWorkStorage.Use(new ManagedWorkStorage(files.File("profile"), () => new()));
+        var draft = new ShortsDraft(Seconds: seconds, Prompt: spoken ? "Девушка говорит «Опять носки!»" : "На коробке написано «Носки».",
+            OutputPath: files.File("Подарок.mp4"));
+        var memory = (long)gib << 30;
+        var job = await ShortsJob.SpinAsync(draft, files.Root, 2, default, roll: 426135, videoBytes: memory);
+        foreach (var snapshot in new[] { job, ShortsJob.Load(job.Id) })
+        {
+            var description = snapshot.Description!;
+            Assert.AreEqual((double)pass, (double)description.Settings.ClipSeconds);
+            Assert.AreEqual(items, description.Items.Length);
+            Assert.AreEqual(spoken ? 1 : 0, description.Items.Count(item => item.Prompt.Contains("<d>")));
+            Assert.AreEqual((double)seconds, description.Items.Sum(item => item.Seconds), .00001);
+        }
+        Assert.IsFalse(ShortsDirection.SingleSpokenShot(draft with { FromSong = true }, memory));
+    }
+
+    [TestMethod]
     public void LegacyDraftAndItsLastJobAreImportedOnce()
     {
         using var files = new VideoPreparationTests.TestFiles();
@@ -82,6 +146,86 @@ public sealed class ShortsProjectTests
         Assert.IsNull(store.FindOwner(second.Id, job));
         Assert.IsEmpty(store.Load(second.Id).Steps);
     }
+
+    [TestMethod]
+    [DataRow("ru")]
+    [DataRow("en")]
+    public Task SwitchingFromOldSongFillsOnlyAnEmptyDescription(string language) => ScenarioNavigationTests.Sta(() =>
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var store = new ShortsProjects(files.File("shorts"));
+        var loc = new LocalizationService();
+        loc.Load(language);
+        var song = store.New(new(FromSong: true));
+        store.WriteDraft(song.Workspace);
+        var page = new ShortsControl(loc.T, projects: store);
+        T Find<T>(string id) where T : FrameworkElement => ScenarioNavigationTests.LogicalDescendants(page)
+            .OfType<T>().Single(x => AutomationProperties.GetAutomationId(x) == "Shorts." + id);
+        var mode = Find<System.Windows.Controls.ComboBox>("Mode");
+        var prompt = Find<System.Windows.Controls.TextBox>("Prompt");
+        var host = new Window { Content = page, ShowActivated = false, ShowInTaskbar = false, Left = -9000 };
+        try
+        {
+            host.Show();
+            host.UpdateLayout();
+            Assert.AreEqual(1, mode.SelectedIndex);
+            Assert.AreEqual("", prompt.Text);
+            mode.SelectedIndex = 0;
+            host.UpdateLayout();
+            Assert.IsTrue(SpellCheck.GetIsEnabled(prompt));
+            Assert.AreEqual(language, prompt.Language.GetEquivalentCulture().TwoLetterISOLanguageName);
+            var example = loc.T("Shorts.PromptExample");
+            Assert.AreEqual(example, prompt.Text);
+            prompt.Text = "Мой текст";
+            mode.SelectedIndex = 1;
+            mode.SelectedIndex = 0;
+            Assert.AreEqual("Мой текст", prompt.Text);
+            prompt.CaretIndex = prompt.Text.Length;
+            var button = Find<Button>("InsertExample");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.AreEqual("Мой текст" + Environment.NewLine + example, prompt.Text);
+            Assert.AreEqual(example, prompt.SelectedText);
+            Assert.IsTrue(prompt.Undo());
+            Assert.AreEqual("Мой текст", prompt.Text);
+            prompt.Text = "";
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.AreEqual(example, prompt.Text);
+        }
+        finally { host.Close(); }
+    });
+
+    [TestMethod]
+    [DataRow("ru")]
+    [DataRow("en")]
+    public Task EditableExampleOnlyFillsANewWorkspace(string language) => ScenarioNavigationTests.Sta(() =>
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var store = new ShortsProjects(files.File("shorts"));
+        var localization = new LocalizationService();
+        localization.Load(language);
+        System.Windows.Controls.TextBox Prompt(ShortsControl page) =>
+            ScenarioNavigationTests.LogicalDescendants(page).OfType<System.Windows.Controls.TextBox>()
+                .Single(c => AutomationProperties.GetAutomationId(c) == "Shorts.Prompt");
+        var first = new ShortsControl(localization.T, projects: store);
+        var text = Prompt(first);
+        Assert.AreEqual(localization.T("Shorts.PromptExample"), text.Text);
+        Assert.DoesNotContain("<d>", text.Text);
+        Assert.Contains(language == "ru" ? "(Сюрприз)" : "(Surprise)", text.Text);
+        Assert.Contains(language == "ru" ? "«Опять носки?!»" : "“Socks again?!”", text.Text);
+        Assert.IsFalse(text.IsReadOnly);
+        var parent = (StackPanel)text.Parent;
+        var hint = (TextBlock)parent.Children[parent.Children.IndexOf(text) + 1];
+        Assert.AreEqual("Shorts.PromptHint", AutomationProperties.GetAutomationId(hint));
+        Assert.Contains(language == "ru" ? "(в круглых скобках)" : "(in parentheses)", hint.Text);
+        Assert.Contains(language == "ru" ? "«в кавычках»" : "“in quotes”", hint.Text);
+        Assert.DoesNotContain("(S1)", hint.Text);
+        Assert.AreEqual(hint.Text, AutomationProperties.GetHelpText(text));
+        text.Text = "";
+        first.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+        Assert.AreEqual("", Prompt(new ShortsControl(localization.T, projects: store)).Text);
+        var restored = new ShortsControl(localization.T, new(Prompt: "Моя сцена"), store);
+        Assert.AreEqual("Моя сцена", Prompt(restored).Text);
+    });
 
     [TestMethod]
     public Task UnchangedTextEventKeepsTheCurrentJobLinked() => ScenarioNavigationTests.Sta(() =>

@@ -21,7 +21,14 @@ public sealed class ShortsLivePreviewTests
         var control = new ShortsControl(localizer.T, new(FromSong: fromSong), new ShortsProjects(files.File("shorts")));
         var workspace = (Grid)control.Content;
         var viewbox = workspace.Children.OfType<Viewbox>().Single();
-        var surface = (Grid)viewbox.Child;
+        var player = (StackPanel)viewbox.Child;
+        var surface = player.Children.OfType<Grid>().Single();
+        var rack = player.Children.OfType<StackPanel>().Single();
+        Assert.AreEqual("Shorts.Dice", AutomationProperties.GetAutomationId(rack.Children[0]));
+        var roll = ((Panel)rack.Children[1]).Children.OfType<TextBox>().Single();
+        Assert.AreEqual("Shorts.Roll", AutomationProperties.GetAutomationId(roll));
+        Assert.IsTrue(roll.IsReadOnly);
+        Assert.AreEqual("—", roll.Text);
         var editor = workspace.Children.OfType<ScrollViewer>().Single();
 
         Assert.AreEqual("Shorts.LivePreview", AutomationProperties.GetAutomationId(surface));
