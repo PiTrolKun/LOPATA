@@ -31,7 +31,7 @@ internal static class SongClipUltra
         };
     }
 
-    internal static string Provenance(SongClipDenoSettings settings, string[]? actions = null)
+    internal static string Provenance(SongClipDenoSettings settings, string[]? actions = null, int improvements = 0)
     {
         var final = settings.UltraProfile switch
         {
@@ -45,12 +45,24 @@ internal static class SongClipUltra
         var schedule = actions is null ? "8+3" : settings.UltraProfile == "SS12"
             ? $"8+3; hand focus prompt {actions.Count(action => action == "hands")}/{actions.Length}"
             : $"12+3 on {actions.Count(action => action != "calm")}/{actions.Length} shots, 8+3 otherwise";
+        if (improvements == 1)
+        {
+            schedule = "10+3, early 2x, adaptive prediction";
+            if (settings.UltraProfile == "SS12" && actions is not null)
+                schedule += $"; hand focus prompt {actions.Count(action => action == "hands")}/{actions.Length}";
+            if (settings.UltraProfile is "RG91" or "RV91") schedule += ", WAS r16 0.45";
+            if (settings.UltraProfile == "RV91") final += " 2x, VOVR V1 with face protection";
+        }
         return $"recorded-inference; {Title} {settings.UltraProfile} v{settings.UltraRevision}; {schedule}; {final}; {finish}";
     }
 
     internal static void Validate(SongClipAttempt attempt)
     {
         var settings = attempt.Settings.Deno;
+        if (attempt.UltraImprovementRevision != 0
+            && (attempt.UltraImprovementRevision != SongClipUltraImprovements.RevisionFor(settings?.UltraProfile)
+                || attempt.UltraMotionRevision != SongClipUltraMotion.RevisionFor(settings?.UltraProfile)))
+            throw new InvalidDataException("SongClip.InvalidSettings");
         if (attempt.UltraMotionRevision != 0
             && attempt.UltraMotionRevision != SongClipUltraMotion.RevisionFor(settings?.UltraProfile))
             throw new InvalidDataException("SongClip.InvalidSettings");

@@ -203,11 +203,11 @@ internal static class H3MusicRunner
             await RunWorkerOnceAsync(python, request, job, progress, token, montage, analyze, verify, worker, action,
                 launchArguments, preview, preferOffload: false);
         }
-        catch (WorkerFailure failure) when (render && worker == SongClipUltra.Worker && failure.CudaOutOfMemory)
+        catch (WorkerFailure failure) when (render && SongClipUltraImprovements.IsUltra(worker) && failure.CudaOutOfMemory)
         {
             throw new IOException("SongClip.CudaOutOfMemoryError", failure);
         }
-        catch (WorkerFailure failure) when (render && worker != SongClipUltra.Worker && failure.CanRetry)
+        catch (WorkerFailure failure) when (render && !SongClipUltraImprovements.IsUltra(worker) && failure.CanRetry)
         {
             token.ThrowIfCancellationRequested();
             progress(0, "SongClip.RenderRetrying");
@@ -258,6 +258,8 @@ internal static class H3MusicRunner
             extendedImportRoot: usesH3Runtime ? VideoH3Runtime.RuntimeRoot : null);
         info.Environment["LOPATA_H3_RETRY_OFFLOAD"] = preferOffload ? "1" : "0";
         var geek = worker == "song_clip_geek.py";
+        if (geek || montage && analyze)
+            await SongClipBeatCache.ConfigureAsync(info, job, token);
         var glitch = worker == "song_clip_glitch.py";
         if (geek)
             info.Environment["LOPATA_GEEK_PROGRAM_VERSION"] = ApplicationBuildVersion.Value;
@@ -294,7 +296,7 @@ internal static class H3MusicRunner
         });
         var trace = new H3WorkerTrace();
         var deno = trackDeno
-            ? new H3DenoProgress(worker == SongClipUltra.Worker,
+            ? new H3DenoProgress(SongClipUltraImprovements.IsUltra(worker),
                 (stage, position, width, height) => ApplicationInspector.DenoProgress(process, stage, position, width, height))
             : null;
         async Task WarnAsync(string warning)
@@ -355,6 +357,8 @@ internal static class H3MusicRunner
                 var exit = trace.Failure(process.Id, process.ExitCode, preferOffload);
                 await AppendDiagnosticAsync("progress.jsonl", "@motion " + exit);
                 VideoFailureReport.Record(exit);
+                if ((geek || montage && analyze) && failureType == "SongClipBeatCacheError")
+                    throw new IOException("SongClip.BeatCacheWrite");
                 if (failureType == "DiskSpaceError")
                 {
                     var error = new IOException("SongClip.MuxDiskSpace");
@@ -364,7 +368,7 @@ internal static class H3MusicRunner
                 if (workerError is "SongClip.DenoGpuRequired" or "SongClip.DenoAccelerateUnavailable" or "SongClip.Ultra.SageRequired")
                     throw new IOException(workerError);
                 var detail = $"{label} (0x{process.ExitCode:X8}) {failureType} {workerError ?? diagnostics.ToString()}".TrimEnd();
-                if (worker != SongClipUltra.Worker && failureType is null
+                if (!SongClipUltraImprovements.IsUltra(worker) && failureType is null
                     && process.ExitCode == VideoGenerationWorkerCrashException.AccessViolation && VideoGenerationWorkerCrashException.UsesDurableRetry)
                     throw new VideoGenerationWorkerCrashException(detail);
                 throw new WorkerFailure(process.ExitCode, failureType, started, workerError, detail);
@@ -412,7 +416,7 @@ internal static class H3MusicRunner
             var size = SongClipDeno.Output(settings);
             settings = settings with { Width = size.Width, Height = size.Height };
         }
-        var seconds = H3MusicResultValidation.Validate(output.RootElement, source.RootElement, settings, attempt.Id, expected, ultraMotion: ultraMotion);
+        var seconds = H3MusicResultValidation.Validate(output.RootElement, source.RootElement, settings, attempt.Id, expected, ultraMotion: ultraMotion, improvements: attempt.UltraImprovementRevision);
         return new(attempt.Id, "attempts/" + attempt.Id + "/clip.mp4", ModelId, seconds, DateTimeOffset.UtcNow) {
             Mode = SongClipModes.Normalize(attempt.Settings.Motion.Mode),
             UltraProfile = settings.Deno?.UltraProfile,

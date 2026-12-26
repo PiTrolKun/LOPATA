@@ -23,7 +23,7 @@ internal static class SongClipAutomaticPreparation
         {
             if (variant.Id != SongClipDeno.Mode || !SongClipDeno.Accelerated(attempt))
                 throw new InvalidDataException("SongClip.InvalidSettings");
-            return [.. cards, .. SongClipUltraComponents.Extras(attempt.ModelsRoot, profile)];
+            return [.. cards, .. SongClipUltraComponents.Extras(attempt.ModelsRoot, profile, attempt.UltraImprovementRevision)];
         }
         return attempt.ManagedCodecOpsd && SongClipDenoCodecOpsd.IsSelected(attempt) && !SongClipDeno.IsSituational(attempt)
             ? [.. cards, SongClipDenoCodecOpsd.Card(attempt.ModelsRoot)] : cards;

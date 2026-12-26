@@ -173,6 +173,49 @@ public sealed class SongClipReferenceVisionJobTests
         Assert.AreEqual(f.Saved, SongClipReferenceVisionJob.Result(f.Background.LoadResult(job.Id)!));
     }
 
+    [TestMethod, DataRow("LetItOut.RamRequired"), DataRow("SongClip.DirRef.MemoryChanged"), DataRow("LetItOut.VramChanged")]
+    public async Task MemoryRefusalReleasesQueueAndKeepsManualCard(string reason)
+    {
+        using var f = new Fixture();
+        var job = await f.Start();
+        var failure = await Assert.ThrowsAsync<BackgroundOperationFailedException>(() =>
+            SongClipReferenceVisionJob.RunAsync(job, f.Projects, f.Models, _ => f.Commits++, default,
+                (_, _, _, _, _) => throw new LetItOutMemoryException(reason)));
+        Assert.IsInstanceOfType<LetItOutMemoryException>(failure.InnerException);
+        Assert.AreEqual(reason, failure.Message);
+        Assert.AreEqual(0, f.Commits);
+        Assert.AreEqual(f.Card, f.Saved);
+        Assert.IsFalse(f.Background.BlocksNewWork);
+        f.Restart();
+        Assert.IsFalse(f.Background.HasPending);
+        await f.Run(await f.Start());
+        Assert.AreEqual(1, f.Commits);
+        Assert.IsNotNull(f.Saved.Direction!.Reading);
+    }
+
+    [TestMethod]
+    public async Task LegacyMemoryFailureWaitsForExplicitResumeAndReusesTheSavedCard()
+    {
+        using var f = new Fixture();
+        var state = await f.Start();
+        var job = SongClipReferenceVisionJob.Read(state);
+        // Earlier versions let the memory exception reach the controller unwrapped.
+        await Assert.ThrowsAsync<LetItOutMemoryException>(() =>
+            ApplicationBackgroundOperations.RunAsync<SongClipReference>(state.Kind, state.Title, job.ProjectId, job,
+                _ => throw new LetItOutMemoryException("LetItOut.RamRequired"), default, state));
+        Assert.AreEqual(BackgroundOperationPhase.Waiting, f.Background.State!.Phase);
+        Assert.IsTrue(f.Background.State.RequiresDecision);
+        f.Restart();
+        Assert.IsTrue(f.Background.CanRestore);
+        Assert.AreEqual(f.Card, f.Saved);
+        Assert.AreEqual(0, f.Calls);
+        await f.Background.ResumeAsync(state.Id, default);
+        Assert.AreEqual(1, f.Calls);
+        Assert.AreEqual(1, f.Commits);
+        Assert.IsFalse(f.Background.BlocksNewWork);
+        Assert.AreEqual(f.Saved, SongClipReferenceVisionJob.Result(f.Background.LoadResult(state.Id)!));
+    }
+
     [TestMethod, DataRow(false), DataRow(true)]
     public async Task ChangedImageOrUserDraftRejectsStaleCheckpoint(bool image)
     {

@@ -261,6 +261,9 @@ public sealed partial class SongClipControl
                         100d * Number("touched") / Number("voxels")),
                 "deno-ultra-v61" when Text("skipped") == "non_local" && Number("voxels") > 0 =>
                     Format("Ultra.CorrectionSkipped", Number("index"), 100d * Number("candidateTouched") / Number("voxels")),
+                "deno-ultra-improved" => Format(Number("was") > 0 ? "Ultra.EarlyWas" : "Ultra.Early", Number("index"),
+                    value.TryGetProperty("actual", out var predicted) && predicted.ValueKind == JsonValueKind.Array
+                        ? predicted.GetArrayLength() : 0),
                 "deno-ultra-motion" => Text("action") switch
                 {
                     "hands" => Format("Ultra.Hands", Number("index")),
@@ -299,6 +302,7 @@ public sealed partial class SongClipControl
                     "render" => _l("SongClip.MotionRender"),
                     "mux" => _l("SongClip.MotionMux"),
                     "montage-analysis" => _l("SongClip.MontageAnalysis"),
+                    "ultra-restore" => Format("Ultra.Restore", Number("index"), Number("total")),
                     "montage-assembly" => _l("SongClip.MontageAssembly"),
                     "deno-finish" => _l("SongClip.DenoFinishing"),
                     "deno-int8-blocks" => _l("SongClip.DenoMemoryBlocks"),

@@ -169,6 +169,8 @@ internal sealed record SongClipAttempt(string Id, string ProjectId, string Song,
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int UltraMotionRevision { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int UltraImprovementRevision { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool MaintenanceComfy { get; init; }
 
     internal SongClipAttempt WithVerifiedTiming(MusicTimedLyrics timing)

@@ -43,6 +43,7 @@ internal static partial class SongClipPortableCheckpoint
             ConfirmedAudioHash = payload.ConfirmedAudioHash,
             ApprovedScript = payload.Script,
             UltraMotionRevision = payload.UltraMotionRevision,
+            UltraImprovementRevision = payload.UltraImprovementRevision,
             MaintenanceComfy = payload.MaintenanceComfy,
             CodecOpsd = payload.CodecOpsd,
             ManagedCodecOpsd = payload.CodecOpsd && !SongClipDenoCodecOpsd.HasLocalBundle()

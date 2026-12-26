@@ -77,11 +77,11 @@ internal static partial class SongClipDenoComponents
         };
     internal static async Task<SongClipDenoEnvironment> PrepareAsync(string root, int connections,
         CancellationToken token, Action<string> log, bool accelerated = false, bool maintenanceComfy = false,
-        string? ultraProfile = null)
+        string? ultraProfile = null, int improvements = 0)
     {
         using var audit = ComponentAudit.CaptureOperation();
         if (ultraProfile is not null && !accelerated) throw new InvalidDataException("SongClip.InvalidSettings");
-        var extras = ultraProfile is null ? [] : SongClipUltraComponents.Extras(root, ultraProfile);
+        var extras = ultraProfile is null ? [] : SongClipUltraComponents.Extras(root, ultraProfile, improvements);
         await SongClipUltraComponents.VerifyCardsAsync(extras, connections, token);
         var montage = await H3MontageComponents.PrepareAsync(root, connections, token, log, device: "cuda", maintenanceComfy: maintenanceComfy);
         var runtime = await PrepareRuntimeAsync(root, connections, montage.Motion.H3.Python, accelerated, log, token);

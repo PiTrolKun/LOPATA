@@ -8,7 +8,8 @@ using AIHub.Models;
 
 namespace AIHub.Services.ImageLayers;
 
-internal sealed class LayerVisionSession(ManagedModelLibraryStore library, bool gemma) : IAsyncDisposable
+internal sealed class LayerVisionSession(ManagedModelLibraryStore library, bool gemma,
+    SongClipReferenceMemory? referenceMemory = null) : IAsyncDisposable
 {
     private const int LayerImageTokenMinimum = 1024;
     private readonly HttpClient _http = new(NetworkHttp.CreateHandler(new SocketsHttpHandler { UseProxy = false })) { Timeout = Timeout.InfiniteTimeSpan };
@@ -63,7 +64,7 @@ internal sealed class LayerVisionSession(ManagedModelLibraryStore library, bool 
         {
             ct.ThrowIfCancellationRequested();
             return Task.FromResult(LlamaGpuDecision.Hybrid);
-        }, null, visionGpuAllowance: LetItOutMemoryPolicy.VramReserve);
+        }, null, visionGpuAllowance: LetItOutMemoryPolicy.VramReserve, referenceMemory: referenceMemory);
         await _gemma.SetLetItOutProjectorAsync(projectorPath, token);
         await _gemma.WarmLetItOutAsync(_gemmaModel, token);
     }

@@ -121,6 +121,7 @@ internal static class FirstLaunchFullCatalog
             .. SongClipDenoComponents.Cards(root),
             SongClipDenoCodecOpsd.Card(root),
             SongClipUltraComponents.Adapter(root),
+            SongClipUltraImprovements.Was(root), SongClipUltraImprovements.Restore(root),
             .. UpscaleComponents.Cards(root, upscale)
         ];
     }

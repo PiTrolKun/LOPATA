@@ -89,7 +89,7 @@ internal static partial class SongClipDirectionReference
             var image = LayerSource.Load(Path.GetFileName(path), data);
             return image.Encode(image.Frame, forModel: true);
         }, token);
-        await using var model = new LayerVisionSession(store, gemma: true);
+        await using var model = new LayerVisionSession(store, gemma: true, referenceMemory: new());
         await model.PrepareAsync(token);
         var answer = await model.AskAsync(jpeg, VisionPrompt(reference, russian), ReadingSchema, 850, token);
         token.ThrowIfCancellationRequested();

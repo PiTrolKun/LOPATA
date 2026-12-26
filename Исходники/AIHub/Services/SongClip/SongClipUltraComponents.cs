@@ -41,10 +41,13 @@ internal static class SongClipUltraComponents
     internal static string AdapterPath(string root) => SongClipVariantCatalog.Files([Adapter(root)]).Single().Path;
     internal static string Fl2vaPath(string root) => SongClipVariantCatalog.Files([Fl2va(root)]).Single().Path;
 
-    internal static ManagedModelArtifactCard[] Extras(string root, string profile) => profile switch
+    internal static ManagedModelArtifactCard[] Extras(string root, string profile, int improvements = 0) => profile switch
     {
         "SS12" => [],
         "RV91C" => [Fl2va(root)],
+        "RG91" when improvements == 1 => [Fl2va(root), Adapter(root), SongClipUltraImprovements.Was(root)],
+        "RV91" when improvements == 1 => [Fl2va(root), Adapter(root), SongClipUltraImprovements.Was(root),
+            SongClipUltraImprovements.Restore(root)],
         "RG91" or "RV91" => [Fl2va(root), Adapter(root)],
         _ => throw new InvalidDataException("SongClip.InvalidSettings")
     };

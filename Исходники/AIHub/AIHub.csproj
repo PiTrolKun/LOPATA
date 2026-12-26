@@ -162,6 +162,7 @@
     <EmbeddedResource Include="Tools\song-clip-montage-components.json" LogicalName="AIHub.SongClip.MontageComponents" />
     <EmbeddedResource Include="Tools\song-clip-montage-source-tree.json" LogicalName="AIHub.SongClip.MontageTree" />
     <EmbeddedResource Include="Tools\song_clip_montage.py" LogicalName="AIHub.SongClip.MontageWorker" />
+    <EmbeddedResource Include="Tools\song_clip_numba.py" LogicalName="AIHub.SongClip.NumbaCache" />
     <EmbeddedResource Include="Tools\song_clip_montage_state.py" LogicalName="AIHub.SongClip.MontageState" />
     <EmbeddedResource Include="Tools\song_clip_montage_media.py" LogicalName="AIHub.SongClip.MontageMedia" />
     <EmbeddedResource Include="Tools\song_clip_deno.py" LogicalName="AIHub.SongClip.DenoWorker" />
@@ -169,6 +170,8 @@
     <EmbeddedResource Include="Tools\song_clip_deno_finish.py" LogicalName="AIHub.SongClip.DenoFinishWorker" />
     <EmbeddedResource Include="Tools\song_clip_deno_sol.py" LogicalName="AIHub.SongClip.DenoSolWorker" />
     <EmbeddedResource Include="Tools\song_clip_deno_turbo.py" LogicalName="AIHub.SongClip.DenoTurboWorker" />
+    <EmbeddedResource Include="Tools\song_clip_ultra3*.py" LogicalName="AIHub.SongClip.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Tools\song_clip_ultra3_files.json" LogicalName="AIHub.SongClip.Ultra3Files" />
     <EmbeddedResource Include="Tools\song_clip_deno_ultra.py" LogicalName="AIHub.SongClip.UltraWorker" />
     <EmbeddedResource Include="Tools\song_clip_deno_ultra_fl.py" LogicalName="AIHub.SongClip.UltraFl" />
     <EmbeddedResource Include="Tools\song_clip_deno_ultra_mask.py" LogicalName="AIHub.SongClip.UltraMask" />
@@ -193,6 +196,7 @@
     <Content Include="Tools\song_clip_deno_scene_turbo.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Tools\song_clip_live_preview.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Tools\song_clip_montage.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Tools\song_clip_numba.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Tools\song_clip_montage_state.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Tools\song_clip_montage_media.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Tools\song_clip_motion.py;Tools\song_clip_motion_state.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -303,6 +307,7 @@
     </Content>
     <Content Update="Tools\song_clip_deno_projection.py" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="Tools\song_clip_deno_sparse.py" CopyToPublishDirectory="PreserveNewest" />
+    <Content Update="Tools\song_clip_ultra3*.py" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="Tools\song_clip_deno_ultra_memory.py" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Tools\giga-manifest.json"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
     <Content Include="Tools\music-lyrics-components.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

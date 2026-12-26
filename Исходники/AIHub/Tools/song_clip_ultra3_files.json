@@ -1,0 +1,191 @@
+[
+  {
+    "File": "minimax_h3_singularity_v3_lora_r16_bf16.safetensors",
+    "Url": "https://huggingface.co/WAS/Minimax-h3_Singularity_v3_lora/resolve/ecc94c1e266895c801c6ac4e3c5facd349afd8fc/minimax_h3_singularity_v3_lora_r16_bf16.safetensors",
+    "Bytes": 155133616,
+    "Hash": "cfbf31d37ae93398388054679e5412fb12c55c2192e6bc5e603c6489849d86f8",
+    "Key": "was"
+  },
+  {
+    "File": "vovr-code.zip",
+    "Url": "https://codeload.github.com/PolyU-VCLab/VOVR/zip/c4120e381cb6dd20ad48749c9ff01fef6b6e1d67",
+    "Bytes": 42754200,
+    "Hash": "64b7bdc32452eca9a20e42f0c4cc9f8c19a903eba00722c452edab39f2a6bd38",
+    "Key": "vovr"
+  },
+  {
+    "File": "dino-code.zip",
+    "Url": "https://codeload.github.com/facebookresearch/dinov2/zip/7764ea0f912e53c92e82eb78a2a1631e92725fc8",
+    "Bytes": 3001681,
+    "Hash": "04276715cddb29d45d05bff3a6fc132224dc27749b279ac98ad2ce4620e20d48",
+    "Key": "dino"
+  },
+  {
+    "File": "dinov2_vitb14_pretrain.pth",
+    "Url": "https://dl.fbaipublicfiles.com/dinov2/dinov2_vitb14/dinov2_vitb14_pretrain.pth",
+    "Bytes": 346378731,
+    "Hash": "0b8b82f85de91b424aded121c7e1dcc2b7bc6d0adeea651bf73a13307fad8c73",
+    "Key": "features"
+  },
+  {
+    "File": "dit_g02_2k_ema.pt",
+    "Url": "https://huggingface.co/VCLab-PolyU/VOVR/resolve/525d81109ca516d555732b3c3ba673502e7e50b8/release/dit_g02_2k_ema.pt",
+    "Bytes": 5824307520,
+    "Hash": "99faf81bca34ab6351fcce2a60f1d9b2299bdb7d4638a304e5fdeb35df1636fe",
+    "Key": "dit"
+  },
+  {
+    "File": "lrdec_4k_ema.pt",
+    "Url": "https://huggingface.co/VCLab-PolyU/VOVR/resolve/525d81109ca516d555732b3c3ba673502e7e50b8/release/lrdec_4k_ema.pt",
+    "Bytes": 110414296,
+    "Hash": "7aa8adcf73dbaafed17e0e0daba26ba8820a29ba80aeffede48b032c28c09fbb",
+    "Key": "decoder"
+  },
+  {
+    "File": "tae_bi_ema.pt",
+    "Url": "https://huggingface.co/VCLab-PolyU/VOVR/resolve/525d81109ca516d555732b3c3ba673502e7e50b8/release/tae_bi_ema.pt",
+    "Bytes": 83116848,
+    "Hash": "f7a3d49cb5458a314855eb2f78e90338101aa1f301725276d6724aadd0725414",
+    "Key": "encoder"
+  },
+  {
+    "File": "face.task",
+    "Url": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+    "Bytes": 3758596,
+    "Hash": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+    "Key": "face"
+  },
+  {
+    "File": "pose.task",
+    "Url": "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
+    "Bytes": 9398198,
+    "Hash": "5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1",
+    "Key": "pose"
+  },
+  {
+    "File": "face_detection_yunet_2023mar.onnx",
+    "Url": "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+    "Bytes": 232589,
+    "Hash": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    "Key": "yunet"
+  },
+  {
+    "File": "absl_py-2.5.1-py3-none-any.whl",
+    "Url": "https://files.pythonhosted.org/packages/b3/7d/01e62f59e4166af1be6238d9f2b7f3453630c51b8044b412d05b5606532a/absl_py-2.5.1-py3-none-any.whl",
+    "Bytes": 137673,
+    "Hash": "721200f2f0e9960f2ca9dc3a2a706b201f5f75d812c158f059cbbe29eeafbdb8",
+    "Key": "absl_py"
+  },
+  {
+    "File": "accelerate-1.16.0-py3-none-any.whl",
+    "Url": "https://files.pythonhosted.org/packages/29/8e/d77aa769cf76472ede10e73e5c27ed22587ff12091fdd7408bc390f41af7/accelerate-1.16.0-py3-none-any.whl",
+    "Bytes": 389390,
+    "Hash": "180885b6d7b05a19dc2dd6f722c5ce930f615e81e9e5f79d3ca910ddb9e6859e",
+    "Key": "accelerate"
+  },
+  {
+    "File": "contourpy-1.4.0-cp312-cp312-win_amd64.whl",
+    "Url": "https://files.pythonhosted.org/packages/50/a9/dab08786bb4d77ef9a046b3c1be923be4e73c5d07d91f5a54e8ea9b09e41/contourpy-1.4.0-cp312-cp312-win_amd64.whl",
+    "Bytes": 234083,
+    "Hash": "6e697d94e69f499ff6bebb899cae97a58d5d14f0e1fe9568b43a0248d2f9af8c",
+    "Key": "contourpy"
+  },
+  {
+    "File": "cycler-0.12.1-py3-none-any.whl",
+    "Url": "https://files.pythonhosted.org/packages/e7/05/c19819d5e3d95294a6f5947fb9b9629efb316b96de511b418c53d245aae6/cycler-0.12.1-py3-none-any.whl",
+    "Bytes": 8321,
+    "Hash": "85cef7cff222d8644161529808465972e51340599459b8ac3ccbac5a854e0d30",
+    "Key": "cycler"
+  },
+  {
+    "File": "diffusers-0.43.0-py3-none-any.whl",
+    "Url": "https://files.pythonhosted.org/packages/6f/11/c07b85f2de44a3b554531e8f6d227082faf4cbd2715b0d35fbe64ae202be/diffusers-0.43.0-py3-none-any.whl",
+    "Bytes": 6518637,
+    "Hash": "8afb8ff1b09d693854de0412d8bdc94fc9e6e6e4efefb2386c616f64a4dc9ac6",
+    "Key": "diffusers"
+  },
+  {
+    "File": "flatbuffers-25.12.19-py2.py3-none-any.whl",
+    "Url": "https://files.pythonhosted.org/packages/e8/2d/d2a548598be01649e2d46231d151a6c56d10b964d94043a335ae56ea2d92/flatbuffers-25.12.19-py2.py3-none-any.whl",
+    "Bytes": 26661,
+    "Hash": "7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4",
+    "Key": "flatbuffers"
+  },
+  {
+    "File": "fonttools-4.68.0-cp312-cp312-win_amd64.whl",
+    "Url": "https://files.pythonhosted.org/packages/1c/3e/ef786310a3774ae7aacaa288ca6d1e1dfd03c24214137478e4b630b76af0/fonttools-4.68.0-cp312-cp312-win_amd64.whl",
+    "Bytes": 2533508,
+    "Hash": "fedc183bdbc3fdbfbdca26e0e04566d089cbb404712509a4e824608e9304cc77",
+    "Key": "fonttools"
+  },
+  {
+    "File": "importlib_metadata-10.2.0-py3-none-any.whl",
+    "Url": "https://files.pythonhosted.org/packages/7f/61/0c0fae37eb561d8fddb788cbae0f227051628d70d67498a8a116c1f547d7/importlib_metadata-10.2.0-py3-none-any.whl",
+    "Bytes": 34109,
+    "Hash": "c7a4bf1c7479601f6b8e437cfc14f4f77028ba62a8f34ae95cd93d9774dfba51",
+    "Key": "importlib_metadata"
+  },
+  {
+    "File": "kiwisolver-1.5.1-cp312-cp312-win_amd64.whl",
+    "Url": "https://files.pythonhosted.org/packages/6e/7c/7b210498f9f92e1cd7855f260fa69ef056881087b199ee20c208f0e4189a/kiwisolver-1.5.1-cp312-cp312-win_amd64.whl",
+    "Bytes": 70748,
+    "Hash": "06a6917674de9e0fe3f66f5430787f59a9f2ddb64af9b714eaec547e29ef5c19",
+    "Key": "kiwisolver"
+  },
+  {
+    "File": "matplotlib-3.11.2-cp312-cp312-win_amd64.whl",
+    "Url": "https://files.pythonhosted.org/packages/04/93/0d239bde12b308262265c2d98909b2f0ecad2b5deeae96241642e822e9c7/matplotlib-3.11.2-cp312-cp312-win_amd64.whl",
+    "Bytes": 9349409,
+    "Hash": "c5c1c68ee401fc98271263410f0e5ce88285abacf7627132914e8adf3d70ff43",
+    "Key": "matplotlib"
+  },
+  {
+    "File": "mediapipe-1.2.3-py3-none-win_amd64.whl",
+    "Url": "https://files.pythonhosted.org/packages/a8/b8/e1b66b6adc856a2af7b995d69ddebee73a0368b95f1f2361aed2cd6f9748/mediapipe-1.2.3-py3-none-win_amd64.whl",
+    "Bytes": 25678743,
+    "Hash": "2e2ebc8ae2c11ae032753bc3cafad5142ef0b755448509122bc6c1442bd19676",
+    "Key": "mediapipe"
+  },
+  {
+    "File": "opencv_contrib_python-4.10.0.84-cp37-abi3-win_amd64.whl",
+    "Url": "https://files.pythonhosted.org/packages/a7/9e/7110d2c5d543ab03b9581dbb1f8e2429863e44e0c9b4960b766f230c1279/opencv_contrib_python-4.10.0.84-cp37-abi3-win_amd64.whl",
+    "Bytes": 45541421,
+    "Hash": "47ec3160dae75f70e099b286d1a2e086d20dac8b06e759f60eaf867e6bdecba7",
+    "Key": "opencv_contrib_python"
+  },
+  {
+    "File": "psutil-7.2.2-cp37-abi3-win_amd64.whl",
+    "Url": "https://files.pythonhosted.org/packages/b4/90/e2159492b5426be0c1fef7acba807a03511f97c5f86b3caeda6ad92351a7/psutil-7.2.2-cp37-abi3-win_amd64.whl",
+    "Bytes": 137737,
+    "Hash": "eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988",
+    "Key": "psutil"
+  },
+  {
+    "File": "pyparsing-3.3.3-py3-none-any.whl",
+    "Url": "https://files.pythonhosted.org/packages/38/bb/d215ee7c73b61497b28a5503f9f53523f294fcc936762b7caf90e0c1c2b5/pyparsing-3.3.3-py3-none-any.whl",
+    "Bytes": 126420,
+    "Hash": "ece8c00a69cf01b45d0b1dedabb469c90d8caf996d4fda40f147627a122849a4",
+    "Key": "pyparsing"
+  },
+  {
+    "File": "python_dateutil-4.0.0-py3-none-any.whl",
+    "Url": "https://files.pythonhosted.org/packages/2f/a9/52b89563d154433d79b51ed1eb4842bf7334cb2696891a7fe135618853d7/python_dateutil-4.0.0-py3-none-any.whl",
+    "Bytes": 92853,
+    "Hash": "a5e246f79eb80475e691bf93862cead98decd8a498cf53ba0516fcdc0f50dc1c",
+    "Key": "python_dateutil"
+  },
+  {
+    "File": "timm-1.0.32-py3-none-any.whl",
+    "Url": "https://files.pythonhosted.org/packages/d2/f7/de5b8fb7ec8c0594dc1424e81941e597d511473edcd68417fd5ba406a9db/timm-1.0.32-py3-none-any.whl",
+    "Bytes": 2814562,
+    "Hash": "62ed7f30d6826e4eef86d47e9d3f922282547343924dfd0e3d39467572a6d123",
+    "Key": "timm"
+  },
+  {
+    "File": "zipp-4.1.2-py3-none-any.whl",
+    "Url": "https://files.pythonhosted.org/packages/b8/44/7bd2007260da11cccca29ba2d4c345f1287aa663db38ee7cefeabf6386a5/zipp-4.1.2-py3-none-any.whl",
+    "Bytes": 10581,
+    "Hash": "b30cb6cd253122169c47de245ca24a86bac2a5d3802ba15bf7ba6414eb9e144d",
+    "Key": "zipp"
+  }
+]

@@ -87,7 +87,8 @@ internal static class H3MontageBinding
         attempt.Settings.Deno?.UltraProfile is null ? [] : Pin([
             (SongClipUltra.Worker, "AIHub.SongClip.UltraWorker"),
             ("song_clip_deno_ultra_fl.py", "AIHub.SongClip.UltraFl"),
-            ("song_clip_deno_ultra_mask.py", "AIHub.SongClip.UltraMask")]);
+            ("song_clip_deno_ultra_mask.py", "AIHub.SongClip.UltraMask"),
+            .. SongClipUltraImprovements.Scripts(attempt)]);
 
     internal static PinnedTreeFile[] QualityAdapters(DenoQuality quality) =>
         (quality & SongClipDeno.Experimental) == 0 ? [] : Pin([

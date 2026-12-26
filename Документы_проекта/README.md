@@ -1,5 +1,7 @@
 # ЛОПАТА · Документация
 
+**26.12.2026 · «Песня → клип» · 0.11.40-dev.** [Профили ULTRA и разбор референсов](РУКОВОДСТВО.md) · [Три принятых задания](../ТЗ/Архив/README.md) · [Результаты исследования](https://huggingface.co/datasets/LOPATA-AI-Hub/minimax-h3-ultra-cycle-3).
+
 [Скачать для Windows](https://github.com/PiTrolKun/LOPATA/releases/download/installer/LOPATA_Setup.exe) · [Руководство](РУКОВОДСТВО.md) · [Карта модулей](МОДУЛИ.md) · [Версии на GitHub](https://github.com/PiTrolKun/LOPATA/releases)
 
 **25 декабря 2026 года.** Опубликовано файловое обновление [0.11.38-beta](https://github.com/PiTrolKun/LOPATA/releases/tag/v0.11.38-beta). [Продолжение клипа после STOP](Релизы/0.11.38-beta.md) · [Проверка](Релизы/Проверка_0.11.38-beta.md)

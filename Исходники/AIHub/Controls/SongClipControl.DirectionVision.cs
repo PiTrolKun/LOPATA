@@ -102,10 +102,30 @@ public sealed partial class SongClipControl
         }
         catch (Exception error)
         {
-            AppendDirectionWarning(DirRefText("SavedWithoutAnalysis") + " " + FormatEngineProgress(error.Message));
+            AppendDirectionWarning(ReferenceWarning(error, _l, FormatEngineProgress));
             return null;
         }
         finally { _visionCancel = null; RefreshActions(); }
+    }
+
+    internal static string ReferenceWarning(Exception error, Func<string, string> localize, Func<string, string> format)
+    {
+        var cause = error is BackgroundOperationFailedException { InnerException: { } inner } ? inner : error;
+        string Text(string suffix) => localize("SongClip.DirRef." + suffix);
+        const double gib = 1024d * 1024 * 1024;
+        var reason = cause switch
+        {
+            LetItOutMemoryException { RequiredBytes: long required, AvailableBytes: long available } =>
+                string.Format(Text("MemoryRequired"), required / gib, available / gib),
+            { Message: "LetItOut.RamRequired" } => Text("MemoryUnavailable"),
+            { Message: "LetItOut.VramChanged" } => Text("VideoMemoryChanged"),
+            { Message: "LetItOut.Preparation.EngineRequired" } => Text("EngineRequired"),
+            LetItOutChatContextException => Text("DescriptionTooLong"),
+            LetItOutChatIncompleteException => localize("ImageLayers.InvalidReply"),
+            _ when cause.Message.StartsWith("ImageLayers.", StringComparison.Ordinal) => localize(cause.Message),
+            _ => format(cause.Message)
+        };
+        return reason + " " + Text("SavedWithoutAnalysis");
     }
 
     internal async Task ResumeDirectionVisionAsync(BackgroundOperationState state, CancellationToken token)

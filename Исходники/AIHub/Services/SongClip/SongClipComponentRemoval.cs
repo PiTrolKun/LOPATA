@@ -24,7 +24,7 @@ internal static class SongClipComponentRemoval
     // The legacy picker has no ULTRA row. Removing a legacy variant must not remove
     // the FL2VA or accelerated runtime files shared with an installed ULTRA kit.
     private static bool HasUltra(string root) =>
-        SongClipVariantCatalog.Files([SongClipUltraComponents.Adapter(root)]).Any(HasArtifacts);
+        SongClipVariantCatalog.Files([SongClipUltraComponents.Adapter(root), SongClipUltraImprovements.Was(root), SongClipUltraImprovements.Restore(root)]).Any(HasArtifacts);
 
     internal static SongClipRemovalPlan Plan(string root,string[] variantIds,ManagedModelLibraryStore? store=null)
     {

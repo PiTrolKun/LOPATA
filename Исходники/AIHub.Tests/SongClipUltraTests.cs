@@ -40,10 +40,24 @@ public sealed class SongClipUltraTests
             Assert.AreEqual(profile, req["ultraProfile"]!.GetValue<string>());
             Assert.IsNull(req["pins"]![SongClipUltraMotion.RevisionPin]);
             var fresh = SongClipDeno.ForNewAttempt(attempt);
-            var active = H3MontageRunner.Request(fresh, store, files.Root, montage, env);
+            var revised = montage with { Cards = SongClipUltraComponents.Extras(files.Root, profile, fresh.UltraImprovementRevision) };
+            var active = H3MontageRunner.Request(fresh, store, files.Root, revised, env);
             Assert.AreEqual(profile is "SS12" or "RV91C" ? "1" : null,
                 active["pins"]![SongClipUltraMotion.RevisionPin]?.GetValue<string>());
             active["pins"]!.AsObject().Remove(SongClipUltraMotion.RevisionPin);
+            var activePins = active["pins"]!.AsObject();
+            Assert.AreEqual(profile != "RV91C", activePins.Remove(SongClipUltraImprovements.RevisionPin));
+            Assert.AreEqual(adapter, activePins.Remove(SongClipUltraImprovements.WasId));
+            Assert.AreEqual(adapter, active.Remove("ultraWas"));
+            Assert.AreEqual(profile == "RV91", activePins.Remove(SongClipUltraImprovements.RestoreId));
+            Assert.AreEqual(profile == "RV91", active.Remove("ultraRestore"));
+            foreach (var script in H3MontageBinding.UltraAdapters(fresh).Where(pin => pin.Path.StartsWith("song_clip_ultra3", StringComparison.Ordinal)))
+            {
+                var content = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Tools", script.Path));
+                Assert.AreEqual(script.Sha256, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(content)));
+                Assert.AreEqual(script.Sha256, activePins["lopata-" + script.Path]!.GetValue<string>());
+                activePins.Remove("lopata-" + script.Path);
+            }
             Assert.IsTrue(System.Text.Json.Nodes.JsonNode.DeepEquals(req, active));
             Assert.AreEqual(1, req["ultraRevision"]!.GetValue<int>());
             Assert.AreEqual(11, req["steps"]!.GetValue<int>());

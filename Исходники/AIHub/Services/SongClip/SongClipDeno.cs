@@ -79,7 +79,8 @@ internal static class SongClipDeno
         return SongClipDenoCodecOpsd.SelectForNewAttempt(attempt with
         {
             DenoRevision = 1,
-            UltraMotionRevision = SongClipUltraMotion.RevisionFor(attempt.Settings.Deno?.UltraProfile)
+            UltraMotionRevision = SongClipUltraMotion.RevisionFor(attempt.Settings.Deno?.UltraProfile),
+            UltraImprovementRevision = SongClipUltraImprovements.RevisionFor(attempt.Settings.Deno?.UltraProfile)
         }, managed);
     }
 

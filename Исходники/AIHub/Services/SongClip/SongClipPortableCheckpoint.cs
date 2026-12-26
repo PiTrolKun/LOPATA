@@ -19,7 +19,7 @@ internal static partial class SongClipPortableCheckpoint
     private sealed record Payload(int Schema, string Version, DateTimeOffset StartedUtc, string Components,
         long Seed, int UltraMotionRevision, bool CodecOpsd, bool MaintenanceComfy, double Elapsed,
         MusicPerformedLine[]? ConfirmedTiming, bool PartialLyricTiming, string? ConfirmedAudioHash,
-        SongClipApprovedScript Script, OutputModelUse[] RendererModels, string State, string[] Receipts);
+        SongClipApprovedScript Script, OutputModelUse[] RendererModels, string State, string[] Receipts, int UltraImprovementRevision = 0);
 
     internal static async Task<SongClipPortablePlan?> PrepareAsync(SongClipStore store, SongClipProject project,
         CancellationToken token, BackgroundOperationController? controller = null)
@@ -71,7 +71,7 @@ internal static partial class SongClipPortableCheckpoint
             var payload = new Payload(1, run.Version, run.StartedUtc, Components(attempt, cards),
                 attempt.Settings.Seed, attempt.UltraMotionRevision, attempt.CodecOpsd, attempt.MaintenanceComfy,
                 operation.ElapsedSeconds, attempt.ConfirmedTiming, attempt.PartialLyricTiming, attempt.ConfirmedAudioHash,
-                script, RendererModels(attempt, cards), state, receipts.ToArray());
+                script, RendererModels(attempt, cards), state, receipts.ToArray(), attempt.UltraImprovementRevision);
             var hashes = await CheckScenesAsync(store, attempt, plan, payload, files, token);
             var bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
             if (bytes.Length > MaxMetadata || !controller.PausedOperations.Any(item => item.Id == operation.Id)) return null;
@@ -130,8 +130,8 @@ internal static partial class SongClipPortableCheckpoint
         [.. H3MusicRunner.Facts(cards),
             new(H3MontageComponents.SourceId, "H3 Any Song montage", H3MontageComponents.SourceRevision, "montage routing"),
             .. (attempt.Settings.Deno?.UltraProfile is { } profile
-                ? SongClipUltraComponents.Extras(attempt.ModelsRoot, profile).Select(card =>
-                    new OutputModelUse(card.ModelArtifactId, card.DisplayName, card.Revision, $"ULTRA LOPATA {profile} final pass"))
+                ? SongClipUltraComponents.Extras(attempt.ModelsRoot, profile, attempt.UltraImprovementRevision).Select(card =>
+                    new OutputModelUse(card.ModelArtifactId, card.DisplayName, card.Revision, SongClipUltraImprovements.Role(card.ModelArtifactId, profile)))
                 : Enumerable.Empty<OutputModelUse>())];
 
     internal static Task<string> SourceBindingAsync(SongClipAttempt attempt, SongClipStore store,

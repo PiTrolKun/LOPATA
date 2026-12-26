@@ -22,15 +22,17 @@ public sealed partial class LlamaServerRuntimeService
     private Func<LlamaGpuAdmission, CancellationToken, Task<LlamaGpuDecision>>? _letItOutDecision;
     private Action<string>? _letItOutMode;
     private long _letItOutVisionGpuAllowance;
+    private SongClipReferenceMemory? _referenceMemory;
     // An in-process integration harness can project measured usage onto a smaller adapter budget.
     // The desktop never sets this; there is no environment override or user mode preference.
     internal Func<RuntimeDevice, RuntimeDevice>? LetItOutMemoryProjection { get; set; }
 
     internal void ConfigureLetItOut(Func<LlamaGpuAdmission, CancellationToken, Task<LlamaGpuDecision>>? decide,
-        Action<string>? mode, long visionGpuAllowance = 0)
+        Action<string>? mode, long visionGpuAllowance = 0, SongClipReferenceMemory? referenceMemory = null)
     {
         _letItOutEnabled = true; _letItOutDecision = decide; _letItOutMode = mode;
         _letItOutVisionGpuAllowance = visionGpuAllowance;
+        _referenceMemory = referenceMemory;
     }
 
     private RuntimeDevice ProjectLetItOutMemory(RuntimeDevice measured) => LetItOutMemoryProjection?.Invoke(measured) ?? measured;
@@ -75,11 +77,15 @@ public sealed partial class LlamaServerRuntimeService
                 // Resample after a modal decision: other programs may have opened or closed.
                 continue;
             }
-            var (plan, context) = LetItOutContextPolicy.Place(metadata, policy, selection.Device,
-                bytes => LiteraryRamReservePolicy.EvaluateCurrent(bytes).Allowed, minimumExperts);
-            LetItOutMemoryPolicy.EnsureRam(plan);
+            var measured = selection.Device;
+            var (plan, context) = _referenceMemory is null
+                ? LetItOutContextPolicy.Place(metadata, policy, measured,
+                    bytes => LiteraryRamReservePolicy.EvaluateCurrent(bytes).Allowed, minimumExperts)
+                : _referenceMemory.Place(metadata, policy, measured, minimumExperts, $"{setId}/{selection.Bundle.Backend}");
             _letItOutContextTokens = context;
             if (plan.Mode == "Cpu") selection = await LlamaRuntimeSelector.SelectForSetAsync(setId, 0, true, log, token);
+            if (_referenceMemory is null) LetItOutMemoryPolicy.EnsureRam(plan);
+            else _referenceMemory.Recheck(policy, plan, context, measured, $"{setId}/{selection.Bundle.Backend}");
             _letItOutCpuExperts = plan.CpuMoeLayers;
             try
             {
@@ -88,28 +94,38 @@ public sealed partial class LlamaServerRuntimeService
                 _letItOutMode?.Invoke("Loading" + plan.Mode);
                 OwnedProcessRegistry.Log("let_it_out_placement", "LetItOutChat",
                     detail: $"mode={plan.Mode}; context={context}; cpuMoeLayers={plan.CpuMoeLayers}; gpuBudget={plan.GpuBytes}; reserve={LetItOutMemoryPolicy.VramReserve}; device={selection.DeviceId}");
-                await WaitForHealthAsync(log, token, _letItOutMemory is null ? null : _ => {
+                await WaitForHealthAsync(log, token, _letItOutMemory is null && _referenceMemory is null ? null : _ => {
                     CheckLetItOutReserve(); return Task.CompletedTask;
                 });
                 _letItOutMode?.Invoke(plan.Mode);
                 return;
             }
             catch (Exception error) when (selection.UsesGpu && !token.IsCancellationRequested
+                && error is not LetItOutMemoryException { Message: "SongClip.DirRef.MemoryChanged" or "SongClip.DirRef.MemoryUnknown" }
                 && (error is LetItOutMemoryException || error is IOException || error is COMException
                     || (error is InvalidOperationException or TimeoutException) && _hardwareStartupFailure))
             {
                 // Placement can be retried before generation only; a user's answer is never silently regenerated.
+                if (_referenceMemory is not null)
+                    SongClipReferenceMemory.Log($"stage=start-retry; mode={plan.Mode}; error={error.GetType().Name}");
                 await RetireLetItOutAsync();
                 failedLoads++;
                 minimumExperts = plan.CpuMoeLayers + 1;
                 forceCpu = failedLoads >= 2 || error is COMException || error is IOException and not LetItOutMemoryException;
                 log($"Gemma placement changed before generation: {error.GetType().Name}.");
             }
+            catch (Exception error) when (_referenceMemory is not null && !token.IsCancellationRequested)
+            {
+                SongClipReferenceMemory.Log($"stage=start-failed; mode={plan.Mode}; error={error.GetType().Name}");
+                throw;
+            }
         }
     }
 
     internal void AddLetItOutArguments(ProcessStartInfo start)
     {
+        if (_referenceMemory?.DirectCpu == true)
+            foreach (var value in new[] { "--load-mode", "none", "--no-repack" }) AddArgument(start, value);
         if (_letItOutProjector is not null)
             foreach (var value in new[] { "--mmproj", _letItOutProjector, "--no-mmproj-offload", "--image-max-tokens", "1024" }) AddArgument(start, value);
         foreach (var argument in new[] { "--fit", "off", "--no-context-shift", "--cache-ram", "0",
@@ -124,6 +140,7 @@ public sealed partial class LlamaServerRuntimeService
 
     private void CheckLetItOutReserve()
     {
+        _referenceMemory?.CheckReserve();
         if (_letItOutMemory is not null)
         {
             var memory=ProjectLetItOutMemory(_letItOutMemory.Sample());
@@ -151,10 +168,12 @@ public sealed partial class LlamaServerRuntimeService
                 }
             }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            catch (LetItOutMemoryException error)
+            { failure = error; await lifetime.CancelAsync(); }
             catch (Exception error) when (error is IOException or COMException)
             { failure = new LetItOutMemoryException("LetItOut.VramChanged"); await lifetime.CancelAsync(); }
         }
-        var watch = _letItOutMemory is null ? Task.CompletedTask : WatchAsync();
+        var watch = _letItOutMemory is null && _referenceMemory is null ? Task.CompletedTask : WatchAsync();
         try
         {
             var result = await run(lifetime.Token);

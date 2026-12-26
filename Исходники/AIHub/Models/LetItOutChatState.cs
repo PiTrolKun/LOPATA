@@ -18,4 +18,8 @@ public sealed record LetItOutChatCheckpoint(LetItOutChatRequest Request, string 
 public sealed class LetItOutChatContextException() : InvalidOperationException("LetItOut.ContextFull");
 public sealed class LetItOutChatIncompleteException() : IOException("LetItOut.Incomplete");
 public sealed class LetItOutModelChangedException() : InvalidOperationException("LetItOut.ModelChanged");
-public sealed class LetItOutMemoryException(string key) : IOException(key);
+public sealed class LetItOutMemoryException(string key) : IOException(key)
+{
+    internal long? RequiredBytes { get; init; }
+    internal long? AvailableBytes { get; init; }
+}

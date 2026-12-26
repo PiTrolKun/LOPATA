@@ -13,12 +13,12 @@ internal static class H3DenoMemory
     internal const string UltraModule = "song_clip_deno_ultra_memory.py";
 
     internal static bool IsRenderer(string? worker) => worker is SongClipDeno.Worker or SongClipDeno.AcceleratedWorker
-        or SongClipDeno.TurboWorker or SongClipDeno.SceneTurboWorker or SongClipDenoCodecOpsd.Worker or SongClipUltra.Worker;
+        or SongClipDeno.TurboWorker or SongClipDeno.SceneTurboWorker or SongClipDenoCodecOpsd.Worker or SongClipUltra.Worker or SongClipUltraImprovements.Worker;
 
     // Retain the original five-second, standard-grid launcher contract.
     // The worker chooses its policy from the actual shape and device for each pass.
     internal static bool NeedsGridPolicy(string? worker, DenoQuality quality, IEnumerable<SongClipMontageShot> shots) =>
-        IsRenderer(worker) && worker != SongClipUltra.Worker
+        IsRenderer(worker) && !SongClipUltraImprovements.IsUltra(worker)
         && (quality.HasFlag(DenoQuality.Background) || shots.Any(shot => shot.DurationSeconds > 5));
 
     internal static async Task<string[]> LaunchAsync(string tools, string[] arguments, CancellationToken token,
@@ -29,9 +29,9 @@ internal static class H3DenoMemory
             ? Path.GetFileName(first) is "song_clip_deno_preview.py" or "song_clip_live_preview.py"
                 ? second : Path.GetFileName(first)
             : null;
-        if (largeGrid && (!IsRenderer(renderer) || renderer == SongClipUltra.Worker))
+        if (largeGrid && (!IsRenderer(renderer) || SongClipUltraImprovements.IsUltra(renderer)))
             throw new InvalidDataException("Unexpected renderer for large Deno grid.");
-        PinnedTreeFile[] files = largeGrid || renderer is SongClipUltra.Worker or "h3_worker.py"
+        PinnedTreeFile[] files = largeGrid || SongClipUltraImprovements.IsUltra(renderer) || renderer == "h3_worker.py"
             ? [launcher, Pin(UltraModule, "AIHub.SongClip.UltraMemory"),
                Pin(Projection, "AIHub.SongClip.DenoProjection"), Pin(Sparse, "AIHub.SongClip.DenoSparse")]
             : [launcher];

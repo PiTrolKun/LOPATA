@@ -102,7 +102,9 @@ internal sealed record SongClipReferenceVisionJob(
                 lifetime.Cancel();
                 throw;
             }
-            catch (Exception error) when (error is InvalidDataException or TimeoutException or FileNotFoundException)
+            // A refused optional reading must release the queue. The manual card is already on disk.
+            catch (Exception error) when (error is InvalidDataException or TimeoutException or FileNotFoundException
+                or LetItOutMemoryException or LetItOutChatContextException or LetItOutChatIncompleteException)
             {
                 throw new BackgroundOperationFailedException(error.Message, error);
             }

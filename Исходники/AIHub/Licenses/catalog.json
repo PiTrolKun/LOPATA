@@ -7212,5 +7212,39 @@
       "texts/ideogram-comfy_kitchen-1.txt",
       "texts/ideogram-comfy_aimdo-0.txt"
     ]
+  },
+  {
+    "Id": "song-clip-ultra-was",
+    "Name": "H3 Singularity V3 · r16",
+    "Version": "ecc94c1e266895c801c6ac4e3c5facd349afd8fc",
+    "Author": "WAS",
+    "License": "MiniMax H3 Community License",
+    "Source": "https://huggingface.co/WAS/Minimax-h3_Singularity_v3_lora/tree/ecc94c1e266895c801c6ac4e3c5facd349afd8fc",
+    "Checked": "2026-12-26",
+    "Ru": "Адаптер WAS для первого прохода «Деталей» и «Деталей+» загружается отдельно. В репозитории приведено соглашение MiniMax H3. Перед применением проверьте его условия для вашей территории и цели использования.",
+    "En": "The WAS first-pass adapter for Detail and Detail+ is downloaded separately. The repository includes the MiniMax H3 agreement. Check the terms for your territory and intended use.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "7A73F260B6A0FEEB8EAFA83F99D8D0E7CECC388CB0AD658A90DF1A9A97EA344D",
+    "Texts": [
+      "texts/video-h3-model-LICENSE.txt"
+    ]
+  },
+  {
+    "Id": "song-clip-ultra-v1",
+    "Name": "VOVR V1 · DINOv2 · MediaPipe · YuNet",
+    "Version": "525d81109ca516d555732b3c3ba673502e7e50b8",
+    "Author": "PolyU-VCLab / Meta / Google / OpenCV",
+    "License": "VOVR (MIT) / third-party component terms",
+    "Source": "https://huggingface.co/VCLab-PolyU/VOVR/tree/525d81109ca516d555732b3c3ba673502e7e50b8",
+    "Checked": "2026-12-26",
+    "Ru": "Для «Деталей+» ЛОПАТА загрузит код и веса из источников авторов. Для собственного кода и весов VOVR авторы указали MIT в следующей редакции после используемой. У сторонних компонентов свои условия. Ознакомьтесь с https://github.com/PolyU-VCLab/VOVR/blob/cd6650b4e45051c2e2733564cc3abd143dc7400f/THIRD_PARTY_NOTICES.md и условиями DINOv2, MediaPipe, YuNet и библиотек Python перед использованием.",
+    "En": "For Detail+, LOPATA downloads code and weights from the original providers. The VOVR authors specify MIT for their own code and weights in the revision immediately following the one used here. Other components have separate terms. Review https://github.com/PolyU-VCLab/VOVR/blob/cd6650b4e45051c2e2733564cc3abd143dc7400f/THIRD_PARTY_NOTICES.md and the terms for DINOv2, MediaPipe, YuNet and the Python libraries before use.",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "3425677047AC94291FCC94315E3472A170F3963F28140516F76DE0922289906F",
+    "Texts": [
+      "texts/Apache-2.0.txt"
+    ]
   }
 ]

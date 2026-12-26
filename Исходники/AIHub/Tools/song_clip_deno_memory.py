@@ -125,7 +125,7 @@ def main():
         return result
 
     h3_memory.initialize_memory = with_blocks
-    if script == "song_clip_deno_ultra.py":
+    if script in ("song_clip_deno_ultra.py", "song_clip_ultra3.py"):
         import song_clip_deno
         import song_clip_deno_ultra_memory
         song_clip_deno_ultra_memory.install(song_clip_deno)

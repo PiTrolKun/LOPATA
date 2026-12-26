@@ -85,6 +85,8 @@ def main():
         from song_clip_deno_sol import AcceleratedDeno as Deno, montage
     elif worker == "song_clip_deno_turbo.py":
         from song_clip_deno_turbo import TurboDeno as Deno, montage
+    elif worker == "song_clip_ultra3.py":
+        from song_clip_ultra3 import UltraDeno as Deno, montage, run_ultra_montage as run_montage
     elif worker == "song_clip_deno_ultra.py":
         from song_clip_deno_ultra import UltraDeno as Deno, montage, run_ultra_montage as run_montage
     elif worker == "song_clip_deno.py":
