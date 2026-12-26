@@ -1,15 +1,15 @@
 {
   "format": 1,
-  "version": "0.11.40-beta",
-  "capabilitiesRevision": "a068f25e7ece7d450b3a53512885999b31fae49680b911e31e921eb395b1e709",
+  "version": "0.11.50-beta",
+  "capabilitiesRevision": "ab5a1f45a8cc7cb5bf45140188770218e08b762b9d82f6d66014073f3bdc4f88",
   "files": {
     "app/Lopata.Agent.exe": {
       "size": 338432,
-      "sha256": "683809b851216c513095b135f7e34ed106481e07a67d52f1dc1607947818a728"
+      "sha256": "68b752e0aa72b0d4a9d3dfe47e51ca9bd51c7fdde03bf20a4419dc41a75e2ad6"
     },
     "app/AIHub.dll": {
-      "size": 183628800,
-      "sha256": "c8ec46e635523d523c7d12678c466c04bcf9b45fd59618514b2b1292888ab79e"
+      "size": 183748096,
+      "sha256": "6416debf6b7b0eac0b57b70365e786e57056e6625ca3ad9c79c299c2ee90fbb5"
     },
     "app/Assets/ExternalAgents/emblem.png": {
       "size": 16377,
@@ -29,11 +29,11 @@
     },
     "market/plugins/lopata/.codex-plugin/plugin.json": {
       "size": 1322,
-      "sha256": "4b3263c0b6ba0c3e626dde195835aed23b61b9976633562651ac09ccd330cd97"
+      "sha256": "eb615f0d837b6adc66581d99e6074d422d93f5afd4671926d90fb4422fb3b559"
     },
     "market/plugins/lopata/.mcp.json": {
-      "size": 228,
-      "sha256": "ac4300e15353bb0f4cd79059987816db245c49d937dbe067b20d766e6dc6f21e"
+      "size": 223,
+      "sha256": "e8051f632f62a5fca8e0c2ea7e23b53062a38a074b1339f18339dd9df4bb8c2e"
     },
     "market/plugins/lopata/assets/emblem.png": {
       "size": 16377,
@@ -64,7 +64,7 @@
     "plugins/lopata/.codex-plugin/plugin.json#$.mcpServers": "./.mcp.json",
     "plugins/lopata/.codex-plugin/plugin.json#$.name": "lopata",
     "plugins/lopata/.codex-plugin/plugin.json#$.skills": "./skills/",
-    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.40-beta",
+    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.50-beta",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.args[0]": "--codex-plugin",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.command": "<app>/Lopata.Agent.exe"
   },
@@ -1335,7 +1335,7 @@
         ],
         "type": "object"
       },
-      "digest": "eddfb246c6d5556c299530bc8ab90f3410b2f68ad43f8e00be5345319be4d533"
+      "digest": "cd7f32d1a09866872b3fb1af3ea5c3f3e5b6485f36237b2be39c7bb185595563"
     },
     "visual_scenario": {
       "schema": {
@@ -3229,10 +3229,10 @@
     "music/music-yue2-ftw-q8": true,
     "music/music-yue2-ftw-q6": true,
     "shorts/generate": true,
+    "shorts/generate/from-song": true,
     "shorts/generate/deno": true,
     "shorts/generate/deno-accelerated": true,
     "shorts/generate/deno-turbo": true,
-    "shorts/generate/from-song": true,
     "shorts/generate/from-song-turbo": true,
     "video_upscale/Flash": true,
     "video_upscale/NeuralRendering": true,
@@ -3385,6 +3385,8 @@
     "song_clip_ultra_time": "song_clip",
     "song_clip_deno_turbo": "song_clip",
     "song_clip_lip_sync": "song_clip",
+    "shorts_screenwriter": "shorts",
+    "shorts_roulette": "shorts",
     "shorts_song_lip_sync": "shorts",
     "song_clip_intro": "song_clip",
     "song_clip_scene_turbo": "song_clip",
