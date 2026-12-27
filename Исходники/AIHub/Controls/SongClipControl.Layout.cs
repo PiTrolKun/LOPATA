@@ -37,7 +37,7 @@ public sealed partial class SongClipControl
         AutomationProperties.SetAutomationId(_screenwriterToggle, "SongClip.Screenwriter.Toggle");
         _screenwriterToggle.Click += async (_, _) => await ToggleScreenwriterAsync();
         var projects = new DockPanel { LastChildFill = true, Margin = new(2, 0, 2, 6) };
-        header.Children.Add(projects); _screenwriterProjects = projects;
+        header.Children.Add(projects);
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         title.SetBinding(WidthProperty, new System.Windows.Data.Binding(nameof(ActualWidth)) { Source = actions });
         // Measure the unscaled ULTRA control, as the Viewbox
@@ -53,7 +53,8 @@ public sealed partial class SongClipControl
         choices.SizeChanged += FitHeading;
         _ultraToggle.SizeChanged += FitHeading;
         projects.Children.Add(actions);
-        actions.Children.Add(Button("New", () => { if (_busy || _openingScreenwriter || !Checkpoint()) return; _project = FreshProject(); LoadFields(); }, "New"));
+        _newProject = Button("New", () => { if (_busy || _openingScreenwriter || !Checkpoint()) return; _project = FreshProject(); LoadFields(); }, "New");
+        actions.Children.Add(_newProject);
         actions.Children.Add(Button("Projects", Manage, "Projects"));
         _pinProject = Button("Pin", TogglePin, "Pin");
         actions.Children.Add(_pinProject);

@@ -97,7 +97,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <Button Style="{StaticResource CardButton}" Click="PinClick" ToolTip="{Binding PinLabel}" Background="Transparent" BorderThickness="0"
+                        <Button Style="{StaticResource CardButton}" Click="PinClick" IsEnabled="{Binding CanEdit}" ToolTip="{Binding PinLabel}" Background="Transparent" BorderThickness="0"
                                 AutomationProperties.AutomationId="{Binding PinId}" AutomationProperties.Name="{Binding PinLabel}">
                             <Path Style="{StaticResource LibraryGlyph}" Data="M12,2 L15,8.5 22,9.5 17,14.4 18.3,21.5 12,18 5.7,21.5 7,14.4 2,9.5 9,8.5 Z"
                                   Width="20" Height="20" Fill="{Binding Star}"/>
@@ -118,15 +118,19 @@
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Size}" Margin="0,0,4,6" HorizontalAlignment="Right" FontWeight="SemiBold"/>
                             <StackPanel Orientation="Horizontal">
-                                <Button Style="{StaticResource CardButton}" Click="ShareClick" IsEnabled="{Binding CanShare}" ToolTip="{Binding ShareHint}"
+                                <Button Style="{StaticResource CardButton}" Click="ShareClick" IsEnabled="{Binding CanShare}" ToolTip="{Binding ShareHint}" ToolTipService.ShowOnDisabled="True"
                                         AutomationProperties.AutomationId="{Binding ShareId}" AutomationProperties.Name="{Binding ShareLabel}">
                                     <Path Style="{StaticResource LibraryGlyph}" Data="M4,10 L4,21 20,21 20,10 M12,14 L12,2 M6,8 L12,2 18,8"/>
                                 </Button>
-                                <Button Style="{StaticResource CardButton}" Click="RemoveClick" ToolTip="{Binding RemoveLabel}"
+                                <Button Style="{StaticResource CardButton}" Click="RemoveClick" IsEnabled="{Binding CanEdit}" ToolTip="{Binding RemoveLabel}"
                                         AutomationProperties.AutomationId="{Binding RemoveId}" AutomationProperties.Name="{Binding RemoveLabel}">
                                     <Path Style="{StaticResource LibraryGlyph}" Data="{Binding RemoveIcon}"/>
                                 </Button>
                             </StackPanel>
+                            <Button Content="{Binding HistoryLabel}" Click="HistoryClick" Visibility="{Binding HistoryVisible}"
+                                    IsEnabled="{Binding CanExportHistory}" ToolTip="{Binding HistoryHint}" ToolTipService.ShowOnDisabled="True"
+                                    AutomationProperties.AutomationId="{Binding HistoryId}" AutomationProperties.Name="{Binding HistoryLabel}"
+                                    Margin="0,5,0,0" Padding="6,3"/>
                         </StackPanel>
                     </Grid>
                 </DataTemplate>

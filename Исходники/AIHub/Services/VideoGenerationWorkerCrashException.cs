@@ -11,6 +11,8 @@ namespace AIHub.Services;
 internal class VideoGenerationWorkerCrashException(string message, string statusKey = "VideoGeneration.WorkerCrashWaiting") : IOException(message)
 {
     internal const int AccessViolation = unchecked((int)0xC0000005);
+    internal string RetryDetails { get; init; } = $"exit=0x{AccessViolation:X8}";
+    internal Action? OnRetryReserved { get; init; }
     internal string StatusKey { get; } = statusKey;
     internal static bool IsWaitingStatus(string? status) => status is "VideoGeneration.WorkerCrashWaiting"
         or "VideoPrep.H3RetriesExhausted" or "VideoPrep.VaceRetriesExhausted";

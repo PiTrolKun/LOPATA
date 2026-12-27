@@ -15,7 +15,12 @@ namespace AIHub.Controls;
 public sealed partial class SongClipControl
 {
     private readonly CheckBox _screenwriterToggle = new() { Margin = new(8, 2, 4, 2), VerticalAlignment = VerticalAlignment.Center };
-    private DockPanel? _screenwriterProjects;
+    private Button? _newProject;
+
+    private void AllowProjectChanges(bool enabled)
+    {
+        _newProject!.IsEnabled = _pinProject!.IsEnabled = _name.IsEnabled = enabled;
+    }
     private ScrollViewer? _screenwriterViewport;
     private SongClipScreenwriterControl? _screenwriter;
     private bool _openingScreenwriter;
@@ -29,8 +34,11 @@ public sealed partial class SongClipControl
         _screenwriterToggle.Content = ScreenwriterText("Title");
         AutomationProperties.SetName(_screenwriterToggle, ScreenwriterText("Title"));
         _screenwriterToggle.Visibility = IsDeno && _screenwriter is null ? Visibility.Visible : Visibility.Collapsed;
-        _screenwriterToggle.IsEnabled = !_busy && !_openingScreenwriter && OwnOperationState is null && ScriptOperation is null;
-        _ultraSlider.IsEnabled = _ultraToggle.IsEnabled = _screenwriterToggle.IsEnabled;
+        var pending = ScriptOperation;
+        var free = !_busy && !_openingScreenwriter && OwnOperationState is null;
+        _screenwriterToggle.IsEnabled = free && (pending is null || _project.ScreenwriterModel is not null
+            && SongClipScreenwriterControl.CanLeaveJob(pending));
+        _ultraSlider.IsEnabled = _ultraToggle.IsEnabled = free && pending is null;
         _screenwriterToggle.IsChecked = _project.ScreenwriterModel is not null;
         _screenwriter?.RefreshOperation();
     }
@@ -39,7 +47,7 @@ public sealed partial class SongClipControl
     {
         _openingScreenwriter = opening;
         // Hold the draft steady while checking the model or reading verified audio timings.
-        _screenwriterProjects!.IsEnabled = !opening && _screenwriter is null;
+        AllowProjectChanges(!opening && _screenwriter is null);
         _screenwriterViewport!.IsEnabled = !opening;
         RefreshScreenwriter();
     }
@@ -53,8 +61,16 @@ public sealed partial class SongClipControl
         {
             if (!enable)
             {
+                var previous = _project.ScreenwriterModel;
+                var pending = ScriptOperation;
+                if (pending is not null && !SongClipScreenwriterControl.CanLeaveJob(pending)) return;
                 _project.ScreenwriterModel = null;
-                Checkpoint();
+                try
+                {
+                    if (!Checkpoint()) { _project.ScreenwriterModel = previous; return; }
+                    if (pending is not null) SongClipScreenwriterControl.RemoveWaiting(pending);
+                }
+                catch { _project.ScreenwriterModel = previous; _store.Save(_project); throw; }
                 return;
             }
             var choice = PickScreenwriterModel();
@@ -167,12 +183,18 @@ public sealed partial class SongClipControl
                 CloseScreenwriter();
                 await StartAsync(approved);
             }, russianInterface: () => Language.IetfLanguageTag.StartsWith("ru", StringComparison.OrdinalIgnoreCase));
-        editor.ModelChanged += id => { _project.ScreenwriterModel = id; _store.Save(_project); };
+        editor.ModelChanged += id =>
+        {
+            var previous = _project.ScreenwriterModel;
+            _project.ScreenwriterModel = id;
+            try { _store.Save(_project); }
+            catch { _project.ScreenwriterModel = previous; throw; }
+        };
         _screenwriter = editor;
         SuspendPreview();
         _busy = true;
         _screenwriterViewport!.Visibility = Visibility.Collapsed;
-        _screenwriterProjects!.IsEnabled = false;
+        AllowProjectChanges(false);
         Grid.SetRow(editor, 1); ((Grid)Content).Children.Add(editor);
         RefreshActions();
         return editor;
@@ -185,7 +207,7 @@ public sealed partial class SongClipControl
         _screenwriter = null;
         _busy = false;
         _screenwriterViewport!.Visibility = Visibility.Visible;
-        _screenwriterProjects!.IsEnabled = true;
+        AllowProjectChanges(true);
         RefreshActions();
     }
 
@@ -196,10 +218,9 @@ public sealed partial class SongClipControl
         {
             if (_screenwriter is { } editor)
             {
-                if (editor.Busy || ScriptOperation is not null) return;
-                if (editor.HasUncommittedInput && System.Windows.MessageBox.Show(Window.GetWindow(this), ScreenwriterText("Discard"),
-                    ScreenwriterText("Title"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+                if (!await editor.PrepareToLeaveAsync() || editor != _screenwriter) return;
                 await editor.ReleaseAsync();
+                if (editor != _screenwriter || editor.Busy) return;
                 CloseScreenwriter();
                 if (!home) return;
             }

@@ -201,6 +201,7 @@ public sealed partial class SongClipControl
     };
 
     private string FormatEngineFailure(Exception error) =>
+        error is VideoGenerationWorkerCrashException crash ? _l(crash.StatusKey) :
         WorkspaceCapacityException.Find(error)?.Localize(_l) ?? FormatEngineProgress(error.Message);
 
     private string FormatEngineProgress(string message) => FormatEngineMessage(message, out _);
@@ -238,6 +239,7 @@ public sealed partial class SongClipControl
                     {
                         "core" => "Qwen3-8B",
                         "executor" => "Qwen3.6-27B",
+                        ManagedModelCatalog.LetItOutArtifactId => "Gemma 4 26B",
                         var actual => actual ?? ""
                     } : ""),
                 "hardware" => _deviceSummary = value.TryGetProperty("device", out var device) && device.GetString() is { } name
@@ -252,6 +254,7 @@ public sealed partial class SongClipControl
                     : Format("MontageSpaceBeforeFirstShot", ComponentCardViewModel.FormatBytes(free)),
                 "progress" => Format("MotionProgress", Number("index"), Number("total"), Number("step"), Number("steps")),
                 "chunk-start" => Format("MotionPart", Number("index"), Number("total")),
+                "worker-restart" => Format("RestartWorker", Number("index")),
                 "chunk" => Format("MotionSaved", Number("index"), Number("total")),
                 "cached" => value.TryGetProperty("windows", out _) ? Format("InfiniteCached", Number("windows"))
                     : Format("MotionCached", Number("index"), Number("total")),

@@ -71,7 +71,7 @@ internal sealed record SongClipDirectionProduction(SongClipDirectionStory Story,
         try
         {
             var production = await MakeBoardAsync(folder, story, attempt, analysis,
-                plannerId ?? SongClipPlannerModel.ModelIdFor(attempt.Model), Generate, report, token);
+                plannerId ?? SongClipPlannerModel.ModelIdFor(attempt), Generate, report, token);
             var fingerprint = SongClipMontageProtocol.Hash(new { input, production });
             var plan = await SongClipMontagePlanning.EnsureCoreAsync(attempt, job, production.Board.Analysis, fingerprint,
                 (system, body, schema, ct) => Generate(system, body, schema, SongClipPlannerRecovery.Reserve(body), ct),

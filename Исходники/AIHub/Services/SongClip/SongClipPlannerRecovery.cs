@@ -39,6 +39,8 @@ internal static class SongClipPlannerRecovery
             }
             catch (Exception error) when (IsRecoverableReply(error) && (retry == 0 || count > 1))
             {
+                VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.Retry, count: count, pass: pass,
+                    issue: error.Data[nameof(SongClipReferenceIssue)] as SongClipReferenceIssue);
                 if (retry++ == 0)
                 {
                     guidance = error.Message switch

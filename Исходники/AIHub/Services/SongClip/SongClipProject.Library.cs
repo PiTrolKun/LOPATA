@@ -50,13 +50,19 @@ internal sealed record SongClipLibraryEntry(SongClipProject Project, ClipLibrary
 {
     internal bool LegacyExport => Status == ClipLibraryStatus.Ready && Result?.GeneratedWith == null;
 
-    internal static BackgroundOperationState? Operation(string id)
+    internal static BackgroundOperationState? Operation(string id, BackgroundOperationController? controller = null)
     {
-        if (ApplicationBackgroundOperations.Current is not { } controller) return null;
+        controller ??= ApplicationBackgroundOperations.Current;
+        if (controller is null) return null;
         return new[] { SongClipAttempt.Kind, H3MusicRunner.Kind, InfiniteTalkRunner.Kind,
             SongClipScreenwriter.Kind, SongClipReferenceVisionJob.Kind }
-            .SelectMany(kind => controller.FindOperations(kind, id)).MaxBy(op => op.UpdatedUtc);
+            .SelectMany(kind => controller.FindOperations(kind, id))
+            .MaxBy(op => (IsWriting(op), op.UpdatedUtc));
     }
+
+    private static bool IsWriting(BackgroundOperationState? op) =>
+        op?.Phase is BackgroundOperationPhase.Running or BackgroundOperationPhase.Pausing or BackgroundOperationPhase.Countdown;
+    internal static bool Writing(string id, BackgroundOperationController? controller = null) => IsWriting(Operation(id, controller));
 
     internal static SongClipLibraryEntry Describe(SongClipProject project, BackgroundOperationState? operation = null)
     {

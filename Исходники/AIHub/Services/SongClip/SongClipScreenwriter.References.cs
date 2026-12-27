@@ -2,7 +2,25 @@ using System.IO;
 
 namespace AIHub.Services.SongClip;
 
-internal sealed record SongClipReferenceIssue(string Key, int Scene, string Pictures = "", string Marker = "");
+internal sealed record SongClipReferenceIssue(string Key, int Scene, string Pictures = "", string Marker = "")
+{
+    public int[] Selected { get; init; } = [];
+    public int[] Mentioned { get; init; } = [];
+    public int[] Available { get; init; } = [];
+    public int[] Performers { get; init; } = [];
+    public bool PerformerVisible { get; init; }
+    public string? Transition { get; init; }
+
+    internal SongClipReferenceIssue Describe(SongClipMontageShot shot, SongClipReferenceRole[] roles) => this with
+    {
+        Selected = shot.ReferenceIndices,
+        Mentioned = SongClipSubjectVariants.Markers().Matches(shot.Prompt).Select(SongClipSubjectVariants.SourceIndex).Distinct().ToArray(),
+        Available = roles.Select(r => r.Index).ToArray(),
+        Performers = roles.Where(r => r.Kind == "performer").Select(r => r.Index).ToArray(),
+        PerformerVisible = shot.PerformerVisible,
+        Transition = shot.Transition
+    };
+}
 internal sealed record SongClipSceneBindings(int[] ReferenceIndices, bool PerformerVisible);
 
 internal sealed partial class SongClipScreenwriter
@@ -52,6 +70,7 @@ internal sealed partial class SongClipScreenwriter
         version.Scenes[scene - 1] = next;
         try { Save(); }
         catch { version.Scenes[scene - 1] = previous; throw; }
+        History(version)?.Revision(SongClipWriterJournal.Action.SaveReferences, version, scene, previous.Position);
         return true;
     }
 
@@ -76,6 +95,7 @@ internal sealed partial class SongClipScreenwriter
         history.Position = next;
         try { Save(); }
         catch { history.Position = prior; throw; }
+        History(version)?.Revision(delta < 0 ? SongClipWriterJournal.Action.Undo : SongClipWriterJournal.Action.Redo, version, scene, prior);
         return next;
     }
 

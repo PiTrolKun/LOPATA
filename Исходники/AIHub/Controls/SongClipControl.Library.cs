@@ -27,26 +27,32 @@ public sealed partial class SongClipControl
         RefreshPin();
     }
 
+    private bool BrowseOnly => _busy || _openingScreenwriter || OwnOperationState is not null || ScriptOperation is not null;
+
     private void Manage()
     {
-        if (_busy || _openingScreenwriter || !Checkpoint()) return;
-        _saveTimer.Stop();
+        var browseOnly = BrowseOnly;
+        if (!browseOnly)
+        {
+            if (!Checkpoint()) return;
+            _saveTimer.Stop();
+        }
         try
         {
             var window = new SongClipLibraryWindow(Window.GetWindow(this), _store, _l, _project.Id,
                 _root, _connections, Sync, id =>
                 {
-                    if (_busy || _openingScreenwriter) return false;
+                    if (browseOnly || BrowseOnly) return false;
                     if (id == _project.Id) ReleaseWorkspacePreview();
                     return true;
-                });
-            if (window.ShowDialog() == true && window.SelectedId is { } id) OpenProject(id);
+                }, browseOnly);
+            if (window.ShowDialog() == true && !browseOnly && !BrowseOnly && window.SelectedId is { } id) OpenProject(id);
         }
         catch (Exception error) { _status.Text = error.Message; }
 
         void Sync(SongClipProject changed, bool deleted)
         {
-            if (_project.Id != changed.Id) return;
+            if (browseOnly || BrowseOnly || _project.Id != changed.Id) return;
             if (deleted || changed.Hidden)
             {
                 _saveTimer.Stop();

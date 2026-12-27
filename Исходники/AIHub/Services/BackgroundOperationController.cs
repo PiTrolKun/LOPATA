@@ -158,6 +158,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
         GenerationInspectorAttempt? execution = null;
         Exception? pauseFailure = null;
         var retiredForPause = false;
+        var parkedScript = false;
         NotifyChanged();
         try
         {
@@ -185,12 +186,13 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                 catch (VideoGenerationWorkerCrashException error) when (VideoGenerationWorkerCrashException.SupportsRetry(input.Kind))
                 {
                     lifetime.ThrowIfCancellationRequested();
-                    var retry = ReserveVideoCrashRetry(attempt.Token);
+                    var retry = ReserveVideoCrashRetry(attempt.Token, error);
                     if (!retry && !PauseRequested) throw;
                     if (execution is not null) await execution.FailAsync(error, attempt.Token);
                     if (retry)
                     {
                         NotifyChanged();
+                        error.OnRetryReserved?.Invoke();
                         await releaseModels();
                         continue;
                     }
@@ -232,6 +234,17 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                 // The canceled stage has unwound before its model processes are retired.
                 await releaseModels();
                 retiredForPause = true;
+                // A writer has a persisted draft and a registered restorer. Do not retain
+                // its editor and continuation while the user is away from this page.
+                if (input.Kind == SongClip.SongClipScreenwriter.Kind)
+                {
+                    lock (_gate) parkedScript = !_emergencyStopRequested && _restorers.ContainsKey(input.Kind);
+                    if (parkedScript)
+                    {
+                        runCancellation.Cancel();
+                        lifetime.ThrowIfCancellationRequested();
+                    }
+                }
                 Task resume;
                 lock (_gate)
                 {
@@ -257,7 +270,8 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             {
                 if (execution is not null) await execution.FailAsync(error, lifetime);
                 if (!retiredForPause && !EmergencyStopRequested) await releaseModels();
-                lock (_gate) Persist(_state! with { Phase = BackgroundOperationPhase.Waiting,
+                lock (_gate) Persist(_state! with { Phase = parkedScript && !_emergencyStopRequested
+                        ? BackgroundOperationPhase.Paused : BackgroundOperationPhase.Waiting,
                     RequiresDecision = _emergencyStopRequested || _state!.RequiresDecision,
                     UserPaused = _state!.UserPaused || _pauseRequested, ElapsedSeconds = Elapsed });
             }
@@ -276,7 +290,8 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             if (!emergencyStop && deferred is null) ComponentAuditFailures.Report(error);
             var terminal = error is BackgroundOperationFailedException && !emergencyStop;
             var videoWorkerStopped = error is VideoGenerationWorkerCrashException && VideoGenerationWorkerCrashException.SupportsRetry(input.Kind);
-            if ((terminal || deferred is not null || videoWorkerStopped) && !emergencyStop) {
+            var writerFailure = input.Kind == SongClip.SongClipScreenwriter.Kind && !emergencyStop;
+            if ((terminal || deferred is not null || videoWorkerStopped || writerFailure) && !emergencyStop) {
                 try { await releaseModels(); }
                 catch (Exception releaseError) {
                     terminal = false; // Do not advertise a free model gate when retirement was not confirmed.
@@ -314,7 +329,8 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             await periodicCheckpoint;
             lock (_gate)
             {
-                if (pauseFailure is null) _paused?.TrySetCanceled(lifetime);
+                if (parkedScript && _state?.Phase == BackgroundOperationPhase.Paused) _paused?.TrySetResult();
+                else if (pauseFailure is null) _paused?.TrySetCanceled(lifetime);
                 else _paused?.TrySetException(pauseFailure);
                 _resume?.TrySetCanceled(lifetime);
                 _paused = null;

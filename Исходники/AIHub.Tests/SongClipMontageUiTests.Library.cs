@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -6,12 +7,125 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using AIHub.Controls;
+using AIHub.Models;
+using AIHub.Services;
 using AIHub.Services.SongClip;
 
 namespace AIHub.Tests;
 
 public sealed partial class SongClipMontageUiTests
 {
+    [TestMethod]
+    [DataRow("ru")]
+    [DataRow("en")]
+    public Task FailedWriterCanLeaveAndFinishWithoutDeletingAnIncompleteDraft(string language) => OnUi(async () =>
+    {
+        using var fixture = new Fixture(language);
+        var script = await ReferenceScript(fixture.Store);
+        var version = script.State!.Selected!;
+        version.Complete = false;
+        version.Scenes.RemoveRange(2, 2);
+        version.BasePlan = version.BasePlan! with { Shots = version.BasePlan.Shots[..2] };
+        script.Save();
+        var file = fixture.Store.Resolve(script.Attempt.ProjectId, "screenwriter/script.json");
+        var before = await File.ReadAllBytesAsync(file);
+        var controller = new BackgroundOperationController(new BackgroundOperationStore(fixture.File("operation.json")));
+        ApplicationBackgroundOperations.Current = controller;
+        var pending = new BackgroundOperationState
+        {
+            Kind = SongClipScreenwriter.Kind, Project = script.Attempt.ProjectId, Title = "Writer",
+            Input = JsonSerializer.SerializeToElement(new SongClipScriptJob(script.Attempt, version.Id, version.Model))
+        };
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => controller.RunAsync<int>(pending,
+            _ => throw new InvalidDataException(SongClipMontageProtocol.InvalidReply), () => Task.CompletedTask, CancellationToken.None));
+
+        var editor = new SongClipScreenwriterControl(script, version.Model, fixture.Localize.T,
+            _ => Task.FromResult(false), _ => Task.CompletedTask, () => language == "ru");
+        var host = Host(editor, true, 1100, 800);
+        host.ShowActivated = false;
+        host.Left = host.Top = -12000;
+        host.Show();
+        try
+        {
+            Flush(host);
+            Assert.IsTrue(Find<RadioButton>(editor, "Screenwriter.Model." + ManagedModelCatalog.LetItOutArtifactId).IsEnabled);
+            Assert.IsTrue(Find<Button>(editor, "Screenwriter.Pause").IsEnabled);
+            Assert.IsFalse(Find<Button>(editor, "Screenwriter.Start").IsEnabled);
+            Assert.IsTrue(await editor.PrepareToLeaveAsync());
+            Assert.IsTrue(controller.FindOperations(pending.Kind, pending.Project!).Single().UserPaused);
+            Assert.IsFalse(controller.BlocksNewWork);
+            var finish = Find<Button>(editor, "Screenwriter.Finish");
+            Assert.IsTrue(finish.IsVisible && finish.IsEnabled);
+            finish.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            for (var i = 0; i < 100 && editor.Busy; ++i) await Task.Delay(10);
+            Assert.IsEmpty(controller.FindOperations(pending.Kind, pending.Project!));
+            var resume = Find<Button>(editor, "Screenwriter.Regenerate");
+            Assert.IsTrue(resume.IsEnabled);
+            Assert.AreEqual(string.Format(fixture.Localize.T("SongClip.Screenwriter.ResumeFrom"), 3), resume.Content);
+            CollectionAssert.AreEqual(before, await File.ReadAllBytesAsync(file));
+        }
+        finally { host.Close(); }
+    });
+
+    [TestMethod]
+    [DataRow("ru")]
+    [DataRow("en")]
+    public Task RejectedDraftExplainsAllFiveProblemsAndRestartsAtFirstMissingScene(string language) => OnUi(() =>
+    {
+        using var fixture = new Fixture(language);
+        string T(string key) => fixture.Localize.T("SongClip.Screenwriter." + key);
+        foreach (var (key, marker, expected) in new[] {
+            ("MissingPerformer", "", "2"), ("HiddenPerformer", "", "2"), ("UnlinkedPicture", "<Subject 2>", "2, 4"),
+            ("UnknownPicture", "<Subject 9>", "<Subject 9>"), ("InvalidPortrayal", "<Subject 2.3>", "<Subject 2.3>") })
+        {
+            var issue = new SongClipReferenceIssue(key, 35, "2", marker) { Mentioned = [2, 4], Available = [1, 2, 3, 4], Performers = [2] };
+            var message = SongClipScreenwriterControl.RejectedScene(issue, 32, T);
+            foreach (var number in new[] { "35", "32", "33", expected }) Assert.Contains(number, message);
+            Assert.DoesNotContain("SongClip.", message);
+            Assert.DoesNotContain(T("DraftInvalid"), message);
+        }
+        return Task.CompletedTask;
+    });
+
+    [TestMethod]
+    public Task BrowseOnlyLibraryAllowsExportAndGuardsEveryMutatingAction() => OnUi(async () =>
+    {
+        using var fixture = new Fixture("ru");
+        var project = SongClipProject.CreateDraft();
+        project.Song = "attachments/song.wav";
+        project.Name = "Сохранённый проект";
+        fixture.Store.Save(project);
+        var file = fixture.Store.Resolve(project.Id, "project.json");
+        var prior = await File.ReadAllBytesAsync(file);
+        var owner = Host(new Grid(), false, 1000, 750);
+        owner.Resources["StepBadgeBrush"] = Brushes.AliceBlue;
+        owner.ShowActivated = false;
+        owner.Left = -12000; owner.Top = -12000;
+        owner.Show();
+        var changed = false;
+        var library = new SongClipLibraryWindow(owner, fixture.Store, fixture.Localize.T, project.Id, "", 1,
+            (_, _) => changed = true, _ => changed = true, browseOnly: true) { ShowActivated = false };
+        try
+        {
+            library.Show();
+            for (var i = 0; i < 150 && (library.Loading.IsVisible || library.Cards.Items.Count == 0); ++i) await Task.Delay(20);
+            library.Query.Text = "сохранённый";
+            Flush(library);
+            var card = (SongClipLibraryCard)library.Cards.Items[0];
+            Assert.IsTrue(LibraryAction(library.Cards, card.ShareId).IsEnabled);
+            foreach (var button in new[] { library.ImportButton, library.OpenButton, LibraryAction(library.Cards, card.PinId),
+                LibraryAction(library.Cards, card.RemoveId) })
+            {
+                Assert.IsFalse(button.IsEnabled);
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+            Assert.IsNull(library.SelectedId);
+            Assert.IsFalse(changed);
+            CollectionAssert.AreEqual(prior, await File.ReadAllBytesAsync(file));
+        }
+        finally { library.Close(); owner.Close(); }
+    });
+
     [TestMethod]
     [DataRow("ru", true)]
     [DataRow("en", false)]

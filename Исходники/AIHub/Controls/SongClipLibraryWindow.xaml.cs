@@ -22,11 +22,13 @@ internal sealed partial class SongClipLibraryWindow : Window
     private CancellationTokenSource? _refresh;
     private CancellationTokenSource? _transfer;
     private bool _changing;
+    private readonly bool _browseOnly;
     internal string? SelectedId { get; private set; }
 
     internal SongClipLibraryWindow(Window? owner, SongClipStore store, Func<string, string> localize, string currentId,
-        string modelsRoot, int connections, Action<SongClipProject, bool> sync, Func<string, bool> beforeDelete)
+        string modelsRoot, int connections, Action<SongClipProject, bool> sync, Func<string, bool> beforeDelete, bool browseOnly = false)
     {
+        _browseOnly = browseOnly;
         _store = store;
         _archive = new SongClipProjectArchive(store, modelsRoot, connections);
         _localize = localize;
@@ -40,7 +42,7 @@ internal sealed partial class SongClipLibraryWindow : Window
         MaxWidth = SystemParameters.WorkArea.Width;
         SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
         ThemeTitle(this);
-        Heading.Text = L("Title");
+        Heading.Text = L(browseOnly ? "BrowseOnly" : "Title");
         Placeholder.Text = L("Search");
         AutomationProperties.SetName(Query, Placeholder.Text);
         ImportButton.Content = L("Import");
@@ -51,16 +53,35 @@ internal sealed partial class SongClipLibraryWindow : Window
         Fill(StateFilter, "State", ["AllStates", .. Enum.GetNames<ClipLibraryStatus>()]);
         Fill(Sort, "Sort", ["Recent", "ByName", "BySize"]);
         Query.TextChanged += (_, _) => Filter();
-        Cards.SelectionChanged += (_, _) => OpenButton.IsEnabled = Cards.SelectedItem is SongClipLibraryCard && _transfer == null;
-        Loaded += async (_, _) => { Query.Focus(); await Reload(_currentId); };
+        ImportButton.IsEnabled = !browseOnly;
+        Cards.SelectionChanged += (_, _) => OpenButton.IsEnabled = !browseOnly && Cards.SelectedItem is SongClipLibraryCard && _transfer == null;
+        var controller = ApplicationBackgroundOperations.Current;
+        Loaded += async (_, _) =>
+        {
+            if (controller != null) controller.Changed += OperationsChanged;
+            Query.Focus();
+            await Reload(_currentId);
+        };
         Closing += (_, e) =>
         {
             if (_transfer == null) return;
             e.Cancel = true;
             _transfer.Cancel();
         };
-        Closed += (_, _) => _refresh?.Cancel();
+        Closed += (_, _) =>
+        {
+            if (controller != null) controller.Changed -= OperationsChanged;
+            _refresh?.Cancel();
+        };
     }
+
+    private void OperationsChanged() => Dispatcher.InvokeAsync(async () =>
+    {
+        if (!IsVisible || _transfer != null) return;
+        if (_items.Any(c => c.Entry.Status != SongClipLibraryEntry.Describe(c.Project,
+                SongClipLibraryEntry.Operation(c.Project.Id)).Status))
+            await Reload((Cards.SelectedItem as SongClipLibraryCard)?.Project.Id);
+    });
 
     private static void ThemeTitle(Window window)
     {
@@ -98,7 +119,8 @@ internal sealed partial class SongClipLibraryWindow : Window
             token.ThrowIfCancellationRequested();
             _items.Clear();
             _items.AddRange(library.Projects.Select(p => new SongClipLibraryCard(
-                SongClipLibraryEntry.Describe(p, SongClipLibraryEntry.Operation(p.Id)), _localize)));
+                SongClipLibraryEntry.Describe(p, SongClipLibraryEntry.Operation(p.Id)), _localize)
+                { CanEdit = !_browseOnly, HasHistory = SongClipWriterJournal.Available(_store, p.Id) }));
             Filter(select);
             if (library.Unavailable > 0) Notice.Text = string.Format(L("Skipped"), library.Unavailable);
             var index = await Task.Run(() => _store.IndexLibrary(token), token);
@@ -170,7 +192,7 @@ internal sealed partial class SongClipLibraryWindow : Window
 
     private void OpenClick(object sender, RoutedEventArgs e)
     {
-        if (_transfer != null || Cards.SelectedItem is not SongClipLibraryCard card) return;
+        if (_browseOnly || _transfer != null || Cards.SelectedItem is not SongClipLibraryCard card) return;
         if (card.Project.Hidden && !UpdateFlags(card, hidden: false)) return;
         SelectedId = card.Project.Id;
         DialogResult = true;
@@ -183,6 +205,7 @@ internal sealed partial class SongClipLibraryWindow : Window
 
     private bool UpdateFlags(SongClipLibraryCard card, bool? pinned = null, bool? hidden = null)
     {
+        if (_browseOnly || _transfer != null) return false;
         try
         {
             var saved = _store.SetLibraryFlags(card.Project.Id, pinned, hidden);

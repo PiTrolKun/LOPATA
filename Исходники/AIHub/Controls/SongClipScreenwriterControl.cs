@@ -139,10 +139,19 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
 
         _submitButton = ButtonFor("Start", ApproveAsync);
         _pause = ButtonFor("Pause", PauseAsync);
+        _finish = ButtonFor("Finish", FinishAsync);
+        _openReport = ButtonFor("OpenReport", OpenReport);
+        _openReport.Visibility = Visibility.Collapsed;
         var footer = new DockPanel { Margin = new(0, 6, 0, 0) };
         DockPanel.SetDock(_submitButton, Dock.Right); footer.Children.Add(_submitButton);
         DockPanel.SetDock(_pause, Dock.Right); footer.Children.Add(_pause);
-        footer.Children.Add(_status);
+        var notices = new StackPanel();
+        notices.Children.Add(_status);
+        var links = new WrapPanel();
+        links.Children.Add(_finish);
+        links.Children.Add(_openReport);
+        notices.Children.Add(links);
+        footer.Children.Add(notices);
         Grid.SetRow(footer, 2); root.Children.Add(footer);
         _model.Reasoning = text => Dispatcher.BeginInvoke(() => Append(_modelLog, text, line: false), DispatcherPriority.Background);
         InitializeSceneTiming();
@@ -201,10 +210,13 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
         if (_busy || restored is null && Operation is not null) return;
         _whole = job.Purpose == SongClipScriptPurpose.Generate && job.Scene == 0;
         _buildingVersion = job.Version;
+        _settled = new(TaskCreationOptions.RunContinuationsAsynchronously);
         if (job.Purpose == SongClipScriptPurpose.TranslateView)
             _viewTranslation = new(TaskCreationOptions.RunContinuationsAsynchronously);
         SetBusy(true);
         _status.Text = "";
+        _openReport.Visibility = Visibility.Collapsed;
+        _reportPath = null;
         var operation = job.Purpose switch
         {
             SongClipScriptPurpose.ImportMarkdown => T("MarkdownImport"),
@@ -222,6 +234,11 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                 async ct =>
                 {
                     if (!OperatingOnUi()) throw new InvalidOperationException();
+                    VideoFailureReport.StartWriter(id => _script.Journal(id, job.Version, job.Model, job.Reasoning));
+                    var journal = VideoFailureReport.Writer;
+                    journal?.Begin(restored is not null, _whole, job.Scene,
+                        _script.State?.Versions.FirstOrDefault(v => v.Id == job.Version)?.Scenes.Count ?? 0);
+                    journal?.Record(SongClipWriterJournal.Action.Prepare);
                     if (!RussianInterface && job.Purpose == SongClipScriptPurpose.TranslateEditor)
                         return false;
                     if (_whole && job.Attempt.NewDirection)
@@ -246,8 +263,15 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                         (job.Scene < 1 || job.Scene > version.Scenes.Count || !ChineseDraft(version.Scenes[job.Scene - 1])))
                         return false;
                     Append(_modelLog, T("Warming") + " " + choice.Name);
+                    journal?.Record(SongClipWriterJournal.Action.Warm, saved: version.Scenes.Count);
                     await _model.WarmAsync(job.Attempt, job.Model, ct);
                     ReportCpuFallback();
+                    if (!_whole) journal?.Record(job.Purpose switch
+                    {
+                        SongClipScriptPurpose.ImportMarkdown => SongClipWriterJournal.Action.Import,
+                        SongClipScriptPurpose.Generate => SongClipWriterJournal.Action.Regenerate,
+                        _ => SongClipWriterJournal.Action.Translate
+                    }, job.Scene);
                     if (job.Purpose == SongClipScriptPurpose.ImportMarkdown)
                     {
                         try { await RunMarkdownImportAsync(state, version, job, ct); }
@@ -289,6 +313,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                         }
                         if (RussianInterface) await TranslateSceneAsync(version, job.Scene, ct);
                     }
+                    journal?.Record(SongClipWriterJournal.Action.Completed, saved: version.Scenes.Count);
                     return true;
                 }, token, restored, releaseModels: ReleaseAsync, notifyOnCompletion: _whole);
             if (completed && job.Purpose != SongClipScriptPurpose.ImportMarkdown)
@@ -296,23 +321,34 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                     : _whole ? T("Complete") : job.Purpose == SongClipScriptPurpose.Generate ? T("SceneReady")
                     : T("TranslationReady");
         }
-        catch (OperationCanceledException) { _status.Text = _l("SongClip.Canceled"); }
+        catch (OperationCanceledException)
+        {
+            var stopped = Operation;
+            _status.Text = stopped is null ? _l("SongClip.Canceled") : T("StoppedDraft");
+            if (stopped?.Private != true && restored?.Private != true && _script.State?.Selected is { } current)
+                _script.History(current)?.Record(stopped?.Phase == BackgroundOperationPhase.Paused
+                    ? SongClipWriterJournal.Action.Pause : SongClipWriterJournal.Action.Stop, saved: current.Scenes.Count);
+            Append(_userLog, _status.Text);
+        }
         catch (BackgroundOperationFailedException error) when (error.InnerException is SceneTranslationFailure failure)
         {
             translationFailure = failure;
             _translationOffers++;
             ShowError(failure.InnerException ?? error);
+            ShowReport(error);
         }
         catch (BackgroundOperationFailedException error) when (error.InnerException is SongClipMarkdownException invalid)
-        { ShowError(invalid); }
+        { ShowError(invalid); ShowReport(error); }
         catch (Exception error) when (_whole && error.Data[nameof(SongClipReferenceIssue)] is SongClipReferenceIssue issue
             && _script.State?.Versions.FirstOrDefault(v => v.Id == job.Version) is { Complete: false } partial
             && issue.Scene > partial.Scenes.Count)
         {
-            _status.Text = string.Format(T("ReferencesRetry"), issue.Scene, partial.Scenes.Count);
+            _status.Text = RejectedScene(issue, partial.Scenes.Count, T);
             Append(_modelLog, _status.Text);
+            Append(_userLog, _status.Text);
+            ShowReport(error);
         }
-        catch (Exception error) { ShowError(error); }
+        catch (Exception error) { ShowError(error); ShowReport(error); }
         finally
         {
             var viewTranslation = _viewTranslation;
@@ -320,6 +356,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
             _workingStart = _workingCount = 0;
             _buildingVersion = null;
             SetBusy(false);
+            _settled?.TrySetResult();
             viewTranslation?.TrySetResult();
             ScheduleTranslation();
         }
@@ -336,19 +373,32 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
     private async Task ChangeModelAsync(SongClipScreenwriterChoice choice, bool initial = false)
     {
         if (_busy || !initial && _selectedModel == choice.Id) return;
+        var pending = Operation;
+        if (pending is not null && !CanLeaveJob(pending)) { Refresh(); return; }
+        if (!initial && _script.State?.Selected is { Complete: false, Scenes.Count: > 0 } partial
+            && partial.Model != choice.Id && System.Windows.MessageBox.Show(Window.GetWindow(this),
+                T("SwitchVersion"), T("Title"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+        { Refresh(); return; }
         var previous = _selectedModel;
         SetBusy(true);
         try
         {
             using var audit = ComponentAudit.CaptureOperation();
+            if (pending is not null && ApplicationBackgroundOperations.Current is { } background)
+                await background.ParkScreenwriterAsync(_script.Attempt.ProjectId, pending.Id, ReleaseAsync);
             if (choice.Id == SongClipWaveCut.Id) Append(_modelLog, _l("SongClip.WaveCutChecking"));
             if (!await _ensureComponents(choice)) return;
             using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(_l("SongClip.OtherOperation"));
             Append(_modelLog, T("Warming") + " " + choice.Name);
             await _model.WarmAsync(_script.Attempt, choice.Id, ApplicationBackgroundOperations.ExitToken);
             ReportCpuFallback();
-            _selectedModel = choice.Id;
             ModelChanged?.Invoke(choice.Id);
+            try { if (pending is not null) RemoveWaiting(pending); }
+            catch { ModelChanged?.Invoke(previous); throw; }
+            _selectedModel = choice.Id;
+            if (_script.State?.Selected is { } version && !initial && pending?.Private != true)
+                _script.Journal(Guid.Empty, version.Id, choice.Id, _think).Record(SongClipWriterJournal.Action.ChangeModel, saved: version.Scenes.Count);
+            if (pending is not null) _status.Text = T("StoppedDraft");
             Append(_userLog, T("Active") + " " + choice.Name);
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -492,9 +542,11 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
             _submitButton.ToolTip = version?.Complete == true && !englishReady ? T("EnglishRequired") : T("Start");
             ToolTipService.SetShowOnDisabled(_submitButton, true);
             _pause.Visibility = job is null ? Visibility.Collapsed : Visibility.Visible;
-            _pause.IsEnabled = job is { Phase: not BackgroundOperationPhase.Pausing };
+            _pause.IsEnabled = job is { Phase: BackgroundOperationPhase.Running } || !_busy && job is not null && CanLeaveJob(job);
             _pause.Content = job?.Phase is BackgroundOperationPhase.Paused or BackgroundOperationPhase.Waiting ? T("Resume") : T("Pause");
-            foreach (var (id, radio) in _choices) { radio.IsEnabled = idle; radio.IsChecked = id == _selectedModel; }
+            var stopped = !_busy && job is not null && CanLeaveJob(job);
+            _finish.Visibility = stopped ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var (id, radio) in _choices) { radio.IsEnabled = (idle || stopped) && !HasUncommittedInput; radio.IsChecked = id == _selectedModel; }
             if (_shownVersion != version?.Id)
             {
                 if (!preserveScenePlayback && _scenePlayback.Range is not null) _scenePlayback.Stop();
@@ -553,8 +605,8 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                 row.Save.IsEnabled = !locked;
                 row.Discard.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
                 row.Discard.IsEnabled = !locked;
-                row.Back.IsEnabled = idle && !pending && scene.Position > 0;
-                row.Forward.IsEnabled = idle && !pending && scene.Position + 1 < scene.Revisions.Count;
+                row.Back.IsEnabled = (idle || stopped) && !pending && scene.Position > 0;
+                row.Forward.IsEnabled = (idle || stopped) && !pending && scene.Position + 1 < scene.Revisions.Count;
                 row.Regenerate.IsEnabled = idle && !pending;
                 RefreshTimingRow(row.Timing, version, slots[index - 1], state!.Analysis.DurationSeconds, idle);
             }
@@ -767,7 +819,11 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
     private void ShowError(Exception error)
     {
         _status.Text = DescribeError(error);
+        Append(_userLog, _status.Text);
         Append(_modelLog, _status.Text);
+        if (error.Data[nameof(SongClipReferenceIssue)] is SongClipReferenceIssue issue
+            && issue.Scene > 0 && issue.Scene <= _tree.Items.Count && _tree.Items[issue.Scene - 1] is TreeViewItem row)
+            row.IsSelected = true;
     }
 
     private string DescribeError(Exception error)

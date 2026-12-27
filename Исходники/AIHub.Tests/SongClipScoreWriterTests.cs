@@ -136,6 +136,47 @@ public sealed class SongClipScoreWriterTests
     }
 
     [TestMethod]
+    public void FullyConcealedSubjectsAreResolvedOnlyInTheRepairedModelDraft()
+    {
+        var pictures = new[] { "performer", "performer", "performer", "object" }.Select((role, i) =>
+            new SongClipReference($"photo{i}.png", role, "A detailed reference for a subject in the film.")
+            {
+                Direction = new() { Category = role, EntityId = Guid.NewGuid().ToString("N"), Views = 1, Subjects = 1 }
+            }).ToArray();
+        var attempt = Input("") with { Reference = pictures[0].File, References = pictures };
+        var roles = pictures.Select((p, i) => new SongClipReferenceRole(i + 1, p.Kind, p.Description)).ToArray();
+        var previous = new SongClipMontageShot(2, 5, 5, "A traveler rests beside a wooden bench.",
+            [], "fresh", true, [2, 4], "wide", "eye_level");
+        var shot = new SongClipMontageShot(3, 10, 5,
+            "The fog thickens, completely obscuring <Subject 2> and <Subject 4> beneath the clouds. Rain falls.",
+            [], "continue", false, [], "wide", "eye_level");
+        SongClipMontageShot Parse(bool repair, bool scored) => SongClipMontageProtocol.Parse(
+            JsonSerializer.Serialize(new { globalStyle = "Golden sunlight through the trees.", shots = new[] { shot } }),
+            attempt, Analysis, [Analysis.Slots[2]], Model, roles, previous, supplyTimedAnchors: true,
+            repairingReply: repair, scoreReview: scored).Shots.Single();
+        var refusal = Assert.ThrowsExactly<InvalidDataException>(() => Parse(false, true));
+        var issue = (SongClipReferenceIssue)refusal.Data[nameof(SongClipReferenceIssue)]!;
+        CollectionAssert.AreEqual(new[] { 2, 4 }, issue.Mentioned);
+        Assert.IsEmpty(issue.Selected);
+        Assert.ThrowsExactly<InvalidDataException>(() => Parse(true, false));
+        Assert.ThrowsExactly<InvalidDataException>(() => SongClipMontageProtocol.ValidateEditedShot(shot, roles));
+        var accepted = Parse(true, true);
+        Assert.AreEqual("fresh", accepted.Transition);
+        Assert.IsFalse(accepted.PerformerVisible);
+        Assert.IsEmpty(accepted.ReferenceIndices);
+        Assert.Contains("everything beneath the clouds", accepted.Prompt);
+        foreach (var other in new[] { shot with { PerformerVisible = true }, shot with { ReferenceIndices = [2] },
+            shot with { Prompt = shot.Prompt + " A hand remains still visible." },
+            shot with { Prompt = shot.Prompt + " <Subject 2> walks on." },
+            shot with { Prompt = shot.Prompt.Replace("Subject 4", "Subject 5") },
+            shot with { Prompt = shot.Prompt.Replace("Subject 2", "Subject 2.1") },
+            shot with { Prompt = shot.Prompt.Replace("completely", "not completely") },
+            shot with { Prompt = shot.Prompt.Replace("completely", "almost completely") },
+            shot with { Prompt = shot.Prompt.Replace("completely", "partially") } })
+            Assert.AreSame(other, SongClipGeneratedProse.ResolveConcealed(other, roles));
+    }
+
+    [TestMethod]
     public void VisibilityRepairRequiresAnExplicitSightingAndTheMatchingPerformerPhoto()
     {
         var roles = new SongClipReferenceRole[] { new(1, "performer", "A singer."), new(2, "object", "A piano.") };

@@ -5,10 +5,14 @@ using AIHub.Services.VideoPreparation;
 
 namespace AIHub.Services.SongClip;
 
-/// <summary>The approved planner policy is exact: core for Glitchframe, executor for every heavier/current/future pipeline.</summary>
+/// <summary>New automatic films pin Gemma. Earlier attempts retain the generator's original planner.</summary>
 internal static class SongClipPlannerModel
 {
     internal static string ModelIdFor(string generator) => generator == "glitchframe" ? "core" : "executor";
+
+    internal static string ModelIdFor(SongClipAttempt attempt) =>
+        attempt is { Model: H3MusicRunner.ModelId, NewDirection: true, AutomaticGemma: true, ApprovedScript: null }
+            ? ManagedModelCatalog.LetItOutArtifactId : ModelIdFor(attempt.Model);
 
     internal static async Task<VideoConceptModelRequest> ResolveAsync(SongClipAttempt attempt, CancellationToken token,
         string? plannerId = null, int? context = null)
@@ -20,7 +24,7 @@ internal static class SongClipPlannerModel
         {
             Models = new() { Locations = [new() { Path = Path.GetFullPath(attempt.ModelsRoot) }] }
         };
-        var id = plannerId ?? ModelIdFor(attempt.Model);
+        var id = plannerId ?? ModelIdFor(attempt);
         if (id == ManagedModelCatalog.LetItOutArtifactId)
         {
             var root = Path.GetFullPath(attempt.ModelsRoot);
@@ -66,13 +70,20 @@ internal static class SongClipPlannerModel
         catch (FileNotFoundException error) when (plannerId is null && error.Message == "SongClip.PlannerModelMissing")
         {
             token.ThrowIfCancellationRequested();
-            var id = ModelIdFor(attempt.Model);
-            var card = id == "core" ? ManagedModelCatalog.CreateCore(attempt.ModelsRoot)
-                : ManagedModelCatalog.CreateQwen36Executor(attempt.ModelsRoot);
+            var id = ModelIdFor(attempt);
+            var card = id switch
+            {
+                ManagedModelCatalog.LetItOutArtifactId => ManagedModelCatalog.CreateLetItOut(attempt.ModelsRoot),
+                "core" => ManagedModelCatalog.CreateCore(attempt.ModelsRoot),
+                _ => ManagedModelCatalog.CreateQwen36Executor(attempt.ModelsRoot)
+            };
             var path = await acquire(card, token);
             token.ThrowIfCancellationRequested();
             if (!File.Exists(path)) throw new FileNotFoundException("SongClip.PlannerModelMissing");
-            return new(id, path, EngineSetSelection.ActiveId);
+            return new(id, path, EngineSetSelection.ActiveId)
+            {
+                SongPlannerModelsRoot = id == ManagedModelCatalog.LetItOutArtifactId ? Path.GetFullPath(attempt.ModelsRoot) : null
+            };
         }
     }
 

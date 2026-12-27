@@ -2,6 +2,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using AIHub.Models;
+using AIHub.Services.SongClip;
 using AIHub.Services.VideoConverter;
 
 namespace AIHub.Services;
@@ -22,12 +23,21 @@ internal sealed class VideoFailureReport : IDisposable
     private readonly Queue<string> _entries = new();
     private bool _executed;
     private int _handled;
+    internal const string SavedPath = "VideoFailureReport.Path";
+    private SongClipWriterJournal? _writer;
+    internal static SongClipWriterJournal? Writer => Current.Value?._writer;
+
+    internal static void StartWriter(Func<Guid, SongClipWriterJournal> create)
+    {
+        if (Current.Value is { _kind: SongClipScreenwriter.Kind } report)
+            report._writer = create(SongClipWriterJournal.Id(report._operation));
+    }
 
     private VideoFailureReport(string kind, string operation, string? directory)
     { _kind = kind; _operation = operation; _directory = directory; }
 
     internal static bool Supports(string kind) => VideoGenerationWorkerCrashException.SupportsRetry(kind)
-        || kind.StartsWith("video.", StringComparison.Ordinal) || kind == ConversionBatch.Kind;
+        || kind.StartsWith("video.", StringComparison.Ordinal) || kind is ConversionBatch.Kind or SongClipScreenwriter.Kind;
 
     internal static VideoFailureReport? Enter(string kind, string operation, string? directory = null)
     {
@@ -41,7 +51,7 @@ internal sealed class VideoFailureReport : IDisposable
 
     internal static void Record(string entry)
     {
-        if (Current.Value is not { } report || string.IsNullOrWhiteSpace(entry)) return;
+        if (Current.Value is not { } report || report._kind == SongClipScreenwriter.Kind || string.IsNullOrWhiteSpace(entry)) return;
         lock (report._entries)
         {
             if (report._entries.Count == MaxEntries) report._entries.Dequeue();
@@ -58,7 +68,7 @@ internal sealed class VideoFailureReport : IDisposable
 
     internal async Task SaveAsync(Exception? error = null)
     {
-        if (!_executed || error is OperationCanceledException ||
+        if (!_executed || error is OperationCanceledException || _kind == SongClipScreenwriter.Kind && error is null ||
             error is BackgroundOperationWaitingException waiting && !VideoGenerationWorkerCrashException.IsWaitingStatus(waiting.Message) ||
             error is null && _handled == 0) return;
 
@@ -72,15 +82,18 @@ internal sealed class VideoFailureReport : IDisposable
             .AppendLine($"Scenario: {_kind}").AppendLine($"Operation: {_operation}")
             .AppendLine($"Started: {_started:O}").AppendLine($"Failure: {now:O}")
             .AppendLine($"OS: {Environment.OSVersion.VersionString}").AppendLine($"Handled errors: {_handled}")
-            .AppendLine(error is null ? "Some steps failed." : Tail(error.ToString()))
+            .AppendLine(_kind == SongClipScreenwriter.Kind ? _writer?.Failure(error!) ?? error!.GetType().Name
+                : error is null ? "Some steps failed." : Tail(error.ToString()))
             .AppendLine().AppendJoin(Environment.NewLine, entries).ToString();
         body = Credentials.Replace(body, "${1}[redacted]");
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (profile.Length > 0) body = body.Replace(profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
         var desktop = _directory ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        if (await TryWriteAsync(desktop, name, body)) return;
-        if (_directory is null && await TryWriteAsync(Path.Combine(AppDataPaths.BaseDirectory, "Diagnostics", "Video"), name, body)) return;
-        OwnedProcessRegistry.Log("video_failure_report_write_failed", _kind);
+        var fallback = Path.Combine(AppDataPaths.BaseDirectory, "Diagnostics", "Video");
+        var path = await TryWriteAsync(desktop, name, body) ? Path.Combine(desktop, name)
+            : _directory is null && await TryWriteAsync(fallback, name, body) ? Path.Combine(fallback, name) : "";
+        if (error is not null && _kind == SongClipScreenwriter.Kind) error.Data[SavedPath] = path;
+        if (path.Length == 0) OwnedProcessRegistry.Log("video_failure_report_write_failed", _kind);
     }
 
     private static string Tail(string value) => value.Length <= MaxEntryLength ? value

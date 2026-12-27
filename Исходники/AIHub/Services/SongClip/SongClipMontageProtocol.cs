@@ -204,11 +204,16 @@ internal static class SongClipMontageProtocol
                     shot = shot with { Prompt = SongClipGeneratedProse.CheckQuotes(shot.Prompt) };
                 if (draft)
                 {
+                    VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.ModelReply, shot: shot, roles: roles);
                     shot = SongClipSubjectVariants.ResolveDraft(shot, roles);
                     if (attempt.NewDirection) shot = SongClipDirectionProduction.ResolveCutaway(shot, roles);
                     if (attempt.NewDirection && scoreReview && repairingReply)
                     {
                         shot = SongClipGeneratedProse.ResolveObserver(shot, roles);
+                        var concealed = SongClipGeneratedProse.ResolveConcealed(shot, roles);
+                        if (concealed != shot)
+                            VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.Concealed, shot: shot, roles: roles);
+                        shot = concealed;
                         shot = SongClipScoreReview.ResolveVisibility(shot, roles);
                     }
                 }
@@ -237,13 +242,17 @@ internal static class SongClipMontageProtocol
                     || shot.LyricAnchors.Any(anchor => timed.Contains(anchor) && !required.Contains(anchor, StringComparer.Ordinal)))
                     throw new InvalidDataException(InvalidReply);
                 var prior = shots.LastOrDefault() ?? previous;
-                if (shot.Transition != "fresh" && (prior is null || prior.Index != shot.Index - 1 || !SameSubjects(prior, shot)))
+                if (shot.Transition != "fresh" && (prior is null || prior.Index != shot.Index - 1 || !SameSubjects(prior, shot)
+                    || draft && attempt.NewDirection && scoreReview && shot.ReferenceIndices.Length >= SongClipReferences.MaximumCount))
                 {
                     // For a scored draft a change of cast requires a cut. Keep the
                     // valid staging instead of asking the model to rewrite the shot.
                     if (repairingReply || (draft && attempt.NewDirection && scoreReview
                         && prior is not null && prior.Index == shot.Index - 1))
+                    {
+                        VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.SeparateShot, shot: shot, prior: prior);
                         shot = shot with { Transition = "fresh" };
+                    }
                     else
                     {
                         var error = new InvalidDataException(InvalidReply);
@@ -319,6 +328,18 @@ internal static class SongClipMontageProtocol
 
     internal static void ValidateReferences(SongClipMontageShot shot, SongClipReferenceRole[]? roles, bool allowVariants, bool directionDraft = false)
     {
+        try { CheckReferences(shot, roles, allowVariants, directionDraft); }
+        catch (InvalidDataException ex) when (directionDraft && ex.Data[nameof(SongClipReferenceIssue)] is SongClipReferenceIssue issue)
+        {
+            var details = issue.Describe(shot, roles ?? []);
+            ex.Data[nameof(SongClipReferenceIssue)] = details;
+            VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.Rejected, shot: shot, issue: details);
+            throw;
+        }
+    }
+
+    private static void CheckReferences(SongClipMontageShot shot, SongClipReferenceRole[]? roles, bool allowVariants, bool directionDraft)
+    {
         var choices = roles ?? [];
         if (shot.ReferenceIndices.Length + (shot.Transition == "fresh" ? 0 : 1) > SongClipReferences.MaximumCount
             || shot.ReferenceIndices.Any(index => index < 1 || index > choices.Length)
@@ -360,7 +381,7 @@ internal static class SongClipMontageProtocol
                 $"Shot {shot.Index} uses {subject.Value} but selects {chosen}. "
                 + "Each subject label must match a selected picture index. "
                 + (directionDraft && problem == "UnlinkedPicture" && !shot.PerformerVisible && shot.ReferenceIndices.Length == 0
-                    ? "For a first-person view with the observer entirely off screen, describe what the camera sees. Use 'The first-person camera' without naming or tagging its owner. If any part of the subject is shown, select its picture. " : "")
+                    ? "For a first-person view with the observer entirely off screen, describe what the camera sees. Use 'The first-person camera' without naming or tagging its owner. If any part of the subject is shown, select its picture. For entirely concealed subjects remove ALL their tags from ALL phases. Describe only what remains visible. " : "")
                 + (directionDraft && performers.Contains(index) && !subject.Groups[2].Success
                     ? "If this performer appears even briefly or as a tiny distant figure, set performerVisible=true and select the picture. For an off-screen performer omit both the performer tag and the picture. " : "")
                 + (allowVariants ? "A derived <Subject N.1> needs a performer picture N, selected once even if <Subject N> also appears." : "");

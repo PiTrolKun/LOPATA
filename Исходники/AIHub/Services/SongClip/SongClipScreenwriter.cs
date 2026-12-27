@@ -211,6 +211,16 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
     internal string ResolveReference(SongClipReference reference) => store.Resolve(attempt.ProjectId, reference.File);
     private string Root => Path.Combine(store.Folder(attempt.ProjectId), "screenwriter");
     private string StateFile => Path.Combine(Root, "script.json");
+    internal SongClipWriterJournal Journal(Guid operation, string version, string model, bool reasoning) =>
+        new(Root, operation, SongClipWriterJournal.Id(version), SongClipWriterJournal.ModelIndex(model), reasoning);
+
+    internal SongClipWriterJournal? History(SongClipScriptVersion version)
+    {
+        var pending = ApplicationBackgroundOperations.Current?.FindOperations(Kind, attempt.ProjectId).FirstOrDefault();
+        if (pending?.Private == true) return null;
+        if (VideoFailureReport.Writer is { } current && current.IsFor(Root, version.Id)) return current;
+        return Journal(SongClipWriterJournal.Id(pending?.Id), version.Id, version.Model, version.Reasoning);
+    }
     private bool _replaceLegacyDraft;
 
     internal SongClipScreenwriterState? State { get; private set; }
@@ -336,6 +346,8 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
             foreach (var (index, previous, _) in changes) version.Scenes[index] = previous;
             throw;
         }
+        foreach (var (index, previous, _) in changes)
+            History(version)?.Revision(SongClipWriterJournal.Action.SaveEdit, version, index + 1, previous.Position);
     }
 
     internal async Task GenerateAsync(SongClipScriptVersion version, SongClipScreenwriterModel model,
@@ -360,8 +372,8 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
             progress, token, prepareStory: true, growBatches: true, acceptedPrefix: accepted, workingRange: working,
             plannerId: version.Model, englishPrompts: true,
             translate: (system, body, schema, reserve, ct) => model.GenerateAsync(system, body, schema, reserve, ct),
-            direction: state.Direction, revised: state.Direction is { } film && SongClipScoreMemory.Enabled(film.Board)
-                ? version.RevisedShots() : null);
+            direction: state.Direction, latestRevisions: version.RevisedShots,
+            revisionPosition: index => version.Scenes.ElementAtOrDefault(index - 1)?.Position ?? -1);
     }
 
     internal async Task<SongClipSceneRevision> EditAsync(SongClipMontagePlan plan, int index, string wishes,

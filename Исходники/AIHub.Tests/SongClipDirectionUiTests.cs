@@ -115,10 +115,12 @@ public sealed class SongClipDirectionUiTests
         Assert.AreSame(snapshot, view.SelectStartAttempt(snapshot));
         Assert.IsFalse(snapshot.NewDirection);
         Assert.IsTrue(view.SelectStartAttempt(fresh: true).NewDirection);
+        Assert.IsFalse(view.SelectStartAttempt(fresh: true).AutomaticGemma);
         Assert.AreEqual(historical, store.Load(old.Id).NewDirection);
         CollectionAssert.AreEqual(before, File.ReadAllBytes(path));
         Click(Find<Button>(view, "New"));
         Assert.IsTrue(view.SelectStartAttempt().NewDirection);
+        Assert.AreEqual(ManagedModelCatalog.LetItOutArtifactId, SongClipPlannerModel.ModelIdFor(view.SelectStartAttempt()));
         Assert.IsFalse(Find<CheckBox>(view, "Screenwriter.Toggle").IsChecked);
         Assert.IsTrue(view.Checkpoint());
         Assert.AreEqual(1, store.List().Count, "An untouched direction workspace must not generate a project.");

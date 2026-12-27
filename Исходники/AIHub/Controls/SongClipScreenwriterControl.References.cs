@@ -52,8 +52,7 @@ internal sealed partial class SongClipScreenwriterControl
     {
         if (_busy || !_script.CanManageReferences(version)) return false;
         if (Operation is not { } job) return true;
-        return !version.Complete && job is { Phase: BackgroundOperationPhase.Waiting,
-            RequiresDecision: true, Detail: SongClipMontageProtocol.InvalidReply, Input.ValueKind: JsonValueKind.Object }
+        return !version.Complete && CanLeaveJob(job) && job is { Input.ValueKind: JsonValueKind.Object }
             && job.Input.TryGetProperty(nameof(SongClipScriptJob.Version), out var id)
             && id.ValueKind == JsonValueKind.String && id.GetString() == version.Id;
     }
@@ -65,7 +64,7 @@ internal sealed partial class SongClipScreenwriterControl
         if (Window.GetWindow(this) is { } owner) dialog.Owner = owner;
         if (dialog.ShowDialog() == true)
         {
-            _status.Text = string.Format(T("ReferencesSaved"), scene);
+            _status.Text = string.Format(T("ReferencesSaved"), scene) + ChangedLinks(version, scene);
             Append(_userLog, _status.Text);
             Refresh();
         }
@@ -126,11 +125,17 @@ internal sealed partial class SongClipScreenwriterControl
             }
             catch (Exception ex)
             {
+                _script.History(version)?.Record(SongClipWriterJournal.Action.SaveFailed, scene,
+                    issue: ex.Data[nameof(SongClipReferenceIssue)] as SongClipReferenceIssue);
                 error.Text = DescribeError(ex);
                 error.Visibility = Visibility.Visible;
             }
         });
-        var cancel = MusicWishUi.Button(T("Cancel"), ReferencePrefix + "Cancel", () => dialog.DialogResult = false);
+        var cancel = MusicWishUi.Button(T("Cancel"), ReferencePrefix + "Cancel", () =>
+        {
+            _script.History(version)?.Record(SongClipWriterJournal.Action.CancelEdit, scene);
+            dialog.DialogResult = false;
+        });
         cancel.IsCancel = true;
         var buttons = new WrapPanel { HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
         buttons.Children.Add(apply);

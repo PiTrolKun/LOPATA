@@ -7,6 +7,7 @@ namespace AIHub.Services.SongClip;
 
 internal sealed record SongClipArchiveEstimate(long ProjectBytes, long ProgressBytes, int CompletedScenes)
 {
+    internal bool HasScenes { get; init; }
     internal bool CanResume => CompletedScenes > 0;
 }
 
@@ -35,7 +36,7 @@ internal sealed partial class SongClipProjectArchive(SongClipStore store, string
 
     private sealed record FileSource(string Name, string Path, long Size, string? ExpectedHash = null);
     private sealed record Package(byte[] Document, FileSource[] Media, SongClipPortablePlan? Progress,
-        FileSource[] Clips, OutputProvenance Origin);
+        FileSource[] Clips, OutputProvenance Origin, bool HasScenes);
 
     // Keep source inspection, ZIP directory parsing, compression and cleanup off the dispatcher.
     internal Task<SongClipArchiveEstimate> EstimateAsync(SongClipProject project, CancellationToken token) =>
@@ -44,7 +45,7 @@ internal sealed partial class SongClipProjectArchive(SongClipStore store, string
             var package = await PrepareAsync(project, progress: true, required: false, token);
             return new SongClipArchiveEstimate(package.Media.Sum(file => file.Size) + package.Document.Length,
                 package.Clips.Sum(file => file.Size) + (package.Progress?.Metadata.Length ?? 0),
-                package.Progress?.CompletedScenes ?? 0);
+                package.Progress?.CompletedScenes ?? 0) { HasScenes = package.HasScenes };
         }, token);
 
     internal Task ExportAsync(SongClipProject project, string path, bool includeProgress, CancellationToken token) =>
@@ -65,6 +66,7 @@ internal sealed partial class SongClipProjectArchive(SongClipStore store, string
                     target.Flush(true);
                 }
                 token.ThrowIfCancellationRequested();
+                if (SongClipLibraryEntry.Writing(project.Id, controller)) throw new IOException("SongClip.Library.RunningShare");
                 File.Move(stage, full, overwrite: false);
             }
             finally { if (File.Exists(stage)) File.Delete(stage); }
@@ -112,6 +114,7 @@ internal sealed partial class SongClipProjectArchive(SongClipStore store, string
 
     private async Task<Package> PrepareAsync(SongClipProject project, bool progress, bool required, CancellationToken token)
     {
+        if (SongClipLibraryEntry.Writing(project.Id, controller)) throw new IOException("SongClip.Library.RunningShare");
         if (project.LibraryVersion != Version) throw new InvalidDataException(Error);
         var draft = Draft.From(project);
         draft.Check();
@@ -139,7 +142,8 @@ internal sealed partial class SongClipProjectArchive(SongClipStore store, string
         }
         if (media.Sum(item => item.Size) + clips.Sum(item => item.Size) + data.Length
             + (resume?.Metadata.Length ?? 0) > MaxTotal) throw new InvalidDataException(Error);
-        return new Package(data, media, resume, clips, Origin(project, document, resume));
+        return new Package(data, media, resume, clips, Origin(project, document, resume),
+            document.Editor?.Versions.Any(version => version.Scenes.Count > 0) == true);
 
         static FileSource Source(string name, string path, string? expected)
         {

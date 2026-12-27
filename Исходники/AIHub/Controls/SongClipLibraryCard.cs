@@ -7,6 +7,13 @@ namespace AIHub.Controls;
 internal sealed class SongClipLibraryCard(SongClipLibraryEntry entry, Func<string, string> localize) : INotifyPropertyChanged
 {
     internal SongClipLibraryEntry Entry { get; } = entry;
+    public bool CanEdit { get; init; } = true;
+    public bool HasHistory { get; init; }
+    public Visibility HistoryVisible => HasHistory ? Visibility.Visible : Visibility.Collapsed;
+    public bool CanExportHistory => HasHistory && Entry.Status != ClipLibraryStatus.Running;
+    public string HistoryLabel => L("History");
+    public string HistoryHint => L(CanExportHistory ? "HistoryHint" : "RunningShare");
+    public string HistoryId => "SongClip.Library.History." + Project.Id;
     internal SongClipProject Project => Entry.Project;
     internal SongClipStore.Footprint? Footprint { get; private set; }
     private string? _version;

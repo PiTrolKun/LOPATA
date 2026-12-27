@@ -2,6 +2,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
+using AIHub.Models;
 using AIHub.Services;
 using AIHub.Services.SongClip;
 
@@ -19,12 +20,12 @@ public sealed class SongClipProjectArchiveTests
         return relative;
     }
 
-    private static SongClipProject Project(SongClipStore store)
+    private static SongClipProject Project(SongClipStore store, string audioName = "песня для теста.wav")
     {
         var project = SongClipProject.CreateDraft();
         project.Name = "Свет и море";
         project.ScreenwriterModel = "executor";
-        var audio = Path.Combine(store.Root, "песня для теста.wav");
+        var audio = Path.Combine(store.Root, audioName);
         Directory.CreateDirectory(store.Root);
         SongClipUltraBenchmark.WriteBacking(audio);
         project.Song = Link(store, project, audio);
@@ -44,6 +45,47 @@ public sealed class SongClipProjectArchiveTests
             PlanningVersion = 1,
             TimingVersion = 1
         };
+
+    [TestMethod]
+    public async Task WhileRenderingOnlyTheWritingProjectIsBlockedAndOtherArchivesExcludeDiagnostics()
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var store = new SongClipStore(files.File("source"));
+        var active = Project(store);
+        var other = Project(store, "другой проект.wav");
+        var controller = new BackgroundOperationController(new BackgroundOperationStore(files.File("operations.json")));
+        var archive = new SongClipProjectArchive(store, controller: controller);
+        var input = new BackgroundOperationState
+        {
+            Kind = H3MusicRunner.Kind, Project = active.Id, Title = "Render",
+            Input = JsonSerializer.SerializeToElement(Attempt(active))
+        };
+        new SongClipWriterJournal(store.Resolve(other.Id, "screenwriter"), Guid.NewGuid(), Guid.NewGuid(), 1, false)
+            .Record(SongClipWriterJournal.Action.Rejected, 33);
+        Assert.IsTrue(SongClipWriterJournal.Available(store, other.Id));
+        var path = files.File("other.zip");
+        var blocked = files.File("busy.zip");
+        await archive.EstimateAsync(active, default);
+        var target = new SongClipStore(files.File("copies"));
+        var result = await controller.RunAsync(input, async token =>
+        {
+            var failure = await Assert.ThrowsExactlyAsync<IOException>(() => archive.ExportAsync(active, blocked, false, token));
+            Assert.AreEqual("SongClip.Library.RunningShare", failure.Message);
+            Assert.IsFalse(File.Exists(blocked));
+            await archive.EstimateAsync(other, token);
+            await archive.ExportAsync(other, path, false, token);
+            using (var zip = ZipFile.OpenRead(path))
+                Assert.IsFalse(zip.Entries.Any(e => e.FullName.Contains("writer-events")));
+            var copy = await new SongClipProjectArchive(target).ImportAsync(path, false, token);
+            Assert.AreEqual(other.Name, copy.Name);
+            Assert.IsFalse(SongClipWriterJournal.Available(target, copy.Id));
+            Assert.AreEqual(input.Id, controller.FindOperations(input.Kind, active.Id).Single().Id);
+            return true;
+        }, () => Task.CompletedTask, CancellationToken.None);
+        Assert.IsTrue(result);
+        await archive.ExportAsync(active, blocked, false, default);
+        Assert.IsTrue(File.Exists(blocked));
+    }
 
     [TestMethod]
     public async Task ShareUsesActualSourcesAndCreatesIndependentCopiesWithNoResultsOrLocalData()

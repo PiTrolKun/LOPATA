@@ -27,6 +27,28 @@ internal static class SongClipGeneratedProse
         return shot with { Prompt = "The first-person camera " + shot.Prompt[match.Length..] };
     }
 
+    private const string Picture = @"<Subject\s+[1-9][0-9]*>";
+    private static readonly Regex Concealed = new(
+        @"\b(?:completely|fully|entirely)\s+(?:obscuring|concealing|hiding)\s+(?<hidden>"
+        + Picture + @"(?:\s+and\s+" + Picture + @")?)(?:\s+(?:beneath|under|behind)\b|[.!?])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+    private static readonly Regex Reveal = new(
+        @"\b(?:not|never|no longer|without|avoid\w*|almost|nearly|partially|briefly|last visible|still visible|remains? visible|reveal\w*|emerg\w*|face\w*|skin|hands?|figures?|bodies|body|silhouettes?)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    // On the model's second pass a cutaway can still tag what is completely
+    // concealed. Never infer a new binding or touch an ambiguous/visible cast.
+    internal static SongClipMontageShot ResolveConcealed(SongClipMontageShot shot, SongClipReferenceRole[]? roles)
+    {
+        if (shot.PerformerVisible || shot.ReferenceIndices.Length != 0 || roles is not { Length: > 0 }) return shot;
+        var hidden = Concealed.Match(shot.Prompt).Groups["hidden"];
+        if (!hidden.Success || Reveal.IsMatch(shot.Prompt)) return shot;
+        foreach (Match marker in SongClipSubjectVariants.Markers().Matches(shot.Prompt))
+            if (marker.Index < hidden.Index || marker.Index + marker.Length > hidden.Index + hidden.Length
+                || !roles.Any(role => role.Index == SongClipSubjectVariants.SourceIndex(marker))) return shot;
+        return shot with { Prompt = shot.Prompt[..hidden.Index] + "everything" + shot.Prompt[(hidden.Index + hidden.Length)..] };
+    }
+
     // Keep an actual closing quote when the model started looping just after a quoted caption.
     internal static string WithoutQuoteTail(string text) => WithoutQuoteTail(text, QuoteRun.Match(text));
 

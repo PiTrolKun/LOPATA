@@ -214,7 +214,7 @@ internal static class H3MusicRunner
             try
             {
                 await RunWorkerOnceAsync(python, request, job, progress, token, montage, analyze, verify, worker, action,
-                    launchArguments, preview, preferOffload: failure.PreferOffload);
+                    launchArguments, preview, preferOffload: failure.PreferOffload, localRetry: true);
             }
             catch (WorkerFailure retry) when (retry.CudaOutOfMemory)
             {
@@ -240,9 +240,9 @@ internal static class H3MusicRunner
         internal bool CanRetry => PreferOffload || (started && kind is null && code == VideoGenerationWorkerCrashException.AccessViolation);
     }
 
-    private static async Task RunWorkerOnceAsync(string python, string request, string job,
+    internal static async Task RunWorkerOnceAsync(string python, string request, string job,
         Action<double, string> progress, CancellationToken token, bool montage, bool analyze, bool verify, string? worker, string? action,
-        string[]? launchArguments, Action<SongClipPreviewFrame>? preview, bool preferOffload)
+        string[]? launchArguments, Action<SongClipPreviewFrame>? preview, bool preferOffload, bool localRetry = false)
     {
         token.ThrowIfCancellationRequested();
         var info = new ProcessStartInfo(python)
@@ -314,6 +314,9 @@ internal static class H3MusicRunner
         {
             var started = false;
             var log = true;
+            if (montage && !analyze && !verify && action is null)
+                await AppendDiagnosticAsync("progress.jsonl", "@motion " + JsonSerializer.Serialize(
+                    new { kind = "worker-start", pid = process.Id, stage = label }));
             while (await ReadAsync() is { } line)
             {
                 if (SongClipLivePreview.TryRead(line, preview)) continue;
@@ -333,6 +336,8 @@ internal static class H3MusicRunner
                 if (glitch && kind is null) { progress(0, line); continue; }
                 started |= kind is "stage" or "chunk-start" or "card-start" or "background" or "render";
                 trace.Observe(kind, value);
+                if (kind == "error" && trace.CanRestart(worker, analyze, verify, action, localRetry)
+                    && VideoGenerationWorkerCrashException.UsesDurableRetry) continue;
                 var fraction = value.TryGetProperty("fraction", out var f) ? f.GetDouble() : 0;
                 if (!double.IsFinite(fraction)) throw new InvalidDataException("Invalid H3 music progress.");
                 if (kind is not null) fraction = deno?.Observe(kind, value) ?? fraction;
@@ -368,12 +373,22 @@ internal static class H3MusicRunner
                 if (workerError is "SongClip.DenoGpuRequired" or "SongClip.DenoAccelerateUnavailable" or "SongClip.Ultra.SageRequired")
                     throw new IOException(workerError);
                 var detail = $"{label} (0x{process.ExitCode:X8}) {failureType} {workerError ?? diagnostics.ToString()}".TrimEnd();
+                if (trace.CanRestart(worker, analyze, verify, action, localRetry) && VideoGenerationWorkerCrashException.UsesDurableRetry)
+                    throw new VideoGenerationWorkerCrashException(detail)
+                    {
+                        OnRetryReserved = () => progress(0, JsonSerializer.Serialize(
+                            new { kind = "worker-restart", index = trace.RetryScene })),
+                        RetryDetails = $"pid={process.Id}; exit=0x{process.ExitCode:X8}; stage={label}; scene={trace.RetryScene}; type=SystemError; code=BUILD_CONST_KEY_MAP"
+                    };
                 if (!SongClipUltraImprovements.IsUltra(worker) && failureType is null
                     && process.ExitCode == VideoGenerationWorkerCrashException.AccessViolation && VideoGenerationWorkerCrashException.UsesDurableRetry)
                     throw new VideoGenerationWorkerCrashException(detail);
                 throw new WorkerFailure(process.ExitCode, failureType, started, workerError, detail);
             }
             RequireWorkerResult(job, worker, analyze);
+            if (montage && !analyze && !verify && action is null)
+                await AppendDiagnosticAsync("progress.jsonl", "@motion " + JsonSerializer.Serialize(
+                    new { kind = "worker-complete", pid = process.Id, stage = label, exitCode = process.ExitCode }));
             ApplicationInspector.WorkerFinished(process);
         }
         catch (Exception error)

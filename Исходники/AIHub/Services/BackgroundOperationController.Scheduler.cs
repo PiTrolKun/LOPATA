@@ -195,6 +195,28 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
         Notify();
     }
 
+    // Explicit navigation or a model switch can park a failed writer. Never clear
+    // another project's decision or release its models to perform this operation.
+    internal async Task ParkScreenwriterAsync(string project, string id, Func<Task> release)
+    {
+        BackgroundOperationExecution job;
+        lock (_gate)
+        {
+            if (!_jobs.TryGetValue(id, out job!) || job.State is not { Kind: SongClip.SongClipScreenwriter.Kind } state
+                || state.Project != project || !job.HasPending || job.IsRunning || _emergencyFailed || _loadFailed)
+                throw Blocked("SongClip.OtherOperation");
+            if (Parked(job)) return;
+            if (Busy || state.Phase is not (BackgroundOperationPhase.Paused or BackgroundOperationPhase.Waiting))
+                throw Blocked("SongClip.OtherOperation");
+            _auxiliary = true; ++_auxiliaryVersion; _auxiliaryIdle = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+        using var lease = new Lease(this);
+        Notify();
+        await release();
+        await job.PauseAsync();
+        if (!Parked(job) && !job.ConfirmPausedRetirement()) throw Blocked("SongClip.OtherOperation");
+    }
+
     public async Task RetryPausedRetirementAsync(Func<Task> releaseModels)
     {
         BackgroundOperationExecution[] waiting;

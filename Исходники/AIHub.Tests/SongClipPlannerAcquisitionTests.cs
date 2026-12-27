@@ -9,6 +9,33 @@ namespace AIHub.Tests;
 public sealed class SongClipPlannerAcquisitionTests
 {
     [TestMethod]
+    public async Task AutomaticFilmPinsGemmaAcrossDownloadAndResumeWhileOldSnapshotsKeepQwen()
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var legacy = Attempt(files, H3MusicRunner.ModelId) with { NewDirection = true };
+        var old = System.Text.Json.JsonSerializer.Serialize(legacy);
+        Assert.DoesNotContain("AutomaticGemma", old);
+        Assert.AreEqual("executor", SongClipPlannerModel.ModelIdFor(System.Text.Json.JsonSerializer.Deserialize<SongClipAttempt>(old)!));
+        var automatic = legacy with { AutomaticGemma = true };
+        var first = await SongClipPlannerModel.ResolveForPlanningAsync(automatic, (card, _) =>
+        {
+            Assert.AreEqual(ManagedModelCatalog.LetItOutArtifactId, card.ModelArtifactId);
+            var path = LetItOutModel.ModelPath(automatic.ModelsRoot);
+            WriteModel(path, "gemma4");
+            return Task.FromResult(path);
+        }, CancellationToken.None);
+        Assert.AreEqual(ManagedModelCatalog.LetItOutArtifactId, first.ModelId);
+        Assert.AreEqual(automatic.ModelsRoot, first.SongPlannerModelsRoot);
+        var restored = System.Text.Json.JsonSerializer.Deserialize<SongClipAttempt>(
+            System.Text.Json.JsonSerializer.Serialize(automatic))!;
+        var local = await SongClipPlannerModel.ResolveForPlanningAsync(restored, (_, _) =>
+            throw new InvalidOperationException("Gemma is installed"), CancellationToken.None);
+        Assert.AreEqual(first, local);
+        await Assert.ThrowsExactlyAsync<FileNotFoundException>(() =>
+            SongClipPlannerModel.ResolveAsync(automatic, CancellationToken.None, "executor"));
+    }
+
+    [TestMethod]
     [DataRow("glitchframe", "core", ManagedModelCatalog.CoreArtifactId, CoreModelManager.CoreModelFileName, "qwen3")]
     [DataRow(H3MusicRunner.ModelId, "executor", ManagedModelCatalog.Qwen36ExecutorArtifactId, ManagedModelCatalog.Qwen36ExecutorFile, "qwen35")]
     public async Task MissingPlannerAcquiresThePinnedCardAndUsesTheReturnedFile(string generator, string planner,

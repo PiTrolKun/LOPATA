@@ -8,7 +8,7 @@ using AIHub.Services.VideoPreparation;
 
 namespace AIHub.Services.SongClip;
 
-/// <summary>Checkpointed Any Song director. Uses one approved resident Qwen, then retires it before video inference.</summary>
+/// <summary>Checkpointed Any Song director. Retires the resident planner before video inference.</summary>
 internal static class SongClipMontagePlanning
 {
     private sealed record Binding(int Schema, string InputHash, string PlanSha256);
@@ -63,7 +63,7 @@ internal static class SongClipMontagePlanning
         var song = store.Resolve(attempt.ProjectId, attempt.Song);
         return SongClipMontageProtocol.Hash(new { schema = 1, source = SongClipMontageProtocol.InputHash(attempt, analysis),
             songHash = await FileHashAsync(song, token), referenceHash = await SongClipReferences.HashAsync(attempt, store, token),
-            planner = plannerId ?? SongClipPlannerModel.ModelIdFor(attempt.Model) });
+            planner = plannerId ?? SongClipPlannerModel.ModelIdFor(attempt) });
     }
 
     // The pure hook exercises immutable analysis, repair, checkpoints and resume without a model/runtime.
@@ -74,7 +74,8 @@ internal static class SongClipMontagePlanning
         Action<SongClipMontagePlan>? acceptedPrefix = null, Action<int, int>? workingRange = null,
         string? plannerId = null, bool englishPrompts = false,
         Func<string, string, object, int, CancellationToken, Task<VideoStructuredAnswer>>? translate = null,
-        SongClipDirectionProduction? direction = null, SongClipMontageShot[]? revised = null)
+        SongClipDirectionProduction? direction = null, SongClipMontageShot[]? revised = null,
+        Func<SongClipMontageShot[]?>? latestRevisions = null, Func<int, int>? revisionPosition = null)
     {
         token.ThrowIfCancellationRequested(); SongClipMontageProtocol.ValidateInput(attempt, analysis);
         if (attempt.NewDirection != (direction is not null)
@@ -100,10 +101,11 @@ internal static class SongClipMontagePlanning
         var batches = new List<SongClipMontagePlan>();
         // A direction film may open on cutaways. Check the combined sequence before
         // saving its final batch, while the planner can still correct that batch.
-        string? FinalIssue(SongClipMontagePlan candidate) =>
+        SongClipMontageShot Current(SongClipMontageShot shot) => revised?.FirstOrDefault(r => r.Index == shot.Index) ?? shot;
+        string? FinalIssue(SongClipMontagePlan candidate, bool current = false) =>
             direction is not null && batches.Count > 0 && candidate.Shots[^1].Index == analysis.Slots.Length
                 ? SongClipMontageProtocol.SequenceRepair(batches.SelectMany(batch => batch.Shots)
-                    .Concat(candidate.Shots).ToArray(), reference.Roles)
+                    .Select(shot => current ? Current(shot) : shot).Concat(candidate.Shots).ToArray(), reference.Roles)
                 : null;
         if (File.Exists(progressFile)) {
             var previous = await DeserializeAsync<Progress>(progressFile, token);
@@ -152,14 +154,22 @@ internal static class SongClipMontagePlanning
             var ordinal = batches.Count + 1;
             report(0, JsonSerializer.Serialize(new { kind = "planner", stage = "SongClip.PlanningBatch", current = offset + 1,
                 total = analysis.Slots.Length,
-                model = plannerId ?? SongClipPlannerModel.ModelIdFor(attempt.Model) }));
+                model = plannerId ?? SongClipPlannerModel.ModelIdFor(attempt) }));
             var remaining = analysis.Slots.Length - offset;
             if (acceptedPrefix is not null) remaining = SongClipScreenwriter.NextThreshold(offset, analysis.Slots.Length) - offset;
-            var writer = scored ? SongClipScoreWriter.For(direction!.Board, analysis.Slots[offset], revised) : null;
             var requestedCount = scored ? 1 : Math.Min(direction is null ? preferredCount : Math.Min(preferredCount, 6), remaining);
             var (accepted, count) = await SongClipPlannerRecovery.BatchAsync(requestedCount,
                 async (length, pass, guidance) => {
                     workingRange?.Invoke(offset + 1, length);
+                    // Use one revision snapshot for the request, its reply and both sequence checks.
+                    if (latestRevisions is not null) revised = latestRevisions();
+                    var writer = scored ? SongClipScoreWriter.For(direction!.Board, analysis.Slots[offset], revised) : null;
+                    var previousBase = batches.LastOrDefault()?.Shots.LastOrDefault();
+                    var previousShot = previousBase is null ? null : Current(previousBase);
+                    VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.Request, offset + 1, length, pass, offset);
+                    if (previousShot is not null)
+                        VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.Prior, shot: previousShot, roles: reference.Roles,
+                            revision: revisionPosition?.Invoke(previousShot.Index) ?? -1);
                     var expected = analysis.Slots.AsSpan(offset, length).ToArray();
                     var system = (direction is null ? SongClipMontageProtocol.DraftInstructions(deno) : SongClipMontageProtocol.DirectionInstructions())
                         + (englishPrompts ? "\nKeep original lyrics only in lyricAnchors. Never quote them in prompt. Describe the action in English." : "")
@@ -170,7 +180,7 @@ internal static class SongClipMontagePlanning
                         + (direction is null && offset == 0 && length == 1 ? "\nWhen a performer reference is provided, the opening shot must show that performer." : "");
                     var body = SongClipMontageProtocol.Input(attempt, analysis, expected,
                         batches.FirstOrDefault()?.GlobalStyle, batches.SelectMany(batch => batch.Shots).TakeLast(2)
-                            .Select(s => revised?.FirstOrDefault(r => r.Index == s.Index) ?? s).ToArray(),
+                            .Select(Current).ToArray(),
                         direction?.Context(attempt) ?? story?.Anchor ?? "", reference.Roles, direction?.Board);
                     var schema = SongClipMontageProtocol.Schema(expected.Length, reference.Roles?.Length ?? 0);
                     var response = await generate(system, writer?.Input(body) ?? body, writer?.Schema(schema) ?? schema, token);
@@ -186,11 +196,19 @@ internal static class SongClipMontagePlanning
                             SongClipVisualProtocol.Source(attempt), response.Model, translate, token);
                     var prefix = SongClipPlannerRecovery.PreserveValidPrefix(raw, "shots", availableCount, (text, available) =>
                         Freeze(batches, SongClipMontageProtocol.Parse(text, attempt, analysis, expected[..available], response.Model,
-                            reference.Roles, batches.LastOrDefault()?.Shots.LastOrDefault(), supplyTimedAnchors: true,
+                            reference.Roles, previousShot, supplyTimedAnchors: true,
                             repairingReply: guidance is not null, englishPrompts: englishPrompts, scoreReview: scored)));
                     if (writer is not null)
                         prefix = SongClipScoreReview.Apply(prefix, writer.Score, attempt, expected[0]);
-                    if (FinalIssue(prefix) is { } repair)
+                    // The stored groups are independently replayed without editor history.
+                    // A continuation must also be safe if the preceding edit is undone.
+                    if (previousBase is not null && previousShot != previousBase && prefix.Shots[0].Transition != "fresh"
+                        && !SongClipMontageProtocol.CanContinue(previousBase, prefix.Shots[0]))
+                    {
+                        VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.SeparateShot, shot: prefix.Shots[0], prior: previousShot);
+                        prefix = prefix with { Shots = [prefix.Shots[0] with { Transition = "fresh" }, .. prefix.Shots.Skip(1)] };
+                    }
+                    if ((FinalIssue(prefix, current: true) ?? FinalIssue(prefix)) is { } repair)
                     {
                         var error = new InvalidDataException(SongClipMontageProtocol.InvalidReply);
                         error.Data[SongClipPlannerRecovery.RepairInstruction] = repair;
@@ -204,6 +222,8 @@ internal static class SongClipMontagePlanning
             SongClipStore.Atomic(progressFile, new Progress(1, boundInput, referenceHash, storyHash,
                 SongClipMontageProtocol.Hash(batches.ToArray()), batches.ToArray()));
             acceptedPrefix?.Invoke(Prefix());
+            VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.Accepted, saved: offset,
+                shot: accepted.Shots[^1], roles: reference.Roles, count: count);
             token.ThrowIfCancellationRequested();
         }
         var plan = Prefix();

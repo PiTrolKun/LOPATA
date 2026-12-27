@@ -5,7 +5,7 @@ namespace AIHub.Services;
 
 internal sealed partial class BackgroundOperationExecution
 {
-    private bool ReserveVideoCrashRetry(CancellationToken token)
+    private bool ReserveVideoCrashRetry(CancellationToken token, VideoGenerationWorkerCrashException error)
     {
         lock (_gate)
         {
@@ -17,7 +17,7 @@ internal sealed partial class BackgroundOperationExecution
             // Persist before launching another worker, including when the app is closed on that attempt.
             Persist(state with { VideoCrashRetryUsed = true, ElapsedSeconds = Elapsed, Detail = "VideoGeneration.AutoContinuing" });
             OwnedProcessRegistry.Log("video_generation_auto_continue", state.Kind,
-                detail: $"operation={state.Id}; exit=0x{VideoGenerationWorkerCrashException.AccessViolation:X8}");
+                detail: $"operation={state.Id}; {error.RetryDetails}");
             return true;
         }
     }

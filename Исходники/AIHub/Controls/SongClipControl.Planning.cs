@@ -67,6 +67,7 @@ public sealed partial class SongClipControl
         {
             Model = _project.Model, PlanningVersion = 1, TimingVersion = 1,
             NewDirection = IsNewDirection, References = references.ToArray(),
+            AutomaticGemma = IsNewDirection && _project.ScreenwriterModel is null,
             MaintenanceComfy = _project.Model == H3MusicRunner.ModelId && AIHub.Services.VideoPreparation.VideoH3RuntimeCatalog.UsesMaintenanceComfy
         };
         return SongClipDeno.ForNewAttempt(attempt);

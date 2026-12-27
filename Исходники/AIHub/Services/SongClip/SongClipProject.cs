@@ -142,6 +142,9 @@ internal sealed record SongClipAttempt(string Id, string ProjectId, string Song,
     public SongClipApprovedScript? ApprovedScript { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool NewDirection { get; init; }
+    // Absent in older snapshots. A resume must keep the original planner and binding hash.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AutomaticGemma { get; init; }
     internal const string Kind = "song.clip.glitchframe";
     public string Model { get; init; } = "glitchframe";
     // Missing in historical snapshots: they must resume with their original inputs.

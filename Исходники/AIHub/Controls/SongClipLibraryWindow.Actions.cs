@@ -40,7 +40,7 @@ internal sealed partial class SongClipLibraryWindow
 
     private async void RemoveClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: SongClipLibraryCard card } || _transfer != null) return;
+        if (_browseOnly || sender is not Button { DataContext: SongClipLibraryCard card } || _transfer != null) return;
         if (card.Project.Hidden) { UpdateFlags(card, hidden: false); return; }
         SongClipStore.Footprint? footprint = null;
         var locked = card.Entry.Protected || SongClipLibraryEntry.Operation(card.Project.Id) != null;
@@ -94,10 +94,12 @@ internal sealed partial class SongClipLibraryWindow
         {
             await WithProgress("Checking", async token =>
             {
+                if (SongClipLibraryEntry.Writing(card.Project.Id)) { Notice.Text = L("RunningShare"); return; }
                 var project = _store.Load(card.Project.Id);
                 var estimate = await _archive.EstimateAsync(project, token);
                 token.ThrowIfCancellationRequested();
                 var message = project.Name + "\n\n" + string.Format(L("ShareHint"), Size(estimate.ProjectBytes));
+                message += "\n" + L(estimate.HasScenes ? "IncludesScript" : "NoScript");
                 if (estimate.CanResume) message += "\n\n" + string.Format(L("ProgressHint"), estimate.CompletedScenes,
                     Size(estimate.ProjectBytes + estimate.ProgressBytes));
                 var choice = Choose(L("Share"), message, estimate.CanResume ? ["Plain", "WithProgress"] : ["Plain"]);
@@ -115,6 +117,7 @@ internal sealed partial class SongClipLibraryWindow
                 if (save.ShowDialog(this) != true) return;
                 if (File.Exists(save.FileName)) { Notice.Text = L("NewFile"); return; }
                 if (!_store.CanExportTo(project.Id, save.FileName)) { Notice.Text = L("ExportOutside"); return; }
+                if (SongClipLibraryEntry.Writing(project.Id)) { Notice.Text = L("RunningShare"); return; }
                 Notice.Text = L("Packing");
                 await _archive.ExportAsync(project, save.FileName, choice == 1, token);
                 Notice.Text = string.Format(L("Shared"), Path.GetFileName(save.FileName));
@@ -123,9 +126,27 @@ internal sealed partial class SongClipLibraryWindow
         catch (Exception ex) { Failure(ex, "ShareFailed"); }
     }
 
+    private async void HistoryClick(object sender, RoutedEventArgs e)
+    {
+        if (_transfer != null || sender is not Button { DataContext: SongClipLibraryCard { CanExportHistory: true } card }) return;
+        var save = new SaveFileDialog { Filter = "TXT|*.txt", FileName = $"LOPATA-screenwriter-{DateTime.Now:yyyyMMdd-HHmmss}.txt",
+            Title = L("History"), AddExtension = true, OverwritePrompt = false };
+        if (save.ShowDialog(this) != true) return;
+        if (File.Exists(save.FileName)) { Notice.Text = L("HistoryExists"); return; }
+        try
+        {
+            var id = card.Project.Id;
+            if (SongClipLibraryEntry.Writing(id)) { Notice.Text = L("RunningShare"); return; }
+            if (!_store.CanExportTo(id, save.FileName)) { Notice.Text = L("ExportOutside"); return; }
+            await WithProgress("Checking", token => SongClipWriterJournal.ExportAsync(_store, id, save.FileName, token));
+            if (File.Exists(save.FileName)) Notice.Text = string.Format(L("HistorySaved"), save.FileName);
+        }
+        catch (Exception ex) { Failure(ex, "HistoryFailed"); }
+    }
+
     private async void ImportClick(object sender, RoutedEventArgs e)
     {
-        if (_transfer != null) return;
+        if (_browseOnly || _transfer != null) return;
         var open = new OpenFileDialog { Filter = "ZIP|*.zip", CheckFileExists = true, Title = L("Import") };
         if (open.ShowDialog(this) != true) return;
         SongClipProject? imported = null;
@@ -172,8 +193,10 @@ internal sealed partial class SongClipLibraryWindow
         finally
         {
             _transfer = null;
-            Cards.IsEnabled = ImportButton.IsEnabled = CancelButton.IsEnabled = true;
-            OpenButton.IsEnabled = Cards.SelectedItem != null;
+            Cards.IsEnabled = CancelButton.IsEnabled = true;
+            ImportButton.IsEnabled = !_browseOnly;
+            OpenButton.IsEnabled = !_browseOnly && Cards.SelectedItem != null;
+            OperationsChanged();
             if (_refresh == null) Loading.Visibility = Visibility.Collapsed;
             if (Notice.Text == L(status)) Notice.Text = "";
         }
