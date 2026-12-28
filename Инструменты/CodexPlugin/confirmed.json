@@ -1,15 +1,15 @@
 {
   "format": 1,
-  "version": "0.11.59-beta",
-  "capabilitiesRevision": "0288770e362c7a99c014bc242c2846c420c326b63b6734b776a7edcea97275db",
+  "version": "0.11.61-beta",
+  "capabilitiesRevision": "cc4168810534f0c10c6f3636345063da197a2f493db78b5b3ccbdccfe4e3e3c9",
   "files": {
     "app/Lopata.Agent.exe": {
       "size": 338432,
-      "sha256": "66e2c6f03464cfb4392ebcd43979a25c938b770f3d27a70022c664d5431f7323"
+      "sha256": "061c9a810a9270e926957263bc41c6db3244fe4b47316cb6610c30f5d9070b5b"
     },
     "app/AIHub.dll": {
-      "size": 184006144,
-      "sha256": "d04a0b5b62df12f2aff4ff12bc70fbb3c7035eefa19d022d23dc0afca1aa5a93"
+      "size": 184044032,
+      "sha256": "912c22cf63514dde8d50fd5d10a52a3dd479866040b7370dada31ade4def488b"
     },
     "app/Assets/ExternalAgents/emblem.png": {
       "size": 16377,
@@ -29,11 +29,11 @@
     },
     "market/plugins/lopata/.codex-plugin/plugin.json": {
       "size": 1322,
-      "sha256": "7746e84ec56ccc8301ae88fcff03273dd6672c35379b7905168c2ca96b76273e"
+      "sha256": "607d7191a9b66f2f29bfe392cdcda86486d70046385dce76e2776dc024b4619e"
     },
     "market/plugins/lopata/.mcp.json": {
-      "size": 224,
-      "sha256": "b7cbdb8579e0f3e3da4839f72d89dd7e7c6f66dd459493e1040e1514acac3393"
+      "size": 216,
+      "sha256": "7442c2723176266baf7d433279e4e0993cbdb13d2f334bf98c9c8968f8130285"
     },
     "market/plugins/lopata/assets/emblem.png": {
       "size": 16377,
@@ -64,7 +64,7 @@
     "plugins/lopata/.codex-plugin/plugin.json#$.mcpServers": "./.mcp.json",
     "plugins/lopata/.codex-plugin/plugin.json#$.name": "lopata",
     "plugins/lopata/.codex-plugin/plugin.json#$.skills": "./skills/",
-    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.59-beta",
+    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.61-beta",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.args[0]": "--codex-plugin",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.command": "<app>/Lopata.Agent.exe"
   },
@@ -3438,6 +3438,8 @@
     "song_clip_scene_merge": "song_clip",
     "song_clip_scene_references": "song_clip",
     "song_clip_live_preview": "song_clip",
+    "song_clip_frame_history": "song_clip",
+    "song_clip_timing_highlight": "song_clip",
     "song_clip_generation_settings": "song_clip",
     "shorts_deno": "shorts",
     "shorts_deno_turbo": "shorts",
