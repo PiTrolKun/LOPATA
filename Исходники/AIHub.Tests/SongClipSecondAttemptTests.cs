@@ -81,6 +81,33 @@ public sealed class SongClipSecondAttemptTests
     }
 
     [TestMethod]
+    [DataRow("reference", "PromptReference")]
+    [DataRow("framing", "PromptFraming")]
+    [DataRow("voice", "PromptVoice")]
+    [DataRow("action", "PromptAction")]
+    public void PromptRejectionPreservesTheExactSceneAndOneExplanation(string reason, string expected)
+    {
+        using var recovery = SongClipRecovery.Open(H3MusicRunner.Kind, null)!;
+        var error = new IOException();
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            recovery.Work("render");
+            var trace = new H3WorkerTrace();
+            trace.Observe("prompt-invalid", JsonSerializer.SerializeToElement(new { index = 28, total = 78, reason }));
+            trace.Observe("error", JsonSerializer.SerializeToElement(new { type = "ValueError", message = "private content" }));
+            recovery.WorkerFailure(trace.Failure(1, 1, false));
+            recovery.Fault(trace.PromptIssue ?? trace.ErrorType);
+            Assert.AreEqual(attempt == 0, recovery.Fail(attempt == 0 ? new IOException() : error));
+            if (attempt == 0) recovery.Started();
+        }
+        var last = recovery.Records.Single();
+        Assert.AreEqual(("prompt", 28, 78, expected), (last.Stage, last.Scene, last.Total, last.Reason));
+        Assert.DoesNotContain("private content", recovery.Detail);
+        var display = SongClipRecovery.Failure(error, key => key == "SongClip.Recovery.Scene" ? "Scene {0}" : key);
+        Assert.AreEqual($"SongClip.Recovery.prompt · Scene 28/78. SongClip.Recovery.{expected} SongClip.Recovery.Second", display);
+    }
+
+    [TestMethod]
     public async Task WriterRepairDoesNotTriggerAnotherRetry()
     {
         using var files = new VideoPreparationTests.TestFiles();

@@ -21,6 +21,7 @@ internal static class H3MontageReceipt
             || adapter == H3MontageBinding.PreStorageWorkerSha.ToLowerInvariant()
             || adapter == H3MontageBinding.PreSubjectVariantsWorkerSha.ToLowerInvariant();
         var compatibleAdapter = adapter == currentAdapter
+            || adapter == H3MontageBinding.PreScopedStyleWorkerSha.ToLowerInvariant()
             || adapter == H3MontageBinding.PreScoreWorkerSha.ToLowerInvariant()
                 && !JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(request, token)).TryGetProperty("scoreRender", out _)
             || !attempt.NewDirection && (

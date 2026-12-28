@@ -54,7 +54,9 @@ internal static class SongClipMontageProtocol
         Do not discard the user's performer throughout the clip.
         No references means an empty referenceIndices array. Do not invent indices or redefine Subject/Picture mappings.
         globalStyle with typed references describes ONLY palette, light, texture and cinematic treatment; pictures own
-        appearance. Without typed references keep the song's established cast consistent. acceptedGlobalStyle is frozen:
+        appearance. When creating globalStyle, describe colours directly, without Subject or Picture markers,
+        names or clothing tied to a specific person. A cutaway may have no people or reference pictures.
+        Without typed references keep the song's established cast consistent. acceptedGlobalStyle is frozen:
         copy it verbatim, including punctuation. Prior accepted shots are frozen context and must not be emitted again.
         Each prompt describes ONE shot's concrete action, composition, environment and motivated camera motion.
         Use varied shotSize/cameraAngle suitable for its role. transition=fresh starts a new shot without a prior frame;

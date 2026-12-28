@@ -59,6 +59,7 @@ internal sealed class SongClipRecovery : IDisposable
             "OutOfMemoryError" => "Memory",
             "ModuleNotFoundError" or "ImportError" => "Library",
             "DiskSpaceError" => "Disk",
+            "PromptReference" or "PromptFraming" or "PromptVoice" or "PromptAction" when _stage == "prompt" => type,
             _ => null
         };
     }
@@ -153,6 +154,8 @@ internal sealed class SongClipRecovery : IDisposable
         if (error.Data[Last] is not SongClipRepeat last || last.Status != "failed") return null;
         var report = error.Data[VideoFailureReport.SavedPath] is string { Length: > 0 } path
             ? " " + string.Format(CultureInfo.CurrentCulture, localize("SongClip.Screenwriter.ReportSaved"), path) : "";
+        if (last.Stage == "prompt")
+            return Describe(last, localize) + " " + localize("SongClip.Recovery.Second") + report;
         return Attempts(error, localize) + Describe(last, localize)
             + " " + localize("SongClip.Recovery.Continue") + report;
     }

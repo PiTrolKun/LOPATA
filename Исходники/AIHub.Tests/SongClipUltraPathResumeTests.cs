@@ -90,10 +90,12 @@ public sealed class SongClipUltraPathResumeTests
             c.ModelArtifactId, c.Revision, files = c.Files.OrderBy(f => f.RelativePath, StringComparer.Ordinal)
                 .Select(f => new { f.RelativePath, f.SizeBytes, f.Sha256 }) });
         var binding = Path.Combine(job, "montage-input-binding.json");
-        void WriteHistoricalBinding(SongClipAttempt snapshot, int size, int? priorMaskSize = null)
+        void WriteHistoricalBinding(SongClipAttempt snapshot, int size, int? priorMaskSize = null, int? montageSize = null)
         {
             var adapters = H3MontageBinding.IdentityAdapters(snapshot).Select(file => file.Path switch
             {
+                "song_clip_montage.py" when montageSize is int bytes =>
+                    new PinnedTreeFile(file.Path, bytes, H3MontageBinding.PreScopedStyleWorkerSha),
                 SongClipUltra.Worker when size != 0 => new PinnedTreeFile(file.Path, size, oldSha),
                 Mask when priorMaskSize is int length => new PinnedTreeFile(file.Path, length, PriorMaskSha),
                 _ => file
@@ -140,6 +142,17 @@ public sealed class SongClipUltraPathResumeTests
         // A pre-fix mask must never grant a new director access to a pre-direction worker.
         var directed = attempt with { NewDirection = true, UltraMotionRevision = profile is "SS12" or "RV91C" ? 1 : 0 };
         Task<PinnedTreeFile[]?> BindDirected() => H3MontageBinding.EnsureAsync(directed, store, job, cards, default);
+        if (profile == "RG91" && oldSha == MotionSha)
+        {
+            WriteHistoricalBinding(directed, 0, montageSize: 48406);
+            Assert.IsNull(await BindDirected());
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(Bind);
+            File.WriteAllBytes(audio, [1, 2, 4]);
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(BindDirected);
+            File.WriteAllBytes(audio, [1, 2, 3]);
+            WriteHistoricalBinding(directed, 0, montageSize: 48407);
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(BindDirected);
+        }
         WriteHistoricalBinding(directed, oldSize, 3384);
         if (oldSha == MotionSha)
         {

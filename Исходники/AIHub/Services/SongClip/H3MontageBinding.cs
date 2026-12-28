@@ -48,6 +48,8 @@ internal static class H3MontageBinding
     private static readonly PinnedTreeFile PreDirectionWorker = new("song_clip_montage.py", 40149, PreDirectionWorkerSha);
     internal const string PreScoreWorkerSha = "7DC7D0A6124435246996E1D2EF98F3A044F3DAD48808C6449B1E29EAED81649C";
     private static readonly PinnedTreeFile PreScoreWorker = new("song_clip_montage.py", 41874, PreScoreWorkerSha);
+    internal const string PreScopedStyleWorkerSha = "5D546A3564C48DFA131CF80D322DC22AB7197E9AB3CD1CDA965CA0D1EBBBF83F";
+    private static readonly PinnedTreeFile PreScopedStyleWorker = new("song_clip_montage.py", 48406, PreScopedStyleWorkerSha);
     private static readonly PinnedTreeFile[] PreSharedSubjectAdapters = [
         new("song_clip_montage.py", 39229, PreSharedSubjectWorkerSha),
         new("song_clip_montage_state.py", 10491, "9D046AAAD1D7A1AE84E1A76CED54996C5DBD675BA353A9CBA8C98D95985320A6")];
@@ -145,6 +147,9 @@ internal static class H3MontageBinding
         if (File.Exists(path)) {
             var recorded = JsonSerializer.Deserialize<Binding>(await File.ReadAllTextAsync(path, token));
             if (recorded == expected) return null;
+            // The previous worker rejected unbound style references before committing any shots.
+            var beforeScopedStyle = WithAdapters(adapters, [PreScopedStyleWorker]);
+            if (recorded == Identity(beforeScopedStyle)) return null;
             var beforeScore = WithAdapters(adapters, [PreScoreWorker]);
             if (recorded == Identity(beforeScore)) return null;
             // NewDirection must always retain its own montage worker and prompt semantics.
@@ -153,6 +158,7 @@ internal static class H3MontageBinding
             if (attempt.Settings.Deno?.UltraProfile is not null)
             {
                 bool Verified(PinnedTreeFile[] prior) => recorded == Identity(WithAdapters(adapters, prior))
+                    || recorded == Identity(WithAdapters(beforeScopedStyle, prior))
                     || recorded == Identity(WithAdapters(beforeScore, prior))
                     || beforeDirection is not null && recorded == Identity(WithAdapters(beforeDirection, prior));
                 if (attempt.Settings.Deno.UltraProfile == "RV91" && attempt.UltraImprovementRevision == 1
@@ -185,7 +191,8 @@ internal static class H3MontageBinding
             bool Matches(PinnedTreeFile[] scripts) => recorded == Identity(scripts)
                 || (deno && attempt.Settings.Deno?.LipSync is not null
                     && recorded == Identity(WithAdapters(scripts, [PreLipSyncGridAdapter])));
-            if (!Matches(adapters) && !Matches(beforeScore) && !Matches(beforeDirection) && !compatible.Any(previous => Matches(WithAdapters(adapters, previous))))
+            if (!Matches(adapters) && !Matches(beforeScopedStyle) && !Matches(beforeScore) && !Matches(beforeDirection)
+                && !compatible.Any(previous => Matches(WithAdapters(adapters, previous))))
                 throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
             return null;
         }

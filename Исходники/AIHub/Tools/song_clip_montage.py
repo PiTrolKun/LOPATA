@@ -223,12 +223,41 @@ _VOICE = {
 }
 
 
+def scoped_style(style, selected, reference_count):
+    """Keep global palette and lighting without importing an absent subject into a cutaway."""
+    def absent(marker):
+        index = int(marker[1])
+        return 1 <= index <= reference_count and index not in selected
+
+    if not any(absent(marker) for marker in SUBJECT_MARKER.finditer(style)):
+        return style
+
+    kept = []
+    for sentence in re.split(r"(?<=[.!?;])\s+|\n+", style):
+        missing = [m for m in SUBJECT_MARKER.finditer(sentence) if absent(m)]
+        if not missing:
+            kept.append(sentence)
+            continue
+        # "the blue of <Subject N>'s coat" still describes a usable colour.
+        # Otherwise omit only the affected sentence, never the approved shot or its cues.
+        if len(missing) == 1:
+            marker = missing[0]
+            prefix = re.fullmatch(r"(.+\S)\s+of\s+", sentence[:marker.start()], re.I)
+            suffix = re.fullmatch(r"['’]s\s+[\w -]+([.!?;]?)", sentence[marker.end():])
+            if prefix and suffix:
+                kept.append(prefix[1] + suffix[1])
+    return " ".join(kept).strip()
+
+
 def compose_prompt(composer, plan, shot, references, route, *, preserve_legacy_text_rules=False, strict_references=None,
                    score=None):
     roles = plan.get("referenceRoles", [])
     if references and (not isinstance(roles, list) or len(roles) != len(references)):
         raise ValueError("Translated reference roles are missing from the montage plan.")
     scene_prompt, variants, variant_labels = scene_subjects(shot, references, route)
+    style = plan["globalStyle"]
+    if score:
+        style = scoped_style(style, route["referenceIndices"], len(references))
     # Keep approved words outside template substitutions, even when the words match boilerplate.
     upstream = {"scene_prompt": _SCENE if score else scene_prompt, "duration_sec": shot["durationSeconds"],
                 "shot_size": shot.get("shotSize", "medium"), "camera_angle": shot.get("cameraAngle", "eye_level"),
@@ -324,7 +353,7 @@ def compose_prompt(composer, plan, shot, references, route, *, preserve_legacy_t
         detail += " This is performer-free B-roll. Do not introduce the lead performer or a recognizable singer."
     return ("subject_definitions:\n" + "\n".join(definitions) + "\n\nsummary:\n[reference generation + audio reuse] "
             "One continuous song-inspired montage shot follows <Audio 1>.\n\nretention_analysis:\n" + "\n".join(retention)
-            + "\n\ndetailed_description:\n" + plan["globalStyle"] + "\n" + detail
+            + "\n\ndetailed_description:\n" + style + "\n" + detail
             + "\n\noverall_soundscape:\nDo not add unrelated dialogue, narration or a replacement song."
             + "\n\nnon_diegetic_music:\n<Audio 1> is the original source song segment. The host retains the complete original master soundtrack.")
 
@@ -347,15 +376,19 @@ def score_rows(request, shots):
     return score["shots"]
 
 
-def verify_score_prompt(shot, references, route, score, prompt):
+def verify_score_prompt(shot, references, route, score, prompt, *, total=None):
     """Run after all adapters (including ULTRA hand focus), before any GPU work."""
+    def reject(reason, message):
+        emit("prompt-invalid", index=shot["index"], total=total, reason=reason)
+        raise ValueError(f"Shot {shot['index']}: {message}")
+
     indices = shot["referenceIndices"]
     anchor = shot["transition"] != "fresh"
     if (route["index"] != shot["index"] or route["transition"] != shot["transition"]
             or route["performerVisible"] != shot["performerVisible"] or route["referenceIndices"] != indices
             or route["previousFrame"] != anchor or len(indices) + int(anchor) > 9
             or any(int(i) not in indices for i, _ in SUBJECT_MARKER.findall(shot["prompt"]))):
-        raise ValueError(f"Shot {shot['index']}: selected pictures or transition disagree with the actual route.")
+        reject("reference", "selected pictures or transition disagree with the actual route.")
     scene, variants, labels = scene_subjects(shot, references, route)
     definitions = prompt.partition("\n\nsummary:\n")[0]
     detail = prompt.partition("\n\ndetailed_description:\n")[2].rpartition("\n\noverall_soundscape:\n")[0]
@@ -373,11 +406,16 @@ def verify_score_prompt(shot, references, route, score, prompt):
                f"A {shot.get('shotSize', 'medium')} composition from {shot.get('cameraAngle', 'eye_level')}")
     prior = f"<Picture {len(indices) + 1}> is the previous shot's near-final frame"
     if (actual != expected or pictures != set(range(1, len(indices) + int(anchor) + 1))
-            or (prior in definitions) != anchor or framing not in detail
+            or (prior in definitions) != anchor
             or any(suffix or int(i) not in subjects for i, suffix in SUBJECT_MARKER.findall(prompt))
-            or scene not in detail or score["hints"] not in detail or _VOICE[score["voice"]] not in detail
-            or _MOUTH in detail.replace(scene, "")):
-        raise ValueError(f"Shot {shot['index']}: inconsistent picture, framing, vocal cue or action in final H3 text.")
+            or score["hints"] not in detail):
+        reject("reference", "reference or picture mismatch in final H3 text.")
+    if framing not in detail:
+        reject("framing", "framing mismatch in final H3 text.")
+    if _VOICE[score["voice"]] not in detail or _MOUTH in detail.replace(scene, ""):
+        reject("voice", "vocal cue mismatch in final H3 text.")
+    if scene not in detail:
+        reject("action", "approved action missing from final H3 text.")
 
 
 def slice_audio(master, shot):
@@ -552,6 +590,7 @@ PRE_SUBJECT_VARIANTS_ADAPTERS = {
 }
 PRE_DIRECTION_ADAPTER = "384303cab3a9dce83aa2e4ba2950495473509cc9e040f673f66fe49ba9969f2b"
 PRE_SCORE_ADAPTER = "7dc7d0a6124435246996e1d2ef98f3a044f3dad48808c6449b1e29eaed81649c"
+PRE_SCOPED_STYLE_ADAPTER = "5d546a3564c48dfa131cf80d322dc22ab7197e9ab3cd1cda965ca0d1ebbbf83f"
 PRE_SHARED_SUBJECT_ADAPTERS = {
     "adapterSha256": "e745be02a3b48a96bd92411fd6034fccf8b35d2955e94e7afdfccbc780711e8b",
     "stateAdapterSha256": "9d046aaad1d7a1ae84e1a76ced54996c5dbd675ba353a9cba8c98d95985320a6",
@@ -562,6 +601,10 @@ LEGACY_TEXT_POLICY_ADAPTERS = (
 
 
 def compatible_identity(stored, current):
+    # A previous worker could only commit after all final prompts passed validation.
+    # Require an exact match including every composed prompt digest.
+    if stored == {**current, "adapterSha256": PRE_SCOPED_STYLE_ADAPTER}:
+        return stored
     if "scoreRender" in current:
         return current
     if stored == {**current, "adapterSha256": PRE_SCORE_ADAPTER}:
@@ -598,6 +641,9 @@ def verify_result(request, request_file, state, identity, actual_adapter, facts,
                 "audioMuxRequired": False,
                 "hostRequestSha256": file_hash(request_file), "shotReceipts": receipts, **facts}
     compatible = {identity["adapterSha256"], actual_adapter}
+    if identity["adapterSha256"] != actual_adapter:
+        # An older checkpoint may have been completed by the last worker.
+        compatible.add(PRE_SCOPED_STYLE_ADAPTER)
     if "scoreRender" not in request:
         compatible.add(PRE_SCORE_ADAPTER)
     if (not isinstance(result, dict) or result.get("actualAdapterSha256") not in compatible
@@ -639,7 +685,7 @@ def run(request, request_file=None, verify_only=False):
                                     preserve_legacy_text_rules=preserve_legacy_text_rules, strict_references=strict,
                                     **({"score": score} if score else {}))
             if score:
-                verify_score_prompt(shot, references, route, score, prompt)
+                verify_score_prompt(shot, references, route, score, prompt, total=len(shots))
             prompts.append(prompt)
         facts = reference_receipt(request)
         facts["referencePromptSha256"] = [hashlib.sha256(prompt.encode("utf-8")).hexdigest() for prompt in prompts]

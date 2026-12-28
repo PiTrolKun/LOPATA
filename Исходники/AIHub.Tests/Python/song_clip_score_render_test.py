@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "AIHub" / "Tools"))
 import song_clip_montage as worker
@@ -87,6 +88,39 @@ class ScoreRender(unittest.TestCase):
         self.assertIn(self.shot["prompt"], prompt)
         self.assertNotRegex(prompt, "mouth|eyes|lips|<Picture")
 
+    def test_style_is_scoped_per_shot_without_changing_the_approved_plan(self):
+        style = "Evening haze. Amber and the blue of <Subject 2>’s coat. Soft grain."
+        self.plan["globalStyle"] = style
+        original = self.compose()
+        self.check(original)
+        self.assertIn(style, original)
+        self.shot.update(performerVisible=False, transition="fresh", referenceIndices=[], prompt="A kite flies away.")
+        self.route.update(performerVisible=False, transition="fresh", referenceIndices=[], previousFrame=False)
+        self.score.update(scoped=[], hints="")
+        prompt = self.compose()
+        self.check(prompt)
+        self.assertIn("Evening haze. Amber and the blue. Soft grain.", prompt)
+        self.assertNotRegex(prompt, "Subject|Picture|coat")
+        self.assertEqual(self.plan["globalStyle"], style)
+        self.assertIn(self.shot["prompt"], prompt)
+        self.plan["globalStyle"] = "Fog. <Subject 2> casts a shadow. Film grain."
+        self.assertIn("Fog. Film grain.", self.compose())
+        self.plan["globalStyle"] = "Fog. <Subject 9> casts a shadow."
+        with self.assertRaises(ValueError):
+            self.check(self.compose())
+
+    def test_invalid_final_prompt_reports_only_scene_and_category(self):
+        prompt = self.compose()
+        for reason, invalid in [
+                ("reference", prompt + " <Subject 1>"),
+                ("framing", prompt.replace("from the specified viewpoint", "from behind")),
+                ("voice", prompt.replace(worker._VOICE["soundtrack"], "")),
+                ("action", prompt.replace(self.shot["prompt"], "An unrelated action."))]:
+            with self.subTest(reason=reason), patch.object(worker, "emit") as emit:
+                with self.assertRaises(ValueError):
+                    worker.verify_score_prompt(self.shot, self.refs, self.route, self.score, invalid, total=78)
+                emit.assert_called_once_with("prompt-invalid", index=2, total=78, reason=reason)
+
     def test_score_requires_explicit_opt_in_and_bound_adapter(self):
         request = {"scoreRender": {"version": 1, "shots": [self.score]}}
         with self.assertRaises(ValueError):
@@ -98,6 +132,11 @@ class ScoreRender(unittest.TestCase):
         self.assertEqual(old, worker.compatible_identity(old, current))
         self.assertEqual(current, worker.compatible_identity({**old, "referencePromptSha256": ["other"]}, current))
         self.assertEqual({**current, **request}, worker.compatible_identity({**old, **request}, {**current, **request}))
+        scored = {**current, **request}
+        prior = {**scored, "adapterSha256": worker.PRE_SCOPED_STYLE_ADAPTER}
+        self.assertEqual(prior, worker.compatible_identity(prior, scored))
+        changed = {**prior, "referencePromptSha256": ["different"]}
+        self.assertEqual(scored, worker.compatible_identity(changed, scored))
 
 
 if __name__ == "__main__":

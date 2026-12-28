@@ -357,7 +357,7 @@ internal static class H3MusicRunner
                 if (glitch && kind is null) { progress(0, line); continue; }
                 started |= kind is "stage" or "chunk-start" or "card-start" or "background" or "render";
                 trace.Observe(kind, value);
-                if (kind == "vovr" || kind == "error" && recovery is not null) continue;
+                if (kind is "vovr" or "prompt-invalid" || kind == "error" && recovery is not null) continue;
                 if (kind == "error" && trace.AssemblyImportFailed && montageLibraries is not null) continue;
                 if (kind == "error" && trace.CanRestart(worker, analyze, verify, action, localRetry)
                     && VideoGenerationWorkerCrashException.UsesDurableRetry) continue;
@@ -386,7 +386,7 @@ internal static class H3MusicRunner
                 await AppendDiagnosticAsync("progress.jsonl", "@motion " + exit);
                 if (recovery is null) VideoFailureReport.Record(exit);
                 else recovery.WorkerFailure(exit);
-                recovery?.Fault(failureType, !SongClipUltraImprovements.IsUltra(worker)
+                recovery?.Fault(trace.PromptIssue ?? failureType, !SongClipUltraImprovements.IsUltra(worker)
                     && (failureType == "OutOfMemoryError" || failureType == "AcceleratorError"
                         && workerError?.StartsWith("CUDA error: unknown error", StringComparison.Ordinal) == true));
                 if ((geek || montage && analyze) && failureType == "SongClipBeatCacheError")

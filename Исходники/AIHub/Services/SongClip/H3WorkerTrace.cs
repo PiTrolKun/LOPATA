@@ -8,6 +8,7 @@ internal sealed class H3WorkerTrace
     private int? _scene, _offset, _width, _height, _step, _steps;
     internal string? ErrorType { get; private set; }
     internal string? ErrorMessage { get; private set; }
+    internal string? PromptIssue { get; private set; }
     private bool _assembling, _restoring;
     private int? _total, _tile, _tiles, _childPid, _childExit, _saved;
     private string? _requested, _lastTileEvent;
@@ -28,6 +29,22 @@ internal sealed class H3WorkerTrace
             ? item.GetString() : null;
         switch (kind)
         {
+            case "prompt-invalid" when ErrorType is null && PromptIssue is null
+                && Number("index") is int index && index > 0 && Number("total") is int total && total >= index:
+                // Only known categories may reach the UI. Never include a prompt in a retry record.
+                PromptIssue = Text("reason") switch
+                {
+                    "reference" => "PromptReference",
+                    "framing" => "PromptFraming",
+                    "voice" => "PromptVoice",
+                    "action" => "PromptAction",
+                    _ => null
+                };
+                if (PromptIssue is null) break;
+                _scene = index;
+                _total = total;
+                SongClipRecovery.Current?.Work("prompt", index, total);
+                break;
             case "vovr" when _restoring:
                 long? Bytes(string key) => value.TryGetProperty(key, out var item) && item.ValueKind == JsonValueKind.Number
                     && item.TryGetInt64(out var n) && n >= 0 ? n : null;
@@ -122,7 +139,8 @@ internal sealed class H3WorkerTrace
     internal string Failure(int pid, int exitCode, bool preferOffload) => JsonSerializer.Serialize(new
     {
         kind = "worker-failure", pid, exitCode, failureType = ErrorType,
-        stage = _restoring ? "ultra-restore" : _assembling ? "montage-assembly" : null, scene = _scene,
+        stage = PromptIssue is not null ? "prompt" : _restoring ? "ultra-restore" : _assembling ? "montage-assembly" : null,
+        scene = _scene, promptIssue = PromptIssue,
         total = _total, tile = _tile, tiles = _tiles, tileEvent = _lastTileEvent, childPid = _childPid, childExit = _childExit, saved = _saved,
         requested = _requested, allocated = _allocated, reserved = _reserved, free = _free, limit = _limit,
         offset = _offset, width = _width, height = _height, step = _step, steps = _steps, preferOffload
