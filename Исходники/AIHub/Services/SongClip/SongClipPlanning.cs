@@ -104,13 +104,17 @@ internal static class SongClipPlanning
                 total = slots.Length, model = SongClipPlannerModel.ModelIdFor(attempt.Model) });
             report(0, stage);
             var requestedCount = Math.Min(preferredCount, slots.Length - offset);
+            var repairDraft = new SongClipDraftRepair();
+            SongClipRecovery.Current?.Listen(report);
+            SongClipRecovery.Current?.Work("writer", offset + 1, slots.Length, saved: offset);
             var (accepted, count) = await SongClipPlannerRecovery.BatchAsync(requestedCount,
                 async (length, pass, guidance) => {
                     var expected = slots.AsSpan(offset, length).ToArray();
                     var system = SongClipVisualProtocol.BuildSystem(attempt.Model) + (guidance is null ? "" : "\n" + guidance);
-                    var reply = await generate(system, SongClipVisualProtocol.BuildInput(attempt, duration, expected, batches.FirstOrDefault()?.GlobalStyle,
+                    var reply = await generate(system, repairDraft.Input(SongClipVisualProtocol.BuildInput(attempt, duration, expected, batches.FirstOrDefault()?.GlobalStyle,
                         batches.SelectMany(batch => batch.Scenes).TakeLast(2).ToArray(), story?.Anchor ?? "", reference.Roles, suppliedSlots),
-                        SongClipVisualProtocol.Schema(expected), token);
+                        guidance is not null, reference.Roles), SongClipVisualProtocol.Schema(expected), token);
+                    repairDraft.Remember(reply.Text);
                     SongClipStore.Atomic(Path.Combine(job, $"planner-{ordinal:D3}-{pass}.json"),
                         new { reply.Text, reply.Model, reply.IsPartial });
                     if (story is not null && story.Model != reply.Model) throw new InvalidDataException(SongClipVisualProtocol.InvalidReply);

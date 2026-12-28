@@ -25,12 +25,17 @@ internal static class SongClipStoryPlanning
             SongClipStoryBrief.ValidateAnchor(saved.Anchor); return saved;
         }
         report(0, "SongClip.Interpreting");
+        var repairDraft = new SongClipDraftRepair();
+        SongClipRecovery.Current?.Listen(report);
+        SongClipRecovery.Current?.Work("story");
         for (var retry = 0; retry < 2; retry++) {
             token.ThrowIfCancellationRequested();
             try {
                 var response = await generate(SongClipStoryBrief.SystemFor(reference.Roles) + (retry == 0 ? "" :
-                    "\nThe previous response failed validation. Choose each sourceLine verbatim from the supplied enum; do not shorten, translate or paraphrase it. Each visual must be a concise English image of 2 to 80 characters. Return only the complete JSON schema."),
-                    SongClipStoryBrief.Input(attempt, reference.Roles), SongClipStoryBrief.Schema(attempt), token);
+                    "\nThe previous response failed validation. Choose each sourceLine verbatim from the supplied enum; do not shorten, translate or paraphrase it. Each visual must be a concise English image of 2 to 80 characters. Return only the complete JSON schema.\n" + SongClipDraftRepair.Rules),
+                    repairDraft.Input(SongClipStoryBrief.Input(attempt, reference.Roles), retry > 0),
+                    SongClipStoryBrief.Schema(attempt), token);
+                repairDraft.Remember(response.Text);
                 // Retain the actual rejected answer as evidence; never silently repair its source text.
                 SongClipStore.Atomic(Path.Combine(job, $"planner-story-{retry + 1}.json"), new { response.Text, response.Model, response.IsPartial });
                 if (response.IsPartial) throw new InvalidDataException("VideoPrep.AiIncomplete");
@@ -41,7 +46,10 @@ internal static class SongClipStoryPlanning
                 SongClipStore.Atomic(file, story); token.ThrowIfCancellationRequested(); return story;
             }
             catch (Exception error) when (retry == 0 && SongClipPlannerRecovery.IsRecoverableReply(error))
-            { report(0, "SongClip.PlanRepairing"); }
+            {
+                if (!SongClipRecovery.BeginRepair(error)) throw;
+                report(0, "SongClip.PlanRepairing");
+            }
         }
         throw new InvalidDataException(SongClipVisualProtocol.InvalidReply);
     }

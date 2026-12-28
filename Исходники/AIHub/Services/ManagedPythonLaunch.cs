@@ -57,7 +57,8 @@ internal static class ManagedPythonLaunch
         _lopata_import_util.spec_from_file_location = _lopata_runtime_spec
         """ + "\n";
 
-    internal static void ScriptArguments(ProcessStartInfo info, IEnumerable<string> arguments, string? extendedImportRoot = null)
+    internal static void ScriptArguments(ProcessStartInfo info, IEnumerable<string> arguments, string? extendedImportRoot = null,
+        string? fallbackLibraries = null)
     {
         ManagedWorkStorage.Current.SetWorkerTemporary(info);
         var values = arguments.ToArray();
@@ -66,6 +67,15 @@ internal static class ManagedPythonLaunch
         {
             info.Environment["LOPATA_PYTHON_EXTENDED_IMPORT_ROOT"] = Path.GetFullPath(extendedImportRoot);
             prelude += ExtendImports;
+        }
+        if (fallbackLibraries is not null)
+        {
+            // Only the launching service selects this directory. Keep isolated mode and
+            // leave the worker's own library overlays ahead of the fallback.
+            if (!Path.IsPathFullyQualified(fallbackLibraries))
+                throw new ArgumentException("Expected an absolute library directory.", nameof(fallbackLibraries));
+            info.Environment["LOPATA_PYTHON_FALLBACK_LIBRARIES"] = Path.GetFullPath(fallbackLibraries);
+            prelude += "sys.path.append(_lopata_extended_path(os.environ.pop('LOPATA_PYTHON_FALLBACK_LIBRARIES')))\n";
         }
         if (values.Length >= 2 && values[0] == "-c")
         {

@@ -14,15 +14,17 @@ internal sealed class SongClipWriterJournal(string root, Guid operation, Guid ve
     {
         Start, Continue, Request, Retry, Rejected, Accepted, SeparateShot, Concealed, Pause, Stop, Finish,
         ChangeModel, SaveReferences, SaveEdit, Undo, Redo, Failed, Completed, SaveFailed, Leave, CancelEdit,
-        Prepare, Warm, Regenerate, Translate, Import, Snapshot, Prior, ModelReply
+        Prepare, Warm, Regenerate, Translate, Import, Snapshot, Prior, ModelReply, DraftIssue, FixReview
     }
 
-    private enum Problem { None, MissingPerformer, HiddenPerformer, UnlinkedPicture, UnknownPicture, InvalidPortrayal, InvalidPlan }
+    internal enum Review { NotApplied, Unrecognized, VisibilityEvidence, Corrected, Uncertain }
+    private enum Problem { None, MissingPerformer, HiddenPerformer, UnlinkedPicture, UnknownPicture, InvalidPortrayal, InvalidPlan, UseFreshCut, IncompleteJson, UnresolvedVisibility }
     private enum Cut { None, Visibility, Pictures, Portrayal, Capacity, PreviousRevision, FirstShot }
     private sealed record Entry(long Number, DateTimeOffset Time, Guid Operation, Guid Run, Guid Version,
         int Model, bool Reasoning, Action Event, int Saved, int Scene, int Count, int Pass, int Revision, int PriorRevision,
         int[]? Selected, int[]? Mentioned, int[]? Variants, bool? PerformerVisible, int[]? Performers,
-        int[]? Available, Problem Problem, Cut Cut, bool? Linked, int? Marker = null, int? Variant = null);
+        int[]? Available, Problem Problem, Cut Cut, bool? Linked, int? Marker = null, int? Variant = null,
+        int? Phase = null, Review? Correction = null);
     private static readonly JsonSerializerOptions Options = new()
     {
         Converters = { new JsonStringEnumConverter() }, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
@@ -48,7 +50,8 @@ internal sealed class SongClipWriterJournal(string root, Guid operation, Guid ve
 
     internal void Record(Action action, int scene = 0, int count = 0, int pass = 0, int? saved = null,
         SongClipMontageShot? shot = null, SongClipReferenceRole[]? roles = null, int revision = -1,
-        int priorRevision = -1, SongClipReferenceIssue? issue = null, SongClipMontageShot? prior = null)
+        int priorRevision = -1, SongClipReferenceIssue? issue = null, SongClipMontageShot? prior = null,
+        int? phase = null, Review? correction = null)
     {
         try
         {
@@ -75,7 +78,7 @@ internal sealed class SongClipWriterJournal(string root, Guid operation, Guid ve
                         : action is Action.Rejected or Action.Retry ? Problem.InvalidPlan : Problem.None,
                     cut, (issue?.Transition ?? shot?.Transition) switch { "fresh" => false, "match" or "continue" => true, _ => null },
                     marker?.Success == true ? SongClipSubjectVariants.SourceIndex(marker) : null,
-                    marker?.Groups[2].Success == true && int.TryParse(marker.Groups[2].Value.AsSpan(1), out var variant) ? variant : null);
+                    marker?.Groups[2].Success == true && int.TryParse(marker.Groups[2].Value.AsSpan(1), out var variant) ? variant : null, phase, correction);
                 if (_recent.Count >= 24) _recent.Dequeue();
                 _recent.Enqueue(row);
                 var file = Path.Combine(root, History);
@@ -123,6 +126,7 @@ internal sealed class SongClipWriterJournal(string root, Guid operation, Guid ve
             {
                 Problem.MissingPerformer => "Исполнитель в кадре, но его фото не выбрано. Фото исполнителей — " + string.Join(", ", issue.Performers),
                 Problem.HiddenPerformer => "Исполнитель за кадром, выбраны его фото № " + string.Join(", ", issue.Selected.Intersect(issue.Performers)),
+                Problem.UnresolvedVisibility => "Не удалось согласовать видимость и привязки для фото № " + string.Join(", ", issue.Mentioned),
                 Problem.UnlinkedPicture => "Для меток не выбраны фото № " + string.Join(", ", issue.Mentioned.Except(issue.Selected)),
                 Problem.UnknownPicture => "Номер фото вне списка. Доступны номера " + string.Join(", ", issue.Available),
                 Problem.InvalidPortrayal => "Неверная метка образа. Нужен вариант .1 для фото исполнителя из списка " + string.Join(", ", issue.Performers),

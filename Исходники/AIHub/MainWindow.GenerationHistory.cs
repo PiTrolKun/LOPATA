@@ -98,8 +98,7 @@ public partial class MainWindow
                 var history = state.GenerationHistory;
                 var files = history?.OutputPaths.Length > 0 ? string.Join(", ", history.OutputPaths.Select(Path.GetFileName)) : "—";
                 var started = history?.StartedUtc?.ToLocalTime().ToString("g") ?? L("GenerationHistory.StartUnknown");
-                var elapsed = TimeSpan.FromSeconds(state.ElapsedSeconds);
-                var duration = history is null ? L("GenerationHistory.TimeUnknown") : $"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+                var duration = history is null ? L("GenerationHistory.TimeUnknown") : GenerationHistory.FormatDuration(state.ElapsedSeconds);
                 row.Label.Text = string.Join(" — ", new[] { GenerationHistory.Scenario(state, L), history?.ProjectName, files, started, duration }
                     .Where(field => !string.IsNullOrWhiteSpace(field)));
                 var (iconText, tooltip) = state.Phase switch

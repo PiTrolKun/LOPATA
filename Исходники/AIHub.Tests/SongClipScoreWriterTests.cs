@@ -18,6 +18,80 @@ public sealed class SongClipScoreWriterTests
         Slots = [new(1, 0, 5), new(2, 5, 10), new(3, 10, 15)]
     };
 
+    [TestMethod]
+    public void PendingPictureMovementDoesNotReplaceTheNextHeldViewOrExposeFutureState()
+    {
+        Board.Entry[] rows =
+        [
+            new(0, 0, new Board.Note("carry", "present", "live", 5, "A traveler moves behind a tree.")
+                { Result = "A future outcome", Changes = [new("ref2", "visibility", "future state")] }),
+            new(180, 1, new Board.Note("carry", "present", "live", 5, "The empty path stays in view.")
+                { Result = "Leaves sway", Changes = [new("env", "focus", "tree")] })
+        ];
+        Board.Prepared board = new(Analysis, Model, rows);
+        var before = SongClipScoreMemory.For(board, Analysis.Slots[0]);
+        Assert.IsTrue(before.Phases[0].PendingPictureChange);
+        Assert.IsEmpty(before.Phases[0].Changes);
+        var projected = new SongClipScoreWriter(before).Input("""{"slots":[{"approvedScene":{"action":["crossing"]}}]}""");
+        Assert.DoesNotContain("future state", projected);
+        Assert.DoesNotContain("A future outcome", projected);
+        Assert.DoesNotContain("pendingPictureChange", projected);
+        var next = SongClipScoreWriter.For(board, Analysis.Slots[1]);
+        Assert.IsFalse(next.Score.Phases[1].PendingPictureChange);
+        var body = next.Input("""{"acceptedPreviousShots":[{"prompt":"The traveler is already hidden."}],"slots":[{"approvedScene":{"action":["crossing","The empty path stays in view."]}}]}""");
+        var data = JsonNode.Parse(body)!;
+        Assert.AreEqual("The empty path stays in view.", data["score"]!["phases"]![1]!["action"]!.GetValue<string>());
+        Assert.Contains("The traveler is already hidden.", body);
+    }
+
+    [TestMethod]
+    public void ReplacementsOfEarlierOutcomesSurviveBeyondThreeEditedScenes()
+    {
+        var entries = Enumerable.Range(1, 5).Select(i => new Board.Entry(24 * (i - 1), i,
+            new Board.Note("carry", "present", "live", 5, "Movement")
+            {
+                Result = $"Outdated outcome {i}", Changes = [new($"door{i}", "state", "closed")]
+            })).ToArray();
+        SongClipMontageShot[] edits = Enumerable.Range(1, 5).Select(i =>
+            new SongClipMontageShot(i, i - 1, 1, $"Revised view {i}", [], "fresh", false, [], "wide", "eye_level")).ToArray();
+        var writer = SongClipScoreWriter.For(new(Analysis, Model, entries), new(5, 4, 5), edits);
+        Assert.IsEmpty(writer.Score.State);
+        Assert.IsNull(writer.Score.Prior);
+        var replacements = JsonNode.Parse(writer.Input("{}"))!["revisedScenes"]!.AsArray();
+        CollectionAssert.AreEqual(new[] { 1, 2, 3, 4 }, replacements.Select(s => s!["index"]!.GetValue<int>()).ToArray());
+    }
+
+    [TestMethod]
+    public async Task RejectedStoryAndTranslationAreReturnedToTheirOwnWriter()
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        using var clip = SongClipRecovery.Open(SongClipScreenwriter.Kind, null)!;
+        const string brokenStory = "{\"story\":\"short\"}";
+        const string brokenTranslation = "{\"text\":\"Looks around.\"}";
+        const string story = "A traveler opens a blue door and waits by it for the rain to stop.";
+        int calls = 0;
+        var result = await SongClipDirectionStory.EnsureAsync(files.Root, "source", Input(files.Root), Analysis,
+            false, false, (_, _) => { }, CancellationToken.None, (_, body, _, _, _) =>
+            {
+                if (++calls == 1) return Task.FromResult(new VideoStructuredAnswer(brokenStory, SongClipFilmier.Model));
+                Assert.AreEqual(brokenStory, JsonNode.Parse(body)!["rejectedAnswer"]!.GetValue<string>());
+                return Task.FromResult(new VideoStructuredAnswer(JsonSerializer.Serialize(new { story }), SongClipFilmier.Model));
+            });
+        Assert.AreEqual(story, result.Text);
+        Assert.AreEqual(2, calls);
+        calls = 0;
+        var revision = await SongClipScreenwriterTranslation.TranslateAsync("<Subject 1> оглядывается.", false,
+            (instructions, body, _, _, _) =>
+            {
+                if (++calls == 1) return Task.FromResult(new VideoStructuredAnswer(brokenTranslation, Model));
+                Assert.Contains("reference_markers_changed", instructions);
+                Assert.AreEqual(brokenTranslation, JsonNode.Parse(body)!["rejectedAnswer"]!.GetValue<string>());
+                return Task.FromResult(new VideoStructuredAnswer("{\"text\":\"<Subject 1> looks around.\"}", Model));
+            }, CancellationToken.None, repairDraft: true);
+        Assert.AreEqual("<Subject 1> looks around.", revision.Text);
+        Assert.AreEqual(2, calls);
+    }
+
     private static readonly Board.Note Exit = new("carry", "present", "live", 5, "A traveler approaches the door.")
     {
         Result = "A hand grips the handle.", Changes = [],

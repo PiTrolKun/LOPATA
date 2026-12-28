@@ -182,9 +182,12 @@ internal static class H3MusicRunner
     internal static async Task RunWorkerAsync(string python, string request, string job,
         Action<double, string> progress, CancellationToken token, bool montage = false, bool analyze = false,
         bool verify = false, string? worker = null, string? action = null, Action<SongClipPreviewFrame>? preview = null,
-        bool largeGrid = false)
+        bool largeGrid = false, string? montageLibraries = null)
     {
         var render = !analyze && !verify && (action is null || action is "--cards" or "--run");
+        // A fully cached montage skips NativeMotion, which normally adds the H3
+        // packages. Supply the audited directory to the joining process independently.
+        var libraries = render && montage && action is null ? montageLibraries : null;
         var tools = Path.Combine(AppContext.BaseDirectory, "Tools");
         var script = worker ?? (montage ? "song_clip_montage.py" : "song_clip_motion.py");
         var previewArguments = render && preview is not null ? SongClipLivePreview.WorkerArguments(tools, script, action, request) : null;
@@ -201,20 +204,29 @@ internal static class H3MusicRunner
         try
         {
             await RunWorkerOnceAsync(python, request, job, progress, token, montage, analyze, verify, worker, action,
-                launchArguments, preview, preferOffload: false);
+                launchArguments, preview, preferOffload: render && SongClipRecovery.Current?.PreferOffload == true, montageLibraries: libraries);
         }
         catch (WorkerFailure failure) when (render && SongClipUltraImprovements.IsUltra(worker) && failure.CudaOutOfMemory)
         {
             throw new IOException("SongClip.CudaOutOfMemoryError", failure);
         }
-        catch (WorkerFailure failure) when (render && !SongClipUltraImprovements.IsUltra(worker) && failure.CanRetry)
+        catch (WorkerFailure failure) when (render && SongClipRecovery.Current is not null && failure.AssemblyImportFailed)
+        {
+            throw new IOException("SongClip.MontageLibraryUnavailable", failure);
+        }
+        catch (WorkerFailure failure) when (render && SongClipRecovery.Current is null && (failure.AssemblyImportFailed
+            || !SongClipUltraImprovements.IsUltra(worker) && failure.CanRetry))
         {
             token.ThrowIfCancellationRequested();
-            progress(0, "SongClip.RenderRetrying");
+            progress(0, failure.AssemblyImportFailed ? "SongClip.MontageLibraryRetrying" : "SongClip.RenderRetrying");
             try
             {
                 await RunWorkerOnceAsync(python, request, job, progress, token, montage, analyze, verify, worker, action,
-                    launchArguments, preview, preferOffload: failure.PreferOffload, localRetry: true);
+                    launchArguments, preview, preferOffload: failure.PreferOffload, localRetry: true, montageLibraries: libraries);
+            }
+            catch (WorkerFailure retry) when (retry.AssemblyImportFailed)
+            {
+                throw new IOException("SongClip.MontageLibraryUnavailable", retry);
             }
             catch (WorkerFailure retry) when (retry.CudaOutOfMemory)
             {
@@ -230,8 +242,10 @@ internal static class H3MusicRunner
             throw new InvalidDataException("H3 music worker did not commit its result.");
     }
 
-    private sealed class WorkerFailure(int code, string? kind, bool started, string? workerError, string detail) : IOException(detail)
+    private sealed class WorkerFailure(int code, string? kind, bool started, string? workerError, string detail,
+        bool assemblyImportFailed) : IOException(detail)
     {
+        internal bool AssemblyImportFailed => assemblyImportFailed;
         internal bool CudaOutOfMemory => kind == "OutOfMemoryError"
             && workerError?.Contains("CUDA out of memory", StringComparison.OrdinalIgnoreCase) == true;
         internal bool PreferOffload => kind == "OutOfMemoryError"
@@ -242,9 +256,16 @@ internal static class H3MusicRunner
 
     internal static async Task RunWorkerOnceAsync(string python, string request, string job,
         Action<double, string> progress, CancellationToken token, bool montage, bool analyze, bool verify, string? worker, string? action,
-        string[]? launchArguments, Action<SongClipPreviewFrame>? preview, bool preferOffload, bool localRetry = false)
+        string[]? launchArguments, Action<SongClipPreviewFrame>? preview, bool preferOffload, bool localRetry = false,
+        string? montageLibraries = null)
     {
         token.ThrowIfCancellationRequested();
+        var recovery = SongClipRecovery.Current;
+        if (recovery is not null)
+        {
+            recovery.Listen(progress);
+            recovery.Work(analyze ? "analysis" : verify ? "verify" : action is null ? "render" : "assembly");
+        }
         var info = new ProcessStartInfo(python)
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -255,7 +276,7 @@ internal static class H3MusicRunner
         string[] arguments = action is not null ? [script, action, request] : analyze ? [script, "--analyze", request]
             : verify ? [script, "--verify", request] : [script, request];
         ManagedPythonLaunch.ScriptArguments(info, launchArguments ?? arguments,
-            extendedImportRoot: usesH3Runtime ? VideoH3Runtime.RuntimeRoot : null);
+            extendedImportRoot: usesH3Runtime ? VideoH3Runtime.RuntimeRoot : null, fallbackLibraries: montageLibraries);
         info.Environment["LOPATA_H3_RETRY_OFFLOAD"] = preferOffload ? "1" : "0";
         var geek = worker == "song_clip_geek.py";
         if (geek || montage && analyze)
@@ -336,6 +357,8 @@ internal static class H3MusicRunner
                 if (glitch && kind is null) { progress(0, line); continue; }
                 started |= kind is "stage" or "chunk-start" or "card-start" or "background" or "render";
                 trace.Observe(kind, value);
+                if (kind == "vovr" || kind == "error" && recovery is not null) continue;
+                if (kind == "error" && trace.AssemblyImportFailed && montageLibraries is not null) continue;
                 if (kind == "error" && trace.CanRestart(worker, analyze, verify, action, localRetry)
                     && VideoGenerationWorkerCrashException.UsesDurableRetry) continue;
                 var fraction = value.TryGetProperty("fraction", out var f) ? f.GetDouble() : 0;
@@ -355,13 +378,17 @@ internal static class H3MusicRunner
                 progress(Math.Clamp(fraction, 0, .98), glitch ? value.GetProperty("message").GetString() ?? "" : value.GetRawText());
             }
             await process.WaitForExitAsync(CancellationToken.None); await stderr; token.ThrowIfCancellationRequested();
-            if (trace.ErrorType is not null || process.ExitCode != 0)
+            if (trace.ErrorType is not null || trace.InnerFailed || process.ExitCode != 0)
             {
                 var failureType = trace.ErrorType;
                 var workerError = trace.ErrorMessage;
                 var exit = trace.Failure(process.Id, process.ExitCode, preferOffload);
                 await AppendDiagnosticAsync("progress.jsonl", "@motion " + exit);
-                VideoFailureReport.Record(exit);
+                if (recovery is null) VideoFailureReport.Record(exit);
+                else recovery.WorkerFailure(exit);
+                recovery?.Fault(failureType, !SongClipUltraImprovements.IsUltra(worker)
+                    && (failureType == "OutOfMemoryError" || failureType == "AcceleratorError"
+                        && workerError?.StartsWith("CUDA error: unknown error", StringComparison.Ordinal) == true));
                 if ((geek || montage && analyze) && failureType == "SongClipBeatCacheError")
                     throw new IOException("SongClip.BeatCacheWrite");
                 if (failureType == "DiskSpaceError")
@@ -383,9 +410,18 @@ internal static class H3MusicRunner
                 if (!SongClipUltraImprovements.IsUltra(worker) && failureType is null
                     && process.ExitCode == VideoGenerationWorkerCrashException.AccessViolation && VideoGenerationWorkerCrashException.UsesDurableRetry)
                     throw new VideoGenerationWorkerCrashException(detail);
-                throw new WorkerFailure(process.ExitCode, failureType, started, workerError, detail);
+                throw new WorkerFailure(process.ExitCode, failureType, started, workerError, detail,
+                    trace.AssemblyImportFailed && montageLibraries is not null);
             }
-            RequireWorkerResult(job, worker, analyze);
+            try { RequireWorkerResult(job, worker, analyze); }
+            catch (InvalidDataException)
+            {
+                var missing = trace.Failure(process.Id, process.ExitCode, preferOffload);
+                await AppendDiagnosticAsync("progress.jsonl", "@motion " + missing);
+                if (recovery is null) VideoFailureReport.Record(missing);
+                else recovery.WorkerFailure(missing);
+                throw;
+            }
             if (montage && !analyze && !verify && action is null)
                 await AppendDiagnosticAsync("progress.jsonl", "@motion " + JsonSerializer.Serialize(
                     new { kind = "worker-complete", pid = process.Id, stage = label, exitCode = process.ExitCode }));

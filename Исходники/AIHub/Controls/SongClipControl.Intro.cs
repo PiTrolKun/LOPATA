@@ -12,13 +12,12 @@ public sealed partial class SongClipControl
 {
     private readonly CheckBox _introToggle = new() { Margin = new(3, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _introLabel = new() { TextWrapping = TextWrapping.NoWrap };
-    private SongClipIntro.Preview? _introPreview;
+    private PreviewParts? _previewParts;
     private CancellationTokenSource? _introPreparation;
     private bool _introRequested;
+    private string? _preparingArtwork;
 
-    private Uri? PreviewSource => _introRequested
-        ? _introPreview is { } preview ? new Uri(preview.File) : null
-        : _selectedPreviewSource;
+    private Uri? PreviewSource => _introRequested ? _previewParts?.Current : _selectedPreviewSource;
 
     private CheckBox BuildIntroToggle()
     {
@@ -37,12 +36,15 @@ public sealed partial class SongClipControl
         _introToggle.ToolTip = title;
         AutomationProperties.SetName(_introToggle, title);
         _introToggle.IsEnabled = !_busy && _project.Song.Length > 0;
+        RefreshCredits();
     }
 
     private void LoadIntroSetting()
     {
         _introToggle.IsChecked = _project.IntroEnabled;
-        _introRequested = _project.IntroEnabled && _selectedPreviewSource is null;
+        _age18.IsChecked = _project.IntroAge18;
+        _creditsToggle.IsChecked = _project.Credits?.Enabled == true;
+        _introRequested = _project.HasArtwork;
     }
 
     private void ToggleIntro()
@@ -57,57 +59,15 @@ public sealed partial class SongClipControl
             return;
         }
 
-        ReleaseWorkspacePreview();
-        _introRequested = enabled;
-        if (enabled) _ = PrepareIntroPreviewAsync();
+        ReplayArtwork();
     }
 
-    private async Task PrepareIntroPreviewAsync()
+    private void ReplayArtwork()
     {
-        if (_busy || !IsVisible || !_introRequested || _introPreparation is not null || _project.Song.Length == 0) return;
-        var project = _project;
-        using var preparation = CancellationTokenSource.CreateLinkedTokenSource(ApplicationBackgroundOperations.ExitToken);
-        _introPreparation = preparation;
-        _status.Text = _l("SongClip.Intro.Preparing");
-        try
-        {
-            var song = _store.Resolve(project.Id, project.Song);
-            var size = OutputSize;
-            var preview = await SongClipIntro.PreviewAsync(song, IntroSongTitle(project, song), size.Width, size.Height, preparation.Token);
-            if (!ReferenceEquals(_introPreparation, preparation) || preparation.IsCancellationRequested ||
-                !ReferenceEquals(_project, project) || _busy || !IsVisible)
-            {
-                preview.Dispose();
-                return;
-            }
-
-            _introPreview = preview;
-            PlayPreview(new Uri(preview.File));
-        }
-        catch (OperationCanceledException) when (preparation.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            if (ReferenceEquals(_introPreparation, preparation))
-            {
-                ReleaseWorkspacePreview();
-                _status.Text = IntroError("SongClip.Intro.PreviewFailed", error);
-            }
-        }
-        finally
-        {
-            if (ReferenceEquals(_introPreparation, preparation))
-            {
-                _introPreparation = null;
-                ClearIntroPreparingStatus();
-            }
-        }
-    }
-
-    private void OnIntroMediaFailed()
-    {
-        if (_introPreview is null || _preview.Source != PreviewSource) return;
+        RefreshCredits();
         ReleaseWorkspacePreview();
-        _status.Text = _l("SongClip.Intro.PlaybackFailed");
+        _introRequested = _project.HasArtwork;
+        if (_introRequested) _ = PrepareIntroPreviewAsync();
     }
 
     private void ReleaseWorkspacePreview()
@@ -125,13 +85,14 @@ public sealed partial class SongClipControl
             pending.Cancel();
             ClearIntroPreparingStatus();
         }
-        _introPreview?.Dispose();
-        _introPreview = null;
+        _previewParts?.Dispose();
+        _previewParts = null;
     }
 
     private void ClearIntroPreparingStatus()
     {
-        if (_status.Text == _l("SongClip.Intro.Preparing")) _status.Text = "";
+        if (_status.Text == _preparingArtwork) _status.Text = "";
+        _preparingArtwork = null;
     }
 
     private static string IntroSongTitle(SongClipProject project, string song)

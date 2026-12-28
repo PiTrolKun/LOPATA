@@ -99,7 +99,7 @@ def prepare(job, temp):
         cfg_scale=None,
         infer_steps=None,
     )
-    torch.cuda.set_per_process_memory_fraction(0.83)
+    torch.cuda.set_per_process_memory_fraction(stream.MEMORY_FRACTION)
     runner = v.Runner(args, opt, torch.device("cuda"))
     return runner, v.Timer, faces, files
 
@@ -170,6 +170,10 @@ def process(job, scene, runner, timer, faces, models):
         partial.unlink(missing_ok=True)
 
 
+def _event(phase, **data):
+    print("@motion " + json.dumps(dict(kind="vovr", phase=phase, childPid=os.getpid(), **data)), flush=True)
+
+
 def main(path):
     job = json.loads(path.read_text("utf-8"))
     runner, timer, faces, files = prepare(job, path.parent)
@@ -192,7 +196,27 @@ def main(path):
                 flush=True,
             )
             process(job, scene, runner, timer, faces, models)
+            _event("saved", index=i, total=job["total"])
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]).absolute())
+    try:
+        _event("start")
+        main(Path(sys.argv[1]).absolute())
+    except Exception as error:
+        import re
+
+        detail = dict(type=type(error).__name__)
+        # A failed CUDA context can reject even a memory query. Never mask the original exception.
+        if detail["type"] == "OutOfMemoryError":
+            size = re.search(r"Tried to allocate ([0-9.]+ [KMGT]iB)", str(error))
+            if size:
+                detail["requested"] = size.group(1)
+            try:
+                import torch
+                import song_clip_ultra3_stream as stream
+                detail.update(stream.budget(torch.cuda, torch.cuda.current_device()))
+            except Exception:
+                pass
+        _event("failed", **detail)
+        raise

@@ -158,6 +158,9 @@ internal static class SongClipMontagePlanning
             var remaining = analysis.Slots.Length - offset;
             if (acceptedPrefix is not null) remaining = SongClipScreenwriter.NextThreshold(offset, analysis.Slots.Length) - offset;
             var requestedCount = scored ? 1 : Math.Min(direction is null ? preferredCount : Math.Min(preferredCount, 6), remaining);
+            var repairDraft = new SongClipDraftRepair();
+            SongClipRecovery.Current?.Listen(report);
+            SongClipRecovery.Current?.Work("writer", offset + 1, analysis.Slots.Length, saved: offset);
             var (accepted, count) = await SongClipPlannerRecovery.BatchAsync(requestedCount,
                 async (length, pass, guidance) => {
                     workingRange?.Invoke(offset + 1, length);
@@ -183,13 +186,20 @@ internal static class SongClipMontagePlanning
                             .Select(Current).ToArray(),
                         direction?.Context(attempt) ?? story?.Anchor ?? "", reference.Roles, direction?.Board);
                     var schema = SongClipMontageProtocol.Schema(expected.Length, reference.Roles?.Length ?? 0);
-                    var response = await generate(system, writer?.Input(body) ?? body, writer?.Schema(schema) ?? schema, token);
+                    var requestBody = repairDraft.Input(writer?.Input(body) ?? body, guidance is not null, reference.Roles,
+                        previousShot, offset + 1);
+                    var format = writer?.Schema(schema) ?? schema;
+                    if (writer is not null && guidance is not null)
+                        (system, format) = repairDraft.Review(system, format, writer.Score.Phases.Length, reference.Roles);
+                    var response = await generate(system, requestBody, format, token);
+                    repairDraft.Remember(response.Text);
+                    repairDraft.Audit(pass, reference.Roles, previousShot, offset + 1);
                     SongClipStore.Atomic(Path.Combine(job, $"montage-planner-{ordinal:D3}-{pass}.json"), new { response.Text, response.Model, response.IsPartial });
                     RequireModel(reference, story, response.Model);
                     var (raw, availableCount) = response.IsPartial
                         ? SongClipPlannerRecovery.InterruptedPrefix(response.Text, "shots", length) : (response.Text, length);
                     if (writer is not null)
-                        raw = writer.Assemble(raw, vocals: SongClipVocalDirection.For(SongClipVisualProtocol.Source(attempt), expected[0]));
+                        raw = writer.Assemble(repairDraft.WithoutReview(raw), vocals: SongClipVocalDirection.For(SongClipVisualProtocol.Source(attempt), expected[0]));
                     Dictionary<int, SongClipSceneRevision>? originals = null;
                     if (deno)
                         (raw, originals) = await SongClipScenePromptTranslation.PrepareBatchAsync(raw, expected, reference.Roles,
@@ -199,7 +209,11 @@ internal static class SongClipMontagePlanning
                             reference.Roles, previousShot, supplyTimedAnchors: true,
                             repairingReply: guidance is not null, englishPrompts: englishPrompts, scoreReview: scored)));
                     if (writer is not null)
+                    {
                         prefix = SongClipScoreReview.Apply(prefix, writer.Score, attempt, expected[0]);
+                        if (!response.IsPartial)
+                            repairDraft.CheckReview(response.Text, prefix.Shots[0], reference.Roles);
+                    }
                     // The stored groups are independently replayed without editor history.
                     // A continuation must also be safe if the preceding edit is undone.
                     if (previousBase is not null && previousShot != previousBase && prefix.Shots[0].Transition != "fresh"

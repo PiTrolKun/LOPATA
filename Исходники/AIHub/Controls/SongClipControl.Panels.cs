@@ -127,8 +127,7 @@ public sealed partial class SongClipControl
         controls.Children.Add(Button("Play", TogglePreviewPlayback, "Play"));
         controls.Children.Add(Button("Fullscreen", OpenExpandedPreview, "Fullscreen"));
         AutomationProperties.SetAutomationId(_preview, "SongClip.Preview");
-        _preview.MediaEnded += (_, _) => { _preview.IsMuted = true; _preview.Pause(); _preview.Position = TimeSpan.Zero; _playing = false; };
-        _preview.MediaFailed += (_, _) => OnIntroMediaFailed();
+        _preview.MediaFailed += (_, _) => OnPreviewMediaFailed(_preview);
         var preview = new Border { Background = Brushes.Black, Child = BuildLivePreviewSurface(), Margin = new(0, 0, 0, 4) };
         panel.Children.Add(preview); return WorkspacePanel("Preview", panel);
     }
@@ -144,16 +143,22 @@ public sealed partial class SongClipControl
         var sizeLabel = Label("Size"); sizeLabel.VerticalAlignment = VerticalAlignment.Center; size.Children.Add(sizeLabel);
         _size.Margin = new(6, 0, 3, 0); _size.ToolTip = _l("SongClip.OutputHint");
         AutomationProperties.SetAutomationId(_size, "SongClip.Size"); size.Children.Add(_size);
-        var actions = new Grid { Margin = new(0, 4, 0, 4) };
+        var actions = new Grid { Margin = new(0, 4, 0, 2) };
         actions.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         actions.ColumnDefinitions.Add(new());
         actions.ColumnDefinitions.Add(new() { Width = new(1.2, GridUnitType.Star) });
+        actions.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        actions.RowDefinitions.Add(new() { Height = GridLength.Auto });
         actions.Children.Add(BuildIntroToggle());
+        BuildCreditControls(actions);
         _export = Button("Export", Export, "Export");
         Grid.SetColumn(_export, 1); actions.Children.Add(_export);
         var editor = Button("Editor", SendSelectedResultToEditor, "Editor");
         Grid.SetColumn(editor, 2); actions.Children.Add(editor); Grid.SetRow(actions, 2); panel.Children.Add(actions);
-        _export.Padding = editor.Padding = new(7, 7, 7, 7);
+        _introToggle.MinHeight = _creditsToggle.MinHeight = _creditsButton.MinHeight = 28;
+        _export.MinHeight = editor.MinHeight = 32;
+        _export.Margin = editor.Margin = new(3, 1, 3, 1);
+        _export.Padding = editor.Padding = new(7, 4, 7, 4);
         _export.Content = new TextBlock { Text = (string)_export.Content, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
         editor.Content = new Viewbox
         {

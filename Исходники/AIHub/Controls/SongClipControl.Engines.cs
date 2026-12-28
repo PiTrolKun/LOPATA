@@ -201,6 +201,7 @@ public sealed partial class SongClipControl
     };
 
     private string FormatEngineFailure(Exception error) =>
+        SongClipRecovery.Failure(error, _l) is { } failure ? failure :
         error is VideoGenerationWorkerCrashException crash ? _l(crash.StatusKey) :
         WorkspaceCapacityException.Find(error)?.Localize(_l) ?? FormatEngineProgress(error.Message);
 

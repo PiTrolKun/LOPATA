@@ -62,6 +62,7 @@ def restore(request, pending, total):
         )
         worker = Path(__file__).with_name("song_clip_ultra3_restore.py")
         result = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "-u", str(worker), str(job)])
+        montage.emit("vovr", phase="exit", childExit=result.returncode)
         if result.returncode:
             raise RuntimeError(f"VOVR V1 failed ({result.returncode})")
 

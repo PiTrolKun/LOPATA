@@ -191,7 +191,7 @@ public sealed partial class SongClipControl
             catch { _project.ScreenwriterModel = previous; throw; }
         };
         _screenwriter = editor;
-        SuspendPreview();
+        ReleaseWorkspacePreview();
         _busy = true;
         _screenwriterViewport!.Visibility = Visibility.Collapsed;
         AllowProjectChanges(false);

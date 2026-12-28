@@ -32,6 +32,15 @@ internal static class AudioConversionMetadata
         var tags = ProbeTags(root);
         var blocks = await Task.Run(() => AudioMetadataArchive.Read(path), token);
         var covers = new List<AudioCover>();
+        ReadTagBlocks(blocks, tags, covers);
+        var bits = Number(a, "bits_per_raw_sample"); if (bits == 0) bits = Number(a, "bits_per_sample");
+        var duration = Text(format, "duration"); if (duration.Length == 0) duration = Text(a, "duration");
+        return new(Text(a, "codec_name"), Number(a, "sample_rate"), Number(a, "channels"), bits,
+            double.TryParse(duration, System.Globalization.CultureInfo.InvariantCulture, out var seconds) ? seconds : 0,
+            tags, blocks, covers, root.Clone());
+    }
+    internal static void ReadTagBlocks(IReadOnlyList<AudioMetadataBlock> blocks, Dictionary<string, string> tags, List<AudioCover> covers)
+    {
         foreach (var block in blocks)
         {
             if (block.Kind is "ID3v2" or "WAV:id3 " or "WAV:ID3 ") ReadId3(block.Bytes, tags, covers);
@@ -39,12 +48,8 @@ internal static class AudioConversionMetadata
             if (block.Kind == "OpusTags") ReadComments(block.Bytes, 8, tags, covers);
             if (block.Kind == "FLAC:6") covers.Add(ReadPicture(block.Bytes));
         }
-        var bits = Number(a, "bits_per_raw_sample"); if (bits == 0) bits = Number(a, "bits_per_sample");
-        var duration = Text(format, "duration"); if (duration.Length == 0) duration = Text(a, "duration");
-        return new(Text(a, "codec_name"), Number(a, "sample_rate"), Number(a, "channels"), bits,
-            double.TryParse(duration, System.Globalization.CultureInfo.InvariantCulture, out var seconds) ? seconds : 0,
-            tags, blocks, covers, root.Clone());
     }
+
     internal static Dictionary<string, string> ProbeTags(JsonElement root)
     {
         var tags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

@@ -16,19 +16,21 @@ public sealed partial class SongClipControl
     private void ShowResult()
     {
         ReleaseWorkspacePreview();
-        _introRequested = false;
+        _introRequested = _project.HasArtwork;
         _selectedPreviewSource = SelectedResult() is { } result
             ? new Uri(_store.Resolve(_project.Id, result.File)) : null;
     }
 
     private void TogglePreviewPlayback()
     {
-        if (PreviewSource is not { } source)
+        if (_previewParts?.Waiting != null || PreviewSource == null)
         {
-            if (_introRequested) _ = PrepareIntroPreviewAsync();
+            if (_introPreparation != null) ReleaseWorkspacePreview();
+            else if (_introRequested) _ = PrepareIntroPreviewAsync();
             return;
         }
         CloseExpandedPreview();
+        if (PreviewSource is not { } source) return;
         if (_playing)
         {
             _preview.IsMuted = true;
@@ -42,10 +44,50 @@ public sealed partial class SongClipControl
 
     private void PlayPreview(Uri source)
     {
-        _preview.Source ??= source;
-        _preview.IsMuted = false;
-        VoiceMediaElement.Play(_preview);
-        _playing = true;
+        StartPart(_preview, source);
+    }
+
+    private void StartPart(MediaElement media, Uri source)
+    {
+        if (media.Source != source) media.Source = source;
+        media.IsMuted = false;
+        VoiceMediaElement.Play(media);
+        // Run after the notification service has retired the old playback.
+        media.MediaEnded -= PreviewEnded;
+        media.MediaEnded += PreviewEnded;
+        if (media == _preview) _playing = true;
+    }
+
+    private void PreviewEnded(object sender, RoutedEventArgs args)
+    {
+        if (sender is not MediaElement media || media.Source == null || media.Source != PreviewSource ||
+            media != _preview && media != _expandedPreviewMedia) return;
+        media.IsMuted = true;
+        VoiceMediaElement.Pause(media);
+        if (media == _preview) _playing = false;
+        AdvancePreview(media);
+    }
+
+    private void AdvancePreview(MediaElement media)
+    {
+        if (_previewParts is { } parts)
+        {
+            parts.Waiting = null;
+            if (parts.Advance())
+            {
+                StartPart(media, parts.Current!);
+                return;
+            }
+            if (_introPreparation != null)
+            {
+                // A short clip can end before the credits finish. Keep the last frame muted.
+                parts.Waiting = media;
+                return;
+            }
+            parts.Rewind();
+        }
+        if (media.Source != PreviewSource) ReleasePreviewMedia(media);
+        else media.Position = TimeSpan.Zero;
     }
 
     private void OpenExpandedPreview()
@@ -55,8 +97,14 @@ public sealed partial class SongClipControl
             existing.Activate();
             return;
         }
-        if (PreviewSource is not { } source) return;
+        if (_previewParts?.Waiting != null) return;
+        if (PreviewSource is not { } source)
+        {
+            if (_introRequested) _ = PrepareIntroPreviewAsync(expanded: true);
+            return;
+        }
 
+        var position = _preview.Source == source ? _preview.Position : TimeSpan.Zero;
         ReleasePreviewMedia(_preview);
         _playing = false;
         var media = new MediaElement
@@ -76,6 +124,13 @@ public sealed partial class SongClipControl
         AutomationProperties.SetAutomationId(window, "SongClip.Player.Window");
         _expandedPreviewMedia = media;
         _expandedPreviewWindow = window;
+        media.MediaFailed += (_, _) => OnPreviewMediaFailed(media);
+        if (position > TimeSpan.Zero) media.MediaOpened += ResumePosition;
+        void ResumePosition(object? sender, RoutedEventArgs args)
+        {
+            media.MediaOpened -= ResumePosition;
+            if (media == _expandedPreviewMedia && media.Source == source) media.Position = position;
+        }
         // Closing runs before the native window is destroyed. The Manual mode permits
         // transport commands; automatic Play/Close previously made Stop throw here.
         window.Closing += (_, _) => ReleasePreviewMedia(media);
@@ -87,6 +142,7 @@ public sealed partial class SongClipControl
             {
                 _expandedPreviewWindow = null;
                 _expandedPreviewMedia = null;
+                _previewParts?.Rewind();
             }
             window.Content = null;
         };
@@ -99,8 +155,7 @@ public sealed partial class SongClipControl
                 !ReferenceEquals(_expandedPreviewMedia, media) ||
                 !window.IsVisible || !ReferenceEquals(window.Content, media) || PreviewSource != source)
                 return;
-            media.Source = source;
-            VoiceMediaElement.Play(media);
+            StartPart(media, source);
         }, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 

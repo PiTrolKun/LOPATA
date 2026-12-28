@@ -145,6 +145,17 @@ internal static partial class AgentProjects
                     + string.Join(", ", SongClipDirectionTraits.Names.Keys) + ".";
                 Choices(properties["screenwriterModel"]!, SongClipScreenwriterChoice.All.Select(choice => choice.Id), allowNull: true);
                 properties["screenwriterModel"]!["description"] = "Deno RTX and ULTRA. The user can set per-scene references and performer visibility in the LOPATA script editor before approval. Text tags alone do not assign pictures.";
+                properties["introAge18"]!["description"] = "Two red neon 18+ blinks with sound for 4 seconds before the intro. Requires introEnabled.";
+                properties["creditsEnabled"]!["description"] = "Append animated end credits with sound to MP4 exports, independently of the intro.";
+                properties["creditsSpeedPercent"]!["default"] = 100;
+                properties["creditsSpeedPercent"]!["minimum"] = 50;
+                properties["creditsSpeedPercent"]!["maximum"] = 200;
+                properties["creditsSpeedPercent"]!["description"] = "Reading speed in percent. Higher values shorten the hold, without changing the animation.";
+                foreach (var field in new[] { "creditsArtists", "creditsSong", "creditsVideo", "creditsComputer" })
+                {
+                    properties[field]!["maxLength"] = 32000;
+                    properties[field]!["description"] = "Optional displayed credit text. Separate groups with a blank line. Omit for automatic data or supply an empty string to hide.";
+                }
                 properties["introEnabled"]!["default"] = false;
                 properties["introEnabled"]!["description"] = "Adds the two LOPATA opening titles and the modem sound to MP4 exports. The user can preview the intro after attaching a song.";
                 break;

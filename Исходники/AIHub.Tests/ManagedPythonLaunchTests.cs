@@ -28,6 +28,39 @@ public sealed class ManagedPythonLaunchTests
         Assert.EndsWith("print('OK')", code.ArgumentList[3]);
         Assert.AreEqual("payload", code.ArgumentList[4]);
         Assert.ThrowsExactly<ArgumentException>(() => ManagedPythonLaunch.ScriptArguments(new("python.exe"), ["relative.py"]));
+        Assert.ThrowsExactly<ArgumentException>(() => ManagedPythonLaunch.ScriptArguments(new("python.exe"),
+            ["-c", "pass"], fallbackLibraries: "relative"));
+        Assert.IsFalse(code.ArgumentList[3].Contains("LOPATA_PYTHON_FALLBACK_LIBRARIES"));
+    }
+
+    [TestMethod, TestCategory("InstalledRuntime")]
+    [DataRow(259)]
+    [DataRow(260)]
+    [DataRow(310)]
+    public async Task IsolatedFallbackSupportsLateImportsAcrossMaxPath(int length)
+    {
+        var python = InstalledPython();
+        if (!File.Exists(python)) Assert.Inconclusive("Requires the installed CUDA 12.6 Python.");
+        using var files = new VideoPreparationTests.TestFiles();
+        var parent = files.File("Проверка H3 с пробелами");
+        const string name = "late_montage_probe.py";
+        var padding = length - parent.Length - name.Length - 2;
+        if (padding < 1) Assert.Inconclusive("The test folder already exceeds the target path length.");
+        var libraries = Path.Combine(parent, new string('a', padding));
+        Directory.CreateDirectory(libraries);
+        File.WriteAllText(Path.Combine(libraries, name), "value = 49");
+        const string probe = """
+            import late_montage_probe as m
+            assert sys.flags.isolated and m.value == 49
+            assert os.path.normcase(m.__file__).startswith('\\\\?\\')
+            assert 'LOPATA_PYTHON_FALLBACK_LIBRARIES' not in os.environ
+            print(m.__file__)
+            """;
+        var before = await ProbeAsync(python, ["-c", probe], parent);
+        StringAssert.Contains(before.Error, "No module named 'late_montage_probe'");
+        var after = await ProbeAsync(python, ["-c", probe], parent, libraries);
+        Assert.AreEqual(0, after.Code, after.Error);
+        Assert.AreEqual(Path.Combine(libraries, name), ManagedPythonLaunch.OrdinaryPath(after.Output.Trim()));
     }
 
     [TestMethod, TestCategory("InstalledRuntime")]
@@ -133,10 +166,11 @@ public sealed class ManagedPythonLaunchTests
     private static string InstalledPython() => Path.Combine(
         new ComponentManager().GetInstallDirectory(ComponentCatalog.Find(HardwareRuntimeCatalog.PythonCudaId)!), "python.exe");
 
-    private static async Task<(int Code, string Output, string Error)> ProbeAsync(string python, string[] arguments, string? importRoot = null)
+    private static async Task<(int Code, string Output, string Error)> ProbeAsync(string python, string[] arguments,
+        string? importRoot = null, string? fallbackLibraries = null)
     {
         var launch = new ProcessStartInfo(python) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        ManagedPythonLaunch.ScriptArguments(launch, arguments, importRoot);
+        ManagedPythonLaunch.ScriptArguments(launch, arguments, importRoot, fallbackLibraries);
         using var process = Process.Start(launch)!;
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();

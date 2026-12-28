@@ -117,6 +117,73 @@ public sealed class H3WorkerStabilityTests
         StringAssert.Contains(trace, preview ? "song_clip_deno_preview.py" : SongClipDeno.Worker);
     }
 
+    [TestMethod, TestCategory("InstalledRuntime")]
+    [DataRow("ready", "0")]
+    [DataRow("recover", "00")]
+    [DataRow("missing", "00")]
+    [DataRow("broken", "00")]
+    [DataRow("restore", "0")]
+    public async Task CachedMontageLoadsLibrariesWithoutStartingTheRenderer(string mode, string expectedCalls)
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        using var storage = ManagedWorkStorage.Use(new(files.Root, () => new()));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var worker = files.File("assembly.py");
+        var libraries = files.File("Библиотеки H3");
+        Directory.CreateDirectory(libraries);
+        var module = Path.Combine(libraries, "assembly_probe.py");
+        if (mode == "ready") File.WriteAllText(module, "frames = 49");
+        if (mode == "broken") File.WriteAllText(module, "raise ImportError('DLL load failed')");
+        File.WriteAllText(worker, """
+            import os, sys
+            from pathlib import Path
+            root = Path(__file__).parent
+            with (root / 'calls').open('a') as log:
+                log.write(os.environ['LOPATA_H3_RETRY_OFFLOAD'])
+            print('@motion {"kind":"cached","index":49,"total":49}')
+            print('@motion {"kind":"stage","stage":"montage-assembly"}')
+            if sys.argv[-1] == 'restore':
+                print('@motion {"kind":"stage","stage":"ultra-restore"}')
+            try:
+                import assembly_probe
+            except ImportError as error:
+                import json
+                print('@motion ' + json.dumps(dict(kind='error', type=type(error).__name__, message=str(error))))
+                sys.exit(1)
+            assert sys.flags.isolated and 'LOPATA_PYTHON_FALLBACK_LIBRARIES' not in os.environ
+            (root / 'worker-result.json').write_text(str(assembly_probe.frames))
+            """);
+        var messages = new List<string>();
+        var python = Python();
+        Task RunAssembly() => H3MusicRunner.RunWorkerAsync(python, mode, files.Root, (_, message) =>
+        {
+            messages.Add(message);
+            if (mode == "recover" && message == "SongClip.MontageLibraryRetrying")
+                File.WriteAllText(module, "frames = 49");
+        }, deadline.Token, montage: true, worker: worker, montageLibraries: libraries);
+
+        if (mode is "ready" or "recover")
+        {
+            await RunAssembly();
+            Assert.AreEqual("49", File.ReadAllText(files.File("worker-result.json")));
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<IOException>(RunAssembly);
+            if (mode != "restore") Assert.AreEqual("SongClip.MontageLibraryUnavailable", failure.Message);
+            Assert.IsFalse(File.Exists(files.File("worker-result.json")));
+        }
+        Assert.AreEqual(expectedCalls, File.ReadAllText(files.File("calls")));
+        Assert.AreEqual(expectedCalls.Length - 1, messages.Count(m => m == "SongClip.MontageLibraryRetrying"));
+        if (expectedCalls.Length == 2)
+        {
+            var line = File.ReadLines(files.File("progress.jsonl")).First(l => l.Contains("worker-failure"));
+            using var entry = JsonDocument.Parse(line["@motion ".Length..]);
+            Assert.AreEqual("montage-assembly", entry.RootElement.GetProperty("stage").GetString());
+            Assert.AreEqual(JsonValueKind.Null, entry.RootElement.GetProperty("scene").ValueKind);
+        }
+    }
+
     private static string Python()
     {
         var manager = new ComponentManager();

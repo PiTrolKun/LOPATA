@@ -44,6 +44,13 @@ public sealed partial class SongClipControl
         var lines = new List<string>(messages.Length);
         foreach (var message in messages)
         {
+            if (AIHub.Services.SongClip.SongClipRecovery.Display(message, _l) is { } retry)
+            {
+                _restoreProgress = new();
+                lines.Add(retry);
+                if (!preserveStage) _stage = retry;
+                continue;
+            }
             if (_restoreProgress.TryPresent(message, _l, out var journal, out var status))
             {
                 if (journal is not null) lines.Add(journal);

@@ -20,7 +20,7 @@ internal sealed partial class SongClipScreenwriterControl
         var missing = issue.Mentioned.Except(issue.Selected).ToArray();
         var reason = issue.Key switch
         {
-            "MissingPerformer" or "HiddenPerformer" => string.Format(text("Draft" + issue.Key), issue.Pictures),
+            "MissingPerformer" or "HiddenPerformer" or "UnresolvedVisibility" => string.Format(text("Draft" + issue.Key), issue.Pictures),
             "UnlinkedPicture" => string.Format(text("DraftUnlinkedPicture"),
                 missing.Length > 1 ? string.Join(", ", missing.Select(n => $"<Subject {n}>")) : issue.Marker,
                 missing.Length > 1 ? Photos(missing) : issue.Pictures),
@@ -55,6 +55,11 @@ internal sealed partial class SongClipScreenwriterControl
 
     private void ShowReport(Exception error)
     {
+        if (SongClipRecovery.Attempts(error, _l) is { Length: > 0 } attempts)
+        {
+            _status.Text = attempts + _status.Text;
+            Append(_userLog, _status.Text);
+        }
         if (error.Data[VideoFailureReport.SavedPath] is not string path) return;
         if (path.Length == 0)
         {

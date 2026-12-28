@@ -161,12 +161,13 @@ public sealed partial class SongClipControl:UserControl
             ExternalSongImportWindow.Pick(owner,_l,external) is not { } source||!Checkpoint())return;
         _busy=true;SetInputs(false);RefreshActions();
         try{
+            string? original = external ? source : null;
             if(external)
             {
                 if(ExternalSongImportWindow.Open(owner,source,_l) is not { } prepared)return;
                 source=prepared.Path;
             }
-            await ImportPreparedSongAsync(_project, source);
+            await ImportPreparedSongAsync(_project, source, original);
         }catch(Exception error){_status.Text=error.Message;}
         finally{_busy=false;SetInputs(true);LoadFields();}
     }
@@ -180,10 +181,12 @@ public sealed partial class SongClipControl:UserControl
         finally { _busy = false; SetInputs(true); LoadFields(); }
     }
 
-    private async Task ImportPreparedSongAsync(SongClipProject project, string source)
+    private async Task ImportPreparedSongAsync(SongClipProject project, string source, string? original = null)
     {
         var token = ApplicationBackgroundOperations.ExitToken;
         var next = await SongClipImport.AddSongAsync(_store, project, source, token);
+        if (original != null && !string.Equals(source, original, StringComparison.OrdinalIgnoreCase))
+            await CreditMetadata.RememberExternalSongAsync(next, original, _l, token);
         var metadata = await SongClipSourceMetadata.ReadAsync(_store.Resolve(next.Id, next.Song), token);
         if (next.Lyrics.Length == 0) next.Lyrics = metadata.Lyrics;
         if (next.Timings.Length == 0) next.Timings = metadata.Timings;
@@ -254,8 +257,10 @@ public sealed partial class SongClipControl:UserControl
             var result=await ApplicationBackgroundOperations.RunAsync(attempt.Model==InfiniteTalkRunner.ModelId?InfiniteTalkRunner.Kind:attempt.Model=="h3_music_context"?H3MusicRunner.Kind:SongClipAttempt.Kind,EngineName(attempt.Model),attempt.ProjectId,attempt,
                 async ct =>
                 {
-                    var published = await _store.PublishAsync(attempt.ProjectId,
-                        await RunEngineAsync(attempt, QueueGenerationProgress, ct, preview), ct);
+                    SongClipRecovery.Current?.Listen(QueueGenerationProgress);
+                    var output = await RunEngineAsync(attempt, QueueGenerationProgress, ct, preview);
+                    SongClipRecovery.Current?.Work("publish");
+                    var published = await _store.PublishAsync(attempt.ProjectId, output, ct);
                     if (GenerationHistory.CurrentMeasure is { } history)
                     {
                         history.ProjectName = _project.Name;
@@ -264,7 +269,13 @@ public sealed partial class SongClipControl:UserControl
                     return published;
                 },_cancel.Token,restored,historyProjectName: _project.Name);
             result = result with { GeneratedWith = MusicSongMetadata.AppVersion };
-            if (!_project.Results.Any(r => r.Id == result.Id)) _project.Results.Add(result);
+            if (!_project.Results.Any(r => r.Id == result.Id))
+            {
+                _project.Results.Add(result);
+                var credits = _project.Credits ?? new();
+                var details = credits.For(result.Id);
+                _project.Credits = credits.WithDetails(result.Id, details with { Passport = CreditPassport.Capture(_l) });
+            }
             _project.RecordRun(attempt, "ready");
             _project.PendingAttemptId = "";
             _store.Save(_project);

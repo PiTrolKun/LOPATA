@@ -102,6 +102,12 @@ internal static class GenerationHistory
     internal static Measure? CurrentMeasure { get => Clock.Value; set => Clock.Value = value; }
     internal static double? ActiveSeconds => CurrentMeasure?.Elapsed();
 
+    internal static string FormatDuration(double seconds)
+    {
+        var elapsed = TimeSpan.FromSeconds(seconds);
+        return $"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+    }
+
     internal static double? MeasurePublication(string kind)
     {
         if (CurrentMeasure is not { } clock || clock.Kind != kind) return null;

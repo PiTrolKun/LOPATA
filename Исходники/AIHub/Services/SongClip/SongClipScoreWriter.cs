@@ -40,14 +40,21 @@ internal sealed class SongClipScoreWriter(SongClipScoreContext score)
         };
         return new(effective)
         {
+            // Every discarded fact must have its approved replacement, even after several edits.
             _revisions = revised.Where(s => s.Index < slot.Index && (relevant.Contains(s.Index) || s.Index >= slot.Index - 2))
-                .TakeLast(3).ToArray()
+                .OrderBy(s => s.Index).ToArray()
         };
     }
 
     internal const string Rules = """
         Read score.state as the last known facts at entry. A missing fact is unknown. Ref1 means the first
-        reference identity, not a request to show it. Source and frame numbers are bookkeeping only.
+        picture identity, not a request to show it. Multiple pictures may share an identity. A group
+        photo is one picture even when it contains several people. Never repurpose a picture as another
+        character. Resolve sameEntityAsPicture before interpreting state. A newer accepted action or
+        explicit return overrides an older inconsistent fact. Use the end of the last accepted shot as
+        the starting view. Do not replay its outcome at a technical cut, even if a continuing action
+        names the same endpoint. An intentional flashback or repetition in the brief is allowed.
+        Source and frame numbers are bookkeeping only.
         The current author direction, explicit edits and binding choices take priority over inferred facts.
         If a performer appears anywhere in the shot, even as a distant figure or seen from behind,
         set performerVisible=true and select their picture. This does not require singing or a close-up.
@@ -71,7 +78,59 @@ internal sealed class SongClipScoreWriter(SongClipScoreContext score)
     internal string Input(string body)
     {
         var root = JsonNode.Parse(body)!.AsObject();
-        root["score"] = JsonSerializer.SerializeToNode(score, TextOptions);
+        var timeline = JsonSerializer.SerializeToNode(score, TextOptions)!;
+        // The schedule describes the full move, which can span several camera cuts.
+        // Mark its unfinished phases without guessing which part of arbitrary prose is an outcome.
+        for (int i = 0; i < score.Phases.Length; ++i)
+        {
+            var phase = score.Phases[i];
+            if (!phase.Completes)
+                timeline["phases"]![i]!["staging"] = "Show only the ongoing movement. Its endpoint belongs to a later shot.";
+            else if (phase.Continuation)
+                timeline["phases"]![i]!["staging"] = "Continue from the previous ending. Show only what remains to happen.";
+        }
+        if (root["slots"] is JsonArray { Count: 1 } slots
+            && slots[0]?["approvedScene"]?["action"] is JsonArray actions && actions.Count == score.Phases.Length)
+        {
+            // The board describes the whole move. It isn't a second instruction to finish
+            // that move on BOTH sides of a technical cut. Only change the transient request.
+            for (var i = 0; i < score.Phases.Length; ++i)
+            {
+                var phase = score.Phases[i];
+                if (!phase.Continuation && !phase.PendingPictureChange) continue;
+                var field = timeline["phases"]![i]!;
+                if (phase.Continuation && root["acceptedPreviousShots"] is JsonArray { Count: > 0 } previous
+                    && previous[^1]?["prompt"] is JsonValue prompt && prompt.TryGetValue<string>(out var text))
+                {
+                    var ending = LocalCue.Split(SongClipGeneratedProse.WithoutQuoteTail(text))[^1].Trim();
+                    if (ending.Length != 0)
+                    {
+                        if (timeline.AsObject().Remove("prior", out var prior))
+                            timeline["earlierPlannedOutcome"] = prior;
+                        timeline["motionAcrossCut"] = phase.Action;
+                        field["startFrom"] = ending;
+                        timeline["entry"] = JsonSerializer.SerializeToNode(new
+                        {
+                            rule = "Before writing, fix the FIRST FRAME from startFrom alone. Use its last visible state even if the earlier plan disagrees. "
+                                + "Begin phase 1 by showing this state. Then perform only what remains. Choose photos over the entire shot. "
+                                + "If any part of an original performer is visible at entry, even a hand or face about to disappear, select their picture and set performerVisible=true. "
+                                + "If already gone, show only the aftermath without their tag or picture. Never reverse a completed action unless the author explicitly requests a return."
+                        }, TextOptions);
+                    }
+                }
+                if (phase.Completes && (timeline["entry"] is null || string.IsNullOrWhiteSpace(phase.Result))) continue;
+                string instruction = phase.Completes
+                    ? "Keep the people, visible details and environment described at the end of startFrom. Show the start first. "
+                        + "Reach the scheduled result only afterwards if it has not happened yet."
+                    : phase.Continuation
+                        ? "Continue only the middle of this movement from the last frame. Leave it unfinished at the cut."
+                        : "Start this movement. Cut while it is still in progress, strictly before its final state.";
+                if (!phase.Continuation || timeline["entry"] is null) field["motionAcrossCut"] = phase.Action;
+                field["action"] = instruction;
+                actions[i] = instruction;
+            }
+        }
+        root["score"] = timeline;
         if (_revisions.Length > 0)
             root["revisedScenes"] = JsonSerializer.SerializeToNode(_revisions, TextOptions);
         // Accepted shots contain timing inserted by Assemble. Do not teach the model to

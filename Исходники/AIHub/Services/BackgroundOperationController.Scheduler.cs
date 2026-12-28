@@ -9,6 +9,7 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
 {
     internal const string PendingWorkConflict = "Another background operation requires attention or is running.";
     private readonly object _gate = new();
+    private readonly SongClip.SongClipGenerationTimes _songClipTimes = new();
     private readonly Dictionary<string, BackgroundOperationExecution> _jobs = [];
     private readonly Dictionary<string, Func<BackgroundOperationState, CancellationToken, Task>> _restorers = [];
     private readonly Dictionary<string, BackgroundOperationNotice> _notices = [];
@@ -97,6 +98,11 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
             .OrderByDescending(state => state.GenerationHistory?.StartedUtc ?? state.UpdatedUtc).ToArray();
     }
 
+    internal double? SongClipGenerationSeconds(string projectId, string resultId)
+    {
+        lock (_gate) return _songClipTimes.Find(projectId, resultId);
+    }
+
     internal BackgroundOperationState[] LiveGenerationHistory()
     {
         lock (_gate) return _jobs.Values.Select(job => job.HistoryState).OfType<BackgroundOperationState>()
@@ -126,6 +132,7 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
     private void Collect(BackgroundOperationState? state)
     {
         if (state is null) return;
+        _songClipTimes.Remember(state);
         foreach (var notice in state.Notices.Concat(state.Notice is null ? [] : new[] { state.Notice }))
             if (!_acknowledged.Contains(notice.Id)) _notices[notice.Id] = notice;
     }
@@ -253,6 +260,7 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
                 var selected = store.Load();
                 var states = store.LoadOperations().Concat(selected is null ? [] : new[] { selected })
                     .GroupBy(state => state.Id).Select(group => group.MaxBy(state => state.UpdatedUtc)!).ToArray();
+                _songClipTimes.Load(states);
                 _jobs.Clear(); _notices.Clear();
                 foreach (var state in states.Where(state => state.Id == selected?.Id || !Final(state)))
                 {

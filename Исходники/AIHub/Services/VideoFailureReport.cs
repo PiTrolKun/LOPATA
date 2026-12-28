@@ -21,6 +21,15 @@ internal sealed class VideoFailureReport : IDisposable
     private readonly string? _directory;
     private readonly DateTimeOffset _started = DateTimeOffset.Now;
     private readonly Queue<string> _entries = new();
+    // A worker can emit more than MaxEntries between failures. Keep attempt boundaries
+    // separate from the tail. Only the controller's technical, text-free records go here.
+    private readonly List<string> _attempts = [];
+    internal static void Recovery(string entry)
+    {
+        if (Current.Value is not { } report) return;
+        lock (report._entries)
+            report._attempts.Add($"[{DateTimeOffset.Now:HH:mm:ss.fff}] {Tail(entry)}");
+    }
     private bool _executed;
     private int _handled;
     internal const string SavedPath = "VideoFailureReport.Path";
@@ -76,7 +85,7 @@ internal sealed class VideoFailureReport : IDisposable
         var kind = string.Concat(_kind.Where(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'));
         var name = $"LOPATA-video-{kind}-{now:yyyyMMdd-HHmmssfff}-{Guid.NewGuid():N}.txt";
         string[] entries;
-        lock (_entries) entries = _entries.ToArray();
+        lock (_entries) entries = [.. _attempts, .. _entries];
         var body = new StringBuilder()
             .AppendLine($"LOPATA {ApplicationBuildVersion.Value}")
             .AppendLine($"Scenario: {_kind}").AppendLine($"Operation: {_operation}")
@@ -92,7 +101,7 @@ internal sealed class VideoFailureReport : IDisposable
         var fallback = Path.Combine(AppDataPaths.BaseDirectory, "Diagnostics", "Video");
         var path = await TryWriteAsync(desktop, name, body) ? Path.Combine(desktop, name)
             : _directory is null && await TryWriteAsync(fallback, name, body) ? Path.Combine(fallback, name) : "";
-        if (error is not null && _kind == SongClipScreenwriter.Kind) error.Data[SavedPath] = path;
+        if (error is not null && SongClipRecovery.Supports(_kind)) error.Data[SavedPath] = path;
         if (path.Length == 0) OwnedProcessRegistry.Log("video_failure_report_write_failed", _kind);
     }
 

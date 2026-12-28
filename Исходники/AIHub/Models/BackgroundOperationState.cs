@@ -27,6 +27,7 @@ public sealed record BackgroundOperationState
     public MediaGenerationHistory? GenerationHistory { get; init; }
     public string? Detail { get; init; }
     public bool VideoCrashRetryUsed { get; init; }
+    public SongClipRepeat[]? ClipRepeats { get; init; }
     public int InspectorAttempts { get; init; }
     public InspectorEvent? LastInspectorFailure { get; init; }
     public string? InspectorPreflightWarning { get; init; }
@@ -38,3 +39,7 @@ public sealed record BackgroundOperationNotice(string Id, string Kind, string Ti
 public sealed record MediaGenerationHistory(DateTimeOffset? StartedUtc, string? ProjectName, string[] OutputPaths);
 
 public sealed class BackgroundOperationWaitingException(string reason) : Exception(reason);
+
+// No user text or paths. The owning operation supplies the durable job identity.
+public sealed record SongClipRepeat(string Stage, int Scene, int Total, int Tile, int Tiles,
+    string Reason, string Status, bool Offload = false, int? Saved = null, string? Worker = null);

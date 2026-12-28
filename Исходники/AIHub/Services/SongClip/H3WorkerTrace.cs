@@ -8,6 +8,15 @@ internal sealed class H3WorkerTrace
     private int? _scene, _offset, _width, _height, _step, _steps;
     internal string? ErrorType { get; private set; }
     internal string? ErrorMessage { get; private set; }
+    private bool _assembling, _restoring;
+    private int? _total, _tile, _tiles, _childPid, _childExit, _saved;
+    private string? _requested, _lastTileEvent;
+    private long? _allocated, _reserved, _free, _limit;
+    internal bool InnerFailed => _childExit is not (null or 0);
+    private void Track() => SongClipRecovery.Current?.Work(
+        _restoring ? "restore" : _assembling ? "assembly" : "render",
+        _scene ?? 0, _total ?? 0, _tile ?? 0, _tiles ?? 0, _saved);
+    internal bool AssemblyImportFailed => _assembling && ErrorType is "ModuleNotFoundError" or "ImportError";
     private int? _activeScene;
     internal int? RetryScene { get; private set; }
 
@@ -19,9 +28,45 @@ internal sealed class H3WorkerTrace
             ? item.GetString() : null;
         switch (kind)
         {
+            case "vovr" when _restoring:
+                long? Bytes(string key) => value.TryGetProperty(key, out var item) && item.ValueKind == JsonValueKind.Number
+                    && item.TryGetInt64(out var n) && n >= 0 ? n : null;
+                _childPid = Number("childPid") ?? _childPid;
+                switch (Text("phase"))
+                {
+                    case "tile-start" when Number("index") == _scene:
+                        _lastTileEvent = "tile-start";
+                        _tile = Number("tile");
+                        _tiles = Number("tiles");
+                        Track();
+                        break;
+                    case "tile-done" when Number("index") == _scene && Number("tile") == _tile:
+                        _lastTileEvent = "tile-done";
+                        break;
+                    case "saved" when Number("index") == _scene:
+                        _saved = _scene;
+                        Track();
+                        break;
+                    case "exit":
+                        _childExit = Number("childExit");
+                        break;
+                    case "failed":
+                        ErrorType ??= Text("type") ?? "WorkerError";
+                        _requested = Text("requested");
+                        _allocated = Bytes("allocated");
+                        _reserved = Bytes("reserved");
+                        _free = Bytes("free");
+                        _limit = Bytes("limit");
+                        break;
+                }
+                break;
             case "chunk-start":
             case "deno-pass":
+                _assembling = _restoring = false;
                 _scene = Number("index");
+                _total = Number("total") ?? _total;
+                _tile = _tiles = _saved = null;
+                Track();
                 _activeScene = _scene is > 0 ? _scene : null;
                 _offset = Number("offset");
                 _width = Number("width");
@@ -34,7 +79,30 @@ internal sealed class H3WorkerTrace
                 _step = Number("step");
                 _steps = Number("steps") ?? _steps;
                 break;
-            case "chunk" or "cached" or "verified" or "complete" or "stage" or "plan":
+            case "stage":
+                _activeScene = null;
+                _assembling = Text("stage") == "montage-assembly";
+                _restoring = Text("stage") == "ultra-restore";
+                if (_assembling || _restoring)
+                {
+                    _scene = _restoring ? Number("index") : null;
+                    _total = _restoring ? Number("total") : null;
+                    _saved = _restoring && _scene is > 0 ? _scene - 1 : null;
+                    _lastTileEvent = null;
+                    _tile = _tiles = _offset = _width = _height = _step = _steps = null;
+                    Track();
+                }
+                break;
+            case "cached" or "chunk" when Number("index") is int saved:
+                _activeScene = null;
+                _total = Number("total") ?? _total;
+                _scene = _total > saved ? saved + 1 : null;
+                _saved = saved;
+                _assembling = saved == _total;
+                Track();
+                break;
+            case "chunk" or "cached" or "verified" or "complete" or "plan":
+                _assembling = false;
                 _activeScene = null;
                 break;
             case "error" when ErrorType is null:
@@ -53,7 +121,10 @@ internal sealed class H3WorkerTrace
 
     internal string Failure(int pid, int exitCode, bool preferOffload) => JsonSerializer.Serialize(new
     {
-        kind = "worker-failure", pid, exitCode, failureType = ErrorType, scene = _scene,
+        kind = "worker-failure", pid, exitCode, failureType = ErrorType,
+        stage = _restoring ? "ultra-restore" : _assembling ? "montage-assembly" : null, scene = _scene,
+        total = _total, tile = _tile, tiles = _tiles, tileEvent = _lastTileEvent, childPid = _childPid, childExit = _childExit, saved = _saved,
+        requested = _requested, allocated = _allocated, reserved = _reserved, free = _free, limit = _limit,
         offset = _offset, width = _width, height = _height, step = _step, steps = _steps, preferOffload
     });
 }

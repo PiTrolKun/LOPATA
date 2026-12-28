@@ -76,7 +76,7 @@ public sealed class ExternalAgentProjectCoverageTests
             VideoGeneration => new { title, idea = Phrase, form = "imagery", englishIdea = "First flight" },
             Literary => new { title, premise = Phrase, genre = "Сказка", author = "Лиса" },
             Music => new { title, lyrics = Phrase, artist = "Сова", durationSeconds = 60 },
-            SongClip => new { title, prompt = Phrase, lyrics = "Старт", timings = "[00:01.00]Старт", introEnabled = true },
+            SongClip => new { title, prompt = Phrase, lyrics = "Старт", timings = "[00:01.00]Старт", introEnabled = true, introAge18 = true, creditsEnabled = true, creditsSpeedPercent = 85, creditsArtists = "Дуэт" },
             Shorts => new { title, prompt = Phrase, seconds = 12 },
             VisualScenario => new { title, prompt = Phrase, imageModelId = VisualComponents.Realism, imageSize = "8192x2048" },
             CharacterCards => new { title, age = 28, beige = true },
@@ -297,6 +297,9 @@ public sealed class ExternalAgentProjectCoverageTests
             case SongClip:
                 var clip = new SongClipStore().Load(id);
                 Assert.AreEqual((Phrase, "Старт", "[00:01.00]Старт", true), (clip.Settings.Prompt, clip.Lyrics, clip.Timings, clip.IntroEnabled));
+                Assert.IsTrue(clip.IntroAge18 && clip.Credits?.Enabled == true);
+                Assert.AreEqual(85, clip.Credits!.SpeedPercent);
+                Assert.AreEqual("Дуэт", clip.Credits.Artists);
                 break;
             case Shorts:
                 var shortClip = ShortsProjects.Default.Load(id).Workspace;

@@ -103,6 +103,32 @@ public sealed class SongClipUltraPathResumeTests
             SongClipStore.Atomic(binding, new { Schema = 1, Mode = SongClipDeno.Mode, Hash = hash });
         }
 
+        if (profile == "RV91" && oldSha == MotionSha)
+        {
+            var rv = attempt with { UltraImprovementRevision = 1, NewDirection = true };
+            var extras = SongClipUltraComponents.Extras(modelsRoot, profile, 1);
+            var rvPins = extras.OrderBy(c => c.ModelArtifactId, StringComparer.Ordinal).Select(c => new {
+                c.ModelArtifactId, c.Revision, files = c.Files.OrderBy(f => f.RelativePath, StringComparer.Ordinal)
+                    .Select(f => new { f.RelativePath, f.SizeBytes, f.Sha256 }) });
+            Task<PinnedTreeFile[]?> ResumeVovr() => H3MontageBinding.EnsureAsync(rv, store, job, extras, default);
+            void Previous(int files)
+            {
+                var old = H3MontageBinding.BeforeRestoreCleanup.Take(files).ToArray();
+                var adapters = H3MontageBinding.WithAdapters(H3MontageBinding.IdentityAdapters(rv), old);
+                var hash = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+                    new { attempt = rv, song, references = "", adapters, pins = rvPins })));
+                SongClipStore.Atomic(binding, new { Schema = 1, Mode = SongClipDeno.Mode, Hash = hash });
+            }
+            Previous(2);
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(ResumeVovr);
+            Previous(3);
+            var verified = await ResumeVovr();
+            Assert.AreEqual(3, verified!.Length);
+            var payload = H3MontageRunner.Request(rv, store, job, montage, env, verified);
+            foreach (var file in verified)
+                Assert.AreEqual(file.Sha256, payload["pins"]!["lopata-" + file.Path]!.GetValue<string>());
+        }
+
         if (profile is "SS12" or "RV91C")
         {
             var motion = attempt with { UltraMotionRevision = 1 };

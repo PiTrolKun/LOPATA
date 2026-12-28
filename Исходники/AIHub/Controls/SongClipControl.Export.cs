@@ -66,7 +66,7 @@ public sealed partial class SongClipControl
         {
             var input = _store.Resolve(_project.Id, result.File);
             if (!_store.CanExportTo(_project.Id, dialog.FileName)) { _status.Text = _l("SongClip.Library.ExportOutside"); return; }
-            if (_project.IntroEnabled) ExportWithIntro(input, dialog.FileName, result.Id);
+            if (_project.HasArtwork) ExportWithIntro(input, dialog.FileName, result.Id);
             else
             {
                 File.Copy(input, dialog.FileName, true);
@@ -87,7 +87,7 @@ public sealed partial class SongClipControl
             var project = _project;
             var attemptId = project.PendingAttemptId;
             if (!_store.CanExportTo(project.Id, dialog.FileName)) { _status.Text = _l("SongClip.Library.ExportOutside"); return; }
-            if (project.IntroEnabled) ExportWithIntro(source.File, dialog.FileName, attemptId, source);
+            if (project.HasArtwork) ExportWithIntro(source.File, dialog.FileName, attemptId, source);
             else
             {
                 await SongClipKandinskyExport.SaveAsync(source, dialog.FileName, ApplicationBackgroundOperations.ExitToken);
@@ -102,12 +102,12 @@ public sealed partial class SongClipControl
     {
         var project = _project;
         if (Window.GetWindow(this) is not { } owner) return;
-        if (_project.Song.Length == 0)
+        if (_project.Song.Length == 0 && project.IntroEnabled)
         {
             _status.Text = _l("SongClip.Intro.NoSong");
             return;
         }
-        var song = _store.Resolve(_project.Id, _project.Song);
+        var song = project.Song.Length == 0 ? "" : _store.Resolve(project.Id, project.Song);
         var fallbackTitle = IntroSongTitle(_project, song);
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ApplicationBackgroundOperations.ExitToken);
         var dialog = new Window { ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize, SizeToContent = SizeToContent.Height };
@@ -147,7 +147,12 @@ public sealed partial class SongClipControl
                 await using var read = intermediate is not null
                     ? await SongClipKandinskyExport.OpenVerifiedAsync(intermediate, cancel.Token)
                     : File.OpenRead(input);
-                await SongClipIntro.ExportAsync(input, song, fallbackTitle, target, cancel.Token, progress);
+                var options = project.Credits ?? new();
+                var text = options.Enabled ? (await ReadCreditsAsync(project, song, input, options, id, cancel.Token))
+                    .Text.Apply(options, id) : new CreditText("", "", "", "");
+                var artwork = new SongClipIntro.Artwork(project.IntroEnabled, project.IntroAge18,
+                    CreditPlan.Create(text, options.SpeedPercent));
+                await SongClipIntro.ExportAsync(input, song, fallbackTitle, target, cancel.Token, progress, artwork);
                 _status.Text = _l("SongClip.Intro.Exported");
                 RecordExport(project, id, intermediate != null);
             }

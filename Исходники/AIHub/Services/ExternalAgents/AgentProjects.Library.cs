@@ -187,6 +187,13 @@ internal static partial class AgentProjects
         public bool NewDirection { get; init; }
         public SongCharacterDirection[] CharacterDirections { get; init; } = [];
         public bool IntroEnabled { get; init; }
+        public bool IntroAge18 { get; init; }
+        public bool CreditsEnabled { get; init; }
+        public int CreditsSpeedPercent { get; init; } = 100;
+        public string? CreditsArtists { get; init; }
+        public string? CreditsSong { get; init; }
+        public string? CreditsVideo { get; init; }
+        public string? CreditsComputer { get; init; }
         public CharacterDraft[] Characters { get; init; } = [];
         internal override object Create(Scenario scenario)
         {
@@ -214,7 +221,15 @@ internal static partial class AgentProjects
             if (Variant == SongClipDeno.Mode) settings.Deno = (Deno ?? new()).Resolve();
             var project = new SongClipProject { ExternalAgentProject = true, Name = Title, Lyrics = Lyrics, Timings = Timings,
                 NewDirection = useDirection, LibraryVersion = 1,
-                Model = variant.Model, Settings = settings, ScreenwriterModel = ScreenwriterModel, IntroEnabled = IntroEnabled };
+                Model = variant.Model, Settings = settings, ScreenwriterModel = ScreenwriterModel, IntroEnabled = IntroEnabled,
+                IntroAge18 = IntroAge18 };
+            if (CreditsEnabled || CreditsSpeedPercent != 100 || CreditsArtists != null || CreditsSong != null ||
+                CreditsVideo != null || CreditsComputer != null)
+            {
+                project.Credits = new(CreditsEnabled, CreditsSpeedPercent, CreditsArtists, CreditsSong,
+                    new(CreditsVideo, CreditsComputer));
+                project.Credits.Validate();
+            }
             if (settings.Deno is { UltraProfile: not null } ultra)
             {
                 project.Settings = settings with { Deno = new() };

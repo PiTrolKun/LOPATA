@@ -23,6 +23,67 @@ public sealed class SongClipLayoutTests
     private static readonly string[] Actions = ["ImportSong", "ImportReference", "RemoveReference", "Components", "Generate", "Pause", "Stop", "Export", "Editor", "Play", "Fullscreen"];
 
     [TestMethod]
+    [DataRow("ru", 1.0)]
+    [DataRow("en", 1.4)]
+    public Task EndCreditsDialogRecalculatesAndSavesWithoutEnabling(string language, double scale) => OnUi(() =>
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var localizer = new LocalizationService();
+        localizer.Load(language);
+        var control = new SongClipControl(localizer.T, new SongClipStore(files.File("credits")));
+        var owner = CreateHost(control, 1080, 800, scale, out _);
+        try
+        {
+            owner.Show();
+            FlushLayout(owner);
+            var tags = new Dictionary<string, string> { ["artist"] = "Группа LUNA/Алина/Александр", ["title"] = "Небо",
+                ["LOPATA_MODEL"] = "YuE2", ["LOPATA_JOB"] = "source" };
+            var defaults = CreditMetadata.Create(tags, null, null, localizer.T);
+            var dialog = new SongClipCreditsWindow(owner, localizer.T, new(), "result", defaults);
+            Exception? failure = null;
+            dialog.ContentRendered += (_, _) =>
+            {
+                try
+                {
+                    var slider = Find<Slider>(dialog, "Credits.Speed");
+                    var duration = Find<TextBlock>(dialog, "Credits.Duration");
+                    var save = Find<Button>(dialog, "Credits.Save");
+                    AssertFullyVisible(slider, dialog);
+                    AssertFullyVisible(save, dialog);
+                    string original = duration.Text;
+                    slider.Value = 75;
+                    Assert.AreNotEqual(original, duration.Text);
+                    string slower = duration.Text;
+                    var field = Find<TextBox>(dialog, "Credits.Artists");
+                    field.AppendText("\r\n\r\nВокал\r\nАрсений");
+                    Assert.AreNotEqual(slower, duration.Text);
+                    if (Environment.GetEnvironmentVariable("LOPATA_GLITCHFRAME_TEST_EVIDENCE") is { Length: > 0 } dir)
+                    {
+                        Directory.CreateDirectory(dir);
+                        dialog.UpdateLayout();
+                        var bitmap = new RenderTargetBitmap((int)dialog.ActualWidth, (int)dialog.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                        bitmap.Render(dialog);
+                        var png = new PngBitmapEncoder();
+                        png.Frames.Add(BitmapFrame.Create(bitmap));
+                        using var file = File.Create(Path.Combine(dir, $"credits-{language}.png"));
+                        png.Save(file);
+                    }
+                    save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                catch (Exception ex) { failure = ex; dialog.Close(); }
+            };
+            var saved = dialog.ShowDialog();
+            if (failure != null) throw failure;
+            Assert.IsTrue(saved);
+            Assert.AreEqual(75, dialog.Value!.SpeedPercent);
+            Assert.IsFalse(dialog.Value.Enabled);
+            StringAssert.Contains(dialog.Value.Artists!, "Арсений");
+            Assert.IsNull(dialog.Value.Song);
+        }
+        finally { owner.Close(); }
+    });
+
+    [TestMethod]
     public Task JournalFollowsNewLinesAndRespectsReadingPosition() => OnUi(() =>
     {
         using var files = new VideoPreparationTests.TestFiles();
@@ -109,6 +170,13 @@ public sealed class SongClipLayoutTests
             var intro = Find<CheckBox>(control, "Intro.Toggle");
             var export = Find<Button>(control, "Export");
             var introCaption = VisualDescendants(intro).OfType<TextBlock>().Single();
+            var credits = Find<CheckBox>(control, "Credits.Toggle");
+            var configure = Find<Button>(control, "Credits.Settings");
+            Assert.AreEqual(false, credits.IsChecked);
+            Assert.IsTrue(configure.IsEnabled);
+            Assert.IsTrue(Bounds(credits, control).Top >= Bounds(intro, control).Bottom - Tolerance);
+            AssertLeftOf(Bounds(configure, control), Bounds(credits, control), "Settings and toggle are separate.");
+            Assert.AreEqual(Visibility.Collapsed, Find<CheckBox>(control, "Intro.Age18").Visibility);
             Assert.AreEqual(localizer.T("SongClip.Intro.Toggle"), introCaption.Text);
             Assert.AreEqual(introCaption.Text, AutomationProperties.GetName(intro));
             Assert.IsTrue(intro.Focusable);
@@ -151,6 +219,25 @@ public sealed class SongClipLayoutTests
                 Assert.AreEqual(scroll.ScrollableHeight, scroll.VerticalOffset, Tolerance, "The bottom of the workspace must be reachable.");
                 AssertFullyVisible(Find<ProgressBar>(control, "Progress"), control);
                 WriteEvidence(window, control, scroll, language, width, height, scale, "bottom-right");
+            }
+
+            var journal = Find<TextBox>(control, "Log");
+            double journalHeight = journal.ActualHeight;
+            var artwork = new SongClipProject { Name = "Intro", IntroEnabled = true, IntroAge18 = true };
+            store.Save(artwork);
+            control.OpenProject(artwork.Id);
+            FlushLayout(window);
+            var age = Find<CheckBox>(control, "Intro.Age18");
+            Assert.IsTrue(age.IsVisible && age.IsChecked == true);
+            Assert.IsTrue(Bounds(age, control).Top >= Bounds(export, control).Bottom - Tolerance);
+            AssertLeftOf(Bounds(credits, control), Bounds(age, control), "The age label must fit beside the credits switch.");
+            Assert.AreEqual(journalHeight, journal.ActualHeight, Tolerance, "Showing 18+ must not displace the journal.");
+            if (width > 1280)
+            {
+                AssertFullyVisible(age, control);
+                Assert.IsTrue(Bounds(credits, control).Bottom - Bounds(intro, control).Top <= 68 * scale,
+                    "The two switches must stay compact above the journal.");
+                WriteEvidence(window, control, scroll, language, width, height, scale, "age18");
             }
         }
         finally { window.Close(); }

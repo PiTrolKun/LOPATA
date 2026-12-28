@@ -89,7 +89,7 @@ internal sealed class SongClipScreenwriterModel : IAsyncDisposable
 
     internal Task<SongClipSceneRevision> TranslateAsync(string source, bool toRussian, CancellationToken token) =>
         SongClipScreenwriterTranslation.TranslateAsync(source, toRussian,
-            (system, body, schema, reserve, ct) => GenerateAsync(system, body, schema, reserve, ct), token);
+            (system, body, schema, reserve, ct) => GenerateAsync(system, body, schema, reserve, ct), token, repairDraft: true);
 
     public async ValueTask DisposeAsync()
     {

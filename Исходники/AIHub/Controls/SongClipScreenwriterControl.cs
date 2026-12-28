@@ -234,6 +234,7 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                 async ct =>
                 {
                     if (!OperatingOnUi()) throw new InvalidOperationException();
+                    SongClipRecovery.Current?.Listen(Report);
                     VideoFailureReport.StartWriter(id => _script.Journal(id, job.Version, job.Model, job.Reasoning));
                     var journal = VideoFailureReport.Writer;
                     journal?.Begin(restored is not null, _whole, job.Scene,
@@ -420,6 +421,12 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
     private void Report(double _, string message)
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => Report(0, message)); return; }
+        if (SongClipRecovery.Display(message, _l) is { } retry)
+        {
+            Append(_userLog, retry);
+            Append(_modelLog, retry);
+            return;
+        }
         if (message.StartsWith('{'))
         {
             try

@@ -83,6 +83,15 @@ internal static class H3MontageBinding
         return Pin(scripts);
     }
 
+    // Before deterministic LR decoder cleanup. Accept only the complete known old binding.
+    internal static readonly PinnedTreeFile[] BeforeRestoreCleanup = [
+        new("song_clip_ultra3_post.py", 3511,
+            "6F3520F2EF0DD374E22F06D979DE07E7E8131B8133316281BDBD5BDAA23A86A8"),
+        new("song_clip_ultra3_restore.py", 7312,
+            "1540216DC083FA2B1B8294C480F82CE20853E56A1E4BEAA498EBF4B297CF7A81"),
+        new("song_clip_ultra3_stream.py", 3412,
+            "B9E04826015EB6871CDE26BC454DFF13957FAF69681C7774EDB4620DC3BEA045")];
+
     internal static PinnedTreeFile[] UltraAdapters(SongClipAttempt attempt) =>
         attempt.Settings.Deno?.UltraProfile is null ? [] : Pin([
             (SongClipUltra.Worker, "AIHub.SongClip.UltraWorker"),
@@ -146,6 +155,8 @@ internal static class H3MontageBinding
                 bool Verified(PinnedTreeFile[] prior) => recorded == Identity(WithAdapters(adapters, prior))
                     || recorded == Identity(WithAdapters(beforeScore, prior))
                     || beforeDirection is not null && recorded == Identity(WithAdapters(beforeDirection, prior));
+                if (attempt.Settings.Deno.UltraProfile == "RV91" && attempt.UltraImprovementRevision == 1
+                    && Verified(BeforeRestoreCleanup)) return BeforeRestoreCleanup;
                 var maskCompatible = attempt.Settings.Deno.UltraRevision == 1
                     && adapters.Any(file => file.Path == PriorMask.Path && file.Sha256 == LocalMaskSha);
                 if (maskCompatible && Verified([PriorMask])) return [PriorMask];

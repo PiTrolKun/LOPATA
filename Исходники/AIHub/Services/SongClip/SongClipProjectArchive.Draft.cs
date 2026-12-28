@@ -14,11 +14,15 @@ internal sealed partial class SongClipProjectArchive
         string Timings, string Model, SongClipSettings Settings, string? LegacyModel,
         SongClipSettings? LegacySettings, SongClipDenoSettings? UltraSettings)
     {
+        public bool IntroAge18 { get; init; }
+        public SongClipCredits? Credits { get; init; }
+
         internal static Draft From(SongClipProject project) => new(project.Id, project.Name, project.NewDirection,
             project.DirectionLocked, project.ScreenwriterModel, project.ExternalAgentProject, project.Song,
             Path.GetFileName(project.SongFileName), project.ImportedSongSha256, project.IntroEnabled,
             SongClipReferences.For(project), project.Lyrics, project.Timings, project.Model,
-            project.Settings, project.LegacyModel, project.LegacySettings, project.UltraSettings);
+            project.Settings, project.LegacyModel, project.LegacySettings, project.UltraSettings)
+            { IntroAge18 = project.IntroAge18, Credits = project.Credits?.Portable() };
 
         internal SongClipProject Restore(string id) => new()
         {
@@ -33,6 +37,8 @@ internal sealed partial class SongClipProjectArchive
             SongFileName = SongFileName,
             ImportedSongSha256 = ImportedSongSha256,
             IntroEnabled = IntroEnabled,
+            IntroAge18 = IntroAge18,
+            Credits = Credits,
             Reference = References.FirstOrDefault()?.File ?? "",
             References = References,
             Lyrics = Lyrics,
@@ -54,6 +60,8 @@ internal sealed partial class SongClipProjectArchive
 
         internal void Check()
         {
+            Credits?.Validate();
+            if (Credits?.Results != null) throw new InvalidDataException(Error);
             if (!Guid.TryParseExact(Id, "N", out _) || Name is null || Lyrics is null || Timings is null ||
                 Song is null || References is null or { Length: > MaxReferences } ||
                 SongFileName is not null && SongFileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||

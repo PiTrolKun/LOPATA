@@ -101,6 +101,7 @@ internal static class H3MontageRunner
             await SongClipDenoCodecOpsd.VerifyAsync(attempt, token, Log);
         var payload = Request(attempt, store, job, environment, deno, preserveUltraPins);
         var final = Path.Combine(job, "clip.mp4");
+        SongClipRecovery.Current?.Work("writer");
         var plan = await PreparePlanAsync(attempt, store, job, payload, environment.Motion.H3.Python.Python,
             progress, token, measureWarmOverlap, plannerId);
         if (plan is null || plan.Assistants is not { Length: > 0 }) throw new InvalidDataException(SongClipMontageProtocol.InvalidReply);
@@ -124,12 +125,14 @@ internal static class H3MontageRunner
             await H3MusicRunner.RunWorkerAsync(environment.Motion.H3.Python.Python, request, job,
                 (value, message) => progress(.08 + (deno is null ? .90 : .82) * value, message), token,
                 montage: true, verify: File.Exists(receiptPath), worker: worker, preview: preview,
-                largeGrid: H3DenoMemory.NeedsGridPolicy(worker, quality, plan.Shots));
+                largeGrid: H3DenoMemory.NeedsGridPolicy(worker, quality, plan.Shots),
+                montageLibraries: environment.Motion.H3.Libraries);
         }
         catch (IOException error) when (turbo && error.Message == "SongClip.DenoAccelerateUnavailable")
         {
             throw new IOException("SongClip.DenoTurboUnavailable", error);
         }
+        SongClipRecovery.Current?.Work("verify");
         using var receipt = JsonDocument.Parse(await File.ReadAllTextAsync(receiptPath, token));
         var ultraMotion = await H3MontageReceipt.ValidateAsync(receipt.RootElement, request, attempt, store, plan, token);
         var models = H3MusicRunner.Facts(environment.Cards).Concat(plan.Assistants)
@@ -193,6 +196,7 @@ internal static class H3MontageRunner
         facts = facts with { ModelHistory = facts.ModelHistory + SongClipDeno.QualityHistory(quality) };
         if (quality.HasFlag(DenoQuality.Primary))
             facts = facts with { ModelHistory = facts.ModelHistory + "; additional first-pass step" };
+        SongClipRecovery.Current?.Work("assembly");
         var staging = Path.Combine(job, "clip.installing.mp4"); progress(.99, "SongClip.Finalizing");
         SongClipResources.CheckMuxSpace(raw, staging);
         await VideoRuntime.RunAsync(false, ["-nostdin", "-v", "error", "-y", "-i", raw,

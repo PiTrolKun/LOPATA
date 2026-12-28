@@ -36,6 +36,16 @@ internal static class SongClipGeneratedProse
         @"\b(?:not|never|no longer|without|avoid\w*|almost|nearly|partially|briefly|last visible|still visible|remains? visible|reveal\w*|emerg\w*|face\w*|skin|hands?|figures?|bodies|body|silhouettes?)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
+    internal static SongClipWriterJournal.Review ConcealmentReview(SongClipMontageShot shot,
+        SongClipMontageShot result)
+    {
+        if (shot != result) return SongClipWriterJournal.Review.Corrected;
+        if (!SongClipSubjectVariants.Markers().IsMatch(shot.Prompt)) return SongClipWriterJournal.Review.NotApplied;
+        if (shot.PerformerVisible || shot.ReferenceIndices.Length != 0 || Reveal.IsMatch(shot.Prompt))
+            return SongClipWriterJournal.Review.VisibilityEvidence;
+        return SongClipWriterJournal.Review.Unrecognized;
+    }
+
     // On the model's second pass a cutaway can still tag what is completely
     // concealed. Never infer a new binding or touch an ambiguous/visible cast.
     internal static SongClipMontageShot ResolveConcealed(SongClipMontageShot shot, SongClipReferenceRole[]? roles)

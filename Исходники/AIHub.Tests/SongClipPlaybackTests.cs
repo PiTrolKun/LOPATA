@@ -14,7 +14,7 @@ using Brushes = System.Windows.Media.Brushes;
 namespace AIHub.Tests;
 
 [TestClass, DoNotParallelize]
-public sealed class SongClipPlaybackTests
+public sealed partial class SongClipPlaybackTests
 {
     [TestMethod]
     public Task EmbeddedPauseResumesTheClockBeforeAndAfterFullscreenClose() => WithFixture(async fixture =>
@@ -301,9 +301,10 @@ public sealed class SongClipPlaybackTests
         public Window[] PlayerWindows => Owner.OwnedWindows.Cast<Window>()
             .Where(window => AutomationProperties.GetAutomationId(window) == "SongClip.Player.Window").ToArray();
 
+        public SongClipStore Store { get; }
         public Fixture()
         {
-            var store = new SongClipStore(_files.File("projects"));
+            var store = Store = new SongClipStore(_files.File("projects"));
             var project = new SongClipProject { Name = "Own playback fixture" };
             FirstPath = store.Resolve(project.Id, "results/first.wav");
             SecondPath = store.Resolve(project.Id, "results/second.wav");
@@ -319,7 +320,9 @@ public sealed class SongClipPlaybackTests
             store.Save(OtherProject);
             // Both projects use their own owned file. This is the expected path after a project switch.
             _otherPath = otherPath;
-            Control = new SongClipControl(key => key, store);
+            var languages = new AIHub.Services.LocalizationService();
+            languages.Load("ru");
+            Control = new SongClipControl(languages.T, store);
             Control.OpenProject(project.Id);
             Owner = new Window
             {

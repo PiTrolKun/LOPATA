@@ -111,6 +111,8 @@ public sealed class SongClipProjectArchiveTests
         project.Timings = "[00:01.00]Край воды";
         project.Settings = project.Settings with { Prompt = "Камера поднимается над водой" };
         project.Pinned = project.Hidden = project.IntroEnabled = true;
+        project.IntroAge18 = true;
+        project.Credits = new SongClipCredits(true, 85, "Юлия").WithDetails("sample", new("Сценарист", null, "Windows 11"));
         project.PendingAttemptId = Guid.NewGuid().ToString("N");
         project.Results.Add(new(Guid.NewGuid().ToString("N"), "results/final.mp4", project.Model, 50, DateTimeOffset.UtcNow));
         project.RecordRun(Attempt(project), "ready");
@@ -150,6 +152,11 @@ public sealed class SongClipProjectArchiveTests
         Assert.AreEqual(project.Timings, saved.Timings);
         Assert.AreEqual(project.Lyrics, saved.Lyrics);
         Assert.IsTrue(saved.IntroEnabled);
+        Assert.IsTrue(saved.IntroAge18);
+        Assert.AreEqual(85, saved.Credits!.SpeedPercent);
+        Assert.AreEqual("Юлия", saved.Credits.Artists);
+        Assert.AreEqual("Windows 11", saved.Credits.For(null).Passport);
+        Assert.AreEqual("Сценарист", saved.Credits.For(null).Video);
         Assert.IsFalse(saved.Hidden || saved.Pinned);
         Assert.IsNull(saved.LastRun);
         Assert.AreEqual("", saved.PendingAttemptId);

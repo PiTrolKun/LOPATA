@@ -18,6 +18,9 @@ internal sealed record SongClipScoreOutcome(string Result, int Source, int AtFra
 internal sealed record SongClipScorePhase(int Frame, string Action, string Result, int Source, bool Continuation, bool Completes)
 {
     public SongClipScoreDelta[] Changes { get; init; } = [];
+    // The change itself must remain private to the later shot. Only signal that this
+    // cut interrupts a change to a pictured subject, not a held view or camera cue.
+    [System.Text.Json.Serialization.JsonIgnore] public bool PendingPictureChange { get; init; }
 }
 
 internal sealed record SongClipScoreContext(SongClipScoreFact[] State, SongClipScorePhase[] Phases)
@@ -78,7 +81,10 @@ internal static class SongClipScoreMemory
                     bool completes = to <= end;
                     phases.Add(new(Math.Max(0, from - begin), action, completes ? result : "", i + 1, from < begin, completes)
                     {
-                        Changes = completes ? changes : []
+                        Changes = completes ? changes : [],
+                        PendingPictureChange = !completes && changes.Any(change =>
+                            change.Entity.Trim().StartsWith("ref", StringComparison.OrdinalIgnoreCase)
+                            && int.TryParse(change.Entity.Trim().AsSpan(3), out int picture) && picture > 0)
                     });
                 }
                 from = to;

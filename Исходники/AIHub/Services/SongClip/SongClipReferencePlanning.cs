@@ -45,12 +45,16 @@ internal static class SongClipReferencePlanning
         while (roles.Count < attempt.References.Length)
         {
             var start = roles.Count;
+            var repairDraft = new SongClipDraftRepair();
+            SongClipRecovery.Current?.Listen(report);
+            SongClipRecovery.Current?.Work("roles", start + 1, attempt.References.Length);
             var (result, count) = await SongClipPlannerRecovery.BatchAsync(Math.Min(preferredCount, attempt.References.Length - start),
                 async (length, pass, guidance) => {
                     var system = (attempt.NewDirection ? SongClipReferenceBrief.DirectionSystem : SongClipReferenceBrief.System) + (guidance is null ? "" :
-                        "\nKeep every supplied index and kind exactly and translate each role into a complete English sentence. Return complete JSON.");
-                    var reply = await generate(system, SongClipReferenceBrief.Input(attempt, start, length),
-                        SongClipReferenceBrief.Schema(length, start), token);
+                        "\nKeep every supplied index and kind exactly and translate each role into a complete English sentence. Return complete JSON.\n" + guidance);
+                    var reply = await generate(system, repairDraft.Input(SongClipReferenceBrief.Input(attempt, start, length),
+                        guidance is not null), SongClipReferenceBrief.Schema(length, start), token);
+                    repairDraft.Remember(reply.Text);
                     var name = start == 0 ? $"planner-references-{pass}.json" : $"planner-references-{start + 1:D3}-{pass}.json";
                     SongClipStore.Atomic(Path.Combine(job, name), new { reply.Text, reply.Model, reply.IsPartial });
                     if (reply.IsPartial) throw new InvalidDataException("VideoPrep.AiIncomplete");

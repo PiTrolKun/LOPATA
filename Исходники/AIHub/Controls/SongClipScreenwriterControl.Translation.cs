@@ -285,6 +285,7 @@ internal sealed partial class SongClipScreenwriterControl
     private async Task<SongClipSceneRevision> TranslateDescriptionAsync(string source, bool toRussian, int scene,
         CancellationToken token)
     {
+        SongClipRecovery.Current?.Work(toRussian ? "translationRu" : "translationEn", scene);
         try { return await _model.TranslateAsync(source, toRussian, token); }
         catch (Exception error) when (!token.IsCancellationRequested && SongClipScreenwriterTranslation.ErrorCode(error) is { } reason)
         { throw TranslationFailure(scene, reason, error); }

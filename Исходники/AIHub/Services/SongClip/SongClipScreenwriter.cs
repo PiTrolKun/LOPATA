@@ -389,11 +389,16 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         var relevantLyrics = SongClipSceneTiming.Lines(source, slot).Concat(target.LyricAnchors).Distinct().ToArray();
         string Body(bool full) => JsonSerializer.Serialize(new
         {
-            target, wishes, vocalDirection = writer is null ? direction.Instruction : direction.ScoreInstruction, plan.GlobalStyle, plan.ReferenceRoles,
+            target, wishes, creativeDirection = attempt.Settings.Prompt,
+            vocalDirection = writer is null ? direction.Instruction : direction.ScoreInstruction, plan.GlobalStyle, plan.ReferenceRoles,
             lyrics = full ? source.Lines : relevantLyrics,
             context = full ? plan.Shots : plan.Shots.Where(shot => Math.Abs(shot.Index - index) == 1).ToArray()
         });
-        string Context(bool full) => writer?.Input(Body(full)) ?? Body(full);
+        var repairDraft = new SongClipDraftRepair(target);
+        SongClipRecovery.Current?.Work("writer", index, plan.Shots.Length);
+        bool repairing = false;
+        string Context(bool full) => repairDraft.Input(writer?.Input(Body(full)) ?? Body(full), repairing,
+            plan.ReferenceRoles, offset > 0 ? plan.Shots[offset - 1] : null, index);
         var schema = writer?.Schema(EditSchema, edit: true) ?? EditSchema;
         int replyBudget = writer is null ? 1600 : Math.Min(4096, 1600 + 320 * writer.Score.Phases.Length);
         var system = EditSystem + "\n" + (writer is null ? SongClipVocalDirection.Rules :
@@ -406,22 +411,32 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
         async Task<SongClipSceneRevision> RewriteAsync(string instructions)
         {
             VideoStructuredAnswer answer;
-            try { answer = await model.GenerateAsync(instructions, Context(true), schema, replyBudget, token, reasoning); }
+            var format = schema;
+            if (writer is not null && repairing)
+                (instructions, format) = repairDraft.Review(instructions, schema, writer.Score.Phases.Length, plan.ReferenceRoles);
+            try { answer = await model.GenerateAsync(instructions, Context(true), format, replyBudget, token, reasoning); }
             catch (VideoStructuredContextException)
-            { answer = await model.GenerateAsync(instructions, Context(false), schema, replyBudget, token, reasoning); }
+            { answer = await model.GenerateAsync(instructions, Context(false), format, replyBudget, token, reasoning); }
+            repairDraft.Remember(answer.Text);
+            repairDraft.Audit(repairing ? 2 : 1, plan.ReferenceRoles, offset > 0 ? plan.Shots[offset - 1] : null, index);
+            var raw = answer.Text;
             if (writer is not null && !answer.IsPartial)
-                answer = answer with { Text = writer.Assemble(answer.Text, edit: true, vocals: direction) };
-            return await ReadEditAsync(answer, target, plan.ReferenceRoles, source,
+                answer = answer with { Text = writer.Assemble(repairDraft.WithoutReview(raw), edit: true, vocals: direction) };
+            var revision = await ReadEditAsync(answer, target, plan.ReferenceRoles, source,
                 (request, body, format, reserve, ct) => model.GenerateAsync(request, body, format, reserve, ct), token,
                 scored: writer is not null);
+            repairDraft.CheckReview(raw, target with { Prompt = revision.Text }, plan.ReferenceRoles);
+            return revision;
         }
 
         try { return await RewriteAsync(system); }
-        catch (InvalidDataException error) when (error.Message == SongClipMontageProtocol.InvalidReply
-            && error.Data[SongClipPlannerRecovery.RepairInstruction] is string instruction)
+        catch (Exception error) when (SongClipPlannerRecovery.IsRecoverableReply(error))
         {
             token.ThrowIfCancellationRequested();
-            return await RewriteAsync(system + "\n" + instruction);
+            if (!SongClipRecovery.BeginRepair(error)) throw;
+            repairing = true;
+            return await RewriteAsync(system + "\n" + SongClipDraftRepair.Rules + "\n"
+                + (error.Data[SongClipPlannerRecovery.RepairInstruction] as string ?? "Check the required fields."));
         }
     }
 

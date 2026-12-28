@@ -60,7 +60,7 @@ internal static partial class SongClipIntro
     }
 
     internal static async Task ExportAsync(string input, string song, string fallbackTitle, string destination,
-        CancellationToken token, IProgress<ExportProgress>? progress = null)
+        CancellationToken token, IProgress<ExportProgress>? progress = null, Artwork? artwork = null)
     {
         var target = Path.GetFullPath(destination);
         if (target.Equals(Path.GetFullPath(input), StringComparison.OrdinalIgnoreCase) ||
@@ -80,18 +80,32 @@ internal static partial class SongClipIntro
                 ModelHistory = source.Tags.ContainsKey("LOPATA_VIDEO") ? "preserved-in-LOPATA_VIDEO" : "source-generation-history-unknown"
             };
             progress?.Report(new("SongClip.Intro.Preparing"));
-            var composition = await PrepareCompositionAsync(song, fallbackTitle, work.FullName,
-                source.Width, source.Height, source.Rate, source.Fps, token);
             var stamp = provenance.Json();
             string[] metadata = ["-metadata", "encoded_by=LOPATA " + provenance.ProgramVersion, "-metadata", "LOPATA_INTRO=" + stamp];
-            bool copied = await TryCopyVideoAsync(composition, source, work.FullName, staging, metadata, progress, token);
-            if (!copied)
+            if (artwork != null && (artwork.Credits.Frames > 0 || artwork is { Intro: true, Age18: true }))
             {
-                progress?.Report(new("SongClip.Intro.Encoding", 0));
-                await RenderAsync(composition, work.FullName, staging, source, metadata, progress, token);
+                await RenderArtworkAsync(artwork, source, song, fallbackTitle, work.FullName, staging,
+                    source.Width, source.Height, metadata, progress, token);
             }
-            progress?.Report(new("SongClip.Intro.Finalizing"));
-            await VerifyAsync(composition, staging, source, stamp, copied, token);
+            else if (artwork is { Intro: false })
+            {
+                await using var original = File.OpenRead(input);
+                await using var copy = File.Create(staging);
+                await original.CopyToAsync(copy, token);
+            }
+            else
+            {
+                var composition = await PrepareCompositionAsync(song, fallbackTitle, work.FullName,
+                    source.Width, source.Height, source.Rate, source.Fps, token);
+                bool copied = await TryCopyVideoAsync(composition, source, work.FullName, staging, metadata, progress, token);
+                if (!copied)
+                {
+                    progress?.Report(new("SongClip.Intro.Encoding", 0));
+                    await RenderAsync(composition, work.FullName, staging, source, metadata, progress, token);
+                }
+                progress?.Report(new("SongClip.Intro.Finalizing"));
+                await VerifyAsync(composition, staging, source, stamp, copied, token);
+            }
             token.ThrowIfCancellationRequested();
             File.Move(staging, target, true);
             CollectionExportJournal.Record(target, provenance.Scenario);

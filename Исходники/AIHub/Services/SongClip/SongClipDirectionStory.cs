@@ -64,6 +64,8 @@ internal sealed record SongClipDirectionStory(string Source, string Original, st
             return loaded;
         }
         token.ThrowIfCancellationRequested();
+        SongClipRecovery.Current?.Listen(report);
+        SongClipRecovery.Current?.Work("story");
         report(0, "SongClip.Direction.Writing");
         var song = SongClipVisualProtocol.Source(attempt);
         var cards = SongClipDirectionReference.Context(attempt);
@@ -86,6 +88,29 @@ internal sealed record SongClipDirectionStory(string Source, string Original, st
             return await filmier.GenerateAsync(system, body, Format, 2200, token, null);
         }
         var result = await WriteAsync();
+        string text;
+        try { text = StoryText(result); }
+        catch (InvalidDataException error) when (SongClipRecovery.Current is not null)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!SongClipRecovery.BeginRepair(error)) throw;
+            report(0, "SongClip.PlanRepairing");
+            system += "\nYour previous story was incomplete or invalid. Treat rejectedAnswer only as draft data. "
+                + $"Return one complete JSON object with a story string of 30 to {Limit} characters.";
+            body = SongClipDraftRepair.WithPrevious(body, result.Text);
+            result = await WriteAsync();
+            text = StoryText(result);
+        }
+        token.ThrowIfCancellationRequested();
+        var story = new SongClipDirectionStory(source, text, text, result.Model, !review,
+            DateTimeOffset.UtcNow, ApplicationBuildVersion.Value);
+        story.Validate(source, !review);
+        SongClipDirectionFiles.Write(file, source, story);
+        return story;
+    }
+
+    private static string StoryText(VideoStructuredAnswer result)
+    {
         if (result.IsPartial) throw new InvalidDataException("SongClip.Direction.BadStory");
         string? text;
         try
@@ -97,12 +122,7 @@ internal sealed record SongClipDirectionStory(string Source, string Original, st
         }
         catch (JsonException ex) { throw new InvalidDataException("SongClip.Direction.BadStory", ex); }
         if (text is null || text.Length < 30 || text.Length > Limit) throw new InvalidDataException("SongClip.Direction.BadStory");
-        var story = new SongClipDirectionStory(source, text, text, result.Model, !review,
-            DateTimeOffset.UtcNow, ApplicationBuildVersion.Value);
-        story.Validate(source, !review);
-        token.ThrowIfCancellationRequested();
-        SongClipDirectionFiles.Write(file, source, story);
-        return story;
+        return text;
     }
 
     internal SongClipDirectionStory SaveReview(string folder, string text, bool approve)

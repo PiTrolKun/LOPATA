@@ -134,6 +134,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                 && _state.Id != input.Id) throw new InvalidOperationException("Resume or discard the pending operation first.");
             if (_state is { } same && same.Id == input.Id)
                 input = input with { InspectorAttempts = same.InspectorAttempts, LastInspectorFailure = same.LastInspectorFailure,
+                    ClipRepeats = same.ClipRepeats ?? input.ClipRepeats,
                     VideoCrashRetryUsed = same.VideoCrashRetryUsed || input.VideoCrashRetryUsed,
                     GenerationHistory = same.GenerationHistory ?? input.GenerationHistory };
             if (GenerationHistory.Includes(input) && input.GenerationHistory is null)
@@ -170,20 +171,56 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                 bool cancelAttempt;
                 lock (_gate) { _attempt = attempt; cancelAttempt = _pauseRequested; }
                 if (cancelAttempt) attempt.Cancel();
+                using var clip = SongClip.SongClipRecovery.Open(input.Kind, _state?.ClipRepeats);
                 T result = default!;
                 execution = null;
                 try
                 {
                     attempt.Token.ThrowIfCancellationRequested();
+                    if (clip is not null)
+                    {
+                        StartClipRepeat(clip, attempt.Token);
+                        clip.ReserveRepair = error =>
+                        {
+                            if (clip.AlreadyRepeated || !ReserveClipRepeat(clip, attempt.Token, error)) return false;
+                            StartClipRepeat(clip, attempt.Token);
+                            return true;
+                        };
+                    }
                     execution = await ApplicationInspector.BeginAttemptAsync(input.Kind, null, null, attempt.Token);
                     result = await execute(attempt.Token);
                     execution.Succeed();
+                    clip?.Succeeded();
                 }
                 catch (OperationCanceledException error) when (!lifetime.IsCancellationRequested && PauseRequested)
                 {
                     if (execution is not null) await execution.FailAsync(error, attempt.Token);
                 }
-                catch (VideoGenerationWorkerCrashException error) when (VideoGenerationWorkerCrashException.SupportsRetry(input.Kind))
+                catch (Exception error) when (clip is not null && attempt.IsCancellationRequested
+                    && (lifetime.IsCancellationRequested || PauseRequested))
+                {
+                    // A worker can report a broken pipe or nonzero exit while it is being stopped.
+                    lifetime.ThrowIfCancellationRequested();
+                    if (execution is not null)
+                        await execution.FailAsync(new OperationCanceledException(null, error, attempt.Token), attempt.Token);
+                }
+                catch (Exception error) when (clip is not null && clip.IsFailure(error, attempt.Token))
+                {
+                    lifetime.ThrowIfCancellationRequested();
+                    var retry = ReserveClipRepeat(clip, attempt.Token, error);
+                    if (!retry && !PauseRequested) throw;
+                    if (execution is not null) await execution.FailAsync(error, attempt.Token, Lopata.Inspector.InspectorOutcome.Unknown);
+                    if (retry)
+                    {
+                        NotifyChanged();
+                        clip.Notify(error);
+                        // The worker has left its finally block and the lease has been released.
+                        // A pause, stop or exit during retirement wins over the queued attempt.
+                        await releaseModels();
+                        continue;
+                    }
+                }
+                catch (VideoGenerationWorkerCrashException error) when (clip is null && VideoGenerationWorkerCrashException.SupportsRetry(input.Kind))
                 {
                     lifetime.ThrowIfCancellationRequested();
                     var retry = ReserveVideoCrashRetry(attempt.Token, error);
@@ -217,10 +254,11 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                             history = history with { OutputPaths = outputs.Length > 0 ? outputs : history.OutputPaths,
                                 ProjectName = measure?.ProjectName ?? history.ProjectName };
                         }
-                        Persist(_state! with { Phase = BackgroundOperationPhase.Completed, NeedsAttention = notice is not null || _state!.NeedsAttention,
+                        Persist(_state! with { Phase = BackgroundOperationPhase.Completed,
+                            ClipRepeats = clip?.Completed() ?? _state!.ClipRepeats, NeedsAttention = notice is not null || _state!.NeedsAttention,
                             Notice = notice ?? _state!.Notice, Notices = notices,
                             ElapsedSeconds = seconds, UserPaused = false, GenerationHistory = history,
-                            Detail = _state.Detail == "VideoGeneration.AutoContinuing" ? null : _state.Detail });
+                            Detail = _state.Detail is "VideoGeneration.AutoContinuing" or "SongClip.Recovery.Auto" ? null : _state.Detail });
                         _attempt = null;
                     }
                 }
@@ -288,10 +326,10 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             if (!emergencyStop) pauseFailure = error;
             var deferred = error as InspectorDeferredException;
             if (!emergencyStop && deferred is null) ComponentAuditFailures.Report(error);
-            var terminal = error is BackgroundOperationFailedException && !emergencyStop;
+            var terminal = error is BackgroundOperationFailedException && !emergencyStop && !SongClip.SongClipRecovery.Supports(input.Kind);
             var videoWorkerStopped = error is VideoGenerationWorkerCrashException && VideoGenerationWorkerCrashException.SupportsRetry(input.Kind);
             var writerFailure = input.Kind == SongClip.SongClipScreenwriter.Kind && !emergencyStop;
-            if ((terminal || deferred is not null || videoWorkerStopped || writerFailure) && !emergencyStop) {
+            if ((terminal || deferred is not null || videoWorkerStopped || writerFailure || SongClip.SongClipRecovery.Supports(input.Kind)) && !emergencyStop) {
                 try { await releaseModels(); }
                 catch (Exception releaseError) {
                     terminal = false; // Do not advertise a free model gate when retirement was not confirmed.

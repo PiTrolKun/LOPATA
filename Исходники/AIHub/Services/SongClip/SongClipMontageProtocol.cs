@@ -211,6 +211,8 @@ internal static class SongClipMontageProtocol
                     {
                         shot = SongClipGeneratedProse.ResolveObserver(shot, roles);
                         var concealed = SongClipGeneratedProse.ResolveConcealed(shot, roles);
+                        VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.FixReview, shot: shot, roles: roles,
+                            pass: 2, correction: SongClipGeneratedProse.ConcealmentReview(shot, concealed));
                         if (concealed != shot)
                             VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.Concealed, shot: shot, roles: roles);
                         shot = concealed;

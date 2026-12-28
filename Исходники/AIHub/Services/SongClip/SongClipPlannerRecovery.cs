@@ -30,7 +30,7 @@ internal static class SongClipPlannerRecovery
                 if (accepted < count) report(0, "SongClip.PlanSmallerBatch");
                 return (plan, accepted);
             }
-            catch (VideoStructuredContextException) when (count > 1)
+            catch (VideoStructuredContextException) when (count > 1 && (retry == 0 || SongClipRecovery.Current is null))
             {
                 count = Math.Max(1, count / 2);
                 retry = 0;
@@ -43,6 +43,7 @@ internal static class SongClipPlannerRecovery
                     issue: error.Data[nameof(SongClipReferenceIssue)] as SongClipReferenceIssue);
                 if (retry++ == 0)
                 {
+                    if (!SongClipRecovery.BeginRepair(error)) throw;
                     guidance = error.Message switch
                     {
                         "VideoPrep.AiIncomplete" => "The previous JSON was incomplete. Use concise English visual descriptions and close the full JSON response.",
@@ -50,11 +51,13 @@ internal static class SongClipPlannerRecovery
                         "SongClip.PlannerTransportLost" => "Return the complete JSON for the supplied inputs.",
                         _ => "The previous answer violated the schema or scene requirements. Check exact indices and times, reference indices and roles, first shot and transitions, and copy the accepted style verbatim."
                     };
+                    guidance += "\n" + SongClipDraftRepair.Rules;
                     if (error.Data[RepairInstruction] is string instruction) guidance += " " + instruction;
                     report(0, "SongClip.PlanRepairing");
                 }
                 else
                 {
+                    if (SongClipRecovery.Current is not null) throw;
                     count = Math.Max(1, count / 2);
                     retry = 0;
                     guidance = null;

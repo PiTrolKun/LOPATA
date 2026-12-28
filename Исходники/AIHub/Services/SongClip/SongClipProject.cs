@@ -30,6 +30,11 @@ internal sealed partial class SongClipProject
     public string? ImportedSongSha256 { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IntroEnabled { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IntroAge18 { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SongClipCredits? Credits { get; set; }
+    internal bool HasArtwork => IntroEnabled || Credits?.Enabled == true;
     public string Reference { get; set; } = "";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SongClipReference[]? References { get; set; }
@@ -237,7 +242,7 @@ internal sealed partial class SongClipStore(string? directory = null, string fam
             .Where(p => (includeHidden || !p.Hidden) && (HasDraftContent(p) || HasStoredMaterial(Folder(p.Id))))
             .OrderByDescending(p => p.Pinned).ThenByDescending(p => p.UpdatedUtc).ToArray();
     }
-    private static bool HasDraftContent(SongClipProject project) => project.ScreenwriterModel is not null || project.Pinned || project.IntroEnabled || project.Results.Count > 0
+    private static bool HasDraftContent(SongClipProject project) => project.ScreenwriterModel is not null || project.Pinned || project.IntroEnabled || project.Credits != null || project.IntroAge18 || project.Results.Count > 0
         || project.UltraSettings is not null
         || project.References is { Length: > 0 }
         || new[] { project.Name, project.Song, project.Reference, project.Lyrics, project.Timings, project.PendingAttemptId }
