@@ -51,7 +51,7 @@ internal sealed class SongClipWriterJournal(string root, Guid operation, Guid ve
     internal void Record(Action action, int scene = 0, int count = 0, int pass = 0, int? saved = null,
         SongClipMontageShot? shot = null, SongClipReferenceRole[]? roles = null, int revision = -1,
         int priorRevision = -1, SongClipReferenceIssue? issue = null, SongClipMontageShot? prior = null,
-        int? phase = null, Review? correction = null)
+        int? phase = null, Review? correction = null, bool incomplete = false)
     {
         try
         {
@@ -75,6 +75,7 @@ internal sealed class SongClipWriterJournal(string root, Guid operation, Guid ve
                     issue?.Performers ?? roles?.Where(r => r.Kind == "performer").Select(r => r.Index).ToArray(),
                     issue?.Available ?? roles?.Select(r => r.Index).ToArray(),
                     Enum.TryParse<Problem>(issue?.Key, out var problem) ? problem
+                        : incomplete ? Problem.IncompleteJson
                         : action is Action.Rejected or Action.Retry ? Problem.InvalidPlan : Problem.None,
                     cut, (issue?.Transition ?? shot?.Transition) switch { "fresh" => false, "match" or "continue" => true, _ => null },
                     marker?.Success == true ? SongClipSubjectVariants.SourceIndex(marker) : null,
@@ -117,7 +118,9 @@ internal sealed class SongClipWriterJournal(string root, Guid operation, Guid ve
         Record(Action.Failed, issue: issue);
         var name = SongClipScreenwriterChoice.All.ElementAtOrDefault(model)?.Name ?? "unknown";
         var body = new StringBuilder().AppendLine($"Сценарист · {name} · {error.GetType().Name}");
-        if (_whole) body.AppendLine($"Сохранено сцен — {_saved}. Продолжение со сцены {_saved + 1}.");
+        if (SongClipRecovery.SavedPlanCells(error) is int cells)
+            body.AppendLine($"Сохранено отрезков режиссёрского плана — {cells}. Продолжение с отрезка {cells + 1}.");
+        else if (_whole) body.AppendLine($"Сохранено сцен — {_saved}. Продолжение со сцены {_saved + 1}.");
         if (issue is not null)
         {
             var problem = Enum.TryParse<Problem>(issue.Key, out var key) ? key : Problem.InvalidPlan;

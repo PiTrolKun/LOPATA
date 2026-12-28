@@ -39,7 +39,7 @@ public sealed partial class SongClipControl:UserControl
     private readonly MediaElement _preview=new(){LoadedBehavior=MediaState.Manual,UnloadedBehavior=MediaState.Close,Stretch=Stretch.Uniform,IsMuted=true};
     private readonly TextBlock _status=new(){TextWrapping=TextWrapping.Wrap},_reference=new(){TextWrapping=TextWrapping.Wrap};
     private readonly TextBox _log=new(){IsReadOnly=true,IsUndoEnabled=false,TextWrapping=TextWrapping.NoWrap,
-        HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        HorizontalScrollBarVisibility=ScrollBarVisibility.Hidden,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
     private readonly ProgressBar _progress=new(){Height=12,Maximum=100};
     private readonly DispatcherTimer _saveTimer=new(){Interval=TimeSpan.FromMilliseconds(700)};
     private readonly DispatcherTimer _clock=new(){Interval=TimeSpan.FromSeconds(1)};
@@ -68,6 +68,7 @@ public sealed partial class SongClipControl:UserControl
         _progressTimer.Tick+=(_,_)=>{FlushGenerationProgress();FlushLivePreview();};
         _log.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => QueueDeferredJournalRefresh()));
         _log.SelectionChanged += (_, _) => QueueDeferredJournalRefresh();
+        _log.LostMouseCapture += (_, _) => QueueDeferredJournalRefresh();
         Build();LoadFields();
         foreach(var box in new[]{_name,_lyrics,_timings,_prompt})box.TextChanged+=(_,_)=>{if(!_loading&&!_busy){_saveTimer.Stop();_saveTimer.Start();}};
         _size.SelectionChanged+=(_,_)=>ChangeOutputSize();
@@ -124,6 +125,7 @@ public sealed partial class SongClipControl:UserControl
     }
     private void LoadFields()
     {
+        ShowProjectObservation();
         SongClipAttemptRetirement.ClearRetiredCheckpoint(_store, _project);
         RefreshPin();
         _loading=true;
@@ -239,7 +241,7 @@ public sealed partial class SongClipControl:UserControl
         if (!PrepareClipComponents(attempt)) return;
         _cancel=CancellationTokenSource.CreateLinkedTokenSource(token);_busy=true;_stopRequested=false;_deviceSummary="";SetInputs(false);RefreshActions();_started=DateTimeOffset.UtcNow;_fraction=0;_clock.Start();_progressTimer.Start();
         _restoreProgress = new();
-        var preview = BeginLivePreview(SongClipModes.IsDeno(attempt));
+        var watchResult = "Failed";
         try{
             var song = _store.Resolve(attempt.ProjectId, attempt.Song);
             var fresh = restoredAttempt is null && attempt.Id != _project.PendingAttemptId;
@@ -254,6 +256,7 @@ public sealed partial class SongClipControl:UserControl
             _project.RecordRun(attempt, "running");
             _store.Save(_project);
             ShowGenerationInputs(attempt);
+            var preview = BeginLivePreview(attempt);
             var result=await ApplicationBackgroundOperations.RunAsync(attempt.Model==InfiniteTalkRunner.ModelId?InfiniteTalkRunner.Kind:attempt.Model=="h3_music_context"?H3MusicRunner.Kind:SongClipAttempt.Kind,EngineName(attempt.Model),attempt.ProjectId,attempt,
                 async ct =>
                 {
@@ -280,11 +283,13 @@ public sealed partial class SongClipControl:UserControl
             _project.PendingAttemptId = "";
             _store.Save(_project);
             await Task.Run(() => _store.ReleasePublished(attempt.ProjectId, result));
+            watchResult = "Done";
             _stage = _l("SongClip.Complete");
             _fraction = 1;
         }
         catch (OperationCanceledException)
         {
+            watchResult = _stopRequested || OwnOperationState is null ? "Stopped" : "Paused";
             RecordInterruption(attempt, _stopRequested ? "stopped" : "paused");
             _stage = _l("SongClip.Canceled");
         }
@@ -295,7 +300,7 @@ public sealed partial class SongClipControl:UserControl
         {
             _generationAttempt = null;
             RefreshGenerationInspection(null);
-            _progressTimer.Stop();FlushGenerationProgress(preserveStage:true);EndLivePreview();
+            _progressTimer.Stop();FlushGenerationProgress(preserveStage:true);EndLivePreview(watchResult);
             _busy=false;SetInputs(true);_clock.Stop();_cancel.Dispose();_cancel=null;LoadFields();UpdateStatus();
         }
     }
@@ -330,7 +335,7 @@ public sealed partial class SongClipControl:UserControl
         if (SongClipVariantCatalog.IsRetired(attempt)) throw new InvalidOperationException(_l(SongClipVariantCatalog.RetiredMessageKey));
         _project=_store.Load(attempt.ProjectId);LoadFields();if(RecoverInvalidWaitingAttempt())return;await StartAsync(attempt,state,token);
     }
-    private void UpdateStatus(){_progress.Value=_fraction*100;if(OwnOperationState is {Phase:BackgroundOperationPhase.Paused}){_status.Text=_l("SongClip.Paused");return;}var elapsed=DateTimeOffset.UtcNow-_started;_status.Text=(_busy&&_deviceSummary.Length>0&&_stage!=_deviceSummary?_deviceSummary+" · ":"")+_stage+(_busy?$" · {elapsed:hh\\:mm\\:ss} · {_fraction:P0}":"");}
+    private void UpdateStatus(){UpdateWatchStatus();_progress.Value=_fraction*100;if(OwnOperationState is {Phase:BackgroundOperationPhase.Paused}){_status.Text=_l("SongClip.Paused");return;}var elapsed=DateTimeOffset.UtcNow-_started;_status.Text=(_busy&&_deviceSummary.Length>0&&_stage!=_deviceSummary?_deviceSummary+" · ":"")+_stage+(_busy?$" · {elapsed:hh\\:mm\\:ss} · {_fraction:P0}":"");}
     private void SetInputs(bool enabled)
     {
         foreach (var control in new Control[] { _name, _prompt, _model, _size, _steps, _interval,

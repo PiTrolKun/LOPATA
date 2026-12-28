@@ -63,7 +63,9 @@ public sealed partial class SongClipControl
         AutomationProperties.SetAutomationId(_name, "SongClip.ProjectName");
         AutomationProperties.SetName(_name, _l("SongClip.ProjectName")); projects.Children.Add(_name);
 
+        var navigation = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(2, 6, 2, 0) };
         var workspace = new Grid();
+        var strip = BuildStrip();
         Grid.SetIsSharedSizeScope(workspace, true);
         foreach (var width in new[] { 15d, 14d, 26d, 13d, 32d })
             workspace.ColumnDefinitions.Add(new() { Width = new(width, GridUnitType.Star) });
@@ -75,17 +77,46 @@ public sealed partial class SongClipControl
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, CanContentScroll = false };
         AutomationProperties.SetAutomationId(viewport, "SongClip.WorkspaceScroll");
         Grid.SetRow(viewport, 1); root.Children.Add(viewport); _screenwriterViewport = viewport;
-        // A bounded canvas keeps star rows/columns finite inside the scroll viewer.
-        // Small windows scroll the same layout instead of clipping controls or stacking the sketch differently.
+        // A ScrollViewer measures in the scroll direction with an infinite constraint.
+        // Size the grid from the actual client area in DIPs on the current monitor.
+        var fit = new ScaleTransform();
+        var headerFit = new ScaleTransform();
+        header.LayoutTransform = headerFit;
+        workspace.LayoutTransform = fit;
+        viewport.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         viewport.SizeChanged += (_, _) => FitWorkspace();
-        viewport.ScrollChanged += (_, e) => { if (e.ViewportWidthChange != 0 || e.ViewportHeightChange != 0) FitWorkspace(); };
+        viewport.ScrollChanged += (_, e) =>
+        {
+            if (e.OriginalSource == viewport && (e.ViewportWidthChange != 0 || e.ViewportHeightChange != 0)) FitWorkspace();
+        };
+        viewport.Loaded += (_, _) => FitWorkspace();
+        title.SizeChanged += (_, _) => FitWorkspace();
         void FitWorkspace()
         {
+            var width = viewport.ViewportWidth;
+            var height = viewport.ViewportHeight;
+            if (!(width > 0 && height > 0)) return;
             var bodyFont = TryFindResource("UiBodyFontSize") is double size ? size : 14;
             var scale = Math.Clamp(bodyFont / 14, 1, 1.6);
-            workspace.Width = Math.Max(1280 * scale, viewport.ViewportWidth);
-            workspace.Height = Math.Max(580, viewport.ViewportHeight);
+            var compact = height < 590 * scale || width < 1380 * scale;
+            headerFit.ScaleX = headerFit.ScaleY = Math.Clamp(Math.Min(root.ActualWidth / (1020 * scale),
+                root.ActualHeight / (560 * scale)), Math.Max(.72, .86 / scale), 1);
+            var designHeight = 486 + 360 * (scale - 1);
+            var zoom = Math.Min(1, Math.Min(width / (1280 * scale), Math.Max(.80 / scale, height / designHeight)));
+            fit.ScaleX = fit.ScaleY = zoom;
+            workspace.Width = Math.Floor(width / zoom);
+            workspace.Height = Math.Max(designHeight - 1, Math.Floor(height / zoom));
+            if (width < 1010 && height < 430) workspace.Height = Math.Max(workspace.Height, 460 / zoom);
             workspace.ColumnDefinitions[3].MinWidth = 220 * scale;
+            var firstColumn = Math.Min(width * .15, (width - 220 * scale * zoom) * 15 / 87);
+            strip.Margin = new(Math.Max(6, firstColumn - navigation.ActualWidth - 36), 5, 6, 0);
+            strip.MaxWidth = Math.Max(268, firstColumn * 40 / 15 + 102);
+            foreach (var panel in workspace.Children.OfType<Border>())
+            {
+                panel.Padding = compact ? new(6, 4, 6, 4) : new(10);
+                panel.Margin = compact ? new(4, 2, 4, 2) : new(5);
+            }
+            if (height >= designHeight * zoom && viewport.VerticalOffset > 0) viewport.ScrollToTop();
         }
 
         Multiline(_lyrics, "Lyrics"); Multiline(_timings, "Timings"); Multiline(_prompt, "Prompt");
@@ -101,7 +132,7 @@ public sealed partial class SongClipControl
         var timingHeader = new StackPanel(); timingHeader.Children.Add(Label("Timings"));
         timingHeader.Children.Add(Button("ImportLrc", ImportLrc, "ImportLrc"));
         var timings = new DockPanel(); DockPanel.SetDock(timingHeader, Dock.Top);
-        timings.Children.Add(timingHeader); timings.Children.Add(_timings);
+        timings.Children.Add(timingHeader); timings.Children.Add(BuildTimingSurface());
         Place(WorkspacePanel("Timings", timings), 0, 2);
         Place(BuildPreviewPanel(), 1, 2, 2);
         _results.SetResourceReference(StyleProperty, "SongClipResults");
@@ -109,13 +140,15 @@ public sealed partial class SongClipControl
         Place(WorkspacePanel("Results", WithHeading("Results", _results)), 3, 2);
         Place(BuildOutputPanel(), 4, 1, 1, 2);
 
-        var navigation = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(2, 6, 2, 0) };
         navigation.Children.Add(Button("Back", () => _ = NavigateScreenwriterAsync(home: false), "Back"));
         navigation.Children.Add(Button("Home", () => _ = NavigateScreenwriterAsync(home: true), "Home"));
         var footer = new DockPanel();
         var generationSettings = BuildGenerationSettingsButton();
         DockPanel.SetDock(generationSettings, Dock.Right); footer.Children.Add(generationSettings);
+        DockPanel.SetDock(navigation, Dock.Left);
         footer.Children.Add(navigation);
+        strip.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
+        footer.Children.Add(strip);
         Grid.SetRow(footer, 2); root.Children.Add(footer);
         Button SongInput(string key, Action run)
         {

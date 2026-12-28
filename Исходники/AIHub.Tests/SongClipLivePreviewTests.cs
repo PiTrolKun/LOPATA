@@ -38,6 +38,90 @@ public sealed class SongClipLivePreviewTests
         Assert.IsTrue(received.Image.IsFrozen);
     }
 
+    internal static byte[] TinyFrame()
+    {
+        var encoder = new JpegBitmapEncoder();
+        var bitmap = BitmapSource.Create(8, 6, 96, 96, PixelFormats.Bgr24, null,
+            Enumerable.Range(0, 144).Select(i => (byte)(i * 3)).ToArray(), 24);
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var buffer = new MemoryStream();
+        encoder.Save(buffer);
+        return buffer.ToArray();
+    }
+
+    [STATestMethod]
+    [DataRow("@deno-preview ")]
+    [DataRow("@song-clip-preview ")]
+    public void BurstsKeepEveryStepAndSeparateRetriesFromDuplicates(string prefix)
+    {
+        var history = new SongClipFrameHistory();
+        var slot = new SongClipMontageSlot(4, 10, 14);
+        var first = history.Begin("a", "1");
+        var receive = SongClipLivePreview.ForWorker(first, [slot]);
+        var jpeg = TinyFrame();
+        string Message(int pass, int step, byte[] bytes) => prefix + JsonSerializer.Serialize(new
+            { kind = "scene", scene = 4, pass, step, steps = 3, jpeg = bytes });
+        for (int pass = 1; pass <= 2; ++pass)
+            for (int step = 1; step <= 3; ++step)
+            {
+                var message = Message(pass, step, jpeg);
+                SongClipLivePreview.TryRead(message, receive);
+                SongClipLivePreview.TryRead(message, receive);
+            }
+        SongClipLivePreview.TryRead(Message(3, 1, jpeg[..^8]), receive);
+        Assert.AreEqual(6, history.Count);
+        for (int i = 0; i < 6; i++)
+        {
+            Assert.AreEqual((i / 3 + 1, i % 3 + 1), (history[i].Pass, history[i].Step));
+            Assert.AreEqual(slot, history[i].Slot);
+            Assert.AreEqual(1, history[i].Revision);
+        }
+        var retry = SongClipLivePreview.ForWorker(first, [slot]);
+        SongClipLivePreview.TryRead(Message(1, 1, jpeg), retry);
+        Assert.AreEqual(2, history[6].Revision);
+        history.End();
+        var resumed = history.Begin("a", "1");
+        SongClipLivePreview.TryRead(Message(3, 1, jpeg), receive);
+        Assert.AreEqual(7, history.Count);
+        SongClipLivePreview.TryRead(Message(1, 1, jpeg), SongClipLivePreview.ForWorker(resumed, [slot]));
+        Assert.AreEqual(3, history[7].Revision);
+        history.Begin("a", "2");
+        Assert.AreEqual(0, history.Count);
+        history.Begin("b", "2");
+        SongClipLivePreview.TryRead(Message(1, 3, jpeg), retry);
+        Assert.AreEqual(0, history.Count);
+    }
+
+    [TestMethod]
+    public void LyricsFollowRealSceneTimesAndLeaveUnknownGapsUnmarked()
+    {
+        var attempt = new SongClipAttempt("1", "a", "", "", "", "",
+            "[re:LOPATA]\n[00:02.00]Говорит\n[00:03.00]Припев\n[00:08.00]Припев\n", new(), "", 1)
+        {
+            ConfirmedTiming = [new("Говорит", 2.003, 2.75, "matched"), new("Припев", 3, 5, "addition"),
+                new("Припев", 8, 9.5, "matched")]
+        };
+        var map = new SongClipObservationTiming(attempt);
+        Assert.AreEqual(1, map.At(new(1, 0, 2)).Before);
+        var first = map.At(new(2, 2, 4));
+        CollectionAssert.AreEqual(new[] { 1, 2 }, first.Active);
+        Assert.AreEqual("Говорит\nПрипев", first.Lyrics);
+        Assert.IsNull(first.Before);
+        CollectionAssert.AreEqual(new[] { 2 }, map.At(new(3, 4, 5)).Active);
+        Assert.AreEqual(3, map.At(new(4, 5, 8)).Before);
+        Assert.AreEqual("", map.At(new(4, 5, 8)).Lyrics);
+        CollectionAssert.AreEqual(new[] { 3 }, map.At(new(5, 8, 10)).Active);
+        Assert.AreEqual(3, map.At(new(6, 10, 12)).After);
+        Assert.IsNull(map.At(null).Target);
+        var partial = new SongClipObservationTiming(attempt with { PartialLyricTiming = true });
+        Assert.IsNull(partial.At(new(4, 6, 7)).Target);
+        var starts = new SongClipObservationTiming(attempt with { ConfirmedTiming = null });
+        Assert.AreEqual(3, starts.At(new(5, 8, 10)).Target);
+        Assert.IsNull(starts.At(new(4, 6, 7)).Target);
+        var empty = new SongClipObservationTiming(attempt with { Timings = "[ar:x]\n[00:02.00][Verse]\n", ConfirmedTiming = null });
+        Assert.IsNull(empty.At(new(1, 0, 2)).Target);
+    }
+
     [TestMethod]
     public void MalformedPreviewIsConsumedWithoutBreakingProgress()
     {

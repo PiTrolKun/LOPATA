@@ -187,6 +187,77 @@ public sealed class SongClipDirectionBoardTests
     }
 
     [TestMethod]
+    [DataRow(true, false)]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    public async Task ResumeFitsOneRepairWithoutSkippingOrReplayingBoardCells(bool interrupted, bool failedInOldVersion)
+    {
+        var analysis = Analysis(71 * 4);
+        var attempt = Attempt();
+        Board.Partial? checkpoint = null;
+        using var pause = new CancellationTokenSource();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Board.CreateAsync(attempt, analysis, Story, Cards,
+            (_, body, _, _, _) => Task.FromResult(Answer(Keys(body))), pause.Token,
+            checkpoint: part => { checkpoint = part; pause.Cancel(); }));
+        var saved = JsonSerializer.Deserialize<Board.Partial>(JsonSerializer.Serialize(checkpoint))!;
+        Assert.HasCount(24, saved.Notes);
+        var savedBytes = JsonSerializer.Serialize(saved);
+        using var recovery = SongClipRecovery.Open(SongClipScreenwriter.Kind, failedInOldVersion
+            ? [new("plan", 25, 71, 0, 0, "Unknown", "failed", Saved: 24)] : null)!;
+        Assert.IsFalse(recovery.ResumingFailedPlan(23, 71));
+        Assert.IsFalse(recovery.ResumingFailedPlan(24, 72));
+        var reserved = 0;
+        recovery.ReserveRepair = error =>
+        {
+            reserved++;
+            if (!recovery.Fail(error)) return false;
+            recovery.Started();
+            return true;
+        };
+        var sizes = new List<int>();
+        var draft = "";
+        var next = 25;
+        var accepted = new List<int>();
+        Task<VideoStructuredAnswer> Generate(string instructions, string body, object schema, int budget, CancellationToken token)
+        {
+            var keys = Keys(body);
+            var data = JsonSerializer.Deserialize<JsonElement>(body);
+            Assert.AreEqual(next, data.GetProperty("firstCell").GetInt32());
+            Assert.AreEqual(next + keys.Length - 1, data.GetProperty("lastCell").GetInt32());
+            Assert.AreEqual(next + keys.Length == 72, data.GetProperty("containsEndOfSong").GetBoolean());
+            CollectionAssert.AreEqual(keys, JsonSerializer.SerializeToElement(schema).GetProperty("json_schema")
+                .GetProperty("schema").GetProperty("required").Deserialize<string[]>());
+            if (next == 25)
+            {
+                sizes.Add(keys.Length);
+                if (sizes.Count == 1)
+                {
+                    var first = Answer(keys, 16);
+                    draft = interrupted ? first.Text[..^15] : first.Text;
+                    return Task.FromResult(first with { Text = draft, IsPartial = interrupted });
+                }
+                Assert.AreEqual(draft, data.GetProperty("repair").GetProperty("rejectedAnswer").GetString());
+                Assert.Contains("only the current slots.id", instructions);
+                if (keys.Length > 6) throw new VideoStructuredContextException(13600, budget, 16384);
+                Assert.IsTrue(13600 + budget + 256 <= 16384);
+            }
+            else Assert.IsFalse(data.TryGetProperty("repair", out _));
+            next += keys.Length;
+            return Task.FromResult(Answer(keys));
+        }
+        var result = await Board.CreateAsync(attempt, analysis, Story, Cards, Generate, CancellationToken.None,
+            saved, part => accepted.Add(part.Notes.Length));
+        int[] expected = failedInOldVersion ? [12, 12, 6] : interrupted ? [24, 12, 6] : [24, 24, 12, 6];
+        CollectionAssert.AreEqual(expected, sizes);
+        Assert.AreEqual(1, reserved);
+        Assert.AreEqual(30, accepted.First());
+        Assert.AreEqual(71, accepted.Last());
+        Assert.AreEqual(savedBytes, JsonSerializer.Serialize(saved));
+        CollectionAssert.AreEqual(Enumerable.Range(1, 71).Select(i => $"Action at b{i:000}.").ToArray(),
+            result.Entries.Select(e => e.Note.Moment).ToArray());
+    }
+
+    [TestMethod]
     public async Task OriginalPipelineAndMissingStoryNeverCallTheBoardModel()
     {
         var original = Analysis(12);

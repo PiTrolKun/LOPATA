@@ -108,7 +108,13 @@ internal static partial class SongClipDirectionBoard
             || !SongClipMontageProtocol.KnownModel(resume.Model))) throw Mismatch();
         var model = resume?.Model;
         var notes = new List<Note>(resume?.Notes ?? []);
-        var count = pageSize;
+        var count = Math.Min(pageSize, cells.Length - notes.Count);
+        if (count > 1 && SongClipRecovery.Current?.ResumingFailedPlan(notes.Count, cells.Length) == true)
+        {
+            // Only resize the request. The saved plan still has its original fingerprint.
+            count /= 2;
+            report?.Invoke(0, "SongClip.PlanSmallerBatch");
+        }
         while (notes.Count < cells.Length)
         {
             var repairDraft = new SongClipDraftRepair();
@@ -134,11 +140,16 @@ internal static partial class SongClipDirectionBoard
                         slots = current, nextForOrientation = cells.Skip(notes.Count + length).Take(2)
                     }, Json);
                     var keys = current.Select(c => c.Id).ToArray();
+                    // A shorter correction can spend more tokens per note within the
+                    // same maximum page budget. Recheck fit before each inference.
+                    var budget = guidance is null ? 224 * length : Math.Min(224 * pageSize, 320 * length);
                     var reply = await generate(Instructions + (guidance is null ? "" :
                         "\nRepair the previous response. Return one concise note per key. Include result, changes and then."
                         + " Use each entity/property only once per move. Give up to two following moves with increasing"
-                        + " integer percent from 1 to 99. Empty arrays are valid when there is no change or further move.\n" + guidance),
-                        repairDraft.Input(input, guidance is not null), Schema(keys), 384 + 224 * length, token);
+                        + " integer percent from 1 to 99. Empty arrays are valid when there is no change or further move.\n" + guidance
+                        + "\nThe draft may cover a larger page. Return only the current slots.id keys, in order."
+                        + " Leave later actions for their own page."),
+                        repairDraft.Input(input, guidance is not null), Schema(keys), 384 + budget, token);
                     repairDraft.Remember(reply.Text);
                     if (reply.IsPartial) throw new InvalidDataException("VideoPrep.AiIncomplete");
                     if (!SongClipMontageProtocol.KnownModel(reply.Model) || model is not null && model != reply.Model)
@@ -147,7 +158,7 @@ internal static partial class SongClipDirectionBoard
                     if (requireScore && pageNotes.Any(note => note.Result is null)) throw Invalid();
                     if (cells.Length == 1 && (pageNotes[0].Then?.Length ?? 0) >= TotalFrames(analysis)) throw Invalid();
                     return (reply.Model, Notes: pageNotes);
-                }, report ?? ((_, _) => { }), token);
+                }, report ?? ((_, _) => { }), token, allowSmallerRepair: true);
             model = page.Model;
             notes.AddRange(page.Notes);
             count = accepted;

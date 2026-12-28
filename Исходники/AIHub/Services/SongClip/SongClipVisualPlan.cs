@@ -90,21 +90,25 @@ internal static partial class SongClipVisualProtocol
             line = Normalize(Timestamp.Replace(line, "")); if (line.Length > 0) lines.Add(line);
         }
         var cues = new List<SongClipLyricCue>();
-        foreach (var raw in attempt.Timings.Replace("\r", "", StringComparison.Ordinal).Split('\n')) {
-            var matches = Timestamp.Matches(raw); if (matches.Count == 0) continue;
-            var text = Normalize(Timestamp.Replace(raw, ""));
-            while (Stage.Match(text) is { Success: true } stage) text = text[stage.Length..].Trim();
-            if (text.Length == 0) continue;
-            foreach (Match match in matches) {
-                var seconds = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture); if (seconds >= 60) continue;
-                var fraction = match.Groups[3].Value;
-                if (!int.TryParse(match.Groups[1].Value, CultureInfo.InvariantCulture, out var minutes)) continue;
-                var start = 60d * minutes + seconds
-                    + (fraction.Length == 0 ? 0 : int.Parse(fraction, CultureInfo.InvariantCulture) / Math.Pow(10, fraction.Length));
-                cues.Add(new(start, text));
-            }
-        }
+        foreach (var raw in attempt.Timings.Replace("\r", "", StringComparison.Ordinal).Split('\n'))
+            ReadTimingRow(raw, cues);
         return new(string.Join("\n", styles), lines.ToArray(), cues.Distinct().OrderBy(cue => cue.StartSeconds).ToArray(), sections.ToArray());
+    }
+
+    internal static void ReadTimingRow(string raw, List<SongClipLyricCue> cues)
+    {
+        var matches = Timestamp.Matches(raw); if (matches.Count == 0) return;
+        var text = Normalize(Timestamp.Replace(raw, ""));
+        while (Stage.Match(text) is { Success: true } stage) text = text[stage.Length..].Trim();
+        if (text.Length == 0) return;
+        foreach (Match match in matches) {
+            var seconds = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture); if (seconds >= 60) continue;
+            var fraction = match.Groups[3].Value;
+            if (!int.TryParse(match.Groups[1].Value, CultureInfo.InvariantCulture, out var minutes)) continue;
+            var start = 60d * minutes + seconds
+                + (fraction.Length == 0 ? 0 : int.Parse(fraction, CultureInfo.InvariantCulture) / Math.Pow(10, fraction.Length));
+            cues.Add(new(start, text));
+        }
     }
 
     internal static SongClipVisualScene[] Slots(SongClipAttempt attempt, double duration)

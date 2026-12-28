@@ -194,6 +194,7 @@ public sealed partial class SongClipControl
         ReleaseWorkspacePreview();
         _busy = true;
         _screenwriterViewport!.Visibility = Visibility.Collapsed;
+        _strip.Visibility = Visibility.Collapsed;
         AllowProjectChanges(false);
         Grid.SetRow(editor, 1); ((Grid)Content).Children.Add(editor);
         RefreshActions();
@@ -207,6 +208,7 @@ public sealed partial class SongClipControl
         _screenwriter = null;
         _busy = false;
         _screenwriterViewport!.Visibility = Visibility.Visible;
+        UpdateStrip();
         AllowProjectChanges(true);
         RefreshActions();
     }

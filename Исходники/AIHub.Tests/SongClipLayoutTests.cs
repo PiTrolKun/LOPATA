@@ -16,7 +16,7 @@ using AIHub.Services.SongClip;
 namespace AIHub.Tests;
 
 [TestClass, DoNotParallelize]
-public sealed class SongClipLayoutTests
+public sealed partial class SongClipLayoutTests
 {
     private const double Tolerance = 2;
     private static readonly string[] Areas = ["Lyrics", "Reference", "Parameters", "Timings", "Preview", "Results", "Output"];
@@ -106,6 +106,24 @@ public sealed class SongClipLayoutTests
                 FlushLayout(window);
             }
 
+            Assert.AreEqual(ScrollBarVisibility.Hidden, log.HorizontalScrollBarVisibility);
+            Assert.AreEqual(TextWrapping.NoWrap, log.TextWrapping);
+            var unbroken = new string('ш', 990) + "конец";
+            Post(1, unbroken, 1);
+            Assert.IsTrue(scroll.ScrollableWidth > 100);
+            Assert.AreEqual(Visibility.Collapsed, scroll.ComputedHorizontalScrollBarVisibility);
+            log.Select(0, unbroken.Length);
+            log.ScrollToHorizontalOffset(scroll.ScrollableWidth);
+            FlushLayout(window);
+            Assert.IsTrue(scroll.HorizontalOffset > 100);
+            Post(2, "Новая запись", 100);
+            Assert.AreEqual(unbroken, log.SelectedText);
+            Assert.IsTrue(scroll.HorizontalOffset > 100);
+            log.ScrollToHorizontalOffset(0); FlushLayout(window);
+            Assert.AreEqual(0, scroll.HorizontalOffset, Tolerance);
+            Assert.AreEqual(unbroken, log.SelectedText);
+            log.Select(0, 0);
+            scroll.ScrollToBottom(); FlushLayout(window);
             Post(60, "Прогресс", 28);
             Assert.IsTrue(scroll.ScrollableHeight > 10);
             Assert.AreEqual(scroll.ScrollableHeight, scroll.VerticalOffset, Tolerance);
@@ -131,6 +149,10 @@ public sealed class SongClipLayoutTests
     [DataRow("en", 1900d, 980d, 1d)]
     [DataRow("ru", 1900d, 980d, 1.4d)]
     [DataRow("en", 1900d, 980d, 1.4d)]
+    [DataRow("ru", 1536d, 818d, 1.25d)]
+    [DataRow("en", 1536d, 818d, 1.25d)]
+    [DataRow("ru", 1280d, 670d, 1.25d)]
+    [DataRow("en", 1280d, 670d, 1.4d)]
     [DataRow("ru", 860d, 560d, 1d)]
     [DataRow("en", 860d, 560d, 1d)]
     [DataRow("ru", 860d, 560d, 1.4d)]
@@ -184,16 +206,17 @@ public sealed class SongClipLayoutTests
             Assert.AreEqual(TextWrapping.NoWrap, introCaption.TextWrapping);
             AssertContains(new Rect(intro.RenderSize), Bounds(introCaption, intro), "The intro label must fit in one line.");
             AssertLeftOf(Bounds(intro, control), Bounds(export, control), "The intro switch belongs immediately to the left of MP4 export.");
-            Assert.AreEqual(Bounds(export, control).Top + export.ActualHeight / 2,
-                Bounds(intro, control).Top + intro.ActualHeight / 2, Tolerance, "The intro switch and export must share a row.");
+            Assert.AreEqual(Bounds(export, control).Top + Bounds(export, control).Height / 2,
+                Bounds(intro, control).Top + Bounds(intro, control).Height / 2, Tolerance, "The intro switch and export must share a row.");
             var editor = Find<Button>(control, "Editor");
             var editorCaption = VisualDescendants(editor).OfType<TextBlock>().Single();
             Assert.AreEqual(TextWrapping.NoWrap, editorCaption.TextWrapping);
             Assert.IsTrue(Bounds(editorCaption, editor).Height >= 12, "The editor label remains readable in the compact row.");
             WriteEvidence(window, control, scroll, language, width, height, scale, "initial");
 
-            if (width > 1280)
+            if (width >= 1280)
             {
+                Assert.AreEqual(0, scroll.ScrollableHeight, Tolerance, "A maximized desktop must fit vertically.");
                 Assert.IsTrue(scroll.ScrollableWidth <= Tolerance, "The normal workspace must use the available width without horizontal scrolling.");
                 foreach (var action in Actions) AssertActionVisible(Find<Button>(control, action), control);
                 AssertFullyVisible(intro, control);
@@ -202,7 +225,7 @@ public sealed class SongClipLayoutTests
             }
             else
             {
-                Assert.IsTrue(scroll.ScrollableWidth > 0, "The compact host must expose horizontal scrolling for the full workspace.");
+                Assert.AreEqual(0, scroll.ScrollableWidth, Tolerance, "The compact host must keep both edges visible.");
                 Assert.IsTrue(scroll.ScrollableHeight > 0, "The compact host must expose vertical scrolling below the header and project toolbar.");
                 foreach (var action in Actions)
                 {
@@ -232,7 +255,7 @@ public sealed class SongClipLayoutTests
             Assert.IsTrue(Bounds(age, control).Top >= Bounds(export, control).Bottom - Tolerance);
             AssertLeftOf(Bounds(credits, control), Bounds(age, control), "The age label must fit beside the credits switch.");
             Assert.AreEqual(journalHeight, journal.ActualHeight, Tolerance, "Showing 18+ must not displace the journal.");
-            if (width > 1280)
+            if (width >= 1280)
             {
                 AssertFullyVisible(age, control);
                 Assert.IsTrue(Bounds(credits, control).Bottom - Bounds(intro, control).Top <= 68 * scale,
@@ -462,7 +485,7 @@ public sealed class SongClipLayoutTests
         }, new JsonSerializerOptions { WriteIndented = true }));
     }
 
-    private static Task OnUi(Action action)
+    private static Task OnUi(Action action, int seconds = 40)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
@@ -472,6 +495,6 @@ public sealed class SongClipLayoutTests
             finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); }
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA); thread.Start();
-        return completion.Task.WaitAsync(TimeSpan.FromSeconds(40));
+        return completion.Task.WaitAsync(TimeSpan.FromSeconds(seconds));
     }
 }

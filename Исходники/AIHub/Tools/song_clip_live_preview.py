@@ -7,6 +7,7 @@ from importlib import import_module
 from io import BytesIO
 import json
 import logging
+import os
 from pathlib import Path
 import sys
 from time import monotonic
@@ -15,6 +16,7 @@ from time import monotonic
 class Preview:
     def __init__(self):
         self.last_frame = 0.0
+        self.all_steps = os.getenv("LOPATA_SONG_CLIP_ALL_STEPS") == "1"
         self.warned = False
 
     def warn_once(self):
@@ -24,7 +26,7 @@ class Preview:
 
     def send(self, kind, scene, pass_index, step, steps, decode):
         now = monotonic()
-        if step not in (1, steps) and now - self.last_frame < .25:
+        if not self.all_steps and step not in (1, steps) and now - self.last_frame < .25:
             return
         try:
             frame = decode()
@@ -33,6 +35,10 @@ class Preview:
             frame.thumbnail((192, 192))
             buffer = BytesIO()
             frame.save(buffer, format="JPEG", quality=75)
+            if self.all_steps and buffer.tell() > 24 * 1024:
+                frame.thumbnail((128, 128))
+                buffer = BytesIO()
+                frame.save(buffer, format="JPEG", quality=70)
             if buffer.tell() > 24 * 1024:
                 return
             print("@song-clip-preview " + json.dumps({

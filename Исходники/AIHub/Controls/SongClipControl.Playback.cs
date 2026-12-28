@@ -15,6 +15,12 @@ public sealed partial class SongClipControl
 
     private void ShowResult()
     {
+        if (!_observing && _review >= 0)
+        {
+            _review = -1;
+            RestorePlayer();
+            RefreshStrip(true);
+        }
         ReleaseWorkspacePreview();
         _introRequested = _project.HasArtwork;
         _selectedPreviewSource = SelectedResult() is { } result

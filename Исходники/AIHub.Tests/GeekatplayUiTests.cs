@@ -36,25 +36,35 @@ public sealed class GeekatplayUiTests
         host.Resources["LineBrush"]=Brushes.Gray;host.Resources["AccentBrush"]=Brushes.RoyalBlue;
         try {
             host.Show();Flush(host);
-            var models=Find<Button>(control,"Model");
-            Assert.IsTrue(control.SelectVariant("geekatplay"));Flush(host);
+            // Exercise the two supported pipelines sharing this panel. The former
+            // Geekatplay and Motion entries are readable only in legacy projects.
+            Assert.IsFalse(control.SelectVariant("geekatplay"));
+            Assert.IsFalse(control.SelectVariant("motion"));
+            Assert.IsTrue(control.SelectVariant(PiH3Components.VariantId));Flush(host);
             var ids=new[]{"GeekSize","GeekSteps","GeekCardSteps","GeekSeconds","GeekStrength"};
             foreach(var id in ids){var field=Find<ComboBox>(control,id);Assert.IsTrue(field.IsVisible,id);Assert.IsTrue(field.ActualWidth>=100,id);Assert.DoesNotContain("SongClip.",AutomationProperties.GetName(field));}
             var output = Find<ComboBox>(control,"Size");
             output.SelectedItem = output.Items.Cast<object>().Single(item => item.ToString() == "720 × 1280");
             Find<ComboBox>(control,"GeekSize").SelectedIndex=1;
-            Find<ComboBox>(control,"GeekSteps").SelectedItem=12;
+            Find<ComboBox>(control,"GeekSteps").SelectedItem=4;
             Find<ComboBox>(control,"GeekCardSteps").SelectedItem=16;
             Find<ComboBox>(control,"GeekSeconds").SelectedItem=8;
             Assert.IsTrue(control.Checkpoint());
             var saved=store.Load(project.Id);
-            Assert.AreEqual(new SongClipGeekSettings {Width=576,Height=1024,Steps=12,CardSteps=16,ClipSeconds=8},saved.Settings.Geek);
+            Assert.AreEqual(new SongClipGeekSettings {Width=576,Height=1024,PiH3Steps=4,CardSteps=16,ClipSeconds=8},saved.Settings.Geek);
             Assert.AreEqual(project.Settings.Motion,saved.Settings.Motion);
-            Assert.IsTrue(control.SelectVariant("motion"));Flush(host);
+            Assert.IsTrue(control.SelectVariant(SongClipDeno.Mode));Flush(host);
             Assert.IsFalse(Find<ComboBox>(control,"GeekSize").IsVisible);
-            Assert.AreEqual(30,Find<ComboBox>(control,"MotionSteps").SelectedItem);
-            Assert.IsTrue(control.SelectVariant("geekatplay"));Flush(host);
-            Assert.AreEqual(12,Find<ComboBox>(control,"GeekSteps").SelectedItem);
+            Assert.IsFalse(Find<ComboBox>(control,"MotionSteps").IsVisible);
+            var acceleration=Find<CheckBox>(control,"DenoAccelerate");
+            Assert.IsTrue(acceleration.IsVisible);
+            acceleration.IsChecked=true;
+            Assert.IsTrue(control.SelectVariant(PiH3Components.VariantId));Flush(host);
+            var restored=store.Load(project.Id);
+            Assert.IsTrue(restored.Settings.Deno?.Accelerate == true);
+            Assert.AreEqual(saved.Settings.Motion.Steps,restored.Settings.Motion.Steps);
+            Assert.AreEqual(saved.Settings.Geek,restored.Settings.Geek);
+            Assert.AreEqual(4,Find<ComboBox>(control,"GeekSteps").SelectedItem);
             Assert.AreEqual(8,Find<ComboBox>(control,"GeekSeconds").SelectedItem);
             typeof(SongClipControl).GetMethod("SetInputs",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(control,[false]);
             foreach(var id in ids)Assert.IsFalse(Find<ComboBox>(control,id).IsEnabled,id);

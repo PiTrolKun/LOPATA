@@ -6,7 +6,24 @@ using System.Windows.Media.Imaging;
 namespace AIHub.Services.SongClip;
 
 internal enum SongClipPreviewKind { Deno, Scene, Card, Transition, Background }
-internal sealed record SongClipPreviewFrame(BitmapSource Image, SongClipPreviewKind Kind, int Scene, int Pass, int Step, int Steps);
+internal sealed record SongClipPreviewFrame(byte[] Jpeg, SongClipPreviewKind Kind, int Scene, int Pass, int Step, int Steps)
+{
+    internal SongClipMontageSlot? Slot { get; init; }
+    internal Guid RunId { get; init; }
+    internal int Revision { get; init; } = 1;
+
+    // History owns only compressed bytes. The view owns the few visible bitmaps.
+    internal BitmapSource Image
+    {
+        get
+        {
+            using var stream = new MemoryStream(Jpeg, writable: false);
+            var image = new JpegBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+            image.Freeze();
+            return image;
+        }
+    }
+}
 
 internal static class SongClipLivePreview
 {
@@ -35,6 +52,14 @@ internal static class SongClipLivePreview
             ApplicationBuildVersion.Value, [file], token);
     }
 
+    internal static Action<SongClipPreviewFrame>? ForWorker(Action<SongClipPreviewFrame>? report,
+        SongClipMontageSlot[]? slots)
+    {
+        if (report is null || slots is null) return report;
+        var id = Guid.NewGuid();
+        return frame => report(frame with { RunId = id, Slot = Array.Find(slots, slot => slot.Index == frame.Scene) });
+    }
+
     internal static bool TryRead(string line, Action<SongClipPreviewFrame>? report)
     {
         var deno = line.StartsWith(DenoPrefix, StringComparison.Ordinal);
@@ -58,13 +83,12 @@ internal static class SongClipLivePreview
             var steps = frame.GetProperty("steps").GetInt32();
             if (kind is null || scene < 1 || pass < 1 || step < 1 || step > steps) return true;
             var jpeg = frame.GetProperty("jpeg").GetBytesFromBase64();
-            if (jpeg.Length is < 4 or > 24 * 1024) return true;
+            if (jpeg.Length is < 4 or > 24 * 1024 || jpeg[^2] != 0xff || jpeg[^1] != 0xd9) return true;
             using var stream = new MemoryStream(jpeg, writable: false);
             var image = new JpegBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad)
                 .Frames[0];
             if (image.PixelWidth is < 1 or > 256 || image.PixelHeight is < 1 or > 256) return true;
-            image.Freeze();
-            report(new(image, kind.Value, scene, pass, step, steps));
+            report(new(jpeg, kind.Value, scene, pass, step, steps));
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException
             or FormatException or ArgumentException or NotSupportedException or IOException

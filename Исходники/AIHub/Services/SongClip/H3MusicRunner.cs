@@ -18,7 +18,7 @@ internal static class H3MusicRunner
         Action<double, string> progress, CancellationToken token, Action<SongClipPreviewFrame>? preview = null)
     {
         ValidateSettings(attempt);
-        if (SongClipModes.IsMontage(attempt)) return await H3MontageRunner.RunAsync(attempt, store, progress, token, preview: preview);
+        if (SongClipModes.IsMontage(attempt)) return await H3MontageRunner.RunAsync(attempt, store, progress, token, preview: preview, everyStep: true);
         using var audit = ComponentAudit.CaptureOperation();
         await VideoRuntime.PrepareAsync(token);
         var job = store.Resolve(attempt.ProjectId, "attempts/" + Guid.ParseExact(attempt.Id, "N").ToString("N"));
@@ -120,7 +120,8 @@ internal static class H3MusicRunner
                 memoryMode = "auto", vramReserveGb = 2
             };
             var request = Path.Combine(job, "request.json"); SongClipWorkerRequest.Write(request, payload, plan);
-            await RunWorkerAsync(h3.Python.Python, request, job, progress, token, preview: preview);
+            await RunWorkerAsync(h3.Python.Python, request, job, progress, token, preview: preview,
+                previewSlots: plan?.Scenes.Select(x => new SongClipMontageSlot(x.Index, x.StartSeconds, x.EndSeconds)).ToArray() ?? []);
         }
         using var rendered = JsonDocument.Parse(await File.ReadAllTextAsync(receipt, token));
         await ValidateReferenceReceiptAsync(rendered.RootElement, attempt, store, plan, token);
@@ -182,7 +183,7 @@ internal static class H3MusicRunner
     internal static async Task RunWorkerAsync(string python, string request, string job,
         Action<double, string> progress, CancellationToken token, bool montage = false, bool analyze = false,
         bool verify = false, string? worker = null, string? action = null, Action<SongClipPreviewFrame>? preview = null,
-        bool largeGrid = false, string? montageLibraries = null)
+        bool largeGrid = false, string? montageLibraries = null, SongClipMontageSlot[]? previewSlots = null)
     {
         var render = !analyze && !verify && (action is null || action is "--cards" or "--run");
         // A fully cached montage skips NativeMotion, which normally adds the H3
@@ -204,7 +205,7 @@ internal static class H3MusicRunner
         try
         {
             await RunWorkerOnceAsync(python, request, job, progress, token, montage, analyze, verify, worker, action,
-                launchArguments, preview, preferOffload: render && SongClipRecovery.Current?.PreferOffload == true, montageLibraries: libraries);
+                launchArguments, preview, preferOffload: render && SongClipRecovery.Current?.PreferOffload == true, montageLibraries: libraries, previewSlots: previewSlots);
         }
         catch (WorkerFailure failure) when (render && SongClipUltraImprovements.IsUltra(worker) && failure.CudaOutOfMemory)
         {
@@ -222,7 +223,7 @@ internal static class H3MusicRunner
             try
             {
                 await RunWorkerOnceAsync(python, request, job, progress, token, montage, analyze, verify, worker, action,
-                    launchArguments, preview, preferOffload: failure.PreferOffload, localRetry: true, montageLibraries: libraries);
+                    launchArguments, preview, preferOffload: failure.PreferOffload, localRetry: true, montageLibraries: libraries, previewSlots: previewSlots);
             }
             catch (WorkerFailure retry) when (retry.AssemblyImportFailed)
             {
@@ -257,7 +258,7 @@ internal static class H3MusicRunner
     internal static async Task RunWorkerOnceAsync(string python, string request, string job,
         Action<double, string> progress, CancellationToken token, bool montage, bool analyze, bool verify, string? worker, string? action,
         string[]? launchArguments, Action<SongClipPreviewFrame>? preview, bool preferOffload, bool localRetry = false,
-        string? montageLibraries = null)
+        string? montageLibraries = null, SongClipMontageSlot[]? previewSlots = null)
     {
         token.ThrowIfCancellationRequested();
         var recovery = SongClipRecovery.Current;
@@ -277,6 +278,11 @@ internal static class H3MusicRunner
             : verify ? [script, "--verify", request] : [script, request];
         ManagedPythonLaunch.ScriptArguments(info, launchArguments ?? arguments,
             extendedImportRoot: usesH3Runtime ? VideoH3Runtime.RuntimeRoot : null, fallbackLibraries: montageLibraries);
+        if (preview is not null && previewSlots is not null)
+        {
+            info.Environment["LOPATA_SONG_CLIP_ALL_STEPS"] = "1";
+            preview = SongClipLivePreview.ForWorker(preview, previewSlots);
+        }
         info.Environment["LOPATA_H3_RETRY_OFFLOAD"] = preferOffload ? "1" : "0";
         var geek = worker == "song_clip_geek.py";
         if (geek || montage && analyze)

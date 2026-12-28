@@ -11,6 +11,7 @@ internal sealed class SongClipRecovery : IDisposable
     private static readonly AsyncLocal<SongClipRecovery?> Slot = new();
     private readonly SongClipRecovery? _previous = Slot.Value;
     private readonly List<SongClipRepeat> _history;
+    private readonly SongClipRepeat? _failedPlan;
     private Action<double, string>? _report;
     internal Func<Exception, bool>? ReserveRepair { get; set; }
     internal static bool BeginRepair(Exception error) => Current?.ReserveRepair?.Invoke(error) ?? true;
@@ -33,10 +34,16 @@ internal sealed class SongClipRecovery : IDisposable
     private SongClipRecovery(string kind, SongClipRepeat[]? saved)
     {
         _stage = kind == SongClipScreenwriter.Kind ? "writer" : "prepare";
-        // An explicit Continue after a reported second failure starts a new pair.
+        // Old builds reported both a truncated board and a context refusal as Unknown.
+        // Keep only a sizing hint. Explicit Continue still starts a fresh retry pair.
+        _failedPlan = saved?.LastOrDefault(r => r.Stage == "plan" && r.Status == "failed"
+            && r.Reason is "Unknown" or "Incomplete" or "ContextLimit");
         _history = saved?.Where(r => r.Status != "failed").ToList() ?? [];
         Slot.Value = this;
     }
+
+    internal bool ResumingFailedPlan(int saved, int total) =>
+        _failedPlan is { } plan && plan.Saved == saved && plan.Scene == saved + 1 && plan.Total == total;
 
     internal SongClipRepeat[] Records => [.. _history];
     internal SongClipRepeat? Pending => _history.LastOrDefault(r => r.Status is "pending" or "running");
@@ -85,6 +92,8 @@ internal sealed class SongClipRecovery : IDisposable
             "SongClip.CudaOutOfMemoryError" => "Memory",
             "SongClip.MontageLibraryUnavailable" => "Library",
             "SongClip.MuxDiskSpace" => "Disk",
+            "VideoPrep.AiIncomplete" => "Incomplete",
+            "VideoPrep.AiContextLimit" => "ContextLimit",
             SongClipMontageProtocol.InvalidReply or "SongClip.Direction.BadStory" or "SongClip.Screenwriter.TranslationInvalid" => "Reply",
             _ => "Unknown"
         };
@@ -145,6 +154,9 @@ internal sealed class SongClipRecovery : IDisposable
         catch (JsonException) { return null; }
     }
 
+    internal static int? SavedPlanCells(Exception error) =>
+        error.Data[Last] is SongClipRepeat { Stage: "plan" } plan ? plan.Saved : null;
+
     internal static string Attempts(Exception error, Func<string, string> localize) =>
         error.Data[First] is SongClipRepeat prior
             ? Describe(prior, localize) + " " + localize("SongClip.Recovery.Second") + " " : "";
@@ -171,7 +183,7 @@ internal sealed class SongClipRecovery : IDisposable
             work += " · " + Format(unit, action.Scene) + (action.Total > 0 ? "/" + action.Total : "");
         }
         if (action.Tile > 0) work += " · " + Format("Tile", action.Tile, action.Tiles);
-        if (action.Saved is int saved && action.Stage != "plan") work += " · " + Format("Saved", saved);
+        if (action.Saved is int saved) work += " · " + Format(action.Stage == "plan" ? "PlanSaved" : "Saved", saved);
         return work + ". " + Format(action.Reason);
     }
 

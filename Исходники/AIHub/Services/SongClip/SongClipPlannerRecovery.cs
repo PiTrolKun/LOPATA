@@ -15,7 +15,7 @@ internal static class SongClipPlannerRecovery
 
     internal static async Task<(T Plan, int AcceptedCount)> BatchAsync<T>(int count,
         Func<int, int, string?, Task<T>> generate, Action<double, string> report, CancellationToken token,
-        Func<T, int>? acceptedCount = null)
+        Func<T, int>? acceptedCount = null, bool allowSmallerRepair = false)
     {
         var retry = 0;
         var pass = 0;
@@ -30,20 +30,32 @@ internal static class SongClipPlannerRecovery
                 if (accepted < count) report(0, "SongClip.PlanSmallerBatch");
                 return (plan, accepted);
             }
-            catch (VideoStructuredContextException) when (count > 1 && (retry == 0 || SongClipRecovery.Current is null))
+            catch (VideoStructuredContextException) when (count > 1 &&
+                (retry == 0 || allowSmallerRepair || SongClipRecovery.Current is null))
             {
-                count = Math.Max(1, count / 2);
-                retry = 0;
-                guidance = null;
+                // A context refusal produced no reply. Fit the same correction without
+                // resetting its retry allowance or discarding the rejected board.
+                count /= 2;
+                if (!allowSmallerRepair)
+                {
+                    retry = 0;
+                    guidance = null;
+                }
                 report(0, "SongClip.PlanSmallerBatch");
             }
             catch (Exception error) when (IsRecoverableReply(error) && (retry == 0 || count > 1))
             {
                 VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.Retry, count: count, pass: pass,
-                    issue: error.Data[nameof(SongClipReferenceIssue)] as SongClipReferenceIssue);
+                    issue: error.Data[nameof(SongClipReferenceIssue)] as SongClipReferenceIssue,
+                    incomplete: error.Message == "VideoPrep.AiIncomplete");
                 if (retry++ == 0)
                 {
                     if (!SongClipRecovery.BeginRepair(error)) throw;
+                    if (allowSmallerRepair && count > 1 && error.Message == "VideoPrep.AiIncomplete")
+                    {
+                        count /= 2;
+                        report(0, "SongClip.PlanSmallerBatch");
+                    }
                     guidance = error.Message switch
                     {
                         "VideoPrep.AiIncomplete" => "The previous JSON was incomplete. Use concise English visual descriptions and close the full JSON response.",

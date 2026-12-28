@@ -19,6 +19,12 @@ public partial class MainWindow
         try { OpenVideoEditorUtility();if(_videoEditor is not null)await _videoEditor.ImportGeneratedAsync(file,cues); }
         catch(Exception error){StatusText.Text=error.Message;}
     }
+    internal void ReturnToSongClip()
+    {
+        RestoreFromTray();
+        OpenSongClip();
+    }
+
     private SongClipControl OpenSongClip()
     {
         ShowBackgroundScenarioPage(WorkStartPage);

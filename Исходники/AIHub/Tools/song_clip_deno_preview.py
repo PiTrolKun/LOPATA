@@ -5,6 +5,7 @@ import faulthandler
 from io import BytesIO
 import json
 import logging
+import os
 import math
 from pathlib import Path
 import sys
@@ -16,6 +17,7 @@ class PreviewSampler:
         self.sampler = sampler
         self.scene = self.pass_index = 0
         self.last_frame = 0.0
+        self.all_steps = os.getenv("LOPATA_SONG_CLIP_ALL_STEPS") == "1"
         self.warned = False
 
     def sample(self, noise, guider, sampler, sigmas, latent):
@@ -39,7 +41,7 @@ class PreviewSampler:
             def callback(step, x0, x, total):
                 report(step, x0, x, total)
                 now = monotonic()
-                if step and step + 1 != total and now - self.last_frame < .2:
+                if not self.all_steps and step and step + 1 != total and now - self.last_frame < .2:
                     return
                 try:
                     video = x0.tensors[0] if x0.is_nested else x0
@@ -48,8 +50,14 @@ class PreviewSampler:
                     if video.ndim != 5 or video.shape[1] != 24:
                         return
                     frame = previewer.decode_latent_to_preview(video)
+                    if self.all_steps:
+                        frame.thumbnail((192, 192))
                     buffer = BytesIO()
                     frame.save(buffer, format="JPEG", quality=80)
+                    if self.all_steps and buffer.tell() > 24 * 1024:
+                        frame.thumbnail((128, 128))
+                        buffer = BytesIO()
+                        frame.save(buffer, format="JPEG", quality=70)
                     if buffer.tell() > 24 * 1024:
                         return
                     self.last_frame = now

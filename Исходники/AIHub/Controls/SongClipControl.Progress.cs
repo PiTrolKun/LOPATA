@@ -7,7 +7,6 @@ namespace AIHub.Controls;
 public sealed partial class SongClipControl
 {
     private const int JournalLimit = 32_000;
-    private const int DisplayLineLimit = 500;
     private readonly DispatcherTimer _progressTimer = new(DispatcherPriority.Background)
     {
         Interval = TimeSpan.FromMilliseconds(150)
@@ -70,13 +69,7 @@ public sealed partial class SongClipControl
         if (!preserveStage) UpdateStatus();
     }
 
-    private static string ToJournalLine(string value)
-    {
-        value = value.Replace('\r', ' ').Replace('\n', ' ').Trim();
-        if (value.Length <= DisplayLineLimit) return value;
-        var end = char.IsHighSurrogate(value[DisplayLineLimit - 1]) ? DisplayLineLimit - 1 : DisplayLineLimit;
-        return value[..end] + "…";
-    }
+    private static string ToJournalLine(string value) => value.Replace('\r', ' ').Replace('\n', ' ').Trim();
 
     private void AppendJournalLines(string[] lines)
     {
@@ -93,14 +86,21 @@ public sealed partial class SongClipControl
             return;
         }
 
-        var lineEnd = combined.IndexOf('\n', Math.Max(0, combined.Length - JournalLimit));
-        _deferredJournal = combined[(lineEnd + 1)..];
+        if (combined.Length > JournalLimit)
+        {
+            var start = combined.Length - JournalLimit;
+            var lineEnd = combined.IndexOf('\n', start - 1);
+            if (lineEnd < combined.Length - 1) start = lineEnd + 1;
+            if (char.IsLowSurrogate(combined[start])) start++;
+            combined = combined[start..];
+        }
+        _deferredJournal = combined;
         if (scroll is null || follow) PublishDeferredJournal(scroll);
     }
 
     private ScrollViewer? JournalScrollViewer() => _log.Template?.FindName("PART_ContentHost", _log) as ScrollViewer;
 
-    private bool IsFollowingJournal(ScrollViewer scroll) => _log.SelectionLength == 0
+    private bool IsFollowingJournal(ScrollViewer scroll) => !_log.IsMouseCaptureWithin && _log.SelectionLength == 0
         && scroll.VerticalOffset >= scroll.ScrollableHeight - 1;
 
     private void QueueDeferredJournalRefresh()

@@ -3,6 +3,7 @@ using System.Text.Json;
 using AIHub.Models;
 using AIHub.Services;
 using AIHub.Services.SongClip;
+using AIHub.Services.VideoPreparation;
 
 namespace AIHub.Tests;
 
@@ -105,6 +106,36 @@ public sealed class SongClipSecondAttemptTests
         Assert.DoesNotContain("private content", recovery.Detail);
         var display = SongClipRecovery.Failure(error, key => key == "SongClip.Recovery.Scene" ? "Scene {0}" : key);
         Assert.AreEqual($"SongClip.Recovery.prompt · Scene 28/78. SongClip.Recovery.{expected} SongClip.Recovery.Second", display);
+    }
+
+    [TestMethod]
+    public async Task BoardRepairStopsAtOneCellAndReportsTheSavedPlan()
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var controller = new BackgroundOperationController(new BackgroundOperationStore(files.File("state.json")));
+        var sizes = new List<int>();
+        var error = await Assert.ThrowsExactlyAsync<VideoStructuredContextException>(() => controller.RunAsync(
+            Job() with { Kind = SongClipScreenwriter.Kind }, token =>
+            {
+                SongClipRecovery.Current!.Work("plan", 25, 71, saved: 24);
+                return SongClipPlannerRecovery.BatchAsync<int>(24, (count, _, guidance) =>
+                {
+                    sizes.Add(count);
+                    if (guidance is null) throw new InvalidDataException("VideoPrep.AiIncomplete");
+                    throw new VideoStructuredContextException(16384, 608, 16384);
+                }, (_, _) => { }, token, allowSmallerRepair: true);
+            }, () => Task.CompletedTask, CancellationToken.None));
+        CollectionAssert.AreEqual(new[] { 24, 12, 6, 3, 1 }, sizes);
+        Assert.AreEqual(24, SongClipRecovery.SavedPlanCells(error));
+        var display = SongClipRecovery.Failure(error, key => key);
+        Assert.Contains("SongClip.Recovery.Incomplete", display!);
+        Assert.Contains("SongClip.Recovery.ContextLimit", display!);
+        Assert.DoesNotContain("SongClip.Recovery.Unknown", display!);
+        var journal = new SongClipWriterJournal(files.File("report"), Guid.NewGuid(), Guid.NewGuid(), 2, false);
+        journal.Begin(true, true, 0, 0);
+        var report = journal.Failure(error);
+        Assert.Contains("Продолжение с отрезка 25.", report);
+        Assert.DoesNotContain("Продолжение со сцены 1.", report);
     }
 
     [TestMethod]

@@ -77,11 +77,13 @@ internal static class GeekatplayRunner
                 request.Remove("referenceStorage");
         }
         SongClipStore.Atomic(analysisRequest, request);
+        SongClipMontageSlot[]? previewSlots = null;
         await Worker("--analyze", analysisRequest);
         using var analysis = JsonDocument.Parse(await File.ReadAllTextAsync(analysisResult, token));
         var slots = Slots(attempt, analysis.RootElement);
         var plan = await SongClipPlanning.EnsureAsync(attempt, store, job, progress, token, slots)
             ?? throw new InvalidDataException(SongClipVisualProtocol.InvalidReply);
+        previewSlots = plan.Scenes.Select(x => new SongClipMontageSlot(x.Index, x.StartSeconds, x.EndSeconds)).ToArray();
         request["visualPlan"] = JsonSerializer.SerializeToNode(plan);
         if (File.Exists(input)) {
             if (!JsonNode.DeepEquals(JsonNode.Parse(await File.ReadAllTextAsync(input, token)), request))
@@ -125,7 +127,7 @@ internal static class GeekatplayRunner
         return await Check(final);
 
         Task Worker(string action, string path) => H3MusicRunner.RunWorkerAsync(environment.H3.Python.Python, path, job,
-            progress, token, worker: "song_clip_geek.py", action: action, preview: preview);
+            progress, token, worker: "song_clip_geek.py", action: action, preview: preview, previewSlots: previewSlots);
         async Task<SongClipResult> Check(string path) {
             using var output = await VideoRuntime.ProbeAsync(path, token);
             using var source = await VideoRuntime.ProbeAsync(store.Resolve(attempt.ProjectId, attempt.Song), token);
