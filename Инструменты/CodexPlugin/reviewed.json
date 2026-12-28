@@ -1,23 +1,12 @@
 {
-  "from": "0.11.30-beta",
-  "to": "0.11.36-beta",
+  "from": "0.11.52-beta",
+  "to": "0.11.58-beta",
   "projects": {
-    "character_cards_2d": {
-      "before": "953e069b61dca35eda4258a531b7ef50edd19f4a2636892c498ff6763b5181bc",
-      "after": "707e6186c216bcbb2b95faa9c0e3c12d4144579a252447df88fc19063391a8d9",
-      "reason": "Save a local 2D character draft with title, age, gender and outfit selection. Covered by CharacterCardDraftTests. No image generation or new tool permission."
+    "song_clip": {
+      "before": "d0ef661a1bea0e7654c7d97fad2b927db7129ff08b6b9555efdd967455f0a05b",
+      "after": "9102d7126c98176dca4a4946b3ab59c5d06de1eb98bde929ba1b0b5155276628",
+      "reason": "Seven optional draft fields add the 18+ intro, credits, reading speed and four text sections. Existing fields, defaults, required inputs, tools and permissions are unchanged. Covered by ExternalAgentProjectCoverageTests and SongClipCreditsTests."
     }
   },
-  "operations": {
-    "character_cards_2d/advisor/model-gemma4-26b-a4b-it-qat-udq4kxl": {
-      "before": "c504aeb85a7bcf2862727f6cc6f9a5f9eded360e0be13f0d88914bcb57d6a394",
-      "after": "21837e53a0998b1cd585608e3169f7810c9dea052e50851cecdfe8c454b6bee3",
-      "reason": "Use the existing Gemma component preparation route for the card advisor. No new download or execution permissions."
-    },
-    "character_cards_2d/artist/ideogram46-realism": {
-      "before": "f3133a964c1d83ddc6418ba4cdea6ec45d5b7ca4ea06716c30a607d37fc52978",
-      "after": "2ab512b393dedc8a0900ebd87da6a786645da7002eb8e03a003824b875a76890",
-      "reason": "Prepare the existing Realism Engine artist for character cards using the visual component checks. No change to generation permissions."
-    }
-  }
+  "operations": {}
 }
