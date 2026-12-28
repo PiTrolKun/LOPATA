@@ -1,15 +1,15 @@
 {
   "format": 1,
-  "version": "0.11.52-beta",
-  "capabilitiesRevision": "ab5a1f45a8cc7cb5bf45140188770218e08b762b9d82f6d66014073f3bdc4f88",
+  "version": "0.11.58-beta",
+  "capabilitiesRevision": "0288770e362c7a99c014bc242c2846c420c326b63b6734b776a7edcea97275db",
   "files": {
     "app/Lopata.Agent.exe": {
       "size": 338432,
-      "sha256": "9ba305bf654b3b1bdc4271d65b1dafce7ea13bcb2c8145497c6c62f7265f239b"
+      "sha256": "f09ce14659caba124ccdb41ceec5087850d9fda1d54203b866b04e5d2b7f392c"
     },
     "app/AIHub.dll": {
-      "size": 183804928,
-      "sha256": "58d6d3a73d737ef63c897c730d04c4ce3841768fbce9698002922fa619d474d0"
+      "size": 184001024,
+      "sha256": "04c78aca3b1a8aaca6764ef202b23904e9d592aff8db8b13a2952effde6d8502"
     },
     "app/Assets/ExternalAgents/emblem.png": {
       "size": 16377,
@@ -29,11 +29,11 @@
     },
     "market/plugins/lopata/.codex-plugin/plugin.json": {
       "size": 1322,
-      "sha256": "84ce192d501c855c8563c06d346c0239233344b8dda198bed222cfe30ec48b98"
+      "sha256": "68f6384a83587e67c68cddaf8df90af685f81e082aa7bc773d3fa03bac5d1c7f"
     },
     "market/plugins/lopata/.mcp.json": {
       "size": 220,
-      "sha256": "1718f6b39015753e6294983cf3fdaa4c0278ca80ecd54caaefe1d79261055f0a"
+      "sha256": "25677415f8185d246b494eef97d9ca1e3f0a92a11268528bf451a26b12247e57"
     },
     "market/plugins/lopata/assets/emblem.png": {
       "size": 16377,
@@ -64,7 +64,7 @@
     "plugins/lopata/.codex-plugin/plugin.json#$.mcpServers": "./.mcp.json",
     "plugins/lopata/.codex-plugin/plugin.json#$.name": "lopata",
     "plugins/lopata/.codex-plugin/plugin.json#$.skills": "./skills/",
-    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.52-beta",
+    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.58-beta",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.args[0]": "--codex-plugin",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.command": "<app>/Lopata.Agent.exe"
   },
@@ -1074,6 +1074,43 @@
             },
             "type": "array"
           },
+          "creditsArtists": {
+            "maxLength": 32000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "creditsComputer": {
+            "maxLength": 32000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "creditsEnabled": {
+            "type": "boolean"
+          },
+          "creditsSong": {
+            "maxLength": 32000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "creditsSpeedPercent": {
+            "default": "ad57366865126e55649ecb23ae1d48887544976efea46a48eb5d85a6eeb4d306",
+            "maximum": 200,
+            "minimum": 50,
+            "type": "integer"
+          },
+          "creditsVideo": {
+            "maxLength": 32000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "deno": {
             "additionalProperties": false,
             "properties": {
@@ -1154,6 +1191,9 @@
               "null"
             ]
           },
+          "introAge18": {
+            "type": "boolean"
+          },
           "introEnabled": {
             "default": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
             "type": "boolean"
@@ -1215,7 +1255,7 @@
         ],
         "type": "object"
       },
-      "digest": "78f2771adea1efef519d9edefc360e756984411e17463a71cead058dfb04f87a"
+      "digest": "a4f2533cffb15ca7dfaa871e25751b1a0179f0a37831a4e91cf71c472419d88d"
     },
     "shorts": {
       "schema": {
@@ -3389,6 +3429,8 @@
     "shorts_roulette": "shorts",
     "shorts_song_lip_sync": "shorts",
     "song_clip_intro": "song_clip",
+    "song_clip_age18": "song_clip",
+    "song_clip_credits": "song_clip",
     "song_clip_scene_turbo": "song_clip",
     "song_clip_screenwriter": "song_clip",
     "song_clip_screenwriter_markdown": "song_clip",
