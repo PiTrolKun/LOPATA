@@ -263,6 +263,14 @@ public sealed partial class SongClipControl
             draft.InputSnapshot = confirmed;
             LightPersist();
         }
+        // Older drafts may already have an approved story but no camera rule.
+        // Leave an existing score intact, including the author's scene edits.
+        if (job == "scenes" && !draft.VocalPolicyChecked && draft.Production.Script == null)
+        {
+            draft.VocalPolicy = await room.VocalRequestAsync("", token);
+            draft.VocalPolicyChecked = true;
+            LightPersist();
+        }
         var director = new LightDirector(draft.InputSnapshot,_store,studio.Analysis!,draft,studio.GenerateAsync,
             LightPersist,LightProgress,_l);
         if (job == "scenes") await director.PrepareAsync(token);

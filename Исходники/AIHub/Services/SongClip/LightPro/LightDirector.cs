@@ -154,8 +154,9 @@ internal sealed partial class LightDirector(SongClipAttempt attempt, SongClipSto
         Protocol.ValidateInput(attempt, analysis);
         if (!attempt.NewDirection || !SongClipModes.IsDeno(attempt) || string.IsNullOrWhiteSpace(draft.Story))
             throw Mismatch();
-        return Protocol.Hash(new { revision = 1, rules = LightRules.Version, draft.Intent, draft.Story, Materials, Language,
+        var source = Protocol.Hash(new { revision = 1, rules = LightRules.Version, draft.Intent, draft.Story, Materials, Language,
             binding = await SongClipScreenwriter.SourceBindingAsync(attempt, store, analysis, token) });
+        return draft.VocalPolicy == null ? source : Protocol.Hash(new { source, draft.VocalPolicy });
     }
 
     internal async Task PrepareAsync(CancellationToken token)

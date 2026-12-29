@@ -34,10 +34,11 @@ public sealed partial class SongClipControl
             !SongClipReferences.Same(attempt.References, _project.References) ||
             !string.Equals(attempt.ModelsRoot, _root, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+        var song = SongClipVisualProtocol.Source(attempt);
         var notes = Light.Production.Scenes.ToDictionary(s=>s.Index,s=>
         {
             var camera = Light.Production.Cameras[s.Index-1];
-            var lines = new List<string> { _l("LightPro.Voice")+" · "+s.Voices };
+            var lines = new List<string> { _l("LightPro.Voice")+" · "+LightVocalDisplay.Describe(Mat, song, s.Start, s.End, _l) };
             if (s.Cast.Length > 0) lines.Add(_l("LightPro.Cast")+" · "+s.Cast);
             lines.Add(_l("LightPro.Action")+" · "+s.Action+" → "+s.Result);
             lines.Add(_l("LightPro.Cameras")+" · "+s.Camera);
@@ -47,7 +48,8 @@ public sealed partial class SongClipControl
                 lines.Add(_l("LightPro.Keep")+" · "+issue.Problem);
             return string.Join("\n",lines);
         });
-        return attempt with { ApprovedScript = script, InspectionNotes = new(Light.Story, notes) };
+        var story = Light.VocalPolicy is { } vocals ? vocals.Describe(_l) + "\n\n" + Light.Story : Light.Story;
+        return attempt with { ApprovedScript = script, InspectionNotes = new(story, notes) };
     }
 
     private async Task LightVerifySourcesAsync(SongClipAttempt attempt, CancellationToken token)

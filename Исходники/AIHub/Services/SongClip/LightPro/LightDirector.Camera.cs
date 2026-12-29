@@ -64,12 +64,15 @@ internal sealed partial class LightDirector
 
     private sealed record Frame(SongClipMontageSlot Slot, SongClipScoreContext Context, LightBeat[] Beats)
     {
-        public int[] Photos => Beats[0].Photos;
+        public int[] Photos { get; init; } = Beats[0].Photos;
+        public string VocalView { get; init; } = "";
+        public string Vocalists { get; init; } = "";
+        public string VocalNames { get; init; } = "";
         public LightActor[] Actors => Beats[0].Actors;
         public string[] Events => Beats.SelectMany(b => b.EventIds).Distinct().ToArray();
         public string Key => "s" + Slot.Index.ToString("D4", CultureInfo.InvariantCulture);
     }
-    private static Frame FrameAt(LightProduction state, SongClipMontageSlot slot)
+    private Frame FrameAt(LightProduction state, SongClipMontageSlot slot)
     {
         var board = state.Board ?? throw Mismatch();
         var context = SongClipScoreMemory.For(board, slot);
@@ -87,7 +90,7 @@ internal sealed partial class LightDirector
             Completes = p.Completes && !beats[i].Unfinished,
             Result = beats[i].Unfinished ? "" : p.Result
         }).ToArray();
-        return new(slot, context with { Phases = phases }, beats);
+        return WithVocalists(new(slot, context with { Phases = phases }, beats));
     }
 
     private const string Operator = """
@@ -96,7 +99,9 @@ internal sealed partial class LightDirector
         for one feasible camera path and a focus sentence naming one concrete visible detail, each in natural
         English, 4 to 18 words. No inferred singing, captions, hidden subjects, tags, editing or internal cuts.
         When a timed vocal is listed, keep the assigned performer's mouth clearly visible during the indicated
-        interval if compatible with the action. When vocalFace is true explicitly mention the visible face
+        interval if compatible with the action. A nonempty vocalView is compulsory for the named vocalists.
+        For background, use a layered composition. For closer, frame the vocalist more closely.
+        Keep story actions in the same frame and vocalFace true for these views. When vocalFace is true explicitly mention the visible face
         or lips in motion or focus. Set vocalFace true for this view, false for inserts, hands,
         rear views, covered mouths, distant silhouettes or no assigned vocal. Never force a face into a cutaway.
         Preserve the card's clothing, materials and scale. Do not invent a prop, garment, action or emotion in focus.
@@ -123,7 +128,7 @@ internal sealed partial class LightDirector
                 camera = state.Cameras[f.Slot.Index - 1] }),
             cards = Materials.Cards.Where(c => c.Files.Any(files.Contains)).Select(c => new { c.Name, c.Description, c.Keep, c.Target }),
             pictures = state.Roles.Where(p => page.Any(f => f.Photos.Contains(p.Index))),
-            shots = page.Select(f => new { f.Key, f.Slot.DurationSeconds, f.Photos, f.Actors, f.Beats[0].Note.Medium,
+            shots = page.Select(f => new { f.Key, f.Slot.DurationSeconds, f.Photos, f.Actors, f.VocalView, f.VocalNames, f.Beats[0].Note.Medium,
                 actions = f.Context.Phases.Select(p => new { p.Action, p.Result, p.Continuation, p.Frame }),
                 timedVocal = VoiceText(Materials, Pictures, f.Photos, Vocals(f.Slot.StartSeconds, f.Slot.EndSeconds), f.Actors) })
         }), Obj(page.Select(f => (f.Key, item)).ToArray()), 110 + page.Length * 190, LightRules.Camera, raw =>
@@ -134,6 +139,7 @@ internal sealed partial class LightDirector
                 if (!answer.TryGetValue(f.Key, out var c) || c is null || string.IsNullOrWhiteSpace(c.Summary)
                     || c.Transition is not ("fresh" or "continue" or "match") || !Protocol.ShotSizes.Contains(c.ShotSize)
                     || !Protocol.CameraAngles.Contains(c.CameraAngle)) throw Invalid();
+                if (f.VocalView != "") c = c with { Motion = UntimedAction(c.Motion), Focus = UntimedAction(c.Focus) };
                 foreach (string value in new[] { c.Motion, c.Focus })
                 {
                     SongClipVisualProtocol.ValidatePromptText(value, 260);
@@ -143,7 +149,7 @@ internal sealed partial class LightDirector
             }).ToArray();
         }, token);
         var summaries = await ExplainAsync(cameras.Select(c => c.Summary).ToArray(), token);
-        return cameras.Select((c, i) => c with { Summary = summaries[i] }).ToArray();
+        return cameras.Select((c, i) => VocalCamera(page[i], c with { Summary = summaries[i] })).ToArray();
     }
 
     internal static bool FramesFace(LightCamera camera)
@@ -241,17 +247,19 @@ internal sealed partial class LightDirector
     internal SongClipMontagePlan Plan(LightProduction state, SongClipLyricSource song)
     {
         var board = state.Board!;
+        if (draft.VocalPolicy?.Closer == true) _refrains = LightVocalPolicy.Refrains(song);
         var shots = new List<SongClipMontageShot>();
         var cast = Members(state);
         LightActor[] priorActors = [];
         foreach (var slot in board.Analysis.Slots)
         {
             var frame = FrameAt(state, slot);
-            var camera = state.Cameras[slot.Index - 1];
+            var camera = VocalCamera(frame, state.Cameras[slot.Index - 1]);
             var row = new SongClipMontageShot(slot.Index, slot.StartSeconds, slot.DurationSeconds,
                 Compose(frame, camera, cast), Protocol.Anchors(song, slot), camera.Transition, Performer(frame.Photos) || frame.Actors.Length > 0,
                 frame.Photos, camera.ShotSize, camera.CameraAngle);
-            shots.Add(row with { Transition = priorActors.Select(a => a.Card).SequenceEqual(frame.Actors.Select(a => a.Card))
+            CheckVocalCommand(frame, row.Prompt);
+            shots.Add(row with { Transition = frame.Photos.Length < SongClipReferences.MaximumCount && priorActors.Select(a => a.Card).SequenceEqual(frame.Actors.Select(a => a.Card))
                 ? Transition(shots.LastOrDefault(), row) : "fresh" });
             priorActors = frame.Actors;
         }
@@ -262,7 +270,7 @@ internal sealed partial class LightDirector
         return plan;
     }
 
-    private LightScene[] Describe(LightProduction state, SongClipMontagePlan plan, string[] commands)
+    internal LightScene[] Describe(LightProduction state, SongClipMontagePlan plan, string[] commands)
     {
         var rows = new List<LightScene>();
         var song = SongClipVisualProtocol.Source(attempt);
@@ -276,15 +284,14 @@ internal sealed partial class LightDirector
                 var card = Materials.Cards.FirstOrDefault(c => c.Files.Contains(file));
                 return $"№{number} · {(string.IsNullOrWhiteSpace(card?.Name) ? Pictures[number - 1].Description : card.Name)}";
             }).Concat(frame.Actors.Select(a => Materials.Cards[a.Card - 1].Name is { Length: > 0 } name ? name : a.Description));
-            var vocals = Vocals(slot.StartSeconds, slot.EndSeconds).Select(v =>
-                $"{slot.StartSeconds + v.Start:0.##}–{slot.StartSeconds + v.End:0.##} " + (!v.Confirmed ? l("LightPro.Director.Unknown")
-                    : v.Parts.Length == 0 ? l("LightPro.Director.Pause") : string.Join(" + ", v.Parts)));
+            CheckVocalCommand(frame, commands[shot.Index - 1]);
+            var vocals = LightVocalDisplay.Describe(Materials, song, slot.StartSeconds, slot.EndSeconds, l);
             var actions = frame.Beats.Select((b, i) => (frame.Context.Phases[i].Continuation ? "… " : "") + b.Action);
             var results = frame.Beats.Where((_, i) => frame.Context.Phases[i].Completes).Select(b => b.Result).ToArray();
             rows.Add(new(slot.Index, slot.StartSeconds, slot.EndSeconds, string.Join("\n", SongClipSceneTiming.Lines(song, slot)),
-                string.Join(" · ", vocals), string.Join(", ", cast), string.Join(" ", actions),
+                vocals, string.Join(", ", cast), string.Join(" ", actions),
                 results.Length == 0 ? l("LightPro.Director.Continues") : string.Join(" ", results),
-                state.Cameras[shot.Index - 1].Summary, commands[shot.Index - 1], frame.Events));
+                VocalCamera(frame, state.Cameras[shot.Index - 1]).Summary, commands[shot.Index - 1], frame.Events));
         }
         if (!Required.All(e => rows.Any(r => r.EventIds.Contains(e.Id) && Fits(e.Start, e.End, r.Start, r.End))))
             throw new InvalidDataException("LightPro.Director.LostEvent");

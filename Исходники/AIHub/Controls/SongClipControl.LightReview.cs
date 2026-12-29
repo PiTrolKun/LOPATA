@@ -58,7 +58,11 @@ public sealed partial class SongClipControl
     {
         var stack = MS();
         if (Light.Story.Length==0) stack.Children.Add(LightText(_l("LightPro.ReadingStory")));
-        else stack.Children.Add(Panel(LightText(Light.Story,18)));
+        else
+        {
+            if (Light.VocalPolicy is { } vocals) stack.Children.Add(LightText(vocals.Describe(_l), 16, true));
+            stack.Children.Add(Panel(LightText(Light.Story,18)));
+        }
         var field = LightInput("StoryChange",Light.RevisionText,v=>{Light.Revoke(); Light.RevisionText=v;});
         foreach (var warning in Light.Warnings.Where(x=>!x.Accepted))
             stack.Children.Add(LightReviewCard(warning.Fragment+"\n"+warning.Reason,warning.Proposal,
@@ -136,12 +140,15 @@ public sealed partial class SongClipControl
             LightText(_l("LightPro.Cameras") + $"   {state.Cameras.Length}")));
         Light.SceneIndex = Math.Clamp(Light.SceneIndex,0,state.Scenes.Length-1);
         var scene = state.Scenes[Light.SceneIndex];
+        var song = Light.InputSnapshot is { } input ? SongClipVisualProtocol.Source(input) : null;
+        string Voices(LightScene s, bool compact = false) => song == null ? s.Voices
+            : LightVocalDisplay.Describe(Mat, song, s.Start, s.End, _l, compact);
         var list = new StackPanel();
         static string Time(double seconds) => TimeSpan.FromSeconds(seconds).ToString(@"mm\:ss\.ff");
         foreach (var item in state.Scenes)
         {
             var flag = state.Issues.Any(x=>x.Index==item.Index && !x.Accepted) ? "⚠  " : "";
-            var button = LightButton($"{flag}{item.Index}   ·   {Time(item.Start)} – {Time(item.End)}\n{item.Voices}",
+            var button = LightButton($"{flag}{item.Index}   ·   {Time(item.Start)} – {Time(item.End)}\n{Voices(item, true)}",
                 ()=>{ Light.SceneIndex=item.Index-1; Light.RevisionText=""; LightRefresh(); LightSaveLater(); },
                 "Scene."+item.Index,scene==item);
             if (scene==item) button.Loaded+=(_,_)=>button.BringIntoView();
@@ -151,7 +158,10 @@ public sealed partial class SongClipControl
         var detail = MS(MH($"{scene.Index}/{state.Scenes.Length}   ·   {Time(scene.Start)} – {Time(scene.End)}"),
             MaterialPlayer(scene:new LightSpan { Start = scene.Start, End = scene.End }));
         if (!string.IsNullOrWhiteSpace(scene.Lyrics)) detail.Children.Add(LightText(scene.Lyrics));
-        detail.Children.Add(LightText(_l("LightPro.Voice")+"   ·   "+scene.Voices,16,true));
+        detail.Children.Add(LightText(_l("LightPro.Voice")+"   ·   "+Voices(scene),16,true));
+        if (LightDirector.Slice(Mat, scene.Start, scene.End).Any(v => v.Confirmed && v.Parts.Length > 0))
+            detail.Children.Add(LightText(_l(LightDirector.VoiceMode(scene.Prompt) == "directed"
+                ? "LightPro.Vocal.Directed" : "LightPro.Vocal.Audio")));
         if (!string.IsNullOrWhiteSpace(scene.Cast)) detail.Children.Add(LightText(_l("LightPro.Cast")+"   ·   "+scene.Cast));
         var photos = MW();
         foreach (var index in shot.ReferenceIndices)

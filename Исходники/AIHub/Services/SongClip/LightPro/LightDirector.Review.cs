@@ -66,7 +66,7 @@ internal sealed partial class LightDirector
         var completed = new List<LightReading>();
         var constraints = new
         {
-            draft.Intent, draft.Story, draft.Correction, materialCorrection = Materials.Correction,
+            draft.Intent, draft.Story, draft.Correction, standingVocalFraming = draft.VocalPolicy?.Instruction, materialCorrection = Materials.Correction,
             acceptedStoryExceptions = draft.Warnings.Where(w => w.Accepted).Select(w => new { w.Fragment, w.Reason }),
             answers = draft.Decisions.Select(d => new { d.Topic, d.Answer, d.Delegated }),
             cards = Materials.Cards.Where(c => !c.Empty).Select(c => new { c.Name, c.Role, c.Description, c.Keep, c.Target }),

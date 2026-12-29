@@ -141,7 +141,11 @@ internal sealed partial class LightDirector
         Multiple views of one identity never imply multiple people. Distinguish each person's role in the action.
         For an on-screen singer from a card with voices but WITHOUT pictures, give the card number and a short,
         consistent English physical description in actors. Use [] otherwise. Do not select another singer's photo.
-        A voice alone does not put anyone on screen. Actors may react, listen or be absent. Do not describe
+        Where requiredVocalCards is nonempty, show EACH listed card in the same frame throughout the action,
+        including close details. Keep their faces unobstructed. Respect standingVocalFraming even if the story omits it.
+        In a closer vocalView use the same physical position. The lens brings the singer into close view.
+        Give only physical actions and positions. Avoid any off-screen, rear view or cutaway description in these cells.
+        Otherwise a voice alone does not put anyone on screen. Actors may react, listen or be absent. Do not describe
         singing, speech, lips, optics, camera cuts, titles or lyrics. These are directed separately. No commands,
         internal codes, reference tags or subtitles in the prose. Keep each action under 35 words.
         """;
@@ -178,6 +182,7 @@ internal sealed partial class LightDirector
         {
             draft.Intent, draft.Story, state.Style, draft.Vertical, totalSeconds = analysis.DurationSeconds, authorLanguage = Language,
             acceptedStoryExceptions = draft.Warnings.Where(w => w.Accepted).Select(w => new { w.Fragment, w.Reason }),
+            standingVocalFraming = draft.VocalPolicy?.Instruction,
             cast = Cast(), references = state.Roles, priorState = SongClipScoreMemory.Current(previous)
                 .Where(c => !Transient(c.Property)),
             lastEvents = previous.TakeLast(2).Select(n => new { n.Moment, n.Result }),
@@ -185,6 +190,8 @@ internal sealed partial class LightDirector
             requested = page.Select(c => new
             {
                 c.Key, c.Start, c.End, c.Lyrics, voices = Vocals(c.Start, c.End),
+                requiredVocalCards = RequiredVocalCards(c.Start, c.End),
+                vocalView = RequiredVocalCards(c.Start, c.End).Length > 0 ? VocalView(c.Start, c.End) : "",
                 required = required.Where(e => c.EventIds.Contains(e.Id))
             }),
             revision
@@ -201,6 +208,12 @@ internal sealed partial class LightDirector
                 var result = page.Select(c =>
                 {
                     if (!rows.TryGetValue(c.Key, out var row) || row is null) throw Invalid();
+                    var vocalCards = RequiredVocalCards(c.Start, c.End);
+                    if (vocalCards.Length > 0)
+                    {
+                        row = row with { Moment = UntimedAction(row.Moment), Result = UntimedAction(row.Result) };
+                        if (SongClipScoreRender.HidesMouth(row.Moment + " " + row.Result)) throw Invalid();
+                    }
                     var changes = row.Changes.Select(d => d with
                         { Entity = StateKey(d.Entity, members) }).ToArray();
                     var note = new Board.Note(row.Link, row.Plane, row.Medium, row.Pace, row.Moment)
@@ -222,6 +235,8 @@ internal sealed partial class LightDirector
                         throw Invalid();
                     var beat = new LightBeat(c.Key, note, row.Photos.Distinct().Order().ToArray(),
                         row.ActionSummary, row.ResultSummary, c.EventIds) { Actors = row.Actors.OrderBy(a => a.Card).ToArray() };
+                    if (vocalCards.Any(card => Materials.Cards[card - 1].Files.Length == 0
+                        && !beat.Actors.Any(a => a.Card == card))) throw Invalid();
                     last = beat with { Photos = ResolvePictures(members, beat, row.VisibleCards, row.HiddenCards, last) };
                     return last;
                 }).ToArray();
@@ -279,7 +294,7 @@ internal sealed partial class LightDirector
             report(.12 + .35 * from / cells.Length, $"{l("LightPro.Director.Stage")} · {from + 1}/{cells.Length}");
             var beats = await Page(Math.Min(5, cells.Length - from), size => DirectAsync(state, cues[from..(from + size)],
                 state.Beats.Select(b => b.Note).ToArray(), null,
-                from + size == cells.Length && Pictures.Any(p => p.Kind == "performer")
+                from + size == cells.Length && draft.VocalPolicy == null && Pictures.Any(p => p.Kind == "performer")
                     && !state.Beats.Any(b => Performer(b.Photos)), token));
             state.Beats = [.. state.Beats, .. beats];
             save();

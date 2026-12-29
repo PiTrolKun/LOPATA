@@ -16,8 +16,10 @@ internal sealed partial class LightRoom
         if (editing && LightRevisionPolicy.Scope(change, "story") == "requirements")
             throw new InvalidDataException("LightPro.Director.RequirementEdit");
         var story = previous;
+        var vocals = Draft.VocalPolicy;
         if (previous.Length == 0 || editing)
         {
+            if (previous.Length == 0 || !Draft.VocalPolicyChecked || change.Length > 0) vocals = await VocalRequestAsync(change, token);
             var result = await AskAsync(SystemText("""
                 Write a complete readable visual story with a beginning, change and actual final image, in 3 to 7 short paragraphs.
                 Keep the author's exact mandatory events, causal order and results. Place each once unless repetition was expressly requested.
@@ -25,8 +27,10 @@ internal sealed partial class LightRoom
                 Explicit author answers and corrections override prior proposals or superseded details on cards.
                 Track who already exists, who is created later and when. Preserve each person's own clothes,
                 materials, proportions and role. A requested transformation never licenses an unrelated costume swap.
+                A standing vocal framing rule, if supplied, applies throughout the story, even in detail views.
+                Only when this rule is supplied, keep the singer visible alongside the action throughout every vocal phrase.
                 If editing, apply only the requested change and consequences, retaining unaffected paragraphs.
-                """ + "\n" + LightRules.H3), Pack(new { approvedIntent = Draft.Intent, acceptedProposal = Draft.Suggestion,
+                """ + "\n" + LightRules.H3), Pack(new { standingVocalFraming = vocals?.Instruction, approvedIntent = Draft.Intent, acceptedProposal = Draft.Suggestion,
                     Draft.Delegated, format = Draft.Vertical ? "9:16" : "16:9", previous, instructions = change, distinctAlternative = alternate }),
                 Obj(("story",Str(3500))), 1650, LightRules.Story, token,
                 r => InInterfaceLanguage(Read(r,"story")));
@@ -37,6 +41,8 @@ internal sealed partial class LightRoom
             }
             else
             {
+                Draft.VocalPolicy = vocals;
+                Draft.VocalPolicyChecked = true;
                 Draft.ChangeStory(story, change);
                 save();
             }
@@ -45,6 +51,7 @@ internal sealed partial class LightRoom
         var check = await AskAsync(SystemText("""
             Reread the whole story as an independent continuity editor. Compare it to explicit author instructions and the song.
             Flag only concrete contradictions, missing required events, reversed causality, unexplained repetitions or impossible object locations.
+            Check the standing vocal framing rule against the whole story. Flag any instruction to hide a required singer.
             Track each subject from first appearance through changes of state and the final image. Check clothing, appearance,
             scale and materials against their own cards. Distinguish an author's answer from unchosen alternatives in a question.
             Copy fragment verbatim from the source. Explain the violated condition and consequence in reason,
@@ -54,7 +61,7 @@ internal sealed partial class LightRoom
             If revising a previous story, mark applied true only if the requested change is visible, with independent choices preserved.
             Otherwise applied is true.
             Empty issues if no defect. Do not flag intentional repeats explicitly accepted by the user.
-            """), Pack(new { approvedIntent = Draft.Intent, approvedProposal = Draft.Suggestion, Draft.Delegated,
+            """), Pack(new { standingVocalFraming = vocals?.Instruction, approvedIntent = Draft.Intent, approvedProposal = Draft.Suggestion, Draft.Delegated,
                 previous = editing ? previous : null, instructions = change, distinctAlternative = alternate, story }),
             Obj(("applied", new { type = "boolean" }), ("issues", Arr(Obj(("fragment", Str(150)), ("reason", Str(185)),
                 ("replacement", Str(200)), ("scope", new { type = "string", @enum = new[] { "story", "requirements" } })), 4))),
@@ -64,7 +71,12 @@ internal sealed partial class LightRoom
         var warnings = check.GetProperty("issues").EnumerateArray().Select(i =>
             new LightWarning(Read(i,"fragment"), Require(i,"reason"), Require(i,"replacement"), Scope: Require(i,"scope"))).ToArray();
         token.ThrowIfCancellationRequested();
-        if (editing) Draft.ChangeStory(story, change);
+        if (editing)
+        {
+            Draft.ChangeStory(story, change);
+            Draft.VocalPolicy = vocals;
+            Draft.VocalPolicyChecked = true;
+        }
         Draft.Warnings = warnings;
         Draft.StoryChecked = true;
         Draft.Record("story.review", check.GetRawText());

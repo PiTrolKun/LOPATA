@@ -43,6 +43,10 @@ internal sealed class LightProDraft
     public string Intent { get; set; } = "";
     public bool Vertical { get; set; }
     public bool FullReview { get; set; } = true;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LightVocalPolicy? VocalPolicy { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool VocalPolicyChecked { get; set; }
     public string Story { get; set; } = "";
     public LightWarning[] Warnings { get; set; } = [];
     public bool StoryChecked { get; set; }
@@ -130,6 +134,8 @@ internal sealed class LightProDraft
         {
             if (Story.Length != 0) Record("story.archived", Story);
             Story = "";
+            VocalPolicy = null;
+            VocalPolicyChecked = false;
             StoryChecked = false;
             Warnings = [];
             InputSnapshot = null;
