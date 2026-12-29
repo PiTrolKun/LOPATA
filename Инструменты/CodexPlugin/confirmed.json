@@ -1,15 +1,15 @@
 {
   "format": 1,
-  "version": "0.11.61-beta",
-  "capabilitiesRevision": "cc4168810534f0c10c6f3636345063da197a2f493db78b5b3ccbdccfe4e3e3c9",
+  "version": "0.11.65-beta",
+  "capabilitiesRevision": "fa8d6505213c8a5bc21a37995b1ecfc1bde7ec26dac334d87f2b3aa019e38ef1",
   "files": {
     "app/Lopata.Agent.exe": {
       "size": 338432,
-      "sha256": "061c9a810a9270e926957263bc41c6db3244fe4b47316cb6610c30f5d9070b5b"
+      "sha256": "ee331ca1806ef938b967f0dba9a7e2a9e8b83540660cd80cd5dfcf4c6d490929"
     },
     "app/AIHub.dll": {
-      "size": 184044032,
-      "sha256": "912c22cf63514dde8d50fd5d10a52a3dd479866040b7370dada31ade4def488b"
+      "size": 184601600,
+      "sha256": "06da41a58685e2fa582419815785f9aa7adf4178a29203ba60ce3fa25be12550"
     },
     "app/Assets/ExternalAgents/emblem.png": {
       "size": 16377,
@@ -29,11 +29,11 @@
     },
     "market/plugins/lopata/.codex-plugin/plugin.json": {
       "size": 1322,
-      "sha256": "607d7191a9b66f2f29bfe392cdcda86486d70046385dce76e2776dc024b4619e"
+      "sha256": "13cb337886c9826766c4f32bd2ce9318bb4583e2538a3d32f609f856aa87becf"
     },
     "market/plugins/lopata/.mcp.json": {
       "size": 216,
-      "sha256": "7442c2723176266baf7d433279e4e0993cbdb13d2f334bf98c9c8968f8130285"
+      "sha256": "2099d9c1d090f39432124ac24b7ee772dddfb3d75ecf6c0353c63d43a9c3fbec"
     },
     "market/plugins/lopata/assets/emblem.png": {
       "size": 16377,
@@ -64,7 +64,7 @@
     "plugins/lopata/.codex-plugin/plugin.json#$.mcpServers": "./.mcp.json",
     "plugins/lopata/.codex-plugin/plugin.json#$.name": "lopata",
     "plugins/lopata/.codex-plugin/plugin.json#$.skills": "./skills/",
-    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.61-beta",
+    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.65-beta",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.args[0]": "--codex-plugin",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.command": "<app>/Lopata.Agent.exe"
   },
@@ -3439,6 +3439,9 @@
     "song_clip_scene_references": "song_clip",
     "song_clip_live_preview": "song_clip",
     "song_clip_frame_history": "song_clip",
+    "song_clip_lightpro": "song_clip",
+    "song_clip_lightpro_solo": "song_clip",
+    "song_clip_inspection": "song_clip",
     "song_clip_timing_highlight": "song_clip",
     "song_clip_generation_settings": "song_clip",
     "shorts_deno": "shorts",
