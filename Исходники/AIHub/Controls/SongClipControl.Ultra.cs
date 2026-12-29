@@ -27,7 +27,7 @@ public sealed partial class SongClipControl
 
     private void CheckVisibleUltra()
     {
-        if (!IsVisible || _busy || !IsUltra || _ultraPendingCheck != _project) return;
+        if (!IsVisible || _lightHost != null || _busy || !IsUltra || _ultraPendingCheck != _project) return;
         _ultraPendingCheck = null;
         _ = PrepareUltraAsync(enter: false);
     }

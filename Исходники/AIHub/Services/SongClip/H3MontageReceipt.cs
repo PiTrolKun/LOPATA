@@ -7,6 +7,11 @@ namespace AIHub.Services.SongClip;
 /// <summary>The host accepts actual worker routes and artifacts, never just a successful exit code.</summary>
 internal static class H3MontageReceipt
 {
+    internal static bool UsesSingleViews(JsonElement request) =>
+        request.TryGetProperty("scoreRender", out var score) && score.ValueKind == JsonValueKind.Object
+        && score.TryGetProperty("shots", out var shots)
+        && shots.EnumerateArray().Any(shot => shot.TryGetProperty("singleViews", out _));
+
     internal static async Task<string[]?> ValidateAsync(JsonElement receipt, string request, SongClipAttempt attempt,
         SongClipStore store, SongClipMontagePlan plan, CancellationToken token)
     {
@@ -20,8 +25,10 @@ internal static class H3MontageReceipt
         var legacyAdapter = adapter == H3MontageBinding.PriorWorkerSha.ToLowerInvariant()
             || adapter == H3MontageBinding.PreStorageWorkerSha.ToLowerInvariant()
             || adapter == H3MontageBinding.PreSubjectVariantsWorkerSha.ToLowerInvariant();
+        var legacyView = adapter == H3MontageBinding.PreSingleViewWorkerSha.ToLowerInvariant()
+            || adapter == H3MontageBinding.PreScopedStyleWorkerSha.ToLowerInvariant();
         var compatibleAdapter = adapter == currentAdapter
-            || adapter == H3MontageBinding.PreScopedStyleWorkerSha.ToLowerInvariant()
+            || legacyView && !UsesSingleViews(JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(request, token)))
             || adapter == H3MontageBinding.PreScoreWorkerSha.ToLowerInvariant()
                 && !JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(request, token)).TryGetProperty("scoreRender", out _)
             || !attempt.NewDirection && (

@@ -66,7 +66,7 @@ public sealed partial class SongClipControl
         {
             var input = _store.Resolve(_project.Id, result.File);
             if (!_store.CanExportTo(_project.Id, dialog.FileName)) { _status.Text = _l("SongClip.Library.ExportOutside"); return; }
-            if (_project.HasArtwork) ExportWithIntro(input, dialog.FileName, result.Id);
+            if (_project.HasArtwork || result.LightPro) ExportWithIntro(input, dialog.FileName, result.Id);
             else
             {
                 File.Copy(input, dialog.FileName, true);
@@ -102,7 +102,8 @@ public sealed partial class SongClipControl
     {
         var project = _project;
         if (Window.GetWindow(this) is not { } owner) return;
-        if (_project.Song.Length == 0 && project.IntroEnabled)
+        bool required = project.Results.Any(r => r.Id == id && r.LightPro);
+        if (project.Song.Length == 0 && (project.IntroEnabled || required))
         {
             _status.Text = _l("SongClip.Intro.NoSong");
             return;
@@ -148,9 +149,9 @@ public sealed partial class SongClipControl
                     ? await SongClipKandinskyExport.OpenVerifiedAsync(intermediate, cancel.Token)
                     : File.OpenRead(input);
                 var options = project.Credits ?? new();
-                var text = options.Enabled ? (await ReadCreditsAsync(project, song, input, options, id, cancel.Token))
+                var text = options.Enabled || required ? (await ReadCreditsAsync(project, song, input, options, id, cancel.Token))
                     .Text.Apply(options, id) : new CreditText("", "", "", "");
-                var artwork = new SongClipIntro.Artwork(project.IntroEnabled, project.IntroAge18,
+                var artwork = new SongClipIntro.Artwork(project.IntroEnabled || required, project.IntroAge18,
                     CreditPlan.Create(text, options.SpeedPercent));
                 await SongClipIntro.ExportAsync(input, song, fallbackTitle, target, cancel.Token, progress, artwork);
                 _status.Text = _l("SongClip.Intro.Exported");

@@ -116,6 +116,7 @@ public sealed partial class SongClipControl
                 : _l(SongClipModes.IsMontage(result.Mode) ? "SongClip.MontageMode" : "SongClip.ConnectedMode"));
         if (result.UltraProfile is { } profile)
             engine = SongClipUltra.Label(profile, result.OutputResolution, _l);
+        if (result.LightPro) engine = "lightPRO · " + engine;
         var elapsed = GenerationTimeFor(_project, result) is double seconds && SongClipGenerationTimes.Valid(seconds)
             ? " · " + string.Format(_l("SongClip.Ultra.Elapsed"), (long)seconds / 60, (int)(seconds % 60)) : "";
         return $"{engine}{elapsed} · {result.Seconds:F1} s · {result.CreatedUtc.ToLocalTime():g}";

@@ -125,6 +125,13 @@ internal sealed class SongClipPlannerSession(VideoConceptModelRequest request, V
     internal VideoConceptRuntimeInfo? RuntimeInfo => assistant.RuntimeInfo;
     internal LlamaGpuIssue? CpuFallback => assistant.CpuFallback;
     internal Task WarmAsync(CancellationToken token) => assistant.WarmAsync(ModelRequest, token);
+    internal Task<(int Used, int Capacity)> MeasureAsync(string system, string input, bool think, CancellationToken token)
+        => assistant.MeasureSongPromptAsync(ModelRequest, system, input, think, token);
+
+    internal Task<VideoStructuredAnswer> GenerateFixedAsync(string system, string input, object schema,
+        int maxTokens, bool thinking, CancellationToken token) =>
+        assistant.GenerateStructuredAsync(ModelRequest, system, input, schema, maxTokens, token,
+            reportFit: true, think: thinking);
 
     internal async Task<VideoStructuredAnswer> GenerateAsync(string system, string input, object schema,
         int maxTokens, CancellationToken token, Action<string>? reasoning = null, bool think = false)

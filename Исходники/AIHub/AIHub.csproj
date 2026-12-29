@@ -314,6 +314,8 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Update="Tools\song_clip_deno_projection.py" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Tools\song_clip_lightpro.py" LogicalName="AIHub.SongClip.LightProCompiler" />
+    <Content Update="Tools\song_clip_lightpro.py" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="Tools\song_clip_deno_sparse.py" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="Tools\song_clip_ultra3*.py" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="Tools\song_clip_deno_ultra_memory.py" CopyToPublishDirectory="PreserveNewest" />

@@ -373,7 +373,33 @@ def score_rows(request, shots):
                 or not isinstance(row.get("hints"), str) or not isinstance(row.get("scoped"), list)
                 or any(type(i) is not int or i not in shot["referenceIndices"] for i in row["scoped"])):
             raise ValueError("Invalid montage score shot.")
+        views = row.get("singleViews", [])
+        if (not isinstance(views, list) or any(type(i) is not int or i not in shot["referenceIndices"] for i in views)
+                or views != sorted(set(views))):
+            raise ValueError("Invalid single-view reference selection.")
     return score["shots"]
+
+
+def single_view(image, np):
+    """Keep the original unless all three full-height views are clearly separated by transparency."""
+    w, h = image.size
+    if "A" not in image.getbands() or w < 192 or h < 64 or w * h > 32_000_000:
+        return image
+    alpha = np.asarray(image.getchannel("A"))
+    occupied = (alpha > 64).sum(axis=0) > max(2, h // 500)
+    edges = np.flatnonzero(np.diff(np.r_[False, occupied, False]))
+    if len(edges) != 6:
+        return image
+    a, b, c, d, e, f = map(int, edges)
+    if min(c - b, e - d) < max(3, w // 200) or b > .48 * w or e < .52 * w:
+        return image
+    for left, right in ((a, b), (c, d), (e, f)):
+        if not .12 * w < right - left < .46 * w:
+            return image
+        rows = np.flatnonzero((alpha[:, left:right] > 64).sum(axis=1) > max(2, (right - left) // 50))
+        if len(rows) < .64 * h or rows[0] > .2 * h or rows[-1] < .8 * h:
+            return image
+    return image.crop((0, 0, (b + c) // 2, h))
 
 
 def verify_score_prompt(shot, references, route, score, prompt, *, total=None):
@@ -591,6 +617,7 @@ PRE_SUBJECT_VARIANTS_ADAPTERS = {
 PRE_DIRECTION_ADAPTER = "384303cab3a9dce83aa2e4ba2950495473509cc9e040f673f66fe49ba9969f2b"
 PRE_SCORE_ADAPTER = "7dc7d0a6124435246996e1d2ef98f3a044f3dad48808c6449b1e29eaed81649c"
 PRE_SCOPED_STYLE_ADAPTER = "5d546a3564c48dfa131cf80d322dc22ab7197e9ab3cd1cda965ca0d1ebbbf83f"
+PRE_SINGLE_VIEW_ADAPTER = "0c7c8d1b506eda054bce1fd338f30e081478c66aae7c9da769b4aaeb66052831"
 PRE_SHARED_SUBJECT_ADAPTERS = {
     "adapterSha256": "e745be02a3b48a96bd92411fd6034fccf8b35d2955e94e7afdfccbc780711e8b",
     "stateAdapterSha256": "9d046aaad1d7a1ae84e1a76ced54996c5dbd675ba353a9cba8c98d95985320a6",
@@ -603,6 +630,10 @@ LEGACY_TEXT_POLICY_ADAPTERS = (
 def compatible_identity(stored, current):
     # A previous worker could only commit after all final prompts passed validation.
     # Require an exact match including every composed prompt digest.
+    if any("singleViews" in row for row in current.get("scoreRender", {}).get("shots", [])):
+        return current
+    if stored == {**current, "adapterSha256": PRE_SINGLE_VIEW_ADAPTER}:
+        return stored
     if stored == {**current, "adapterSha256": PRE_SCOPED_STYLE_ADAPTER}:
         return stored
     if "scoreRender" in current:
@@ -643,6 +674,7 @@ def verify_result(request, request_file, state, identity, actual_adapter, facts,
     compatible = {identity["adapterSha256"], actual_adapter}
     if identity["adapterSha256"] != actual_adapter:
         # An older checkpoint may have been completed by the last worker.
+        compatible.add(PRE_SINGLE_VIEW_ADAPTER)
         compatible.add(PRE_SCOPED_STYLE_ADAPTER)
     if "scoreRender" not in request:
         compatible.add(PRE_SCORE_ADAPTER)
@@ -680,7 +712,8 @@ def run(request, request_file=None, verify_only=False):
                     or strict != sorted(set(strict))):
                 raise ValueError("Invalid reference fidelity selections.")
         prompts = []
-        for shot, route, score in zip(shots, routes, score_rows(request, shots)):
+        scores = score_rows(request, shots)
+        for shot, route, score in zip(shots, routes, scores):
             prompt = compose_prompt(composer, request["montagePlan"], shot, references, route,
                                     preserve_legacy_text_rules=preserve_legacy_text_rules, strict_references=strict,
                                     **({"score": score} if score else {}))
@@ -701,7 +734,7 @@ def run(request, request_file=None, verify_only=False):
         emit("plan", inputHash=state.input_hash, seed=state.seed, total=len(shots), duration=duration,
              frames=math.ceil(duration * FPS), generationMode="montage")
         try:
-            for shot, route, prompt in zip(shots, routes, prompts):
+            for shot, route, prompt, score in zip(shots, routes, prompts, scores):
                 receipt = state.load(shot, previous_hash, verify)
                 if receipt is None:
                     if verify_only:
@@ -729,7 +762,13 @@ def run(request, request_file=None, verify_only=False):
                         if hashlib.sha256(image_data).hexdigest() != identity["references"][index - 1]["sha256"]:
                             raise ValueError("A reference changed before it could be used in a montage shot.")
                         with Image.open(io.BytesIO(image_data)) as image:
-                            image = ImageOps.exif_transpose(image).convert("RGB")
+                            image = ImageOps.exif_transpose(image)
+                            if score and index in score.get("singleViews", []):
+                                view = single_view(image, np)
+                                emit("reference-view", index=shot["index"], picture=index,
+                                     sourceSize=list(image.size), viewSize=list(view.size))
+                                image = view
+                            image = image.convert("RGB")
                             image.thumbnail((2048, 2048))
                             images.append(native.torch.from_numpy(np.array(image).astype("float32") / 255)[None])
                     if route["previousFrame"]:

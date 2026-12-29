@@ -95,6 +95,7 @@ internal static class SongClipPlanning
                 batches.Add(FreezeStyleAndModel(batches, batch));
             }
         }
+        SongClipInspectionFeed.For(attempt)?.Prefix(batches);
         var preferredCount = batches.LastOrDefault()?.Scenes.Length ?? SongClipPlannerRecovery.InitialBatch;
         for (var offset = batches.Sum(batch => batch.Scenes.Length); offset < slots.Length;)
         {
@@ -127,6 +128,7 @@ internal static class SongClipPlanning
             offset += count;
             preferredCount = growBatches && count == requestedCount ? count + 1 : count;
             SongClipStore.Atomic(progressFile, new Progress(1, boundInput, batches.ToArray()));
+            SongClipInspectionFeed.For(attempt)?.Prefix(batches);
             token.ThrowIfCancellationRequested();
         }
         var plan = new SongClipVisualPlan {
@@ -139,6 +141,7 @@ internal static class SongClipPlanning
         _ = Validate(plan, attempt, duration, timeline: suppliedSlots);
         var path = Path.Combine(job, "visual-plan.json"); SongClipStore.Atomic(path, plan);
         SongClipStore.Atomic(Path.Combine(job, "visual-plan-binding.json"), new Binding(1, boundInput, await HashFileAsync(path, token)));
+        SongClipInspectionFeed.For(attempt)?.Plan(plan);
         report(0, "SongClip.PlanReady");
         return plan;
     }
@@ -179,7 +182,9 @@ internal static class SongClipPlanning
             || binding.PlanSha256 != await HashFileAsync(path, token)) throw new InvalidDataException(Mismatch);
         var plan = JsonSerializer.Deserialize<SongClipVisualPlan>(await File.ReadAllTextAsync(path, token)) ?? throw new InvalidDataException(Mismatch);
         SongClipReferenceBrief.Validate(plan.ReferenceRoles, attempt);
-        return Validate(plan, attempt, input.Duration, timeline: slots);
+        var validated = Validate(plan, attempt, input.Duration, timeline: slots);
+        SongClipInspectionFeed.For(attempt)?.Plan(validated);
+        return validated;
     }
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
     private static async Task<string> HashFileAsync(string path, CancellationToken token)

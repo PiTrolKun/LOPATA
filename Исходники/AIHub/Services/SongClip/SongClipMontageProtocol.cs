@@ -265,7 +265,7 @@ internal static class SongClipMontageProtocol
                         throw error;
                     }
                 }
-                ValidateReferences(shot, roles, deno, draft && attempt.NewDirection);
+                ValidateReferences(shot, roles, deno, draft && attempt.NewDirection, attempt.LightPro);
                 if (draft && shot.PerformerVisible && !scoreReview)
                 {
                     var direction = SongClipVocalDirection.For(source, slot);
@@ -330,9 +330,10 @@ internal static class SongClipMontageProtocol
         return bound ? SongClipSceneTurbo.Freeze(validated, plan) : validated;
     }
 
-    internal static void ValidateReferences(SongClipMontageShot shot, SongClipReferenceRole[]? roles, bool allowVariants, bool directionDraft = false)
+    internal static void ValidateReferences(SongClipMontageShot shot, SongClipReferenceRole[]? roles, bool allowVariants,
+        bool directionDraft = false, bool lightPro = false)
     {
-        try { CheckReferences(shot, roles, allowVariants, directionDraft); }
+        try { CheckReferences(shot, roles, allowVariants, directionDraft, lightPro); }
         catch (InvalidDataException ex) when (directionDraft && ex.Data[nameof(SongClipReferenceIssue)] is SongClipReferenceIssue issue)
         {
             var details = issue.Describe(shot, roles ?? []);
@@ -342,7 +343,8 @@ internal static class SongClipMontageProtocol
         }
     }
 
-    private static void CheckReferences(SongClipMontageShot shot, SongClipReferenceRole[]? roles, bool allowVariants, bool directionDraft)
+    private static void CheckReferences(SongClipMontageShot shot, SongClipReferenceRole[]? roles, bool allowVariants,
+        bool directionDraft, bool lightPro)
     {
         var choices = roles ?? [];
         if (shot.ReferenceIndices.Length + (shot.Transition == "fresh" ? 0 : 1) > SongClipReferences.MaximumCount
@@ -353,8 +355,10 @@ internal static class SongClipMontageProtocol
         var appearanceOnly = SongClipSubjectVariants.Portrayals(shot.Prompt)
             .Where(portrayal => !portrayal.IncludesOriginal).Select(portrayal => portrayal.Source).ToHashSet();
         var unexpected = selected.FirstOrDefault(role => role.Kind == "performer" && !appearanceOnly.Contains(role.Index));
+        // A singer created from a text-only card must not inherit another singer's picture.
+        var described = lightPro && shot.Prompt.StartsWith(LightDirector.DescribedCast, StringComparison.Ordinal);
         if (performers.Length > 0 && (shot.PerformerVisible
-            ? !selected.Any(role => role.Kind == "performer")
+            ? !described && !selected.Any(role => role.Kind == "performer")
             : unexpected is not null))
         {
             var error = new InvalidDataException(InvalidReply);

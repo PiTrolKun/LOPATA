@@ -18,6 +18,9 @@ public sealed partial class SongClipControl
     private string? _preparingArtwork;
 
     private Uri? PreviewSource => _introRequested ? _previewParts?.Current : _selectedPreviewSource;
+    private bool ArtworkRequired => SelectedResult()?.LightPro == true;
+    private bool IncludeIntro => ArtworkRequired || _project.IntroEnabled;
+    private bool HasSelectedArtwork => ArtworkRequired || _project.HasArtwork;
 
     private CheckBox BuildIntroToggle()
     {
@@ -35,22 +38,22 @@ public sealed partial class SongClipControl
         _introLabel.Text = title;
         _introToggle.ToolTip = title;
         AutomationProperties.SetName(_introToggle, title);
-        _introToggle.IsEnabled = !_busy && _project.Song.Length > 0;
+        _introToggle.IsEnabled = !_busy && _project.Song.Length > 0 && !ArtworkRequired;
         RefreshCredits();
     }
 
     private void LoadIntroSetting()
     {
-        _introToggle.IsChecked = _project.IntroEnabled;
+        _introToggle.IsChecked = IncludeIntro;
         _age18.IsChecked = _project.IntroAge18;
-        _creditsToggle.IsChecked = _project.Credits?.Enabled == true;
-        _introRequested = _project.HasArtwork;
+        _creditsToggle.IsChecked = ArtworkRequired || _project.Credits?.Enabled == true;
+        _introRequested = HasSelectedArtwork;
     }
 
     private void ToggleIntro()
     {
         bool enabled = _introToggle.IsChecked == true;
-        if (_loading || !_introToggle.IsEnabled || _project.IntroEnabled == enabled) return;
+        if (_loading || ArtworkRequired || !_introToggle.IsEnabled || _project.IntroEnabled == enabled) return;
         _project.IntroEnabled = enabled;
         if (!Checkpoint())
         {
@@ -66,7 +69,7 @@ public sealed partial class SongClipControl
     {
         RefreshCredits();
         ReleaseWorkspacePreview();
-        _introRequested = _project.HasArtwork;
+        _introRequested = HasSelectedArtwork;
         if (_introRequested) _ = PrepareIntroPreviewAsync();
     }
 

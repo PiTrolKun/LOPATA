@@ -44,6 +44,19 @@ internal sealed record CreditText(string Artists, string Song, string Video, str
 {
     internal string[] Sections => [Artists, Song, Video, Computer];
 
+    // Keep the automatic card out of editable defaults. A draft can later produce
+    // several clips with different profiles, and its planned mode is not a result.
+    internal string? ModeCard { get; init; }
+    internal bool RequiredMode { get; init; }
+    internal string EditableVideo => ModeCard != null && Video.StartsWith(ModeCard + "\n\n", StringComparison.Ordinal)
+        ? Video[(ModeCard.Length + 2)..] : ModeCard != null && Video == ModeCard ? "" : Video;
+
+    internal CreditText WithMode(string video) => this with
+    {
+        Video = ModeCard == null ? video : string.IsNullOrWhiteSpace(video)
+            ? (RequiredMode ? ModeCard : "") : ModeCard + "\n\n" + video
+    };
+
     internal CreditText Automatic(SongClipCredits options) => this with
     {
         Artists = options.ImportedArtists ?? Artists,
@@ -54,7 +67,8 @@ internal sealed record CreditText(string Artists, string Song, string Video, str
     {
         var detail = options.For(result);
         var text = Automatic(options);
-        return new(options.Artists ?? text.Artists, options.Song ?? text.Song, detail.Video ?? Video, detail.Computer ?? Computer);
+        return text.WithMode(detail.Video ?? EditableVideo) with { Artists = options.Artists ?? text.Artists,
+            Song = options.Song ?? text.Song, Computer = detail.Computer ?? Computer };
     }
 }
 

@@ -24,6 +24,7 @@ internal sealed class SongClipCreditsWindow : Window
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBox[] _fields;
     private readonly string[] _automatic;
+    private readonly CreditText _source;
     private readonly SongClipCredits _prior;
     private readonly string? _id;
     private readonly Func<string, string> _l;
@@ -40,8 +41,12 @@ internal sealed class SongClipCreditsWindow : Window
         _id = id;
         var detail = prior.For(id);
         _explicit = [prior.Artists != null, prior.Song != null, detail.Video != null, detail.Computer != null];
-        _automatic = metadata.Text.Automatic(prior).Sections;
-        _fields = metadata.Text.Apply(prior, id).Sections.Select(PromptDialogUi.TextArea).ToArray();
+        _source = metadata.Text;
+        _automatic = _source.Automatic(prior).Sections;
+        _automatic[2] = _source.EditableVideo;
+        var initial = _source.Apply(prior, id).Sections;
+        initial[2] = detail.Video ?? _automatic[2];
+        _fields = initial.Select(PromptDialogUi.TextArea).ToArray();
         PromptDialogUi.Configure(this, owner, L("Title"));
         AutomationProperties.SetAutomationId(this, "SongClip.Credits.Window");
         Width = Math.Min(890, SystemParameters.WorkArea.Width * .93);
@@ -121,6 +126,17 @@ internal sealed class SongClipCreditsWindow : Window
                 }));
             }
             content.Children.Add(row);
+            if (index == 2 && _source.ModeCard is { } mode)
+            {
+                var modeLabel = new TextBlock { Text = mode.Replace("\n", " · "), TextWrapping = TextWrapping.Wrap,
+                    Margin = new(4), FontWeight = FontWeights.SemiBold };
+                AutomationProperties.SetAutomationId(modeLabel, "SongClip.Credits.Mode");
+                content.Children.Add(modeLabel);
+                void UpdateMode() => modeLabel.Visibility = _source.RequiredMode || !string.IsNullOrWhiteSpace(field.Text)
+                    ? Visibility.Visible : Visibility.Collapsed;
+                field.TextChanged += (_, _) => UpdateMode();
+                UpdateMode();
+            }
             content.Children.Add(field);
             field.GotKeyboardFocus += (_, _) => _section = index;
             field.TextChanged += (_, _) => { _explicit[index] = true; MeasureTime(); };
@@ -131,7 +147,7 @@ internal sealed class SongClipCreditsWindow : Window
 
     private string L(string key) => _l("SongClip.Credits." + key);
     private string Field(int i) => _fields[i].Text.ReplaceLineEndings("\n").Trim();
-    private CreditText Current() => new(Field(0), Field(1), Field(2), Field(3));
+    private CreditText Current() => _source.WithMode(Field(2)) with { Artists = Field(0), Song = Field(1), Computer = Field(3) };
 
     private void MeasureTime()
     {

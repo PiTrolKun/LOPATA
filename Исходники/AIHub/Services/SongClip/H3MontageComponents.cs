@@ -75,7 +75,7 @@ internal static class H3MontageComponents
         return new(motion, source, Path.Combine(analysis, "Lib", "site-packages"), cards);
     }
 
-    private static async Task<string> PrepareSourceAsync(ManagedModelArtifactCard card,
+    internal static async Task<string> PrepareSourceAsync(ManagedModelArtifactCard card,
         CancellationToken token, Action<string> log)
     {
         var target = Path.Combine(AppDataPaths.BaseDirectory, "SongClip", "Runtime", "h3-any-song", card.Revision);

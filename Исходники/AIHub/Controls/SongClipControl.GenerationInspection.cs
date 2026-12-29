@@ -30,6 +30,7 @@ public sealed partial class SongClipControl
     private void ShowGenerationInputs(SongClipAttempt attempt)
     {
         _generationAttempt = attempt;
+        _inspection = SongClipInspection.Initial(attempt);
         SetInputs(false);
         _lyrics.Text = attempt.Lyrics;
         _timings.Text = attempt.Timings;
@@ -45,10 +46,16 @@ public sealed partial class SongClipControl
         var running = CanInspectGeneration(own);
         if (_generationSettingsButton is not null)
             _generationSettingsButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        _inspectionButtons.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        if (_generationAttempt == null) _inspection = null;
         if (!running) CloseGenerationSettings();
     }
 
-    private void CloseGenerationSettings() => _generationSettingsWindow?.Close();
+    private void CloseGenerationSettings()
+    {
+        _generationSettingsWindow?.Close();
+        _inspectionWindow?.Close();
+    }
 
     private void OpenGenerationSettings()
     {

@@ -21,6 +21,36 @@ class Composer:
 
 
 class ScoreRender(unittest.TestCase):
+    def test_only_three_separate_full_height_views_are_split(self):
+        try:
+            import numpy as np
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Requires the installed imaging runtime")
+        sheet = Image.new("RGBA", (600, 350))
+        for x in (10, 210, 410):
+            sheet.paste((50, 25, 30, 255), (x, 20, x + 180, 328))
+        self.assertEqual((200, 350), worker.single_view(sheet, np).size)
+        opaque = sheet.convert("RGB")
+        self.assertIs(opaque, worker.single_view(opaque, np))
+        pair = sheet.crop((0, 0, 400, 350))
+        self.assertIs(pair, worker.single_view(pair, np))
+        sheet.paste((0, 0, 0, 0), (411, 0, 600, 320))
+        self.assertIs(sheet, worker.single_view(sheet, np))
+
+    def test_view_cannot_select_another_picture_or_reuse_an_old_full_sheet_checkpoint(self):
+        request = {"newDirection": True, "scoreRender": {"version": 1, "shots": [self.score]}}
+        current = {**request, "adapterSha256": "current"}
+        old = {**request, "adapterSha256": worker.PRE_SINGLE_VIEW_ADAPTER}
+        self.assertEqual(old, worker.compatible_identity(old, current))
+        self.score["singleViews"] = [2]
+        self.assertEqual(current, worker.compatible_identity(old, current))
+        self.assertEqual([self.score], worker.score_rows(request, [self.shot]))
+        for invalid in ([1], [True], [2, 2], None):
+            self.score["singleViews"] = invalid
+            with self.assertRaises(ValueError):
+                worker.score_rows(request, [self.shot])
+
     def setUp(self):
         self.refs = [{"index": 1, "kind": "object", "description": "A table."},
                      {"index": 2, "kind": "performer", "description": "A singer wearing red shoes."}]

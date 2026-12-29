@@ -173,7 +173,7 @@ internal static partial class SongClipDirectionBoard
     private static InvalidDataException Mismatch() => new(SongClipMontageProtocol.Mismatch);
     private static InvalidDataException Invalid() => new(SongClipMontageProtocol.InvalidReply);
 
-    private static bool Valid(Note? note)
+    internal static bool Valid(Note? note)
     {
         if (note is null || note.Link is not ("carry" or "turn")
             || note.Plane is not ("present" or "portrayed" or "together" or "detail")

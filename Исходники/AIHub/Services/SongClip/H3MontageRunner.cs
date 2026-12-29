@@ -113,6 +113,7 @@ internal static class H3MontageRunner
         plan = await PrepareWorkerRequestAsync(job, payload, plan, analysis,
             deno is not null && attempt.DenoRevision == 0 && quality == DenoQuality.None, turbo, token,
             deno is null ? null : SongClipVisualProtocol.Source(attempt));
+        SongClipInspectionFeed.For(attempt)?.Plan(plan);
         if (situational && codecOpsd && plan.Shots.Any(shot => shot.SceneAcceleration?.Turbo == true && shot.ReferenceIndices.Length >= 3))
             await SongClipDenoCodecOpsd.VerifyAsync(attempt, token, Log);
         var receiptPath = Path.Combine(job, "worker-result.json");
@@ -184,6 +185,7 @@ internal static class H3MontageRunner
         }
         var facts = new OutputProvenance {
             Scenario = "song-to-clip/h3_music_context", CreatedUtc = DateTimeOffset.UtcNow,
+            SongClipMode = SongClipRunMode.From(attempt),
             GenerationSeconds = GenerationHistory.MeasurePublication(H3MusicRunner.Kind) ?? elapsed(),
             ModelHistory = situational
                 ? $"recorded-inference; deno; situational turbo; {plan.Shots.Count(shot => shot.SceneAcceleration!.Turbo)}/{plan.Shots.Length} turbo scenes"

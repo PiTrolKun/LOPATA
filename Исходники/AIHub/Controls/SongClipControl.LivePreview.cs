@@ -47,6 +47,7 @@ public sealed partial class SongClipControl
         var back = _l(_observing ? "SongClip.Watch.Follow" :
             SelectedResult() is null ? "SongClip.Watch.Exit" : "SongClip.Watch.Clip");
         _strip.Update(_received, _review, _timingView.Manual, !_observing, back, follow);
+        RefreshInspectionFrames();
         _returnLive.Content = back;
         AutomationProperties.SetName(_returnLive, back);
         _returnLive.Visibility = _strip.CanReturn ? Visibility.Visible : Visibility.Collapsed;

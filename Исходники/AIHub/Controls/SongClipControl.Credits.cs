@@ -55,15 +55,16 @@ public sealed partial class SongClipControl
         PromptDialogUi.Label(_creditsButton, _l("SongClip.Credits.Settings"));
         PromptDialogUi.Label(_creditsToggle, title);
         PromptDialogUi.Label(_age18, _l("SongClip.Credits.AgeInfo"));
-        _age18.Visibility = _project.IntroEnabled ? Visibility.Visible : Visibility.Collapsed;
-        _age18.IsEnabled = _introToggle.IsEnabled;
-        _creditsToggle.IsEnabled = _creditsButton.IsEnabled = !_busy;
+        _age18.Visibility = IncludeIntro ? Visibility.Visible : Visibility.Collapsed;
+        _age18.IsEnabled = !_busy && _project.Song.Length > 0;
+        _creditsButton.IsEnabled = !_busy;
+        _creditsToggle.IsEnabled = !_busy && !ArtworkRequired;
     }
 
     private void ChangeAgeFlag()
     {
         bool enabled = _age18.IsChecked == true;
-        if (_loading || !_project.IntroEnabled || _busy || enabled == _project.IntroAge18) return;
+        if (_loading || !IncludeIntro || _busy || enabled == _project.IntroAge18) return;
         _project.IntroAge18 = enabled;
         if (!Checkpoint()) { _project.IntroAge18 = !enabled; _age18.IsChecked = !enabled; return; }
         ReplayArtwork();
@@ -73,7 +74,7 @@ public sealed partial class SongClipControl
     {
         var prior = _project.Credits;
         bool enabled = _creditsToggle.IsChecked == true;
-        if (_loading || _busy || enabled == (prior?.Enabled == true)) return;
+        if (_loading || _busy || ArtworkRequired || enabled == (prior?.Enabled == true)) return;
         _project.Credits = (prior ?? new SongClipCredits()) with { Enabled = enabled };
         if (!Checkpoint()) { _project.Credits = prior; _creditsToggle.IsChecked = !enabled; return; }
         ReplayArtwork();
@@ -87,7 +88,23 @@ public sealed partial class SongClipControl
     {
         var result = id == null ? null : project.Results.FirstOrDefault(r => r.Id == id);
         var elapsed = result == null ? null : GenerationTimeFor(project, result);
-        return CreditMetadata.ReadAsync(song, video, options.For(id), _l, token, videoGenerationSeconds: elapsed);
+        return CreditMetadata.ReadAsync(song, video, options.For(id), _l, token, videoGenerationSeconds: elapsed,
+            runMode: result == null ? null : SongClipRunMode.From(result));
+    }
+
+    internal async Task<bool> OpenLightProCreditsAsync(SongClipProject project)
+    {
+        if (Window.GetWindow(this) is not { } owner) return false;
+        var settings = project.Credits ?? new();
+        var song = project.Song.Length == 0 ? null : _store.Resolve(project.Id, project.Song);
+        var metadata = await CreditMetadata.ReadAsync(song, null, settings.For(null), _l,
+            ApplicationBackgroundOperations.ExitToken, runMode: SongClipRunMode.LightPro, planned: true);
+        if (!owner.IsVisible) return false;
+        var window = new SongClipCreditsWindow(owner, _l, settings, null, metadata);
+        if (window.ShowDialog() != true || window.Value is not { } updated) return false;
+        project.IntroEnabled = true;
+        project.Credits = updated with { Enabled = true };
+        return true;
     }
 
     private async void OpenCredits()
@@ -111,7 +128,7 @@ public sealed partial class SongClipControl
             if (window.ShowDialog() != true || window.Value is not { } updated || !ReferenceEquals(_project, project)) return;
             project.Credits = updated;
             if (!Checkpoint()) project.Credits = before;
-            else if (updated.Enabled) ReplayArtwork();
+            else if (updated.Enabled || ArtworkRequired) ReplayArtwork();
         }
         catch (OperationCanceledException) { }
         catch (Exception error) { _status.Text = IntroError("SongClip.Intro.PreviewFailed", error); }

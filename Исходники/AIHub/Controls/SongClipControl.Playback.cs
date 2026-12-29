@@ -22,7 +22,8 @@ public sealed partial class SongClipControl
             RefreshStrip(true);
         }
         ReleaseWorkspacePreview();
-        _introRequested = _project.HasArtwork;
+        LoadIntroSetting();
+        RefreshIntroToggle();
         _selectedPreviewSource = SelectedResult() is { } result
             ? new Uri(_store.Resolve(_project.Id, result.File)) : null;
     }

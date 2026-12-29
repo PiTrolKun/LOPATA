@@ -127,6 +127,10 @@ internal sealed record SongClipMontageSettings
 }
 internal sealed record SongClipResult(string Id, string File, string Model, double Seconds, DateTimeOffset CreatedUtc)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LightPro { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SongClipRunMode? RunMode { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? GeneratedWith { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -145,6 +149,10 @@ internal sealed record SongClipAttempt(string Id, string ProjectId, string Song,
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SongClipApprovedScript? ApprovedScript { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LightPro { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SongClipInspectionNotes? InspectionNotes { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool NewDirection { get; init; }
     // Absent in older snapshots. A resume must keep the original planner and binding hash.
@@ -344,7 +352,8 @@ internal sealed partial class SongClipStore(string? directory = null, string fam
         // Never rewrite the original input, even when optional fields were absent.
         var saved = JsonSerializer.Deserialize<SongClipAttempt>(File.ReadAllText(path));
         if (saved is null || saved with { References = attempt.References, ConfirmedTiming = attempt.ConfirmedTiming,
-            ApprovedScript = attempt.ApprovedScript } != attempt
+            ApprovedScript = attempt.ApprovedScript, InspectionNotes = attempt.InspectionNotes } != attempt
+            || JsonSerializer.Serialize(saved.InspectionNotes) != JsonSerializer.Serialize(attempt.InspectionNotes)
             || !SongClipReferences.Same(saved.References, attempt.References)
             || JsonSerializer.Serialize(saved.ConfirmedTiming) != JsonSerializer.Serialize(attempt.ConfirmedTiming)
             || JsonSerializer.Serialize(saved.ApprovedScript) != JsonSerializer.Serialize(attempt.ApprovedScript))

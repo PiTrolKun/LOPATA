@@ -12,9 +12,13 @@ internal static partial class SongClipDirectionBoard
     internal static int Snap(double time) => (int)Math.Round(time * Fps, MidpointRounding.AwayFromZero);
     private static int LastMinimum(SongClipMontageAnalysis source) => Min + (TotalFrames(source) > source.DurationSeconds * Fps + Epsilon ? 1 : 0);
 
-    private sealed record Cell(string Id, double Start, double End, string[] Lyrics, string Voice);
+    internal sealed record Cell(string Id, double Start, double End, string[] Lyrics, string Voice);
 
-    private static Cell[] Cells(SongClipMontageAnalysis analysis, SongClipLyricSource source)
+    internal static Cell[] Cells(SongClipMontageAnalysis analysis, SongClipLyricSource source)
+        => TimelineCells(analysis, source, []);
+
+    internal static Cell[] TimelineCells(SongClipMontageAnalysis analysis, SongClipLyricSource source,
+        IEnumerable<double> explicitCues)
     {
         int total = TotalFrames(analysis);
         if (total < 1) throw Mismatch();
@@ -31,6 +35,18 @@ internal static partial class SongClipDirectionBoard
             priorEnd = cue.EndSeconds is { } end ? Math.Max(priorEnd ?? 0, end) : null;
         }
         if (priorEnd is { } last && analysis.DurationSeconds - last > InstrumentalGap) origins.Add((int)Math.Ceiling(last * Fps - Epsilon));
+        // Give an explicit event boundary priority over a nearby tentative lyric cut. Very short
+        // cues remain inside a legal shot and are expressed as local offsets by the director.
+        var fixedFrames = explicitCues.Where(x => x > 0 && x < analysis.DurationSeconds)
+            .Select(Snap).Distinct().Order().ToArray();
+        int previous = 0;
+        foreach (var frame in fixedFrames)
+        {
+            if (frame - previous < Min || total - frame < LastMinimum(analysis)) continue;
+            origins.GetViewBetween(frame - Min + 1, frame + Min - 1).Clear();
+            origins.Add(frame);
+            previous = frame;
+        }
         var edges = new List<int> { 0 };
         foreach (var frame in origins)
         {
@@ -59,6 +75,12 @@ internal static partial class SongClipDirectionBoard
 
     private static Prepared Schedule(SongClipAttempt attempt, SongClipMontageAnalysis analysis, SongClipLyricSource source,
         Cell[] cells, Note[] notes, OutputModelUse model, CancellationToken token)
+        => ScheduleClock(attempt, analysis, source, cells, notes, model, token, null);
+
+    // lightPRO can lock a cast or a timed event to an exact cue. A change of pictures requires
+    // a real cut, even in the same medium. Other workflows retain the original musical margins.
+    internal static Prepared ScheduleClock(SongClipAttempt attempt, SongClipMontageAnalysis analysis, SongClipLyricSource source,
+        Cell[] cells, Note[] notes, OutputModelUse model, CancellationToken token, bool[]? fixedCuts)
     {
         var clock = new Clock(attempt, analysis, source);
         var starts = cells.Select(c => Snap(c.Start)).ToArray();
@@ -67,6 +89,11 @@ internal static partial class SongClipDirectionBoard
         {
             var note = notes[i];
             var prior = notes[i - 1];
+            if (fixedCuts?[i] == true)
+            {
+                pins.Add(starts[i]);
+                continue;
+            }
             if (SameWorld(note, prior)) continue;
             int at = starts[i], next = i + 1 < starts.Length ? starts[i + 1] : clock.Total;
             int margin = Math.Min(27, Math.Min(at - starts[i - 1], next - at) / 3);

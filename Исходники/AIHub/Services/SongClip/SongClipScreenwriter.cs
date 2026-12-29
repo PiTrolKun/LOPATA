@@ -501,7 +501,9 @@ internal sealed partial class SongClipScreenwriter(SongClipAttempt attempt, Song
                 { SceneAcceleration = SongClipSceneTurbo.Choose(shot, version.Scenes[index].TurboOverride) }).ToArray() };
         var models = version.Scenes.SelectMany(scene => scene.Current.EnglishModels)
             .Concat(state.Direction?.Models(attempt) ?? []).Distinct().ToArray();
-        return attempt with { ApprovedScript = new(analysis, plan, _renderSourceBinding ?? state.SourceBinding, models)
+        return attempt with { InspectionNotes = state.Direction?.Story is { Approved: true } story
+                ? new(story.Text, new Dictionary<int, string>()) : null,
+            ApprovedScript = new(analysis, plan, _renderSourceBinding ?? state.SourceBinding, models)
             { EnglishPrompts = true, OriginalSlots = version.HasAdjustedLayout ? state.Analysis.Slots : null,
                 ScoreBoard = attempt.NewDirection && state.Direction?.Board is { } board && SongClipScoreMemory.Enabled(board) ? board : null } };
     }

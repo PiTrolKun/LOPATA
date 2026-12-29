@@ -15,6 +15,24 @@ internal sealed class VideoStructuredContextException(int input, int output, int
 
 public sealed partial class VideoConceptAssistant
 {
+    internal async Task<(int Used, int Capacity)> MeasureSongPromptAsync(VideoConceptModelRequest model,
+        string system, string input, bool think, CancellationToken token)
+    {
+        await _residentGate.WaitAsync(token);
+        try
+        {
+            await EnsureResidentAsync(model, token);
+            var payload = JsonSerializer.Serialize(new
+            {
+                model = "local",
+                messages = new[] { new { role = "system", content = system }, new { role = "user", content = input } },
+                chat_template_kwargs = new { enable_thinking = think }, reasoning_format = "deepseek"
+            });
+            return (await _runtime.CountPrivatePromptAsync(payload, token), _capacity);
+        }
+        finally { _residentGate.Release(); }
+    }
+
     /// <summary>Tool-free structured generation using the resident model's audited placement and exact private messages.</summary>
     internal async Task<VideoStructuredAnswer> GenerateStructuredAsync(VideoConceptModelRequest model,
         string system, string input, object schema, int maxTokens, CancellationToken token, bool reportFit = false,

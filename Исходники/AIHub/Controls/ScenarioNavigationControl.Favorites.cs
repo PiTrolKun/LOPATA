@@ -45,6 +45,8 @@ public sealed partial class ScenarioNavigationControl
                     entries.Add(scenario.Id, (scenario, star));
                     body.Children.Add(card);
                 }
+                else if (scenario.Id == ScenarioNavigationCatalog.SongClip)
+                    body.Children.Add(FavoriteCapableCard(scenario, false, ChangeFavorite, out _));
                 else body.Children.Add(Card(scenario, () => OpenScenario(scenario.Id), direction: false));
             }
         }
@@ -120,7 +122,27 @@ public sealed partial class ScenarioNavigationControl
         // The star and the launch button are siblings so their input never bubbles into one another.
         var card = new Grid();
         card.Children.Add(open);
-        card.Children.Add(toggle);
+        if (_favoritesStore is not null) card.Children.Add(toggle);
+        if (scenario.Id == ScenarioNavigationCatalog.SongClip)
+        {
+            ((FrameworkElement)open.Content).Margin = new Thickness(0, 0, 133, 0);
+            open.MinHeight = 110;
+            var title = new TextBlock { FontSize = 16 };
+            title.Inlines.Add("light");
+            title.Inlines.Add(new System.Windows.Documents.Bold(new System.Windows.Documents.Run("PRO")));
+            title.Inlines.Add("  →");
+            var launch = new System.Windows.Controls.Button
+            {
+                Content = title, ToolTip = _localize("LightPro.Hint"),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+                Padding = new Thickness(11, 6, 11, 6), Margin = new Thickness(0, 46, 15, 17),
+                BorderBrush = System.Windows.Media.Brushes.CornflowerBlue
+            };
+            AutomationProperties.SetAutomationId(launch, id + ".LightPro");
+            AutomationProperties.SetName(launch, "lightPRO · " + _localize("LightPro.Hint"));
+            launch.Click += (_, _) => { OpenScenario(scenario.Id); if (IsSongClip) SongClip?.OpenLightPro(); };
+            card.Children.Add(launch);
+        }
         star = toggle;
         return card;
     }

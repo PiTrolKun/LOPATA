@@ -81,6 +81,7 @@ internal static partial class InfiniteTalkRunner
         if(result.GetProperty("sha256").GetString()!=await H3MontageBinding.HashAsync(raw,token))
             throw new InvalidDataException("SongClip.InfiniteResultInvalid");
         var facts=new OutputProvenance {Scenario=Scenario,CreatedUtc=DateTimeOffset.UtcNow,
+            SongClipMode = SongClipRunMode.From(attempt),
             GenerationSeconds=GenerationHistory.MeasurePublication(Kind) ?? elapsed(),
             ModelHistory="recorded-inference; audio-driven performer and connected windows",Models=[..Facts(env.Cards),..plan.Assistants]};
         var final=Path.Combine(job,"clip.mp4");
@@ -99,7 +100,8 @@ internal static partial class InfiniteTalkRunner
             double seconds;
             try {seconds=H3MusicResultValidation.Validate(output.RootElement,source.RootElement,attempt.Settings,attempt.Id,facts.Models,Scenario);}
             catch(InvalidDataException e){throw new InvalidDataException("SongClip.InfiniteResultInvalid",e);}
-            return new(attempt.Id,"attempts/"+attempt.Id+"/clip.mp4",ModelId,seconds,DateTimeOffset.UtcNow);
+            return new(attempt.Id,"attempts/"+attempt.Id+"/clip.mp4",ModelId,seconds,DateTimeOffset.UtcNow)
+                { RunMode = facts.SongClipMode };
         }
     }
     internal static SongClipVisualScene[] ValidateAnalysis(SongClipAttempt attempt,JsonElement value)

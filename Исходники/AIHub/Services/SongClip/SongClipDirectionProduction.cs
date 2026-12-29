@@ -61,6 +61,7 @@ internal sealed record SongClipDirectionProduction(SongClipDirectionStory Story,
         var folder = AutoFolder(attempt, store);
         var input = await SongClipMontagePlanning.PrepareAsync(attempt, store, analysis, token, plannerId);
         var story = await SongClipDirectionStory.EnsureAsync(folder, input, attempt, analysis, false, false, report, token);
+        SongClipInspectionFeed.For(attempt)?.Story(story);
         SongClipPlannerSession? session = null;
         async Task<VideoStructuredAnswer> Generate(string system, string body, object schema, int maxTokens, CancellationToken ct)
         {

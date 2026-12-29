@@ -46,7 +46,7 @@ public sealed partial class SongClipControl
 
     private async Task PrepareIntroPreviewAsync(bool expanded = false)
     {
-        if (_busy || !IsVisible || !_introRequested || _project.IntroEnabled && _project.Song.Length == 0) return;
+        if (_busy || !IsVisible || !_introRequested || IncludeIntro && _project.Song.Length == 0) return;
         if (_introPreparation != null)
         {
             if (expanded && _previewParts != null) _previewParts.Expanded = true;
@@ -85,7 +85,8 @@ public sealed partial class SongClipControl
             var original = _selectedPreviewSource;
             var id = SelectedResult()?.Id;
             var options = project.Credits ?? new();
-            if (project.IntroEnabled)
+            bool credits = ArtworkRequired || options.Enabled;
+            if (IncludeIntro)
             {
                 string title = IntroSongTitle(project, song);
                 var opening = original == null && !project.IntroAge18
@@ -97,7 +98,7 @@ public sealed partial class SongClipControl
             if (original != null) parts.Add(original);
             bool started = parts.Current != null;
             if (started) Start();
-            if (!options.Enabled) return;
+            if (!credits) return;
 
             // Playback has already started whenever a title or a finished clip is available.
             var metadata = await ReadCreditsAsync(project, song, original?.LocalPath, options, id, token);

@@ -111,6 +111,7 @@ public sealed partial class SongClipControl
             var firstColumn = Math.Min(width * .15, (width - 220 * scale * zoom) * 15 / 87);
             strip.Margin = new(Math.Max(6, firstColumn - navigation.ActualWidth - 36), 5, 6, 0);
             strip.MaxWidth = Math.Max(268, firstColumn * 40 / 15 + 102);
+            FitInspectionButtons(width / scale);
             foreach (var panel in workspace.Children.OfType<Border>())
             {
                 panel.Padding = compact ? new(6, 4, 6, 4) : new(10);
@@ -148,7 +149,7 @@ public sealed partial class SongClipControl
         DockPanel.SetDock(navigation, Dock.Left);
         footer.Children.Add(navigation);
         strip.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
-        footer.Children.Add(strip);
+        footer.Children.Add(BuildInspectionStrip(strip));
         Grid.SetRow(footer, 2); root.Children.Add(footer);
         Button SongInput(string key, Action run)
         {

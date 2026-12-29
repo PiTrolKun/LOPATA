@@ -48,6 +48,7 @@ public partial class MainWindow
         _backgroundOperations!.Register(SongClipAttempt.Kind,ResumeSongClipAsync);
         _backgroundOperations.Register(H3MusicRunner.Kind,ResumeSongClipAsync);
         _backgroundOperations.Register(SongClipScreenwriter.Kind,(state,token)=>OpenSongClip().ResumeScreenwriterAsync(state,token));
+        _backgroundOperations.Register(LightProDraft.Kind,(state,token)=>OpenSongClip().ResumeLightProAsync(state, token));
         _backgroundOperations.Register(SongClipReferenceVisionJob.Kind,
             (state, token) => OpenSongClip().ResumeDirectionVisionAsync(state, token));
         _backgroundOperations.Register(InfiniteTalkRunner.Kind,ResumeSongClipAsync);

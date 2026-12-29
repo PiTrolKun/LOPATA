@@ -91,6 +91,8 @@ public sealed partial class SongClipControl:UserControl
     public void OpenProject(string id)
     {
         if (_busy || _openingScreenwriter || !Checkpoint()) return;
+        if (_lightHost != null && id == _project.Id) return;
+        if (_lightHost != null) LightLeave(false);
         _project = _store.Load(id);
         LoadFields();
         RecoverInvalidWaitingAttempt();
@@ -98,8 +100,14 @@ public sealed partial class SongClipControl:UserControl
     }
     public bool Checkpoint()
     {
-        if(_loading||_generationAttempt is not null)return true;
-        try{Capture();_store.SaveDraft(_project);return true;}catch(Exception error){_status.Text=error.Message;return false;}
+        if(_loading||_generationAttempt is not null||_lightHost != null && _project.Song.Length == 0)return true;
+        try
+        {
+            if (_lightHost is null) Capture();
+            if (_store.SaveDraft(_project) && _lightSaved != null) _lightSaved.Text = _l("LightPro.Saved");
+            return true;
+        }
+        catch(Exception error){_status.Text=error.Message;LightNotice(error.Message);return false;}
     }
     private void Capture()
     {
@@ -261,6 +269,7 @@ public sealed partial class SongClipControl:UserControl
                 async ct =>
                 {
                     SongClipRecovery.Current?.Listen(QueueGenerationProgress);
+                    using var inspection = ObserveInspection(attempt);
                     var output = await RunEngineAsync(attempt, QueueGenerationProgress, ct, preview);
                     SongClipRecovery.Current?.Work("publish");
                     var published = await _store.PublishAsync(attempt.ProjectId, output, ct);
@@ -329,6 +338,7 @@ public sealed partial class SongClipControl:UserControl
     }
     public async Task ResumeAsync(BackgroundOperationState state,CancellationToken token)
     {
+        if (_lightHost != null) { if (!Checkpoint()) return; LightLeave(false); }
         // A tray resume must never replace a draft in the middle of component verification.
         if (_ultraChecking is { } check) await check.Task.WaitAsync(token);
         var attempt=state.Input.Deserialize<SongClipAttempt>()??throw new InvalidDataException("Missing song-clip checkpoint.");

@@ -18,6 +18,8 @@ internal static class SongClipScoreRender
         @"|insert (?:shot|of)|cutaway|(?:face|mouth) (?:is |stays |remains )?(?:hidden|obscured|unseen|out of (?:frame|view)|not visible))\b", Options);
     private static readonly Regex OffScreen = new(@"\b(?:off[- ]?(?:screen|camera)|voice[- ]?over)\b", Options);
 
+    internal static bool HidesMouth(string prompt) => Framing.IsMatch(prompt) || OffScreen.IsMatch(prompt);
+
     internal static JsonNode Build(SongClipAttempt attempt, SongClipMontagePlan plan,
         SongClipDirectionBoard.Prepared board, SongClipMontageAnalysis cut)
     {
@@ -31,7 +33,7 @@ internal static class SongClipScoreRender
             if (slot.Index != shot.Index || shot.Transition != "fresh" &&
                 (i == 0 || !SongClipMontageProtocol.CanContinue(plan.Shots[i - 1], shot)))
                 throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
-            SongClipMontageProtocol.ValidateReferences(shot, plan.ReferenceRoles, allowVariants: true);
+            SongClipMontageProtocol.ValidateReferences(shot, plan.ReferenceRoles, allowVariants: true, lightPro: attempt.LightPro);
 
             var context = SongClipScoreMemory.For(board, slot);
             // A prior state or a change in this shot scopes photo fidelity. Never replay
@@ -54,11 +56,24 @@ internal static class SongClipScoreRender
             {
                 index = shot.Index, directedView,
                 voice = !shot.PerformerVisible || directedView || OffScreen.IsMatch(shot.Prompt) ? "soundtrack"
+                    // The wizard has already intersected the confirmed parts and the visible identities.
+                    // Start-only LRC alone cannot distinguish a duet, a pause and an unheard performer.
+                    : attempt.LightPro ? LightDirector.VoiceMode(shot.Prompt)
                     : SongClipVocalDirection.For(vocals, slot).Instrumental ? "silent" : "directed",
                 scoped = changes.Where(p => p.Value.Length > 0).Select(p => p.Key).ToArray(),
                 hints = SongClipDirectionReference.H3(attempt, shot, changes)
             };
         }).ToArray();
-        return JsonSerializer.SerializeToNode(new { version = 1, shots })!;
+        var result = JsonSerializer.SerializeToNode(new { version = 1, shots })!;
+        if (attempt.LightPro)
+        {
+            foreach (var shot in plan.Shots)
+            {
+                var views = shot.ReferenceIndices.Where(index =>
+                    LightDirector.SingleView(pictures[index - 1], shot.Prompt)).ToArray();
+                if (views.Length > 0) result["shots"]![shot.Index - 1]!["singleViews"] = JsonSerializer.SerializeToNode(views);
+            }
+        }
+        return result;
     }
 }

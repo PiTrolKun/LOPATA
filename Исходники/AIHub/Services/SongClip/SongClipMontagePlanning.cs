@@ -148,6 +148,7 @@ internal static class SongClipMontagePlanning
             Assistants = batches[0].Assistants, ReferenceRoles = reference.Roles
         };
         if (batches.Count > 0) acceptedPrefix?.Invoke(Prefix());
+        SongClipInspectionFeed.For(attempt)?.Prefix(batches);
         var preferredCount = batches.LastOrDefault()?.Shots.Length ?? SongClipPlannerRecovery.InitialBatch;
         for (var offset = batches.Sum(batch => batch.Shots.Length); offset < analysis.Slots.Length;) {
             token.ThrowIfCancellationRequested();
@@ -236,6 +237,7 @@ internal static class SongClipMontagePlanning
             SongClipStore.Atomic(progressFile, new Progress(1, boundInput, referenceHash, storyHash,
                 SongClipMontageProtocol.Hash(batches.ToArray()), batches.ToArray()));
             acceptedPrefix?.Invoke(Prefix());
+            SongClipInspectionFeed.For(attempt)?.Prefix(batches);
             VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.Accepted, saved: offset,
                 shot: accepted.Shots[^1], roles: reference.Roles, count: count);
             token.ThrowIfCancellationRequested();

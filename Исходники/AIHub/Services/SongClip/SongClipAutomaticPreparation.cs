@@ -16,7 +16,14 @@ internal static class SongClipAutomaticPreparation
         if (attempt.NewDirection)
         {
             if (variant.Id != SongClipDeno.Mode) throw new InvalidDataException("SongClip.InvalidSettings");
-            if (attempt.ApprovedScript is null)
+            if (attempt.LightPro && attempt.ApprovedScript is null)
+            {
+                var preparation = attempt.References is { Length: > 0 }
+                    ? SongClipDirectionReference.VisionCards(attempt.ModelsRoot)
+                    : [ManagedModelCatalog.CreateLetItOut(attempt.ModelsRoot)];
+                cards = preparation.Concat(cards).DistinctBy(card => card.ModelArtifactId).ToArray();
+            }
+            else if (attempt.ApprovedScript is null)
                 cards = SongClipFilmier.Cards(attempt.ModelsRoot).Concat(cards).DistinctBy(card => card.ModelArtifactId).ToArray();
         }
         if (attempt.Settings.Deno?.UltraProfile is { } profile)

@@ -131,6 +131,7 @@ internal static class H3MusicRunner
         var facts = new OutputProvenance
         {
             Scenario = "song-to-clip/h3_music_context", CreatedUtc = DateTimeOffset.UtcNow,
+            SongClipMode = SongClipRunMode.From(attempt),
             GenerationSeconds = GenerationHistory.MeasurePublication(Kind) ?? elapsed(), ModelHistory = "recorded-inference", Models = [..Facts(environment.Cards), ..(plan?.Assistants ?? [])]
         };
         var staging = Path.Combine(job, "clip.installing.mp4"); progress(.99, "SongClip.Finalizing");
@@ -476,6 +477,7 @@ internal static class H3MusicRunner
         var seconds = H3MusicResultValidation.Validate(output.RootElement, source.RootElement, settings, attempt.Id, expected, ultraMotion: ultraMotion, improvements: attempt.UltraImprovementRevision);
         return new(attempt.Id, "attempts/" + attempt.Id + "/clip.mp4", ModelId, seconds, DateTimeOffset.UtcNow) {
             Mode = SongClipModes.Normalize(attempt.Settings.Motion.Mode),
+            LightPro = attempt.LightPro, RunMode = SongClipRunMode.From(attempt),
             UltraProfile = settings.Deno?.UltraProfile,
             OutputResolution = Math.Min(settings.Width, settings.Height),
             GenerationSeconds = H3MusicResultValidation.Provenance(output.RootElement)?.GenerationSeconds };

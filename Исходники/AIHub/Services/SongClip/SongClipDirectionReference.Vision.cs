@@ -81,6 +81,14 @@ internal static partial class SongClipDirectionReference
         if (ApplicationBackgroundOperations.Current is { BlocksNewWork: true } controller
             && (!controller.IsInOperationScope || controller.State?.Kind != SongClipReferenceVisionJob.Kind))
             throw new OperationCanceledException(token);
+        await using var model = new LayerVisionSession(store, gemma: true, referenceMemory: new());
+        return await AnalyzeInSessionAsync(reference, path, model, russian, token);
+    }
+
+    internal static async Task<SongClipDirectionReading> AnalyzeInSessionAsync(SongClipReference reference,
+        string path, LayerVisionSession model, bool russian, CancellationToken token, bool prepared = false)
+    {
+        Validate(reference);
         if (new FileInfo(path).Length is 0 or > LayerSource.MaxInputBytes)
             throw new InvalidDataException("ImageLayers.InvalidImage");
         var data = await File.ReadAllBytesAsync(path, token);
@@ -89,8 +97,7 @@ internal static partial class SongClipDirectionReference
             var image = LayerSource.Load(Path.GetFileName(path), data);
             return image.Encode(image.Frame, forModel: true);
         }, token);
-        await using var model = new LayerVisionSession(store, gemma: true, referenceMemory: new());
-        await model.PrepareAsync(token);
+        if (!prepared) await model.PrepareAsync(token);
         var answer = await model.AskAsync(jpeg, VisionPrompt(reference, russian), ReadingSchema, 850, token);
         token.ThrowIfCancellationRequested();
         await using var source = File.OpenRead(path);

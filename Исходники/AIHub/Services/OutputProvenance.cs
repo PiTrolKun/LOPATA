@@ -17,6 +17,8 @@ public sealed record OutputProvenance
     public string ProgramVersion { get; init; } = ApplicationBuildVersion.Value;
     public string Scenario { get; init; } = "";
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SongClip.SongClipRunMode? SongClipMode { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Author { get; init; }
     public DateTimeOffset ExportedUtc { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? CreatedUtc { get; init; }

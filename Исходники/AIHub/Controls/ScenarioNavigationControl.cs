@@ -147,7 +147,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
             if (!ReturnFromScenario()) Render();
             return true;
         }
-        if (IsSongClip) { if (SongClip?.Checkpoint() == false) return true; IsSongClip = false; Render(); return true; }
+        if (IsSongClip) { if (SongClip?.LeaveSongClipPage() == false) return true; IsSongClip = false; Render(); return true; }
         if (IsVideoPreparation)
         {
             if (VideoPreparation!.BackStepIfNeeded()) return true;
@@ -179,7 +179,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
         LeaveSpeechAssets();
         LivingArcade?.SuspendForNavigation();
         IsLivingArcade = false;
-        if (SongClip?.Checkpoint() == false) return;
+        if (SongClip?.LeaveSongClipPage() == false) return;
         IsSongClip = false;
         IsShorts = false;
         if (VideoPreparation?.Checkpoint() == false) return;
@@ -207,7 +207,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
         LeaveSpeechAssets();
         LivingArcade?.SuspendForNavigation();
         IsLivingArcade = false;
-        if (SongClip?.Checkpoint() == false) return;
+        if (SongClip?.LeaveSongClipPage() == false) return;
         IsSongClip = false;
         IsShorts = false;
         var node = ScenarioNavigationCatalog.Get(id);

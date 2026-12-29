@@ -50,6 +50,8 @@ internal static class H3MontageBinding
     private static readonly PinnedTreeFile PreScoreWorker = new("song_clip_montage.py", 41874, PreScoreWorkerSha);
     internal const string PreScopedStyleWorkerSha = "5D546A3564C48DFA131CF80D322DC22AB7197E9AB3CD1CDA965CA0D1EBBBF83F";
     private static readonly PinnedTreeFile PreScopedStyleWorker = new("song_clip_montage.py", 48406, PreScopedStyleWorkerSha);
+    internal const string PreSingleViewWorkerSha = "0C7C8D1B506EDA054BCE1FD338F30E081478C66AAE7C9DA769B4AAEB66052831";
+    private static readonly PinnedTreeFile PreSingleViewWorker = new("song_clip_montage.py", 50515, PreSingleViewWorkerSha);
     private static readonly PinnedTreeFile[] PreSharedSubjectAdapters = [
         new("song_clip_montage.py", 39229, PreSharedSubjectWorkerSha),
         new("song_clip_montage_state.py", 10491, "9D046AAAD1D7A1AE84E1A76CED54996C5DBD675BA353A9CBA8C98D95985320A6")];
@@ -105,7 +107,7 @@ internal static class H3MontageBinding
         (quality & SongClipDeno.Experimental) == 0 ? [] : Pin([
             ("deno_motion.py", "AIHub.Deno.Motion"), ("deno_motion_signal.py", "AIHub.Deno.MotionSignal")]);
 
-    private static PinnedTreeFile[] Pin(IEnumerable<(string File, string Resource)> scripts)
+    internal static PinnedTreeFile[] Pin(IEnumerable<(string File, string Resource)> scripts)
     {
         return scripts.Select(item => {
             using var source = typeof(H3MontageBinding).Assembly.GetManifestResourceStream(item.Resource)
@@ -147,6 +149,8 @@ internal static class H3MontageBinding
         if (File.Exists(path)) {
             var recorded = JsonSerializer.Deserialize<Binding>(await File.ReadAllTextAsync(path, token));
             if (recorded == expected) return null;
+            var beforeSingleView = WithAdapters(adapters, [PreSingleViewWorker]);
+            if (recorded == Identity(beforeSingleView)) return null;
             // The previous worker rejected unbound style references before committing any shots.
             var beforeScopedStyle = WithAdapters(adapters, [PreScopedStyleWorker]);
             if (recorded == Identity(beforeScopedStyle)) return null;
@@ -158,6 +162,7 @@ internal static class H3MontageBinding
             if (attempt.Settings.Deno?.UltraProfile is not null)
             {
                 bool Verified(PinnedTreeFile[] prior) => recorded == Identity(WithAdapters(adapters, prior))
+                    || recorded == Identity(WithAdapters(beforeSingleView, prior))
                     || recorded == Identity(WithAdapters(beforeScopedStyle, prior))
                     || recorded == Identity(WithAdapters(beforeScore, prior))
                     || beforeDirection is not null && recorded == Identity(WithAdapters(beforeDirection, prior));
@@ -191,7 +196,7 @@ internal static class H3MontageBinding
             bool Matches(PinnedTreeFile[] scripts) => recorded == Identity(scripts)
                 || (deno && attempt.Settings.Deno?.LipSync is not null
                     && recorded == Identity(WithAdapters(scripts, [PreLipSyncGridAdapter])));
-            if (!Matches(adapters) && !Matches(beforeScopedStyle) && !Matches(beforeScore) && !Matches(beforeDirection)
+            if (!Matches(adapters) && !Matches(beforeSingleView) && !Matches(beforeScopedStyle) && !Matches(beforeScore) && !Matches(beforeDirection)
                 && !compatible.Any(previous => Matches(WithAdapters(adapters, previous))))
                 throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
             return null;

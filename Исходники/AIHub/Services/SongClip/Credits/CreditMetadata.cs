@@ -31,7 +31,7 @@ internal sealed partial record CreditMetadata(CreditText Text, Dictionary<string
 
     internal static async Task<CreditMetadata> ReadAsync(string? song, string? video, CreditDetails detail,
         Func<string, string> localize, CancellationToken token, Dictionary<string, string>? videoTags = null,
-        double? videoGenerationSeconds = null)
+        double? videoGenerationSeconds = null, SongClipRunMode? runMode = null, bool planned = false)
     {
         if (File.Exists(song) || videoTags == null && File.Exists(video)) await VideoRuntime.PrepareAsync(token);
         var tags = await Probe(song);
@@ -48,7 +48,8 @@ internal sealed partial record CreditMetadata(CreditText Text, Dictionary<string
             }
         }
         videoTags ??= await Probe(video);
-        return Create(tags, videoTags.GetValueOrDefault("LOPATA_VIDEO"), detail.Passport, localize, videoGenerationSeconds);
+        return Create(tags, videoTags.GetValueOrDefault("LOPATA_VIDEO"), detail.Passport, localize, videoGenerationSeconds,
+            runMode, planned, video != null);
 
         async Task<Dictionary<string, string>> Probe(string? path)
         {
@@ -103,7 +104,8 @@ internal sealed partial record CreditMetadata(CreditText Text, Dictionary<string
     };
 
     internal static CreditMetadata Create(Dictionary<string, string> tags, string? json, string? computer,
-        Func<string, string> localize, double? videoGenerationSeconds = null)
+        Func<string, string> localize, double? videoGenerationSeconds = null,
+        SongClipRunMode? runMode = null, bool planned = false, bool hasResult = false)
     {
         string L(string key) => localize("SongClip.Credits." + key);
         tags = new Dictionary<string, string>(tags, StringComparer.OrdinalIgnoreCase);
@@ -169,13 +171,19 @@ internal sealed partial record CreditMetadata(CreditText Text, Dictionary<string
         AppendMusicCredits(tags, song, L);
         if (tags.TryGetValue("LOPATA_STYLE", out string? style) && style.Length is > 0 and <= 2000 && Public(style))
             extra.TryAdd(L("Style"), style);
-        return new(new(string.Join("\n\n", artists), string.Join("\n\n", song), Video(json, L, videoGenerationSeconds), computer ?? ""), extra);
+        var video = Video(json, L, videoGenerationSeconds, out var saved);
+        runMode ??= saved;
+        var mode = runMode != null || hasResult
+            ? L(planned ? "ModePlanned" : "Mode") + "\n" + SongClipRunMode.Label(runMode, localize) : null;
+        var text = new CreditText(string.Join("\n\n", artists), string.Join("\n\n", song), video, computer ?? "")
+            { ModeCard = mode, RequiredMode = runMode?.Preparation == "lightPRO" };
+        return new(text.WithMode(video), extra);
     }
 
     private static bool Public(string text) => !Regex.IsMatch(text,
         @"(?:[a-zA-Z]:[\\/]|\\|://|(?:^|\s)/(?:[^/\s]+/)|\b[0-9A-Fa-f]{24,}\b|--\w+\s|^\s*[\{\[])");
 
-    private static string Video(string? json, Func<string, string> label, double? generationSeconds)
+    private static string Video(string? json, Func<string, string> label, double? generationSeconds, out SongClipRunMode? mode)
     {
         var groups = new List<string> { label("Assembled") + "\nLOPATA" };
         OutputProvenance? data = null;
@@ -184,6 +192,7 @@ internal sealed partial record CreditMetadata(CreditText Text, Dictionary<string
             try { data = JsonSerializer.Deserialize<OutputProvenance>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
             catch (JsonException) { } // A result can still have a valid duration in generation history.
         }
+        mode = SongClipRunMode.From(data);
         var models = new Dictionary<string, List<string>>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in data?.Models ?? [])

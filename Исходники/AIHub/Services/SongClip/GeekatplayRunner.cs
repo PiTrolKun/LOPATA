@@ -112,6 +112,7 @@ internal static class GeekatplayRunner
             models.Add(new(adapter.ModelArtifactId + "/" + file, $"pi-H3 DWD · {steps} steps", adapter.Revision, "video diffusion and direct frame decoding"));
         }
         var facts = new OutputProvenance { Scenario = scenario, CreatedUtc = DateTimeOffset.UtcNow,
+            SongClipMode = SongClipRunMode.From(attempt),
             GenerationSeconds = GenerationHistory.MeasurePublication(SongClipAttempt.Kind) ?? elapsed(),
             ModelHistory = "recorded-inference; storyboard cards and FL2VA", Models = [..models, ..plan.Assistants] };
         var final = Path.Combine(job, "clip.mp4");
@@ -132,7 +133,8 @@ internal static class GeekatplayRunner
             using var output = await VideoRuntime.ProbeAsync(path, token);
             using var source = await VideoRuntime.ProbeAsync(store.Resolve(attempt.ProjectId, attempt.Song), token);
             var seconds = H3MusicResultValidation.Validate(output.RootElement, source.RootElement, attempt.Settings, attempt.Id, facts.Models, scenario);
-            return new(attempt.Id, "attempts/" + attempt.Id + "/clip.mp4", attempt.Model, seconds, DateTimeOffset.UtcNow);
+            return new(attempt.Id, "attempts/" + attempt.Id + "/clip.mp4", attempt.Model, seconds, DateTimeOffset.UtcNow)
+                { RunMode = facts.SongClipMode };
         }
     }
     internal static SongClipVisualScene[] Slots(SongClipAttempt attempt, JsonElement analysis)
