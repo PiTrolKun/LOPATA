@@ -2,12 +2,23 @@
 
 **ЛОПАТА — локальная ИИ-мастерская для Windows 11 x64.** Здесь можно написать песню, собрать клип, поправить отдельный кадр или фрагмент, озвучить текст и работать с документами. Вы выбираете задачу, а программа проверяет возможности компьютера и предлагает подходящие модели и инструменты.
 
-**[Скачать для Windows](https://github.com/PiTrolKun/LOPATA/releases/download/installer/LOPATA_Setup.exe)** · [▶ 85 клипов за 40 секунд](https://www.youtube.com/watch?v=EFdpeoDAkGU) · [Выпуски на GitHub](https://github.com/PiTrolKun/LOPATA/releases) · [Руководство](Документы_проекта/РУКОВОДСТВО.md) · [Возможности](#что-можно-делать) · [Сборка из исходников](#сборка-из-исходников)
+**[Скачать для Windows](https://github.com/PiTrolKun/LOPATA/releases/download/installer/LOPATA_Setup.exe)** · [▶ От песни до клипа](https://youtu.be/qev1g5dZSKs) · [▶ 85 клипов за 40 секунд](https://www.youtube.com/watch?v=EFdpeoDAkGU) · [Выпуски на GitHub](https://github.com/PiTrolKun/LOPATA/releases) · [Руководство](Документы_проекта/РУКОВОДСТВО.md) · [Возможности](#что-можно-делать) · [Сборка из исходников](#сборка-из-исходников)
 
 > [!IMPORTANT]
 > Проект в активной разработке. Публично доступны бета-версии. Проверяйте результаты моделей и храните резервные копии важных проектов. Скорость, качество и доступность функций зависят от оборудования и выбранной модели.
 
 **A local AI workshop for Windows 11 x64.** Create music, images and videos, edit documents and run models on your PC. [Download the installer](https://github.com/PiTrolKun/LOPATA/releases/download/installer/LOPATA_Setup.exe) or [browse releases](https://github.com/PiTrolKun/LOPATA/releases).
+
+## ЛОПАТА в действии / LOPATA in action
+
+<p align="center">
+  <a href="https://youtu.be/qev1g5dZSKs"><img src="https://i.ytimg.com/vi/qev1g5dZSKs/maxresdefault.jpg" width="560" alt="ЛОПАТА: от песни до клипа на одном ПК / From song to music video on one PC"></a><br>
+  <strong>От песни до клипа на одном ПК</strong> · <a href="https://youtu.be/qev1g5dZSKs">Смотреть обзор (4:34) / Watch the demo</a>
+</p>
+
+На примере Эльфиеры: создание песни, подготовка образа, сценарий, генерация клипа и монтаж. Обзор включает реальные результаты и явно обозначенную реконструкцию интерфейса по сохранённым данным проекта.
+
+A real local music-video project, with labeled UI reconstruction, original generated results, and a look at editing in LOPATA.
 
 ## Скачать и начать
 
