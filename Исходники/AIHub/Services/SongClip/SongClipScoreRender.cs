@@ -21,19 +21,22 @@ internal static class SongClipScoreRender
     internal static bool HidesMouth(string prompt) => Framing.IsMatch(prompt) || OffScreen.IsMatch(prompt);
 
     internal static JsonNode Build(SongClipAttempt attempt, SongClipMontagePlan plan,
-        SongClipDirectionBoard.Prepared board, SongClipMontageAnalysis cut)
+        SongClipDirectionBoard.Prepared board, SongClipMontageAnalysis cut, bool resumeRender = false)
     {
         if (!attempt.NewDirection || !SongClipScoreMemory.Enabled(board) || cut.Slots.Length != plan.Shots.Length)
             throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
         var pictures = SongClipReferences.For(attempt);
         var vocals = SongClipVisualProtocol.Source(attempt);
+        var framing = SongClipVocalFrame.Create(attempt, board.VocalPolicy);
+        var tagged = board.TaggedVocals && framing is null ? SongClipVocalFrame.Tagged(attempt) : null;
         var shots = plan.Shots.Select((shot, i) =>
         {
             var slot = cut.Slots[i];
             if (slot.Index != shot.Index || shot.Transition != "fresh" &&
                 (i == 0 || !SongClipMontageProtocol.CanContinue(plan.Shots[i - 1], shot)))
                 throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
-            SongClipMontageProtocol.ValidateReferences(shot, plan.ReferenceRoles, allowVariants: true, lightPro: attempt.LightPro);
+            SongClipMontageProtocol.ValidateReferences(shot, plan.ReferenceRoles, allowVariants: true,
+                lightPro: attempt.LightPro, legacySaved: resumeRender);
 
             var context = SongClipScoreMemory.For(board, slot);
             // A prior state or a change in this shot scopes photo fidelity. Never replay
@@ -52,20 +55,37 @@ internal static class SongClipScoreRender
                 if (directedView) changed = changed.Append("face").Append("angle").Append("pose");
                 changes.Add(index, changed.Distinct().ToArray());
             }
+            var hints = SongClipDirectionReference.H3(attempt, shot, changes);
+            // The wizard has already intersected the confirmed parts and the visible identities.
+            var voice = !shot.PerformerVisible || directedView || OffScreen.IsMatch(shot.Prompt) ? "soundtrack"
+                : attempt.LightPro ? LightDirector.VoiceMode(shot.Prompt)
+                : SongClipVocalDirection.For(vocals, slot).Instrumental ? "silent" : "directed";
+            if (framing?.At(slot) is { } view)
+                hints = (hints + " " + view.Command(shot, resumeRender)).Trim();
+            else if (voice == "directed" && tagged?.OptionalCommand(slot, shot) is { } cue)
+            {
+                if (cue.Length == 0) voice = "soundtrack";
+                else hints = (hints + " " + cue).Trim();
+            }
             return new
             {
-                index = shot.Index, directedView,
-                voice = !shot.PerformerVisible || directedView || OffScreen.IsMatch(shot.Prompt) ? "soundtrack"
-                    // The wizard has already intersected the confirmed parts and the visible identities.
-                    // Start-only LRC alone cannot distinguish a duet, a pause and an unheard performer.
-                    : attempt.LightPro ? LightDirector.VoiceMode(shot.Prompt)
-                    : SongClipVocalDirection.For(vocals, slot).Instrumental ? "silent" : "directed",
+                index = shot.Index, directedView, voice,
                 scoped = changes.Where(p => p.Value.Length > 0).Select(p => p.Key).ToArray(),
-                hints = SongClipDirectionReference.H3(attempt, shot, changes)
+                hints
             };
         }).ToArray();
         var result = JsonSerializer.SerializeToNode(new { version = 1, shots })!;
-        if (attempt.LightPro)
+        if (!attempt.LightPro)
+        {
+            foreach (var shot in plan.Shots)
+            {
+                var parts = shot.ReferenceIndices.Where(index =>
+                    SongClipDirectionReference.PortraitHalf(pictures[index - 1].Direction) is not null)
+                    .ToDictionary(index => index, index => pictures[index - 1].Direction!.GroupPart!);
+                if (parts.Count > 0) result["shots"]![shot.Index - 1]!["groupParts"] = JsonSerializer.SerializeToNode(parts);
+            }
+        }
+        else
         {
             foreach (var shot in plan.Shots)
             {

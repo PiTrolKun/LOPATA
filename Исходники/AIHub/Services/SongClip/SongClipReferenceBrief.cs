@@ -51,7 +51,7 @@ internal static class SongClipReferenceBrief
             return JsonSerializer.Serialize(new { references = cards.Skip(start).Take(count ?? int.MaxValue)
                 .Select((r, i) => new { index = start + i + 1, kind = r.Kind,
                     card = SongClipDirectionReference.Payload(r, start + i + 1,
-                        Array.FindIndex(cards, x => x.Direction?.EntityId == r.Direction?.EntityId) + 1) }) }, Json);
+                        Array.FindIndex(cards, x => x.Direction?.EntityId == r.Direction?.EntityId) + 1, cards) }) }, Json);
         return JsonSerializer.Serialize(new { task = "Translate user reference meanings without describing unseen images",
             references = (attempt.References ?? []).Skip(start).Take(count ?? int.MaxValue).Select((reference, index) => new {
                 index = start + index + 1, kind = reference.Kind, description = reference.Description

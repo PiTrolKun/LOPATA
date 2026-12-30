@@ -588,6 +588,9 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                 var locked = Locked(version, index);
                 var shot = version.CurrentShot(index);
                 RefreshReferenceRow(row.References, shot, referencesReady);
+                row.References.Repair.Visibility = SongClipSubjectSyntax.Broken(shot.Prompt)
+                    ? Visibility.Visible : Visibility.Collapsed;
+                row.References.Repair.IsEnabled = referencesReady && !pending;
                 if (row.Score is { } score) RefreshScore(score, version, shot, row.Editor, row.References);
                 if (row.Turbo is { } turbo)
                 {

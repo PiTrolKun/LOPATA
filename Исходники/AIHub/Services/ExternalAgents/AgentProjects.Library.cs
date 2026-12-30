@@ -236,10 +236,12 @@ internal static partial class AgentProjects
                 SongClipUltraSwitch.Enter(project, ultra);
             }
             var store = new SongClipStore(DestinationDirectory);
+            var starts = new List<int>();
             for (var index = 0; index < Characters.Length; index++)
             {
                 var selection = ResolveCharacter(Characters[index]);
                 var first = project.References?.Length ?? 0;
+                starts.Add(first);
                 project.References = CharacterProjectImports.SongClipAsync(store, project, selection,
                     SongClipModes.IsMontage(variant.Mode), CharacterLocale(), CancellationToken.None).GetAwaiter().GetResult();
                 if (useDirection)
@@ -249,6 +251,10 @@ internal static partial class AgentProjects
                 }
                 project.Reference = project.References.FirstOrDefault()?.File ?? "";
             }
+            if (CharacterDirections.Length > 0 && project.References is { } images)
+                SongCharacterDirection.LinkPortraits(CharacterDirections, images, starts, index =>
+                    H3MontageBinding.HashAsync(store.Resolve(project.Id, images[index].File), CancellationToken.None)
+                        .GetAwaiter().GetResult());
             store.Save(project);
             return InLibrary(scenario, project.Id);
         }

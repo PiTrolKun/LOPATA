@@ -18,6 +18,8 @@ internal sealed record SongClipDirectionCard
     public SongClipDirectionTraits? Traits { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? GroupPart { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SongClipCastReview? CastReview { get; init; }
     public string Role { get; init; } = "none";
     public string Gender { get; init; } = "unspecified";
     public int? Views { get; init; }
@@ -87,6 +89,7 @@ internal static partial class SongClipDirectionReference
             || card.Subjects < MinSubjects(card.Layout) || card.Views < MinViews(card.Layout)
             || (One(card.Layout) && card.Subjects != 1) || (card.Layout == "single" && card.Views != 1)
             || (card.GroupPart is { } part && (card.Layout != "group" || part == "all" || !SongClipDirectionTraits.GroupParts.Contains(part)))
+            || (card.CastReview is { } review && !SongClipCast.Valid(review))
             || (card.Traits is not null && card.Traits.Values.Keys.Except(SongClipDirectionTraits.For(card.Category)).Any())
             || (card.Layout == "group" && card.GroupPart is null && card.Gender != "unspecified")
             || (Vocal(card.Role) && !card.CanSing)
@@ -135,19 +138,24 @@ internal static partial class SongClipDirectionReference
         var references = SongClipReferences.For(attempt);
         if (references.Length == 0) return "";
         return JsonSerializer.Serialize(references.Select((r, i) => Payload(r, i + 1,
-            Array.FindIndex(references, other => other.Direction?.EntityId == r.Direction?.EntityId) + 1)), TextOptions);
+            Array.FindIndex(references, other => other.Direction?.EntityId == r.Direction?.EntityId) + 1, references)), TextOptions);
     }
 
-    internal static object Payload(SongClipReference r, int index, int identity)
+    internal static object Payload(SongClipReference r, int index, int identity, SongClipReference[]? pictures = null)
     {
         Validate(r);
         var c = r.Direction!;
         var observation = Active(r);
         var actor = Participant(c.Category);
+        var paired = c.GroupPart is not null && pictures is not null && c.CastReview?.PortraitEntity is { } peer
+            ? 1 + Array.FindIndex(pictures, p => p.Direction?.EntityId == peer) : 0;
+        var role = paired == 0 ? r.Description :
+            $"Use only the {c.GroupPart} person. The {c.CastReview!.PortraitPart} person is represented by picture {paired}. " +
+            $"Select both pictures for a pair, one for a solo. Never duplicate the other person. Original group description: {r.Description}";
         return new
         {
             index, sameEntityAsPicture = index == identity ? (int?)null : identity, category = c.Category,
-            name = Empty(c.Name), userRole = r.Description, mainCharacter = c.Lead ? true : (bool?)null,
+            name = Empty(c.Name), userRole = role, mainCharacter = c.Lead ? true : (bool?)null,
             performance = c.Role == "none" ? null : c.Role, gender = c.Gender == "unspecified" ? null : c.Gender, age = Empty(c.Age),
             layout = c.Layout, views = c.Views, uniqueSubjects = c.Subjects, countInShot = Empty(c.CountInFrame), appearances = Empty(c.Appearances),
             permissions = actor ? new { sing = c.CanSing, speak = c.CanSpeak, playInstrument = c.CanPlay, dance = c.CanDance, copies = c.CanDuplicate } : null,
@@ -159,6 +167,13 @@ internal static partial class SongClipDirectionReference
     }
 
     private static string? Empty(string value) => string.IsNullOrWhiteSpace(value) ? null : value;
+
+    // Both positions must have been confirmed. A foreground/background pair, an
+    // ambiguous photo or a sheet of views cannot be divided down the middle.
+    internal static string? PortraitHalf(SongClipDirectionCard? card) =>
+        card is { Layout: "group", Subjects: 2, CastReview.PortraitEntity: not null }
+        && (card.GroupPart, card.CastReview.PortraitPart) is ("left", "right") or ("right", "left")
+            ? card.GroupPart : null;
 
     internal static string H3(SongClipAttempt attempt, SongClipMontageShot shot,
         IReadOnlyDictionary<int, string[]>? changedTraits = null)
@@ -193,12 +208,24 @@ internal static partial class SongClipDirectionReference
                 "basis" => "adapt the design to this scene", _ => "take inspiration only"
             };
             var extra = card.Layout switch {
+                "group" when changedTraits is not null && !attempt.LightPro && PortraitHalf(card) is not null =>
+                    " Use this cropped portrait only for the character's identity. Keep the shot's setting throughout. Ignore the photo background.",
                 "views" or "states" => " One identity across all views. Use one view or state, no sheet layout.",
                 "options" => " Use one alternative.", "kit" => " Keep the set coherent.",
                 "group" when card.GroupPart is not null => $" Use only the subject at the {card.GroupPart} of this group photo.",
                 "group" when card.Subjects is int n => $" Group reference of {n} distinct subjects.", _ => ""
             };
             if (int.TryParse(card.CountInFrame, out var count) && count > 0) extra += $" Count on screen: {count}.";
+            if (card.GroupPart is not null && card.CastReview is { PortraitEntity: { } peer, PortraitPart: { } other })
+            {
+                var associated = shot.ReferenceIndices.FirstOrDefault(n => n > 0 && n <= references.Length &&
+                    references[n - 1].Direction?.EntityId == peer && !portrayals.Any(p => p.Source == n && !p.IncludesOriginal));
+                var cropped = changedTraits is not null && !attempt.LightPro && PortraitHalf(card) is not null;
+                extra += associated == 0
+                    ? cropped ? " Keep only this participant." : $" Exclude the {other} person in this photo."
+                    : cropped ? $" The other participant is represented by <Subject {associated}>. Depict that person only once."
+                        : $" The {other} person in this photo is already represented by <Subject {associated}>. Depict that person only once.";
+            }
             var traits = card.Traits;
             if (traits is not null && changedTraits is not null && changedTraits.TryGetValue(index, out var changed))
                 traits = SongClipDirectionTraits.From(traits.Values.Where(pair =>

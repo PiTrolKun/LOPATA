@@ -46,6 +46,9 @@ public sealed class ExternalAgentVideoOptionsTests
         Assert.IsFalse(options.GetProperty("newDirection").GetProperty("default").GetBoolean());
         var card = options.GetProperty("characterDirections").GetProperty("items").GetProperty("properties");
         Assert.IsTrue(card.GetProperty("groupPart").GetProperty("enum").EnumerateArray().Any(v => v.ValueEquals("left")));
+        Assert.IsTrue(card.GetProperty("portraitPart").GetProperty("enum").EnumerateArray().Any(v => v.ValueEquals("right")));
+        Assert.IsTrue(card.TryGetProperty("portraitCharacter", out _));
+        Assert.IsFalse(card.TryGetProperty("castReview", out _));
         Assert.IsTrue(card.GetProperty("traits").TryGetProperty("description", out _));
         Assert.IsFalse(card.TryGetProperty("reading", out _));
         var result = Save(ScenarioNavigationCatalog.SongClip,

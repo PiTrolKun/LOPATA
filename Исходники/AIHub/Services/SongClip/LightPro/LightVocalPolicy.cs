@@ -69,6 +69,14 @@ internal sealed partial class LightRoom
             .Append(change)
             .SelectMany(x => Regex.Split(x, @"(?<=[.!?])\s+|\r?\n"))
             .Select(x => x.Trim()).Where(x => x.Length != 0).ToArray();
+        return await ExtractVocalPolicyAsync(decisions, generate, token);
+    }
+
+    // Both directors use the same evidence rule and response schema. Callers supply
+    // author decisions only, excluding lyrics, automatic descriptions and model drafts.
+    internal static async Task<LightVocalPolicy?> ExtractVocalPolicyAsync(string[] decisions,
+        LightGenerate generate, CancellationToken token)
+    {
         if (decisions.Length == 0) return null;
         const string instruction = """
             Extract only an explicit standing camera requirement from the author's numbered decisions.

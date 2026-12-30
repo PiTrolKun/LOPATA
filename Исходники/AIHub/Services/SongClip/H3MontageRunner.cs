@@ -109,7 +109,8 @@ internal static class H3MontageRunner
         var direction = attempt.NewDirection && attempt.ApprovedScript is null
             ? await SongClipDirectionProduction.RenderInputAsync(attempt, store, plan, token) : null;
         var analysis = attempt.ApprovedScript?.Analysis ?? direction?.Board.Analysis;
-        plan = PrepareRender(payload, attempt, plan, attempt.ApprovedScript?.ScoreBoard ?? direction?.Board, analysis);
+        plan = PrepareRender(payload, attempt, plan, attempt.ApprovedScript?.ScoreBoard ?? direction?.Board, analysis,
+            resumeRender: File.Exists(Path.Combine(job, "montage-state.json")));
         plan = await PrepareWorkerRequestAsync(job, payload, plan, analysis,
             deno is not null && attempt.DenoRevision == 0 && quality == DenoQuality.None, turbo, token,
             deno is null ? null : SongClipVisualProtocol.Source(attempt));
@@ -213,14 +214,20 @@ internal static class H3MontageRunner
     }
 
     internal static SongClipMontagePlan PrepareRender(JsonObject payload, SongClipAttempt attempt, SongClipMontagePlan plan,
-        SongClipDirectionBoard.Prepared? board, SongClipMontageAnalysis? analysis)
+        SongClipDirectionBoard.Prepared? board, SongClipMontageAnalysis? analysis, bool resumeRender = false)
     {
+        if (!resumeRender && attempt.NewDirection)
+            foreach (var shot in plan.Shots)
+            {
+                SongClipSubjectSyntax.Check(shot.Prompt, shot.Index);
+                SongClipSceneCast.Check(attempt, shot);
+            }
         if (!attempt.NewDirection || board is null || !SongClipScoreMemory.Enabled(board))
             return SongClipDirectionProduction.ForRender(attempt, plan);
         // The journal belongs to the planner checkpoint. Its previous versions must
         // neither reach the renderer nor affect prompt hashes on a resumed run.
         plan = plan with { ScoreChanges = null };
-        payload["scoreRender"] = SongClipScoreRender.Build(attempt, plan, board, analysis ?? board.Analysis);
+        payload["scoreRender"] = SongClipScoreRender.Build(attempt, plan, board, analysis ?? board.Analysis, resumeRender);
         return plan;
     }
 

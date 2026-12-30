@@ -52,6 +52,7 @@ internal sealed partial class SongClipScreenwriter
 
         // A text draft can be discarded. The committed text must remain valid in that case, too.
         SongClipMontageProtocol.ValidateReferences(changed, roles, allowVariants: true);
+        CheckStaging(version, changed);
         foreach (var text in new[] { draft, previous.PendingRussian }.OfType<string>().Distinct())
             SongClipMontageProtocol.ValidateReferences(changed with { Prompt = text }, roles, allowVariants: true);
         EnsurePerformerRemains(version, scene, performerVisible);
@@ -116,7 +117,7 @@ internal sealed partial class SongClipScreenwriter
                 if (links.ReferenceIndices is null) throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
                 SongClipMontageProtocol.ValidateReferences(plan.Shots[i] with { Prompt = revision.Text,
                     ReferenceIndices = links.ReferenceIndices, PerformerVisible = links.PerformerVisible, Transition = "fresh" },
-                    plan.ReferenceRoles, allowVariants: true);
+                    plan.ReferenceRoles, allowVariants: true, legacySaved: true);
             }
         }
     }

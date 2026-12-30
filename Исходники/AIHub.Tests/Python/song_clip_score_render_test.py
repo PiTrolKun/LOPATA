@@ -21,6 +21,36 @@ class Composer:
 
 
 class ScoreRender(unittest.TestCase):
+    def test_confirmed_pair_never_reuses_full_photo_checkpoint(self):
+        request = {"newDirection": True, "scoreRender": {"version": 1, "shots": [self.score]}}
+        current = {**request, "adapterSha256": "current"}
+        old = {**request, "adapterSha256": worker.PRE_LABEL_ADAPTER}
+        self.score["groupParts"] = {"2": "right"}
+        self.assertEqual(current, worker.compatible_identity(old, current))
+        self.assertEqual([self.score], worker.score_rows(request, [self.shot]))
+        for invalid in ({"1": "left"}, {"2": "unknown"}, {"02": "right"}, None):
+            self.score["groupParts"] = invalid
+            with self.assertRaises(ValueError):
+                worker.score_rows(request, [self.shot])
+        self.score.update(groupParts={"2": "right"}, singleViews=[2])
+        with self.assertRaises(ValueError):
+            worker.score_rows(request, [self.shot])
+
+    def test_left_and_right_portraits_do_not_change_source(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Requires the installed imaging runtime")
+        original = Image.new("RGB", (20, 12), "red")
+        original.paste("blue", (10, 0, 20, 12))
+        for side, color in [("left", (255, 0, 0)), ("right", (0, 0, 255))]:
+            half = worker.portrait_half(original, side)
+            self.assertEqual((10, 12), half.size)
+            self.assertEqual([(120, color)], half.getcolors())
+        self.assertEqual((20, 12), original.size)
+        with self.assertRaises(ValueError):
+            worker.portrait_half(original, "background")
+
     def test_only_three_separate_full_height_views_are_split(self):
         try:
             import numpy as np
@@ -67,6 +97,52 @@ class ScoreRender(unittest.TestCase):
 
     def check(self, prompt):
         worker.verify_score_prompt(self.shot, self.refs, self.route, self.score, prompt)
+
+    def test_incomplete_labels_are_not_invisible_next_to_good_ones(self):
+        prompt = self.compose()
+        self.check(prompt)
+        for bad in ["<Subject 2's hands", "<Subject 2’s face", "<Subject 2", "< Picture 1>", "Subject 2>",
+                    "<Picture 1", "<Subject 2.>", "<<Subject 2>", "<<Picture 1>"]:
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "malformed"):
+                self.check(prompt + " " + bad)
+
+    def test_final_labels_bind_to_route_with_or_without_score(self):
+        for strict in (None, [2]):
+            prompt = worker.compose_prompt(Composer(), self.plan, self.shot, self.refs, self.route,
+                                           strict_references=strict)
+            self.assertIn("<Picture 1>", prompt)
+            self.assertIn("<Picture 2> is the previous shot", prompt)
+            worker.verify_labels(self.shot, prompt, route=self.route)
+            for bad in ("<picture 99>", "<PICTURE 99>", "<Picture 99>", "<Subject 77>", "<Subject 2.2>",
+                        "<<Subject 2>", "<Subject 0>", "<Subject 1>"):
+                with self.subTest(strict=strict, bad=bad), self.assertRaises(ValueError):
+                    worker.verify_labels(self.shot, prompt + " " + bad, route=self.route)
+            with self.assertRaises(ValueError):
+                worker.verify_labels(self.shot, prompt.replace("<Picture 1>", "<Picture 2>", 1), route=self.route)
+        for bad in ("<picture 99>", "<PICTURE 99>"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.check(self.compose() + " " + bad)
+
+    def test_unscored_resolved_variants_and_empty_route(self):
+        for text in ("<Subject 2.1> walks.", "<Subject 2> meets <Subject 2.1>."):
+            self.shot.update(prompt=text)
+            prompt = worker.compose_prompt(Composer(), self.plan, self.shot, self.refs, self.route)
+            worker.verify_labels(self.shot, prompt, route=self.route)
+            self.assertNotIn("<Subject 2.1>", prompt)
+        self.shot.update(performerVisible=False, transition="fresh", referenceIndices=[], prompt="A field.")
+        self.route.update(performerVisible=False, transition="fresh", referenceIndices=[], previousFrame=False)
+        prompt = worker.compose_prompt(Composer(), self.plan, self.shot, self.refs, self.route)
+        worker.verify_labels(self.shot, prompt, route=self.route)
+        with self.assertRaises(ValueError):
+            worker.verify_labels(self.shot, prompt + " <Picture 1>", route=self.route)
+
+    def test_pre_label_checkpoint_requires_identical_prompts_even_with_single_views(self):
+        current = dict(adapterSha256="now", scoreRender={"shots": [{"singleViews": [1]}]},
+                       referencePromptSha256=["old"])
+        old = {**current, "adapterSha256": worker.PRE_LABEL_ADAPTER}
+        self.assertIs(worker.compatible_identity(old, current), old)
+        changed = {**current, "referencePromptSha256": ["edited"]}
+        self.assertIs(worker.compatible_identity(old, changed), changed)
 
     def test_scoped_photo_uses_actual_slot_and_does_not_restore_shoes_or_face(self):
         prompt = hand_focus(self.compose(), self.shot)

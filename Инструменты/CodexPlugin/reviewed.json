@@ -1,11 +1,11 @@
 {
-  "from": "0.11.52-beta",
-  "to": "0.11.58-beta",
+  "from": "0.11.66-beta",
+  "to": "0.11.67-beta",
   "projects": {
     "song_clip": {
-      "before": "d0ef661a1bea0e7654c7d97fad2b927db7129ff08b6b9555efdd967455f0a05b",
-      "after": "9102d7126c98176dca4a4946b3ab59c5d06de1eb98bde929ba1b0b5155276628",
-      "reason": "Seven optional draft fields add the 18+ intro, credits, reading speed and four text sections. Existing fields, defaults, required inputs, tools and permissions are unchanged. Covered by ExternalAgentProjectCoverageTests and SongClipCreditsTests."
+      "before": "9102d7126c98176dca4a4946b3ab59c5d06de1eb98bde929ba1b0b5155276628",
+      "after": "87a9eda60e17777a7828c9a4a41f44d9d6ce1803a9d545d462622d7d285b29e5",
+      "reason": "Optional portraitCharacter and portraitPart link one group photo participant to an existing portrait. Required fields, previous inputs, operations and permissions are unchanged. Covered by ExternalAgentVideoOptionsTests and SongClipCastTests."
     }
   },
   "operations": {}

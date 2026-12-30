@@ -285,6 +285,8 @@ internal static class H3MusicRunner
             preview = SongClipLivePreview.ForWorker(preview, previewSlots);
         }
         info.Environment["LOPATA_H3_RETRY_OFFLOAD"] = preferOffload ? "1" : "0";
+        info.Environment["LOPATA_H3_RETRY_ROWS"] = SongClipUltraImprovements.IsUltra(worker)
+            && SongClipRecovery.Current?.RetryWithSmallerRows == true ? "1" : "0";
         var geek = worker == "song_clip_geek.py";
         if (geek || montage && analyze)
             await SongClipBeatCache.ConfigureAsync(info, job, token);

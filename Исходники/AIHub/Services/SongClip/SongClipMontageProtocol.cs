@@ -5,6 +5,8 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Text.Unicode;
+using Field = AIHub.Services.SongClip.SongClipPlannerField;
+using Rule = AIHub.Services.SongClip.SongClipPlannerRule;
 
 namespace AIHub.Services.SongClip;
 
@@ -173,8 +175,11 @@ internal static class SongClipMontageProtocol
         bool repairingReply = false, bool allowEditedPrompts = false, bool englishPrompts = false, bool scoreReview = false)
     {
         ValidateInput(attempt, analysis); SongClipReferenceBrief.Validate(roles, attempt);
-        if (!KnownModel(model) || slots.Count < 1 || raw is null)
-            throw new InvalidDataException(InvalidReply);
+        if (!KnownModel(model)) throw SongClipPlannerIssue.Error(Rule.ChangedModel, field: Field.Model);
+        if (slots.Count < 1) throw SongClipPlannerIssue.Error(Rule.WrongCount, field: Field.Shots);
+        if (raw is null) throw SongClipPlannerIssue.Error(Rule.InvalidJson, field: Field.Reply);
+        var current = 0;
+        var field = Field.Reply;
         try {
             var expected = slots.Select(slot => slot.Index >= 1 && slot.Index <= analysis.Slots.Length
                     && analysis.Slots[slot.Index - 1] == slot ? slot : throw new InvalidDataException(InvalidReply)).ToArray();
@@ -184,31 +189,45 @@ internal static class SongClipMontageProtocol
             Fields(root, ["globalStyle", "shots"]);
             // A committed whole plan can also include the bounded literal-story anchor;
             // a fresh model response still has to obey its narrower 1200-character schema.
-            var style = root.GetProperty("globalStyle").GetString()!; English(style, committedStyle ? 2401 : 1200);
+            field = Field.GlobalStyle;
+            var style = root.GetProperty("globalStyle").GetString()!;
+            English(style, committedStyle ? 2401 : 1200, Field.GlobalStyle);
             var rows = root.GetProperty("shots");
-            if (rows.ValueKind != JsonValueKind.Array || rows.GetArrayLength() != expected.Length) throw new InvalidDataException(InvalidReply);
+            if (rows.ValueKind != JsonValueKind.Array) throw SongClipPlannerIssue.Error(Rule.WrongType, field: Field.Shots);
+            if (rows.GetArrayLength() != expected.Length) throw SongClipPlannerIssue.Error(Rule.WrongCount, field: Field.Shots);
             var source = SongClipVisualProtocol.Source(attempt);
             var allowed = source.Lines.Concat(source.Timings.Select(cue => cue.Text)).ToHashSet(StringComparer.Ordinal);
             var timed = source.Timings.Select(cue => cue.Text).ToHashSet(StringComparer.Ordinal);
             var shots = new List<SongClipMontageShot>();
             var deno = SongClipModes.IsDeno(attempt);
             foreach (var (row, offset) in rows.EnumerateArray().Select((row, offset) => (row, offset))) {
-                Fields(row, ["index", "startSeconds", "durationSeconds", "prompt", "lyricAnchors", "transition", "performerVisible", "referenceIndices", "shotSize", "cameraAngle"]);
                 var slot = expected[offset];
-                var shot = JsonSerializer.Deserialize<SongClipMontageShot>(row) ?? throw new InvalidDataException(InvalidReply);
-                if (shot.Index != slot.Index || shot.Prompt is null || shot.ReferenceIndices is null
-                    || !double.IsFinite(shot.StartSeconds) || !double.IsFinite(shot.DurationSeconds)
-                    || Math.Abs(shot.StartSeconds - slot.StartSeconds) > .000001 || Math.Abs(shot.DurationSeconds - slot.DurationSeconds) > .000001
-                    || shot.Transition is not ("fresh" or "match" or "continue") || !ShotSizes.Contains(shot.ShotSize) || !CameraAngles.Contains(shot.CameraAngle))
-                    throw new InvalidDataException(InvalidReply);
+                current = slot.Index;
+                field = Field.Shots;
+                Fields(row, ["index", "startSeconds", "durationSeconds", "prompt", "lyricAnchors", "transition", "performerVisible", "referenceIndices", "shotSize", "cameraAngle"], current);
+                var shot = JsonSerializer.Deserialize<SongClipMontageShot>(row) ?? throw SongClipPlannerIssue.Error(Rule.WrongType, current, Field.Shots);
+                if (shot.Index != slot.Index) throw SongClipPlannerIssue.Error(Rule.WrongOrder, current, Field.Index);
+                if (shot.Prompt is null) throw SongClipPlannerIssue.Error(Rule.WrongType, current);
+                if (shot.ReferenceIndices is null) throw SongClipPlannerIssue.Error(Rule.WrongType, current, Field.ReferenceIndices);
+                if (!double.IsFinite(shot.StartSeconds) || Math.Abs(shot.StartSeconds - slot.StartSeconds) > .000001)
+                    throw SongClipPlannerIssue.Error(Rule.WrongTime, current, Field.StartSeconds);
+                if (!double.IsFinite(shot.DurationSeconds) || Math.Abs(shot.DurationSeconds - slot.DurationSeconds) > .000001)
+                    throw SongClipPlannerIssue.Error(Rule.WrongTime, current, Field.DurationSeconds);
+                if (shot.Transition is not ("fresh" or "match" or "continue"))
+                    throw SongClipPlannerIssue.Error(Rule.UnsupportedValue, current, Field.Transition);
+                if (!ShotSizes.Contains(shot.ShotSize)) throw SongClipPlannerIssue.Error(Rule.UnsupportedValue, current, Field.ShotSize);
+                if (!CameraAngles.Contains(shot.CameraAngle)) throw SongClipPlannerIssue.Error(Rule.UnsupportedValue, current, Field.CameraAngle);
+                field = Field.Prompt;
                 var draft = deno && supplyTimedAnchors && !committedStyle && !allowEditedPrompts;
                 if (!committedStyle && !allowEditedPrompts)
                     shot = shot with { Prompt = SongClipGeneratedProse.CheckQuotes(shot.Prompt) };
                 if (draft)
                 {
                     VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.ModelReply, shot: shot, roles: roles);
+                    if (attempt.NewDirection)
+                        shot = shot with { Prompt = SongClipSubjectSyntax.Draft(shot.Prompt, shot.ReferenceIndices, shot.Index) };
                     shot = SongClipSubjectVariants.ResolveDraft(shot, roles);
-                    if (attempt.NewDirection) shot = SongClipDirectionProduction.ResolveCutaway(shot, roles);
+                    if (attempt.NewDirection) shot = SongClipSceneCast.Resolve(attempt, SongClipDirectionProduction.ResolveCutaway(shot, roles));
                     if (attempt.NewDirection && scoreReview && repairingReply)
                     {
                         shot = SongClipGeneratedProse.ResolveObserver(shot, roles);
@@ -229,14 +248,14 @@ internal static class SongClipMontageProtocol
                         shot = shot with { Prompt = SeparateQuotedLyrics(shot.Prompt, required) };
                     if (!SongClipScreenwriterTranslation.IsEnglish(shot.Prompt))
                     {
-                        var error = new InvalidDataException(InvalidReply);
+                        var error = SongClipPlannerIssue.Error(Rule.English, current);
                         error.Data[SongClipPlannerRecovery.RepairInstruction] =
                             $"Shot {slot.Index}: rewrite the prompt in English only. Keep original song lines exclusively in lyricAnchors. Describe the action without quoting lyrics.";
                         throw error;
                     }
                 }
                 if (allowEditedPrompts) ValidateEditedPrompt(shot.Prompt);
-                else English(shot.Prompt);
+                else English(shot.Prompt, scene: current);
                 if (supplyTimedAnchors && shot.LyricAnchors is not null && source.Timings.Length > 0)
                     shot = shot with { LyricAnchors = required.Concat(shot.LyricAnchors.Where(anchor => anchor is not null && allowed.Contains(anchor) && !timed.Contains(anchor)))
                         .Distinct(StringComparer.Ordinal).ToArray() };
@@ -244,7 +263,7 @@ internal static class SongClipMontageProtocol
                     || shot.LyricAnchors.Distinct(StringComparer.Ordinal).Count() != shot.LyricAnchors.Length
                     || required.Any(anchor => !shot.LyricAnchors.Contains(anchor, StringComparer.Ordinal))
                     || shot.LyricAnchors.Any(anchor => timed.Contains(anchor) && !required.Contains(anchor, StringComparer.Ordinal)))
-                    throw new InvalidDataException(InvalidReply);
+                    throw SongClipPlannerIssue.Error(Rule.AnchorMismatch, current, Field.LyricAnchors);
                 var prior = shots.LastOrDefault() ?? previous;
                 if (shot.Transition != "fresh" && (prior is null || prior.Index != shot.Index - 1 || !SameSubjects(prior, shot)
                     || draft && attempt.NewDirection && scoreReview && shot.ReferenceIndices.Length >= SongClipReferences.MaximumCount))
@@ -259,13 +278,14 @@ internal static class SongClipMontageProtocol
                     }
                     else
                     {
-                        var error = new InvalidDataException(InvalidReply);
+                        var error = SongClipPlannerIssue.Error(Rule.UseFreshCut, current, Field.Transition);
                         error.Data[SongClipPlannerRecovery.RepairInstruction] =
                             $"Shot {shot.Index} must use the fresh transition unless the preceding shot has the same performer visibility, references, and subject portrayals.";
                         throw error;
                     }
                 }
-                ValidateReferences(shot, roles, deno, draft && attempt.NewDirection, attempt.LightPro);
+                ValidateReferences(shot, roles, deno, draft && attempt.NewDirection, attempt.LightPro, legacySaved: committedStyle);
+                if (draft) SongClipSceneCast.Check(attempt, shot);
                 if (draft && shot.PerformerVisible && !scoreReview)
                 {
                     var direction = SongClipVocalDirection.For(source, slot);
@@ -277,21 +297,31 @@ internal static class SongClipMontageProtocol
             if (SequenceRepair(shots, requirePerformer ? roles : null, allowEditedPrompts) is { } repair)
             {
                 if (allowEditedPrompts) throw new InvalidDataException("SongClip.Screenwriter.LastPerformer");
-                var error = new InvalidDataException(InvalidReply);
+                var error = SequenceIssue(repair, current);
                 if (attempt.NewDirection) error.Data[SongClipPlannerRecovery.RepairInstruction] = repair;
                 throw error;
             }
             return new() { InputHash = InputHash(attempt, analysis), GlobalStyle = style, Shots = shots.ToArray(), Assistants = [model], ReferenceRoles = roles };
         }
         catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException or FormatException or OverflowException)
-        { throw new InvalidDataException(InvalidReply, error); }
+        {
+            if (error is JsonException { Path: { } path } && field == Field.Shots)
+                field = SongClipPlannerIssue.KnownField(path.TrimStart('$', '.').Split('[')[0], field);
+            throw SongClipPlannerIssue.Error(field == Field.Reply ? Rule.InvalidJson : Rule.WrongType, current, field, error);
+        }
     }
+
+    internal static InvalidDataException SequenceIssue(string repair, int scene) => repair == NoPerformer
+        ? SongClipPlannerIssue.Error(Rule.NoPerformer, scene, Field.PerformerVisible)
+        : SongClipPlannerIssue.Error(Rule.RepeatedAction, scene);
+
+    private const string NoPerformer = "The performer has not appeared yet. Show the actual performer in at least one of these shots, set performerVisible to true and select the performer picture. Respect the vocal timing even when silent.";
 
     internal static string? SequenceRepair(IReadOnlyCollection<SongClipMontageShot> shots,
         SongClipReferenceRole[]? roles, bool allowEditedPrompts = false)
     {
         if (roles?.Any(role => role.Kind == "performer") == true && !shots.Any(shot => shot.PerformerVisible))
-            return "The performer has not appeared yet. Show the actual performer in at least one of these shots, set performerVisible to true and select the performer picture. Respect the vocal timing even when silent.";
+            return NoPerformer;
         if (!allowEditedPrompts && shots.Count > 1 && shots.Select(shot => shot.Prompt.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1)
             return "All shot prompts are identical. Give this scene its own visual action while preserving the approved story.";
         return null;
@@ -331,14 +361,19 @@ internal static class SongClipMontageProtocol
     }
 
     internal static void ValidateReferences(SongClipMontageShot shot, SongClipReferenceRole[]? roles, bool allowVariants,
-        bool directionDraft = false, bool lightPro = false)
+        bool directionDraft = false, bool lightPro = false, bool legacySaved = false)
     {
-        try { CheckReferences(shot, roles, allowVariants, directionDraft, lightPro); }
+        try
+        {
+            // Committed histories must remain readable for repair and undo.
+            if (!legacySaved) SongClipSubjectSyntax.Check(shot.Prompt, shot.Index);
+            CheckReferences(shot, roles, allowVariants, directionDraft, lightPro);
+        }
         catch (InvalidDataException ex) when (directionDraft && ex.Data[nameof(SongClipReferenceIssue)] is SongClipReferenceIssue issue)
         {
             var details = issue.Describe(shot, roles ?? []);
             ex.Data[nameof(SongClipReferenceIssue)] = details;
-            VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.Rejected, shot: shot, issue: details);
+            VideoFailureReport.Writer?.Reject(ex, shot);
             throw;
         }
     }
@@ -347,9 +382,18 @@ internal static class SongClipMontageProtocol
         bool directionDraft, bool lightPro)
     {
         var choices = roles ?? [];
-        if (shot.ReferenceIndices.Length + (shot.Transition == "fresh" ? 0 : 1) > SongClipReferences.MaximumCount
-            || shot.ReferenceIndices.Any(index => index < 1 || index > choices.Length)
-            || !shot.ReferenceIndices.SequenceEqual(shot.ReferenceIndices.Distinct().Order())) throw new InvalidDataException(InvalidReply);
+        if (shot.ReferenceIndices.Length + (shot.Transition == "fresh" ? 0 : 1) > SongClipReferences.MaximumCount)
+            throw SongClipPlannerIssue.Error(Rule.TooManyPictures, shot.Index, Field.ReferenceIndices);
+        foreach (var index in shot.ReferenceIndices)
+        {
+            if (index >= 1 && index <= choices.Length) continue;
+            var error = SongClipPlannerIssue.Error(Rule.UnknownPicture, shot.Index, Field.ReferenceIndices);
+            error.Data[nameof(SongClipReferenceIssue)] = new SongClipReferenceIssue("UnknownPicture", shot.Index,
+                index.ToString(), $"<Subject {index}>") { Available = choices.Select(c => c.Index).ToArray() };
+            throw error;
+        }
+        if (!shot.ReferenceIndices.SequenceEqual(shot.ReferenceIndices.Distinct().Order()))
+            throw SongClipPlannerIssue.Error(Rule.InvalidSelection, shot.Index, Field.ReferenceIndices);
         var selected = shot.ReferenceIndices.Select(index => choices[index - 1]).ToArray();
         var performers = choices.Where(role => role.Kind == "performer").Select(role => role.Index).ToArray();
         var appearanceOnly = SongClipSubjectVariants.Portrayals(shot.Prompt)
@@ -396,7 +440,7 @@ internal static class SongClipMontageProtocol
             throw error;
         }
         if (Regex.IsMatch(shot.Prompt, @"\b(?:subject_definitions|retention_analysis|detailed_description|overall_soundscape|non_diegetic_music)\s*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            throw new InvalidDataException(InvalidReply);
+            throw SongClipPlannerIssue.Error(Rule.InvalidText, shot.Index);
     }
     internal static SongClipMontagePlan RefreshTimedAnchors(SongClipMontagePlan plan, SongClipLyricSource source,
         SongClipMontageSlot[] slots)
@@ -437,27 +481,32 @@ internal static class SongClipMontageProtocol
     internal static bool KnownModel(OutputModelUse? model) => model is not null
         && !new[] { model.Id, model.Name, model.Revision, model.Role }.Any(string.IsNullOrWhiteSpace);
     internal static string Hash<T>(T value) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, Json)));
-    private static void Fields(JsonElement value, string[] required)
+    private static void Fields(JsonElement value, string[] required, int scene = 0)
     {
-        if (value.ValueKind != JsonValueKind.Object) throw new InvalidDataException(InvalidReply);
+        var field = scene == 0 ? Field.Reply : Field.Shots;
+        if (value.ValueKind != JsonValueKind.Object) throw SongClipPlannerIssue.Error(Rule.WrongType, scene, field);
         var names = value.EnumerateObject().Select(item => item.Name).ToArray();
-        if (names.Length != required.Length || names.Distinct(StringComparer.Ordinal).Count() != names.Length
-            || required.Any(name => !names.Contains(name, StringComparer.Ordinal))) throw new InvalidDataException(InvalidReply);
+        if (required.FirstOrDefault(name => !names.Contains(name, StringComparer.Ordinal)) is { } missing)
+            throw SongClipPlannerIssue.Error(Rule.MissingField, scene, SongClipPlannerIssue.KnownField(missing, field));
+        if (names.Length != required.Length) throw SongClipPlannerIssue.Error(Rule.Schema, scene, field);
     }
-    private static void ValidateEditedPrompt(string value, int minimum = 1, int maximum = 6000)
+    private static void ValidateEditedPrompt(string value, int minimum = 1, int maximum = 6000,
+        Field field = Field.Prompt, int scene = 0)
     {
-        if (string.IsNullOrWhiteSpace(value) || value.Length < minimum || value.Length > maximum
-            || Regex.IsMatch(value, @"<\|(?:im_|system|assistant)|</?(?:script|system|assistant)>|```|ignore\s+(?:all\s+)?(?:previous|system|developer)\s+(?:instructions|messages)|\b(?:placeholder|TODO|lorem ipsum)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
-            || value.Any(character => char.IsControl(character) && character is not ('\n' or '\r' or '\t'))) throw new InvalidDataException(InvalidReply);
+        if (string.IsNullOrWhiteSpace(value) || value.Length < minimum || value.Length > maximum)
+            throw SongClipPlannerIssue.Error(Rule.TextLength, scene, field);
+        if (Regex.IsMatch(value, @"<\|(?:im_|system|assistant)|</?(?:script|system|assistant)>|```|ignore\s+(?:all\s+)?(?:previous|system|developer)\s+(?:instructions|messages)|\b(?:placeholder|TODO|lorem ipsum)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+            || value.Any(character => char.IsControl(character) && character is not ('\n' or '\r' or '\t')))
+            throw SongClipPlannerIssue.Error(Rule.InvalidText, scene, field);
     }
 
-    private static void English(string value, int maximum = int.MaxValue)
+    private static void English(string value, int maximum = int.MaxValue, Field field = Field.Prompt, int scene = 0)
     {
-        ValidateEditedPrompt(value, 20, maximum);
+        ValidateEditedPrompt(value, 20, maximum, field, scene);
         var body = Regex.Replace(value, "[\"«“][^\"»”]*[\"»”]", "");
         var latin = body.Count(char.IsAsciiLetter);
         if (latin < 15 || latin < .85 * body.Count(char.IsLetter) || Regex.Matches(body, @"\b[A-Za-z]{2,}\b").Count < 4
             || !Regex.IsMatch(body, @"\b(?:a|an|the|with|of|in|on|at|by|and|from|under|over|through|while|shot|camera|light|lighting)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            throw new InvalidDataException(InvalidReply);
+            throw SongClipPlannerIssue.Error(Rule.English, scene, field);
     }
 }

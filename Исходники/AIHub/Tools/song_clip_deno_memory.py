@@ -121,7 +121,10 @@ def main():
         if mm.is_nvidia():
             import torch
             from comfy_kitchen.backends import eager
-            install(eager, torch, mm.get_torch_device(), emit)
+            device = mm.get_torch_device()
+            if script in ("song_clip_deno_ultra.py", "song_clip_ultra3.py") and device.type == "cuda":
+                song_clip_deno_ultra_memory.announce_memory(torch, device, emit)
+            install(eager, torch, device, emit)
         return result
 
     h3_memory.initialize_memory = with_blocks

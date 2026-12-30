@@ -81,7 +81,7 @@ internal static class SongClipGeneratedProse
         if (!run.Success) return text;
         var prose = WithoutQuoteTail(text, run);
         if (prose != text && prose.Length >= 20) return prose;
-        var error = new InvalidDataException(SongClipMontageProtocol.InvalidReply);
+        var error = SongClipPlannerIssue.Error(SongClipPlannerRule.QuoteLoop);
         error.Data[SongClipPlannerRecovery.RepairInstruction] =
             "Write a complete visual description of at least 20 characters. End each sentence normally. Do not pad the text with quotation marks.";
         throw error;

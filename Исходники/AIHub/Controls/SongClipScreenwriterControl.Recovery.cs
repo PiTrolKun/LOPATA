@@ -25,6 +25,9 @@ internal sealed partial class SongClipScreenwriterControl
                 missing.Length > 1 ? string.Join(", ", missing.Select(n => $"<Subject {n}>")) : issue.Marker,
                 missing.Length > 1 ? Photos(missing) : issue.Pictures),
             "UnknownPicture" => string.Format(text("DraftUnknownPicture"), issue.Marker, Photos(issue.Available)),
+            "MalformedSubject" => text("DraftMalformedSubject"),
+            "VocalConflict" or "VocalUnlinked" or "VocalNoRoom" => string.Format(text(issue.Key), issue.Scene, issue.Pictures),
+            "CastConflict" or "CastUnclear" or "CastCount" or "CastStyle" => text("DraftCast"),
             "InvalidPortrayal" => string.Format(text("DraftInvalidPortrayal"), issue.Marker, Photos(issue.Performers)),
             _ => text("DraftInvalid")
         };

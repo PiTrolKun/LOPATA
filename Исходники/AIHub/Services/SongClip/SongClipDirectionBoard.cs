@@ -20,12 +20,24 @@ internal static partial class SongClipDirectionBoard
 
     internal sealed record Step(int Percent, string Action, string Result, SongClipScoreDelta[] Changes);
     internal sealed record Entry(int StartFrame, int Slot, Note Note);
-    internal sealed record Partial(string InputHash, OutputModelUse Model, Note[] Notes);
+    internal sealed record Partial(string InputHash, OutputModelUse Model, Note[] Notes)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public LightVocalPolicy? VocalPolicy { get; init; }
+    }
     internal sealed record Prepared(SongClipMontageAnalysis Analysis, OutputModelUse Model, Entry[] Entries)
     {
+        // An older approved shot or paused render keeps the original interpretation.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public LightVocalPolicy? VocalPolicy { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool TaggedVocals { get; init; }
+
         internal void Validate(SongClipMontageAnalysis original)
         {
             original.Validate();
+            if (VocalPolicy is { } policy && (policy.Placement is not ("background" or "visible")
+                || string.IsNullOrWhiteSpace(policy.Evidence))) throw Mismatch();
             if (Analysis is null || Entries is not { Length: > 0 } || !SongClipMontageProtocol.KnownModel(Model))
                 throw Mismatch();
             SongClipSceneTiming.Validate(Analysis);
@@ -89,7 +101,7 @@ internal static partial class SongClipDirectionBoard
     internal static async Task<Prepared> CreateAsync(SongClipAttempt attempt, SongClipMontageAnalysis analysis,
         string story, string referenceNotes, Func<string, string, object, int, CancellationToken, Task<VideoStructuredAnswer>> generate,
         CancellationToken token, Partial? resume = null, Action<Partial>? checkpoint = null, Action<double, string>? report = null,
-        bool requireScore = false, int pageSize = PageSize)
+        bool requireScore = false, int pageSize = PageSize, LightVocalPolicy? vocalPolicy = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pageSize, PageSize);
@@ -98,6 +110,8 @@ internal static partial class SongClipDirectionBoard
         if (!attempt.NewDirection || !SongClipModes.IsDeno(attempt) || string.IsNullOrWhiteSpace(story)) throw Mismatch();
         var source = SongClipVisualProtocol.Source(attempt);
         var cells = Cells(analysis, source);
+        if (resume is not null) vocalPolicy = resume.VocalPolicy;
+        var vocals = SongClipVocalFrame.Create(attempt, vocalPolicy);
         var fingerprint = SongClipMontageProtocol.Hash(new {
             revision = 1, story, referenceNotes, attempt.Settings.Prompt, source, analysis, attempt.ConfirmedTiming
         });
@@ -125,7 +139,8 @@ internal static partial class SongClipDirectionBoard
                 {
                     var current = cells.AsSpan(notes.Count, length).ToArray();
                     var input = JsonSerializer.Serialize(new {
-                        story, referenceNotes,
+                        story, referenceNotes, standingCameraRequirement = vocalPolicy?.Instruction,
+                        visibleSingers = vocals?.Guide(current),
                         creativeDirection = attempt.Settings.Prompt == new SongClipSettings().Prompt ? "" : attempt.Settings.Prompt,
                         analysis.DurationSeconds, totalCells = cells.Length,
                         firstCell = notes.Count + 1, lastCell = notes.Count + length,
@@ -162,10 +177,14 @@ internal static partial class SongClipDirectionBoard
             model = page.Model;
             notes.AddRange(page.Notes);
             count = accepted;
-            checkpoint?.Invoke(new(fingerprint, model, notes.ToArray()));
+            checkpoint?.Invoke(new(fingerprint, model, notes.ToArray()) { VocalPolicy = vocalPolicy });
             token.ThrowIfCancellationRequested();
         }
-        var result = Schedule(attempt, analysis, source, cells, notes.ToArray(), model!, token);
+        var result = Schedule(attempt, analysis, source, cells, notes.ToArray(), model!, token) with
+        {
+            VocalPolicy = vocalPolicy,
+            TaggedVocals = vocalPolicy is null && requireScore && SongClipVocalFrame.Tagged(attempt) is not null
+        };
         result.Validate(analysis);
         return result;
     }
@@ -298,7 +317,9 @@ internal static partial class SongClipDirectionBoard
         Honor the user's strict reference traits when the story adds an unrequested costume or duplicate.
         The vocal timing overrides the story. Show silent action before the first timed vocal.
         Follow the local lyric's meaning within this story. Give instrumental time to silent action. A voice can carry off
-        screen. Untimed words never establish vocal timing. No captions, time codes, prose labels or lists of camera moves.
+        screen except where standingCameraRequirement and visibleSingers require a clear view of the vocalist.
+        In those slots combine the story action and the identified vocalist in one composition with visible lips.
+        Untimed words never establish vocal timing. No captions, time codes, prose labels or lists of camera moves.
         Link: carry for continuity, turn for a dramatic pivot. Plane: present for the performer, portrayed for a depicted
         world or memory, together for both in one frame, detail for a prop, bystander or landscape alone. Medium is a short
         consistent label for the rendering style. Repeat that label exactly until the style really changes. Pace chooses

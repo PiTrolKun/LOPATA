@@ -49,6 +49,7 @@ internal sealed class SongClipRecovery : IDisposable
     internal SongClipRepeat? Pending => _history.LastOrDefault(r => r.Status is "pending" or "running");
     internal string Detail => JsonSerializer.Serialize(_history[^1]);
     internal bool PreferOffload => Pending is { Offload: true, Stage: "render" };
+    internal bool RetryWithSmallerRows => Pending is { Stage: "render", Reason: "Memory" };
     internal void Listen(Action<double, string> report) => _report = report;
     internal void Work(string stage, int scene = 0, int total = 0, int tile = 0, int tiles = 0, int? saved = null)
     {

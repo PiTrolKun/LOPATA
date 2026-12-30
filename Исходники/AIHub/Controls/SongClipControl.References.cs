@@ -18,6 +18,7 @@ public sealed partial class SongClipControl
     private ExampleTextInput? _referenceRoleInput;
     private Grid? _promptAndReferences;
     private FrameworkElement? _referenceMeaningPanel;
+    private System.Windows.Controls.Button? _castReview;
     private int _referenceIndex;
     private bool _loadingReference;
     private SongClipReference[] DisplayedReferences => _generationAttempt is { } attempt
@@ -30,7 +31,13 @@ public sealed partial class SongClipControl
         var title = Label("ReferenceExplanation"); title.FontWeight = FontWeights.SemiBold;
         DockPanel.SetDock(title, Dock.Top); panel.Children.Add(title);
         _directionEdit = Button("DirRef.Edit", () => _ = EditDirectionReferenceAsync(), "DirRef.Open");
-        DockPanel.SetDock(_directionEdit, Dock.Top); panel.Children.Add(_directionEdit);
+        _castReview = Button("Cast.Recheck", () => _ = ReviewSelectedCastAsync(), "Cast.Recheck");
+        var editing = new DockPanel();
+        DockPanel.SetDock(_castReview, Dock.Right);
+        editing.Children.Add(_castReview);
+        editing.Children.Add(_directionEdit);
+        DockPanel.SetDock(editing, Dock.Top);
+        panel.Children.Add(editing);
         var type = _legacyType = new DockPanel();
         var question = Label("ReferenceKindQuestion"); question.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(question, Dock.Left); type.Children.Add(question);
@@ -70,6 +77,12 @@ public sealed partial class SongClipControl
         {
             _directionEdit.Visibility = directed ? Visibility.Visible : Visibility.Collapsed;
             _directionEdit.IsEnabled = IsNewDirection && !_busy && !OwnOperation && _generationAttempt is null && _referenceKind.IsEnabled;
+            if (_castReview is not null)
+            {
+                _castReview.IsEnabled = _directionEdit.IsEnabled;
+                _castReview.Visibility = directed && _generationAttempt is null && SongClipCast.CanReview(references, _referenceIndex)
+                    ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
         _referenceKind.SelectedItem = _referenceKind.Items.Cast<ComboBoxItem>()
             .FirstOrDefault(item => (string)item.Tag == (selected?.Kind ?? ""));
@@ -107,6 +120,7 @@ public sealed partial class SongClipControl
     {
         _referenceChoice.IsEnabled = canRead; _referenceKind.IsEnabled = enabled;
         if (_directionEdit is not null) _directionEdit.IsEnabled = enabled && IsNewDirection;
+        if (_castReview is not null) _castReview.IsEnabled = enabled && IsNewDirection;
         if (_pickCharacter is not null) _pickCharacter.IsEnabled = enabled;
         if (_referenceRoleInput is not null)
         {

@@ -7,10 +7,12 @@ namespace AIHub.Services.SongClip;
 /// <summary>The host accepts actual worker routes and artifacts, never just a successful exit code.</summary>
 internal static class H3MontageReceipt
 {
-    internal static bool UsesSingleViews(JsonElement request) =>
+    internal static bool UsesSingleViews(JsonElement request) => UsesView(request, "singleViews");
+
+    private static bool UsesView(JsonElement request, string key) =>
         request.TryGetProperty("scoreRender", out var score) && score.ValueKind == JsonValueKind.Object
         && score.TryGetProperty("shots", out var shots)
-        && shots.EnumerateArray().Any(shot => shot.TryGetProperty("singleViews", out _));
+        && shots.EnumerateArray().Any(shot => shot.TryGetProperty(key, out _));
 
     internal static async Task<string[]?> ValidateAsync(JsonElement receipt, string request, SongClipAttempt attempt,
         SongClipStore store, SongClipMontagePlan plan, CancellationToken token)
@@ -28,7 +30,9 @@ internal static class H3MontageReceipt
         var legacyView = adapter == H3MontageBinding.PreSingleViewWorkerSha.ToLowerInvariant()
             || adapter == H3MontageBinding.PreScopedStyleWorkerSha.ToLowerInvariant();
         var compatibleAdapter = adapter == currentAdapter
-            || legacyView && !UsesSingleViews(JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(request, token)))
+            || (adapter == H3MontageBinding.PreLabelWorkerSha.ToLowerInvariant() || legacyView)
+                && !UsesView(JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(request, token)), "groupParts")
+                && (!legacyView || !UsesSingleViews(JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(request, token))))
             || adapter == H3MontageBinding.PreScoreWorkerSha.ToLowerInvariant()
                 && !JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(request, token)).TryGetProperty("scoreRender", out _)
             || !attempt.NewDirection && (

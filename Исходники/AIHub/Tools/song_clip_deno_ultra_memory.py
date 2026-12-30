@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from functools import wraps
 from types import SimpleNamespace
+import os
 import time
 
 import song_clip_deno_projection as projection
@@ -98,6 +99,43 @@ def rowwise(forward, module, x, rows=ROWS):
     return out
 
 
+def mlp_rows(capacity):
+    # On a small GPU the fused INT8 SwiGLU projection also runs during pass one.
+    # Batch only its independent rows. Never split the attention sequence or audio.
+    retry = os.environ.get("LOPATA_H3_RETRY_ROWS") == "1"
+    if 0 < capacity <= 8 * GIB:
+        return 2048 if retry else 4096
+    return 4096 if retry else ROWS
+
+
+def announce_memory(torch, device, emit):
+    # Called after CUDA selection, before loading the model. Never assume GPU 0.
+    capacity = torch.cuda.get_device_properties(device).total_memory
+    if capacity > 0:
+        rows = mlp_rows(capacity)
+        emit("ultra-vram", totalMiB=capacity // MIB, rows=rows if rows < ROWS else 0,
+             retry=os.environ.get("LOPATA_H3_RETRY_ROWS") == "1")
+
+
+@contextmanager
+def first_pass_mlp(worker, rows):
+    from comfy.ldm.minimax import model
+    original = model.MLP.forward
+
+    @wraps(original)
+    def bounded(module, x):
+        if (x.ndim != 2 or x.device != worker.device or len(x) <= rows
+                or worker.torch.is_grad_enabled()):
+            return original(module, x)
+        return rowwise(original, module, x, rows)
+
+    try:
+        model.MLP.forward = bounded
+        yield
+    finally:
+        model.MLP.forward = original
+
+
 def grouped_attention(forward, container, inputs, heads, options, host=None, group_size=HEADS):
     # Keep every position in K and V. Only divide independent heads, in order.
     # On a tighter budget, collect the answer on the host until QKV is released.
@@ -155,6 +193,7 @@ def refinement(worker, shot, emit, *, raised=False):
     started = time.monotonic()
     device = worker.device
     capacity = torch.cuda.get_device_properties(device).total_memory
+    rows = mlp_rows(capacity)
     block = model.DiTBlock.forward
     mlp = model.MLP.forward
     attention = model.optimized_attention
@@ -168,9 +207,9 @@ def refinement(worker, shot, emit, *, raised=False):
 
     @wraps(mlp)
     def feed_forward(module, x):
-        if (plan in ("bounded", "staged", "rows", "sage-host", "sage-grouped", "host-qkv")
-                and x.ndim == 2 and len(x) > ROWS and not torch.is_grad_enabled()):
-            return rowwise(mlp, module, x)
+        if ((rows < ROWS or plan in ("bounded", "staged", "rows", "sage-host", "sage-grouped", "host-qkv"))
+                and x.ndim == 2 and len(x) > rows and not torch.is_grad_enabled()):
+            return rowwise(mlp, module, x, rows)
         return mlp(module, x)
 
     @wraps(attention)
@@ -310,8 +349,14 @@ def install(deno):
     @wraps(original)
     def run(worker, lipsync, noise, guider, sampler, segment, latent, shot, offset):
         args = worker, lipsync, noise, guider, sampler, segment, latent, shot, offset
-        if offset != 8 or not worker.memory.is_nvidia():
+        if offset not in (0, 8) or not worker.memory.is_nvidia():
             return original(*args)
+        if offset == 0:
+            rows = mlp_rows(worker.torch.cuda.get_device_properties(worker.device).total_memory)
+            if rows == ROWS:
+                return original(*args)
+            with first_pass_mlp(worker, rows):
+                return original(*args)
         with refinement(worker, shot, deno.montage.emit):
             return original(*args)
 

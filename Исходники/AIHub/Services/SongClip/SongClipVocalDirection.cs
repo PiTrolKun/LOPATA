@@ -36,7 +36,7 @@ internal sealed record SongClipVocalDirection(string Instruction, bool Instrumen
     {
         if (!Instrumental || UncertainVocal.IsMatch(prompt) || !ScoreSinging.IsMatch(prompt)) return prompt;
         if (retry) return ScoreSinging.Replace(prompt, "listens quietly");
-        var error = new InvalidDataException(SongClipMontageProtocol.InvalidReply);
+        var error = SongClipPlannerIssue.Error(SongClipPlannerRule.VocalConflict, index);
         error.Data[SongClipPlannerRecovery.RepairInstruction] =
             $"Shot {index} is instrumental throughout. Describe silent action. Keep the directed framing and subjects.";
         throw error;
@@ -95,7 +95,7 @@ internal sealed record SongClipVocalDirection(string Instruction, bool Instrumen
     {
         if (!Instrumental || !Singing.IsMatch(prompt)) return prompt;
         if (retry) return QuietAction(prompt);
-        var error = new InvalidDataException(SongClipMontageProtocol.InvalidReply);
+        var error = SongClipPlannerIssue.Error(SongClipPlannerRule.VocalConflict, index);
         error.Data[SongClipPlannerRecovery.RepairInstruction] =
             $"Shot {index} is instrumental throughout. Replace vocal actions with silent acting, lips gently closed. Preserve the subject and setting.";
         throw error;

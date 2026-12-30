@@ -167,7 +167,7 @@ internal static class SongClipMontagePlanning
                     workingRange?.Invoke(offset + 1, length);
                     // Use one revision snapshot for the request, its reply and both sequence checks.
                     if (latestRevisions is not null) revised = latestRevisions();
-                    var writer = scored ? SongClipScoreWriter.For(direction!.Board, analysis.Slots[offset], revised) : null;
+                    var writer = scored ? SongClipScoreWriter.For(direction!.Board, analysis.Slots[offset], revised, attempt) : null;
                     var previousBase = batches.LastOrDefault()?.Shots.LastOrDefault();
                     var previousShot = previousBase is null ? null : Current(previousBase);
                     VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.Request, offset + 1, length, pass, offset);
@@ -225,12 +225,12 @@ internal static class SongClipMontagePlanning
                     }
                     if ((FinalIssue(prefix, current: true) ?? FinalIssue(prefix)) is { } repair)
                     {
-                        var error = new InvalidDataException(SongClipMontageProtocol.InvalidReply);
+                        var error = SongClipMontageProtocol.SequenceIssue(repair, prefix.Shots[^1].Index);
                         error.Data[SongClipPlannerRecovery.RepairInstruction] = repair;
                         throw error;
                     }
                     return keepOriginals ? SongClipScenePromptTranslation.WithOriginals(prefix, originals) : prefix;
-                }, report, token, plan => plan.Shots.Length);
+                }, report, token, plan => plan.Shots.Length, firstScene: offset + 1);
             batches.Add(accepted);
             offset += count;
             preferredCount = growBatches && count == requestedCount ? count + 1 : count;
@@ -252,17 +252,19 @@ internal static class SongClipMontagePlanning
     private static void RequireModel(SongClipReferencePlanning.Prepared reference, SongClipStoryPlanning.Prepared? story, OutputModelUse model)
     {
         if (!SongClipMontageProtocol.KnownModel(model) || reference.Model is not null && reference.Model != model
-            || story is not null && story.Model != model) throw new InvalidDataException(SongClipMontageProtocol.InvalidReply);
+            || story is not null && story.Model != model)
+            throw SongClipPlannerIssue.Error(SongClipPlannerRule.ChangedModel, field: SongClipPlannerField.Model);
     }
 
     private static SongClipMontagePlan Freeze(List<SongClipMontagePlan> previous, SongClipMontagePlan next)
     {
         if (previous.Count == 0) return next;
         var first = previous[0];
-        if (!first.Assistants.SequenceEqual(next.Assistants)) throw new InvalidDataException(SongClipMontageProtocol.InvalidReply);
+        if (!first.Assistants.SequenceEqual(next.Assistants))
+            throw SongClipPlannerIssue.Error(SongClipPlannerRule.ChangedModel, field: SongClipPlannerField.Model);
         if (ComparableStyle(first.GlobalStyle) != ComparableStyle(next.GlobalStyle))
         {
-            var error = new InvalidDataException(SongClipMontageProtocol.InvalidReply);
+            var error = SongClipPlannerIssue.Error(SongClipPlannerRule.ChangedStyle, field: SongClipPlannerField.GlobalStyle);
             error.Data[SongClipPlannerRecovery.RepairInstruction] =
                 "Copy acceptedGlobalStyle exactly. Put additional visual details only in the individual shot prompts.";
             throw error;

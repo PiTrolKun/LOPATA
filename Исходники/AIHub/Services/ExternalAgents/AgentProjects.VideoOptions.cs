@@ -140,6 +140,9 @@ internal static partial class AgentProjects
                 Choices(card["role"]!, SongClipDirectionReference.Roles);
                 Choices(card["groupPart"]!, SongClipDirectionTraits.GroupParts.Skip(1), allowNull: true);
                 card["groupPart"]!["description"] = "Optional subject position in a group image. Omit for the entire group.";
+                Choices(card["portraitPart"]!, SongClipDirectionTraits.GroupParts.Skip(1), allowNull: true);
+                card["portraitPart"]!["description"] = "Position of a different person in this group who has a separate portrait. Set with portraitCharacter and groupPart only when confirmed.";
+                card["portraitCharacter"]!["description"] = "One-based character number for portraitPart. The group card supplies only the selected groupPart and its own role. Use a single group image.";
                 card["traits"]!["description"] = "Optional per-feature fidelity, e.g. face=strict, clothing=free. Levels: "
                     + string.Join(", ", SongClipDirectionTraits.Levels.Skip(1)) + ". Features vary by category: "
                     + string.Join(", ", SongClipDirectionTraits.Names.Keys) + ".";

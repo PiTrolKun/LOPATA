@@ -275,6 +275,9 @@ public sealed partial class SongClipControl
                     _ => Format("Ultra.MotionSteps", Number("index"), Number("steps"),
                         _l("SongClip.DenoSceneReason." + Text("action")))
                 },
+                "ultra-vram" => Format(Number("rows") == 0 ? "Ultra.Vram" :
+                    value.TryGetProperty("retry", out var retryRows) && retryRows.ValueKind == JsonValueKind.True
+                        ? "Ultra.VramRetry" : "Ultra.VramSaving", Number("totalMiB") / 1024d),
                 "deno-pass" => Format("DenoPass", Number("index"), Number("width"), Number("height"), Number("steps")),
                 "deno-block" => Format("DenoBlock", Number("index"), Number("passIndex"), Number("step"),
                     Number("blocksDone"), Number("blocksTotal")),

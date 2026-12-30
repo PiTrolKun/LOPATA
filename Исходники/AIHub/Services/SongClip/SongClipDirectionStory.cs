@@ -22,6 +22,9 @@ internal sealed record SongClipDirectionStory(string Source, string Original, st
         explicit feature override takes precedence. Carry forward requested changes in clothing, objects and relationships.
         When copies are forbidden, show successive styles by cutting between them, never by duplicating the performer.
         In an instrumental opening show silent action with closed lips until the vocal actually starts.
+        If the author explicitly requires a visible singer during every vocal phrase, carry that framing through
+        the entire story, including any requested background placement or closer chorus. Do not infer this rule
+        from a singer's portrait, a featured role, song lyrics or a request for occasional appearances.
         Respect the cast, who sings, who never sings, and how the supplied pictures may be used. Multiple views
         of the same person are not a group. Distinguish an intentional double from a stylized original.
         Use concrete visual action with distinct beginnings, turns and payoffs, including instrumental passages.

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Lopata.Updates;
+using Problem = AIHub.Services.SongClip.SongClipPlannerRule;
 
 namespace AIHub.Services.SongClip;
 
@@ -18,22 +19,23 @@ internal sealed class SongClipWriterJournal(string root, Guid operation, Guid ve
     }
 
     internal enum Review { NotApplied, Unrecognized, VisibilityEvidence, Corrected, Uncertain }
-    private enum Problem { None, MissingPerformer, HiddenPerformer, UnlinkedPicture, UnknownPicture, InvalidPortrayal, InvalidPlan, UseFreshCut, IncompleteJson, UnresolvedVisibility }
     private enum Cut { None, Visibility, Pictures, Portrayal, Capacity, PreviousRevision, FirstShot }
     private sealed record Entry(long Number, DateTimeOffset Time, Guid Operation, Guid Run, Guid Version,
         int Model, bool Reasoning, Action Event, int Saved, int Scene, int Count, int Pass, int Revision, int PriorRevision,
         int[]? Selected, int[]? Mentioned, int[]? Variants, bool? PerformerVisible, int[]? Performers,
         int[]? Available, Problem Problem, Cut Cut, bool? Linked, int? Marker = null, int? Variant = null,
-        int? Phase = null, Review? Correction = null);
+        int? Phase = null, Review? Correction = null, SongClipPlannerField? Field = null);
     private static readonly JsonSerializerOptions Options = new()
     {
-        Converters = { new JsonStringEnumConverter() }, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+        Converters = { new JsonStringEnumConverter<SongClipPlannerField>(JsonNamingPolicy.CamelCase, false),
+            new JsonStringEnumConverter() }, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
     private static readonly object Gate = new();
     private const int MaxBytes = 4 * 1024 * 1024;
     private const string History = "writer-events.jsonl";
     private readonly Guid _run = Guid.NewGuid();
     private int _saved;
+    private (int Scene, int Count, int Pass) _request;
     private bool _whole;
     private readonly Queue<Entry> _recent = new();
     private static long _last;
@@ -48,16 +50,36 @@ internal sealed class SongClipWriterJournal(string root, Guid operation, Guid ve
         Record(resume ? Action.Continue : Action.Start, whole ? saved + 1 : scene, saved: saved);
     }
 
+    internal void Reject(Exception error, SongClipMontageShot? shot = null, int scene = 0, int count = 0, int pass = 0)
+    {
+        // A reference failure can enter via both direct validation and the batch catch.
+        // Keep the first event with its complete picture/visibility evidence.
+        if (pass == 0) pass = _request.Pass;
+        if (error.Data[typeof(SongClipWriterJournal)] is (Guid run, int attempt) && run == _run && attempt == pass) return;
+        error.Data[typeof(SongClipWriterJournal)] = (_run, pass);
+        Record(Action.Rejected, scene, count, pass, shot: shot,
+            issue: error.Data[nameof(SongClipReferenceIssue)] as SongClipReferenceIssue, reason: SongClipPlannerIssue.From(error));
+    }
+
     internal void Record(Action action, int scene = 0, int count = 0, int pass = 0, int? saved = null,
         SongClipMontageShot? shot = null, SongClipReferenceRole[]? roles = null, int revision = -1,
         int priorRevision = -1, SongClipReferenceIssue? issue = null, SongClipMontageShot? prior = null,
-        int? phase = null, Review? correction = null, bool incomplete = false)
+        int? phase = null, Review? correction = null, SongClipPlannerIssue? reason = null)
     {
         try
         {
             lock (Gate)
             {
                 if (saved.HasValue) _saved = saved.Value;
+                if (action == Action.Request) _request = (scene, count, pass);
+                if (action == Action.Accepted) _request = default;
+                if (action is Action.Rejected or Action.Retry or Action.Failed)
+                {
+                    if (reason is { Scene: > 0 }) scene = reason.Scene;
+                    if (scene == 0) scene = _request.Scene;
+                    if (count == 0) count = _request.Count;
+                    if (pass == 0) pass = _request.Pass;
+                }
                 var cut = action != Action.SeparateShot || shot is null ? Cut.None
                     : prior is null ? Cut.FirstShot
                     : shot.ReferenceIndices.Length >= SongClipReferences.MaximumCount ? Cut.Capacity
@@ -74,12 +96,12 @@ internal sealed class SongClipWriterJournal(string root, Guid operation, Guid ve
                     issue?.PerformerVisible ?? shot?.PerformerVisible,
                     issue?.Performers ?? roles?.Where(r => r.Kind == "performer").Select(r => r.Index).ToArray(),
                     issue?.Available ?? roles?.Select(r => r.Index).ToArray(),
-                    Enum.TryParse<Problem>(issue?.Key, out var problem) ? problem
-                        : incomplete ? Problem.IncompleteJson
-                        : action is Action.Rejected or Action.Retry ? Problem.InvalidPlan : Problem.None,
+                    reason?.Rule ?? (Enum.TryParse<Problem>(issue?.Key, out var problem) ? problem
+                        : action is Action.Rejected or Action.Retry ? Problem.InvalidPlan : Problem.None),
                     cut, (issue?.Transition ?? shot?.Transition) switch { "fresh" => false, "match" or "continue" => true, _ => null },
                     marker?.Success == true ? SongClipSubjectVariants.SourceIndex(marker) : null,
-                    marker?.Groups[2].Success == true && int.TryParse(marker.Groups[2].Value.AsSpan(1), out var variant) ? variant : null, phase, correction);
+                    marker?.Groups[2].Success == true && int.TryParse(marker.Groups[2].Value.AsSpan(1), out var variant) ? variant : null,
+                    reason?.Phase ?? phase, correction, reason?.Field);
                 if (_recent.Count >= 24) _recent.Dequeue();
                 _recent.Enqueue(row);
                 var file = Path.Combine(root, History);
@@ -112,32 +134,44 @@ internal sealed class SongClipWriterJournal(string root, Guid operation, Guid ve
     private static bool IsInvalidSnapshot(Exception error) => error is InvalidDataException or JsonException or InvalidOperationException
         or ArgumentException or IndexOutOfRangeException or NullReferenceException or NotSupportedException;
 
+    private static string Text(LocalizationService language, string key, params object[] values)
+    {
+        var format = language.T("SongClip.PlannerIssue." + key);
+        if (values.Length == 0) return format;
+        try { return string.Format(format, values); }
+        catch (FormatException) { return string.Join(" · ", values); }
+    }
+
+    private static void AppendEntry(StringBuilder body, Entry row, LocalizationService language)
+    {
+        // Keep old rows intact. A visibility audit alone does not establish a rejection.
+        if (row.Event == Action.Rejected && row.Field is { } field && row.Scene > 0 && row.Pass > 0)
+        {
+            var name = JsonNamingPolicy.CamelCase.ConvertName(field.ToString());
+            if (row.Phase is > 0) name += $".phase{row.Phase}";
+            body.AppendLine(Text(language, "Summary", row.Version, row.Scene, row.Pass, row.Saved, name,
+                Text(language, row.Problem.ToString())));
+        }
+        body.AppendLine(JsonSerializer.Serialize(row, Options));
+    }
+
     internal string Failure(Exception error)
     {
         var issue = error.Data[nameof(SongClipReferenceIssue)] as SongClipReferenceIssue;
-        Record(Action.Failed, issue: issue);
+        Record(Action.Failed, issue: issue, reason: SongClipPlannerIssue.From(error));
+        var language = LocalizationService.ForCurrentInterface();
         var name = SongClipScreenwriterChoice.All.ElementAtOrDefault(model)?.Name ?? "unknown";
-        var body = new StringBuilder().AppendLine($"Сценарист · {name} · {error.GetType().Name}");
+        var body = new StringBuilder().AppendLine($"{Text(language, "Writer")} · {name} · {error.GetType().Name}");
         if (SongClipRecovery.SavedPlanCells(error) is int cells)
-            body.AppendLine($"Сохранено отрезков режиссёрского плана — {cells}. Продолжение с отрезка {cells + 1}.");
-        else if (_whole) body.AppendLine($"Сохранено сцен — {_saved}. Продолжение со сцены {_saved + 1}.");
+            body.AppendLine(Text(language, "SavedPlan", cells, cells + 1));
+        else if (_whole) body.AppendLine(Text(language, "Saved", _saved, _saved + 1));
         if (issue is not null)
         {
-            var problem = Enum.TryParse<Problem>(issue.Key, out var key) ? key : Problem.InvalidPlan;
-            body.AppendLine($"Сцена {issue.Scene}. Проверка {problem}. Фото [{string.Join(", ", issue.Selected)}]. Метки [{string.Join(", ", issue.Mentioned)}].");
-            body.AppendLine(problem switch
-            {
-                Problem.MissingPerformer => "Исполнитель в кадре, но его фото не выбрано. Фото исполнителей — " + string.Join(", ", issue.Performers),
-                Problem.HiddenPerformer => "Исполнитель за кадром, выбраны его фото № " + string.Join(", ", issue.Selected.Intersect(issue.Performers)),
-                Problem.UnresolvedVisibility => "Не удалось согласовать видимость и привязки для фото № " + string.Join(", ", issue.Mentioned),
-                Problem.UnlinkedPicture => "Для меток не выбраны фото № " + string.Join(", ", issue.Mentioned.Except(issue.Selected)),
-                Problem.UnknownPicture => "Номер фото вне списка. Доступны номера " + string.Join(", ", issue.Available),
-                Problem.InvalidPortrayal => "Неверная метка образа. Нужен вариант .1 для фото исполнителя из списка " + string.Join(", ", issue.Performers),
-                _ => "Привязки не прошли проверку."
-            });
+            body.AppendLine(Text(language, "Photos", string.Join(", ", issue.Selected), string.Join(", ", issue.Mentioned),
+                string.Join(", ", issue.Performers), string.Join(", ", issue.Available)));
         }
         lock (Gate)
-            foreach (var row in _recent) body.AppendLine(JsonSerializer.Serialize(row, Options));
+            foreach (var row in _recent) AppendEntry(body, row, language);
         return body.ToString();
     }
 
@@ -147,7 +181,8 @@ internal sealed class SongClipWriterJournal(string root, Guid operation, Guid ve
         catch (Exception error) when (SongClipStore.LibraryReadError(error)) { return false; }
     }
 
-    internal static Task ExportAsync(SongClipStore store, string project, string target, CancellationToken token) =>
+    internal static Task ExportAsync(SongClipStore store, string project, string target, CancellationToken token,
+        LocalizationService? language = null) =>
         Task.Run(async () =>
         {
             if (SongClipLibraryEntry.Writing(project)) throw new IOException("SongClip.Library.RunningShare");
@@ -155,7 +190,8 @@ internal sealed class SongClipWriterJournal(string root, Guid operation, Guid ve
             var body = new StringBuilder().AppendLine($"LOPATA {ApplicationBuildVersion.Value} · SongClip screenwriter");
             foreach (var choice in SongClipScreenwriterChoice.All)
                 body.AppendLine($"Model {ModelIndex(choice.Id)} = {choice.Name}");
-            body.AppendLine("История охватывает только записанные события. События до обновления могут отсутствовать.");
+            language ??= LocalizationService.ForCurrentInterface();
+            body.AppendLine(Text(language, "Coverage"));
             foreach (var source in new[] { file + ".previous", file })
             {
                 if (!File.Exists(source)) continue;
@@ -166,7 +202,7 @@ internal sealed class SongClipWriterJournal(string root, Guid operation, Guid ve
                     try
                     {
                         if (JsonSerializer.Deserialize<Entry>(line, Options) is { } row)
-                            body.AppendLine(JsonSerializer.Serialize(row, Options));
+                            AppendEntry(body, row, language);
                     }
                     catch (JsonException) { body.AppendLine("[gap]"); }
                 }
@@ -196,7 +232,7 @@ internal sealed class SongClipWriterJournal(string root, Guid operation, Guid ve
                     }
                 }
                 catch (Exception error) when (IsInvalidSnapshot(error) || error is IOException or UnauthorizedAccessException)
-                { body.AppendLine("[gap] Не удалось прочитать сохранённый сценарий."); }
+                { body.AppendLine("[gap] " + Text(language, "MissingScript")); }
             }
             SafeUpdatePath.RejectLinks(target);
             var temporary = Path.Combine(Path.GetDirectoryName(target)!, Guid.NewGuid().ToString("N") + ".tmp");

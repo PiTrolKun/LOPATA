@@ -13,7 +13,7 @@ namespace AIHub.Controls;
 internal sealed partial class SongClipScreenwriterControl
 {
     private const string ReferencePrefix = "SongClip.Screenwriter.References.";
-    private sealed record SceneReferenceRow(DockPanel Panel, Button Manage, TextBlock Summary);
+    private sealed record SceneReferenceRow(DockPanel Panel, Button Manage, TextBlock Summary, Button Repair);
 
     private SceneReferenceRow BuildReferenceRow(SongClipScriptVersion version, int scene)
     {
@@ -27,8 +27,35 @@ internal sealed partial class SongClipScreenwriterControl
         AutomationProperties.SetAutomationId(summary, ReferencePrefix + scene);
         DockPanel.SetDock(button, Dock.Right);
         panel.Children.Add(button);
+        var repair = ButtonFor("RepairLabels", () => PreviewLabelRepair(version, scene));
+        AutomationProperties.SetAutomationId(repair, $"SongClip.Screenwriter.RepairLabels.{scene}");
+        DockPanel.SetDock(repair, Dock.Right);
+        panel.Children.Add(repair);
         panel.Children.Add(summary);
-        return new(panel, button, summary);
+        return new(panel, button, summary, repair);
+    }
+
+    private void PreviewLabelRepair(SongClipScriptVersion version, int scene)
+    {
+        if (!ReferencesReady(version) || _drafts.ContainsKey((version.Id, scene))) return;
+        try
+        {
+            var before = version.Scenes[scene - 1].Current;
+            if (SongClipSubjectSyntax.Suggest(version, scene) is not { } after)
+            {
+                SongClipSubjectSyntax.Check(before.Text, scene);
+                return;
+            }
+            if (System.Windows.MessageBox.Show(Window.GetWindow(this),
+                    string.Format(T("RepairPreview"), scene, before.Text, after.Text), T("RepairLabels"),
+                    MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+                return;
+            _script.SaveRevisions(version, [(scene, after)]);
+            _status.Text = string.Format(T("LabelsRepaired"), scene);
+            Append(_userLog, _status.Text);
+            Refresh();
+        }
+        catch (Exception error) { ShowError(error); }
     }
 
     private string PictureName(int number)

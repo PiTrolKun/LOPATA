@@ -1,5 +1,6 @@
 """ULTRA memory policy, using tiny inputs. No installed model, GPU or project required."""
 from pathlib import Path
+import os
 from contextlib import nullcontext
 import sys
 from types import SimpleNamespace
@@ -29,6 +30,108 @@ class SingleOwner:
 
 
 class MemoryTest(unittest.TestCase):
+    def test_selected_gpu_is_reported_at_startup_before_render_and_preview(self):
+        import song_clip_deno_memory as launcher
+        gpu = SimpleNamespace(type="cuda", index=2)
+        capacity = SimpleNamespace(total_memory=8190 * policy.MIB)
+        events = []
+
+        def properties(device):
+            self.assertIs(gpu, device)
+            return capacity
+
+        def start(path, run_name):
+            self.assertEqual("__main__", run_name)
+            memory.initialize_memory({}, lambda name, **details: events.append((name, details)))
+            self.assertEqual([("ultra-vram", dict(totalMiB=8190, rows=4096, retry=False))], events)
+
+        for args in (["song_clip_deno_ultra.py"], ["song_clip_live_preview.py", "song_clip_ultra3.py"]):
+            events.clear()
+            memory = SimpleNamespace(initialize_memory=lambda *_: None)
+            mm = SimpleNamespace(is_nvidia=lambda: True, get_torch_device=lambda: gpu)
+            modules = {
+                "torch": SimpleNamespace(cuda=SimpleNamespace(get_device_properties=properties),
+                                         version=SimpleNamespace(hip=None)),
+                "comfy": SimpleNamespace(model_management=mm), "comfy.model_management": mm,
+                "comfy_kitchen.backends": SimpleNamespace(eager=SimpleNamespace()),
+                "h3_memory": memory, "song_clip_deno": SimpleNamespace(sample_deno_pass=lambda: None),
+            }
+            with (patch.dict(sys.modules, modules), patch.object(sys, "path", list(sys.path)),
+                  patch.object(sys, "argv", ["launcher", *args, "request.json"]),
+                  patch.dict(os.environ, LOPATA_H3_RETRY_ROWS="0"),
+                  patch.object(launcher.runpy, "run_path", start)):
+                launcher.main()
+
+    def test_capacity_boundary_and_second_attempt(self):
+        for retry, small, regular in [("0", 4096, policy.ROWS), ("1", 2048, 4096)]:
+            with patch.dict(os.environ, LOPATA_H3_RETRY_ROWS=retry):
+                for gb in (4, 6, 8):
+                    self.assertEqual(small, policy.mlp_rows(gb * policy.GIB))
+                for gb in (0, 10, 12, 16, 24):
+                    self.assertEqual(regular, policy.mlp_rows(gb * policy.GIB))
+
+    def test_ultra_first_pass_on_small_cuda_and_retry_with_smaller_chunks(self):
+        sizes = []
+        events = []
+        class Fake:
+            device = "cuda:1"
+            ndim = 2
+            shape = (10301, 1)
+
+            def __len__(self):
+                return self.shape[0]
+
+            def __getitem__(self, selection):
+                result = Fake()
+                result.shape = (len(range(*selection.indices(len(self)))), 1)
+                return result
+
+            def new_empty(self, shape):
+                return Fake()
+
+            def copy_(self, value):
+                sizes.append(len(value))
+
+        def forward(module, x):
+            return x
+
+        model = SimpleNamespace(MLP=SimpleNamespace(forward=forward))
+        properties = SimpleNamespace(total_memory=8 * policy.GIB)
+        def gpu(device):
+            self.assertEqual("cuda:1", device)
+            return properties
+        worker = SimpleNamespace(device="cuda:1", memory=SimpleNamespace(is_nvidia=lambda: True),
+                                 torch=SimpleNamespace(is_grad_enabled=lambda: False,
+                                                       cuda=SimpleNamespace(get_device_properties=gpu)))
+        def sample(*args):
+            self.assertTrue(events)
+            return model.MLP.forward(None, Fake())
+
+        deno = SimpleNamespace(sample_deno_pass=sample,
+                               montage=SimpleNamespace(emit=lambda *a, **k: events.append(k)))
+        policy.install(deno)
+        with patch.dict(sys.modules, {"comfy.ldm.minimax": SimpleNamespace(model=model)}), patch.dict(os.environ):
+            for retry, expected in [("0", [4096, 4096, 2109]), ("1", [2048] * 5 + [61])]:
+                os.environ["LOPATA_H3_RETRY_ROWS"] = retry
+                sizes.clear()
+                policy.announce_memory(worker.torch, worker.device, deno.montage.emit)
+                deno.sample_deno_pass(worker, None, None, None, None, None, None, {"index": 1}, 0)
+                self.assertEqual(expected, sizes)
+                self.assertIs(forward, model.MLP.forward)
+            self.assertEqual([4096, 2048], [e["rows"] for e in events])
+            self.assertEqual([8192, 8192], [e["totalMiB"] for e in events])
+            self.assertEqual([False, True], [e["retry"] for e in events])
+            os.environ["LOPATA_H3_RETRY_ROWS"] = "0"
+            properties.total_memory = 24 * policy.GIB
+            policy.announce_memory(worker.torch, worker.device, deno.montage.emit)
+            self.assertEqual(0, events[-1]["rows"])
+            sizes.clear()
+            deno.sample_deno_pass(worker, None, None, None, None, None, None, {"index": 1}, 0)
+            self.assertEqual([], sizes)
+            with self.assertRaises(RuntimeError), policy.first_pass_mlp(worker, 2048):
+                raise RuntimeError("interrupted")
+            self.assertIs(forward, model.MLP.forward)
+
     def test_budget_scales_with_device_without_cutting_time(self):
         gib = 1024 ** 3
         self.assertEqual("native", policy.memory_plan(84000, 24 * gib))

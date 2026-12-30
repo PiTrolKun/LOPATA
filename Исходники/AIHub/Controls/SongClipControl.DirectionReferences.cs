@@ -34,7 +34,8 @@ public sealed partial class SongClipControl
         {
             var actor = SongClipReferences.For(_project).FirstOrDefault(r => r.CharacterId == addition.CharacterId);
             var source = actor?.Direction is { } card
-                ? addition with { Direction = card with { Reading = null, Notes = "", Layout = "single", GroupPart = null, Views = 1, Subjects = 1 } }
+                ? addition with { Direction = card with { Reading = null, Notes = "", Layout = "single", GroupPart = null,
+                    CastReview = null, Views = 1, Subjects = 1 } }
                 : addition;
             if (!await ShowDirectionReferenceAsync(source, _store.Resolve(_project.Id, addition.File),
                     editing: false, ApplicationBackgroundOperations.ExitToken)) break;

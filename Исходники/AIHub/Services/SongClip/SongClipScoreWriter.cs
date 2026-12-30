@@ -15,14 +15,16 @@ internal sealed class SongClipScoreWriter(SongClipScoreContext score)
     private static readonly JsonSerializerOptions TextOptions = new(JsonSerializerDefaults.Web)
         { Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
     private SongClipMontageShot[] _revisions = [];
+    private SongClipVocalFrame.Shot? _vocal;
 
     // When the user has replaced a source scene, its old inferred outcome is no longer proof.
     // Send the latest accepted text instead. Pending drafts never change the working story.
     internal static SongClipScoreWriter For(SongClipDirectionBoard.Prepared board, SongClipMontageSlot slot,
-        SongClipMontageShot[]? revised = null)
+        SongClipMontageShot[]? revised = null, SongClipAttempt? attempt = null)
     {
         var context = SongClipScoreMemory.For(board, slot);
-        if (revised is not { Length: > 0 }) return new(context);
+        var vocal = attempt == null ? null : SongClipVocalFrame.Create(attempt, board.VocalPolicy)?.At(slot);
+        if (revised is not { Length: > 0 }) return new(context) { _vocal = vocal };
         var relevant = new HashSet<int>();
         bool Replaced(int frame)
         {
@@ -40,6 +42,7 @@ internal sealed class SongClipScoreWriter(SongClipScoreContext score)
         };
         return new(effective)
         {
+            _vocal = vocal,
             // Every discarded fact must have its approved replacement, even after several edits.
             _revisions = revised.Where(s => s.Index < slot.Index && (relevant.Contains(s.Index) || s.Index >= slot.Index - 2))
                 .OrderBy(s => s.Index).ToArray()
@@ -59,6 +62,8 @@ internal sealed class SongClipScoreWriter(SongClipScoreContext score)
         If a performer appears anywhere in the shot, even as a distant figure or seen from behind,
         set performerVisible=true and select their picture. This does not require singing or a close-up.
         For off-screen voice alone, omit the performer tag and photo and use performerVisible=false.
+        A visibleVocalists requirement from the author overrides that option. In those shots keep the
+        identified singer visible alongside the story action, with an unobstructed face and lips.
         Where revisedScenes are supplied, they replace older descriptions of those scenes and their outcomes.
         Where the song is ambiguous, choose a concrete, plausible staging within the brief. Do not invent
         a return to the initial state, a duplicate character, or a new object to bridge a gap.
@@ -131,6 +136,8 @@ internal sealed class SongClipScoreWriter(SongClipScoreContext score)
             }
         }
         root["score"] = timeline;
+        if (_vocal != null)
+            root["visibleVocalists"] = JsonSerializer.SerializeToNode(_vocal.Requirement, TextOptions);
         if (_revisions.Length > 0)
             root["revisedScenes"] = JsonSerializer.SerializeToNode(_revisions, TextOptions);
         // Accepted shots contain timing inserted by Assemble. Do not teach the model to
@@ -170,24 +177,27 @@ internal sealed class SongClipScoreWriter(SongClipScoreContext score)
         try
         {
             var root = JsonNode.Parse(raw, documentOptions: new() { AllowDuplicateProperties = false }) as JsonObject;
-            if (root is null) throw BadPhase();
+            if (root is null) throw BadPhase(SongClipPlannerRule.WrongType, field: SongClipPlannerField.Reply);
             var row = edit ? root : root["shots"] is JsonArray { Count: 1 } shots ? shots[0] as JsonObject : null;
-            if (row?["prompt"] is not JsonObject fields || fields.Count != score.Phases.Length) throw BadPhase();
+            if (row is null) throw BadPhase(SongClipPlannerRule.PhaseStructure, field: SongClipPlannerField.Shots);
+            if (row["prompt"] is not JsonObject fields || fields.Count != score.Phases.Length) throw BadPhase();
             var parts = new List<string>();
             for (int i = 0; i < score.Phases.Length; ++i)
             {
                 if (fields[Field(i)] is not JsonValue text || !text.TryGetValue<string>(out var value)
-                    || value is null) throw BadPhase();
+                    || value is null) throw BadPhase(phase: i + 1);
                 value = CheckCues(SongClipGeneratedProse.Phase(value, i, score.Phases.Length), i, vocals);
                 if (i > 0) value = CueText(PhaseStart(i)) + value;
                 if (i + 1 < score.Phases.Length && !".!?…".Contains(value[^1])) value += ".";
                 parts.Add(value);
             }
-            row["prompt"] = string.Join(" ", parts);
+            var prompt = string.Join(" ", parts);
+            row["prompt"] = prompt;
+            _vocal?.Stage(row, prompt, edit);
             return root.ToJsonString(TextOptions);
         }
-        catch (JsonException) { throw BadPhase(); }
-        catch (ArgumentException) { throw BadPhase(); }
+        catch (JsonException) { throw BadPhase(SongClipPlannerRule.InvalidJson, field: SongClipPlannerField.Reply); }
+        catch (ArgumentException) { throw BadPhase(SongClipPlannerRule.Schema, field: SongClipPlannerField.Reply); }
     }
 
     private static readonly Regex LocalCue = new(
@@ -203,7 +213,8 @@ internal sealed class SongClipScoreWriter(SongClipScoreContext score)
         var stop = phase + 1 < score.Phases.Length ? PhaseStart(phase + 1) : decimal.MaxValue;
         var last = start;
         var prose = LocalCue.Replace(text, "");
-        if (prose.Trim().Length < 20 || InternalCue.IsMatch(prose)) throw BadPhase();
+        if (prose.Trim().Length < 20) throw BadPhase(SongClipPlannerRule.TextLength, phase + 1);
+        if (InternalCue.IsMatch(prose)) throw BadPhase(SongClipPlannerRule.PhaseCue, phase + 1);
         return LocalCue.Replace(text, match =>
         {
             var seconds = decimal.Parse(match.Groups["time"].Value.Replace(',', '.'), CultureInfo.InvariantCulture);
@@ -211,7 +222,7 @@ internal sealed class SongClipScoreWriter(SongClipScoreContext score)
             if (match.Index == 0 && seconds == start) return "";
             if (seconds <= last || seconds >= stop ||
                 vocals?.ScoreCues.Contains(seconds.ToString("0.###", CultureInfo.InvariantCulture)) != true)
-                throw BadPhase();
+                throw BadPhase(SongClipPlannerRule.PhaseCue, phase + 1);
             last = seconds;
             return CueText(seconds);
         });
@@ -221,9 +232,10 @@ internal sealed class SongClipScoreWriter(SongClipScoreContext score)
         @"\b(?:ref\d+|phase\s*\d+|at\s+\d+(?:[.,]\d+)?\s*(?:s|seconds?)|\d{1,2}:\d\d(?:\.\d+)?)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static InvalidDataException BadPhase()
+    private static InvalidDataException BadPhase(SongClipPlannerRule rule = SongClipPlannerRule.PhaseStructure,
+        int? phase = null, SongClipPlannerField field = SongClipPlannerField.Prompt)
     {
-        var error = new InvalidDataException(SongClipMontageProtocol.InvalidReply);
+        var error = SongClipPlannerIssue.Error(rule, field: field, phase: phase);
         error.Data[SongClipPlannerRecovery.RepairInstruction] =
             "Fill each required prompt field with distinct visual prose, at least 20 characters. Use only sentences inside each field. Omit headings, phase labels, timestamps and internal IDs.";
         return error;

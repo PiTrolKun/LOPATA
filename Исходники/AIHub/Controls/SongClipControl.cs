@@ -316,7 +316,7 @@ public sealed partial class SongClipControl:UserControl
 
     private async Task<bool> ResolveStartReferencesAsync()
     {
-        if (IsNewDirection) return await ReviewInheritedReferencesAsync() && VerifyDirectionReferences();
+        if (IsNewDirection) return await ReviewInheritedReferencesAsync() && VerifyDirectionReferences() && await ReviewCastAsync();
         var references = SongClipReferences.For(_project);
         var descriptions = references.Select(reference => new VideoReferenceDescription(
             reference.File, Path.GetFileName(_store.Resolve(_project.Id, reference.File)), reference.Description)).ToArray();

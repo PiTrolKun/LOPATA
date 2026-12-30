@@ -58,6 +58,27 @@ public sealed class SongClipSecondAttemptTests
     }
 
     [TestMethod]
+    public async Task OnlyRenderMemoryFailureTightensTheNextGpuPass()
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        var controller = new BackgroundOperationController(new BackgroundOperationStore(files.File("state.json")));
+        var calls = 0;
+        await controller.RunAsync(Job(), _ =>
+        {
+            var active = SongClipRecovery.Current!;
+            Assert.AreEqual(calls == 1, active.RetryWithSmallerRows);
+            if (++calls == 1)
+            {
+                active.Work("render", 1, 50);
+                active.Fault("OutOfMemoryError");
+                throw new IOException("SongClip.CudaOutOfMemoryError");
+            }
+            return Task.FromResult(true);
+        }, () => Task.CompletedTask, CancellationToken.None);
+        Assert.AreEqual(2, calls);
+    }
+
+    [TestMethod]
     public async Task PendingSurvivesProcessRestartAndDoesNotGrantThirdAttempt()
     {
         using var files = new VideoPreparationTests.TestFiles();
@@ -70,6 +91,7 @@ public sealed class SongClipSecondAttemptTests
         var error = await Assert.ThrowsExactlyAsync<IOException>(() => controller.RunAsync<bool>(controller.State!, _ =>
         {
             ++calls;
+            Assert.IsFalse(SongClipRecovery.Current!.RetryWithSmallerRows);
             Assert.AreEqual("running", store.Operation(controller.State!.Id).Load()!.ClipRepeats![^1].Status);
             SongClipRecovery.Current!.Work("restore", 17, 49, 1, 15);
             throw new IOException("different failure");

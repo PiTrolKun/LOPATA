@@ -17,6 +17,8 @@ internal sealed record SongClipDirectionProduction(SongClipDirectionStory Story,
         User constraints and the timed vocal direction take priority over a conflicting suggestion in the story.
         Honor strict reference traits across styles. If the user requests a change, keep the changed state.
         Show the performer only where the current action needs them. Use the actual subject index for each image.
+        For a portrait linked to a group, tag each visible participant at their entrance, including a partner who
+        appears later in the shot. Omit any absent partner's picture and tag in solo views. Cut on cast changes.
         For inserts showing isolated clothing or objects without a person, describe the materials directly.
         Do not name an absent performer or select their portrait even if the clothes belong to them.
         """;
@@ -43,9 +45,12 @@ internal sealed record SongClipDirectionProduction(SongClipDirectionStory Story,
         report(0, "SongClip.Direction.Board");
         var unfinished = File.Exists(partialFile)
             ? await SongClipDirectionFiles.ReadAsync<SongClipDirectionBoard.Partial>(partialFile, key, token) : null;
+        var policy = unfinished is null
+            ? await SongClipVocalFrame.ReadPolicyAsync(attempt, story, generate, token)
+            : unfinished.VocalPolicy;
         var board = await SongClipDirectionBoard.CreateAsync(attempt, analysis, story.Text,
             SongClipDirectionReference.Context(attempt), generate, token, unfinished,
-            part => SongClipDirectionFiles.Write(partialFile, key, part), report, requireScore: true);
+            part => SongClipDirectionFiles.Write(partialFile, key, part), report, requireScore: true, vocalPolicy: policy);
         board.Validate(analysis);
         token.ThrowIfCancellationRequested();
         SongClipDirectionFiles.Write(boardFile, key, board);

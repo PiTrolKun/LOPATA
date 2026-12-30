@@ -15,7 +15,7 @@ internal static class SongClipPlannerRecovery
 
     internal static async Task<(T Plan, int AcceptedCount)> BatchAsync<T>(int count,
         Func<int, int, string?, Task<T>> generate, Action<double, string> report, CancellationToken token,
-        Func<T, int>? acceptedCount = null, bool allowSmallerRepair = false)
+        Func<T, int>? acceptedCount = null, bool allowSmallerRepair = false, int firstScene = 0)
     {
         var retry = 0;
         var pass = 0;
@@ -43,14 +43,17 @@ internal static class SongClipPlannerRecovery
                 }
                 report(0, "SongClip.PlanSmallerBatch");
             }
-            catch (Exception error) when (IsRecoverableReply(error) && (retry == 0 || count > 1))
+            catch (Exception error) when (IsRecoverableReply(error))
             {
-                VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.Retry, count: count, pass: pass,
+                // Log the terminal rejection as well, even when no further pass is allowed.
+                if (firstScene > 0) VideoFailureReport.Writer?.Reject(error, scene: firstScene, count: count, pass: pass);
+                if (retry != 0 && (count <= 1 || SongClipRecovery.Current is not null)) throw;
+                if (retry == 0 && !SongClipRecovery.BeginRepair(error)) throw;
+                VideoFailureReport.Writer?.Record(SongClipWriterJournal.Action.Retry, scene: firstScene, count: count, pass: pass,
                     issue: error.Data[nameof(SongClipReferenceIssue)] as SongClipReferenceIssue,
-                    incomplete: error.Message == "VideoPrep.AiIncomplete");
+                    reason: SongClipPlannerIssue.From(error));
                 if (retry++ == 0)
                 {
-                    if (!SongClipRecovery.BeginRepair(error)) throw;
                     if (allowSmallerRepair && count > 1 && error.Message == "VideoPrep.AiIncomplete")
                     {
                         count /= 2;
@@ -69,7 +72,6 @@ internal static class SongClipPlannerRecovery
                 }
                 else
                 {
-                    if (SongClipRecovery.Current is not null) throw;
                     count = Math.Max(1, count / 2);
                     retry = 0;
                     guidance = null;

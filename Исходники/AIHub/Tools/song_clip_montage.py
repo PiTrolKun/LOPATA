@@ -377,7 +377,19 @@ def score_rows(request, shots):
         if (not isinstance(views, list) or any(type(i) is not int or i not in shot["referenceIndices"] for i in views)
                 or views != sorted(set(views))):
             raise ValueError("Invalid single-view reference selection.")
+        parts = row.get("groupParts", {})
+        if (not isinstance(parts, dict)
+                or any(k not in {str(i) for i in shot["referenceIndices"] if i not in views}
+                       or side not in ("left", "right") for k, side in parts.items())):
+            raise ValueError("Invalid group portrait selection.")
     return score["shots"]
+
+
+def portrait_half(image, side):
+    w, h = image.size
+    if side not in ("left", "right") or w < 2:
+        raise ValueError("Invalid group portrait.")
+    return image.crop((0, 0, (w + 1) // 2, h) if side == "left" else (w // 2, 0, w, h))
 
 
 def single_view(image, np):
@@ -402,12 +414,54 @@ def single_view(image, np):
     return image.crop((0, 0, (b + c) // 2, h))
 
 
-def verify_score_prompt(shot, references, route, score, prompt, *, total=None):
+_LABEL = re.compile(r"(?<!<)(?:<Subject\s+(?P<subject>[0-9]+)>|<Picture (?P<picture>[0-9]+)>)(?!>)"
+                    r"|(?P<bad><\s*/?\s*(?:subjects?|pictures?)(?![a-z])|(?<![\w<])(?:subject|picture)\s*[0-9.]+\s*>)", re.I)
+
+
+def subject_pairs(indices, variants, labels):
+    pairs = []
+    for picture, index in enumerate(indices, 1):
+        if index in variants:
+            pairs.append((labels[index], picture))
+        if variants.get(index, True):
+            pairs.append((index, picture))
+    return pairs
+
+
+def verify_labels(shot, prompt, total=None, *, route=None):
+    # Check the final text, including style, reference hints and any changes by adapters.
+    def reject(message):
+        emit("prompt-invalid", index=shot["index"], total=total, reason="reference")
+        raise ValueError(f"Shot {shot['index']}: {message}")
+
+    subjects, pictures = set(), set()
+    for match in _LABEL.finditer(prompt):
+        if match.lastgroup == "bad":
+            reject("malformed subject or picture label in final H3 text.")
+        (subjects if match.lastgroup == "subject" else pictures).add(match[match.lastgroup])
+    # Subject numbers are project indices or resolved variants. Picture numbers are
+    # local to the actual route, with the previous frame in the last slot if present.
+    if route is None:
+        route = {"referenceIndices": shot["referenceIndices"], "previousFrame": shot["transition"] != "fresh"}
+    indices = route["referenceIndices"]
+    _, variants, labels = scene_subjects(shot, None, route)
+    expected = subject_pairs(indices, variants, labels)
+    definitions = prompt.partition("\n\nsummary:\n")[0]
+    actual = re.findall(r"^<Subject ([0-9]+)> [^\n]*?<Picture ([0-9]+)>", definitions, re.M)
+    if (actual != [(str(s), str(p)) for s, p in expected]
+            or subjects != {str(s) for s, _ in expected}
+            or pictures != {str(p) for p in range(1, len(indices) + int(route["previousFrame"]) + 1)}):
+        reject("reference or picture mismatch in final H3 text.")
+
+
+def verify_score_prompt(shot, references, route, score, prompt, *, total=None, check_labels=True):
     """Run after all adapters (including ULTRA hand focus), before any GPU work."""
     def reject(reason, message):
         emit("prompt-invalid", index=shot["index"], total=total, reason=reason)
         raise ValueError(f"Shot {shot['index']}: {message}")
 
+    if check_labels:
+        verify_labels(shot, prompt, total, route=route)
     indices = shot["referenceIndices"]
     anchor = shot["transition"] != "fresh"
     if (route["index"] != shot["index"] or route["transition"] != shot["transition"]
@@ -418,12 +472,7 @@ def verify_score_prompt(shot, references, route, score, prompt, *, total=None):
     scene, variants, labels = scene_subjects(shot, references, route)
     definitions = prompt.partition("\n\nsummary:\n")[0]
     detail = prompt.partition("\n\ndetailed_description:\n")[2].rpartition("\n\noverall_soundscape:\n")[0]
-    expected = []
-    for picture, index in enumerate(indices, 1):
-        if index in variants:
-            expected.append((labels[index], picture))
-        if variants.get(index, True):
-            expected.append((index, picture))
+    expected = subject_pairs(indices, variants, labels)
     actual = [(int(subject), int(pic)) for subject, pic in
               re.findall(r"^<Subject (\d+)> [^\n]*?<Picture (\d+)>", definitions, re.M)]
     pictures = {int(p) for p in re.findall(r"<Picture (\d+)>", prompt)}
@@ -618,6 +667,7 @@ PRE_DIRECTION_ADAPTER = "384303cab3a9dce83aa2e4ba2950495473509cc9e040f673f66fe49
 PRE_SCORE_ADAPTER = "7dc7d0a6124435246996e1d2ef98f3a044f3dad48808c6449b1e29eaed81649c"
 PRE_SCOPED_STYLE_ADAPTER = "5d546a3564c48dfa131cf80d322dc22ab7197e9ab3cd1cda965ca0d1ebbbf83f"
 PRE_SINGLE_VIEW_ADAPTER = "0c7c8d1b506eda054bce1fd338f30e081478c66aae7c9da769b4aaeb66052831"
+PRE_LABEL_ADAPTER = "7d76e84295b95675cb527dd0685b9aeffc017c300d7615579142a81c1336c265"
 PRE_SHARED_SUBJECT_ADAPTERS = {
     "adapterSha256": "e745be02a3b48a96bd92411fd6034fccf8b35d2955e94e7afdfccbc780711e8b",
     "stateAdapterSha256": "9d046aaad1d7a1ae84e1a76ced54996c5dbd675ba353a9cba8c98d95985320a6",
@@ -630,6 +680,10 @@ LEGACY_TEXT_POLICY_ADAPTERS = (
 def compatible_identity(stored, current):
     # A previous worker could only commit after all final prompts passed validation.
     # Require an exact match including every composed prompt digest.
+    if any("groupParts" in row for row in current.get("scoreRender", {}).get("shots", [])):
+        return current
+    if stored == {**current, "adapterSha256": PRE_LABEL_ADAPTER}:
+        return stored
     if any("singleViews" in row for row in current.get("scoreRender", {}).get("shots", [])):
         return current
     if stored == {**current, "adapterSha256": PRE_SINGLE_VIEW_ADAPTER}:
@@ -674,6 +728,7 @@ def verify_result(request, request_file, state, identity, actual_adapter, facts,
     compatible = {identity["adapterSha256"], actual_adapter}
     if identity["adapterSha256"] != actual_adapter:
         # An older checkpoint may have been completed by the last worker.
+        compatible.add(PRE_LABEL_ADAPTER)
         compatible.add(PRE_SINGLE_VIEW_ADAPTER)
         compatible.add(PRE_SCOPED_STYLE_ADAPTER)
     if "scoreRender" not in request:
@@ -718,13 +773,18 @@ def run(request, request_file=None, verify_only=False):
                                     preserve_legacy_text_rules=preserve_legacy_text_rules, strict_references=strict,
                                     **({"score": score} if score else {}))
             if score:
-                verify_score_prompt(shot, references, route, score, prompt, total=len(shots))
+                verify_score_prompt(shot, references, route, score, prompt, total=len(shots), check_labels=False)
             prompts.append(prompt)
         facts = reference_receipt(request)
         facts["referencePromptSha256"] = [hashlib.sha256(prompt.encode("utf-8")).hexdigest() for prompt in prompts]
         current_identity = operation_identity(request, duration, files, facts)
         actual_adapter = current_identity["adapterSha256"]
         identity = compatible_identity(stored, current_identity)
+        # A legacy job may have already rendered part of a malformed but immutable
+        # script. Only exact historical identity (including every prompt hash) qualifies.
+        if identity is current_identity:
+            for shot, route, prompt in zip(shots, routes, prompts):
+                verify_labels(shot, prompt, len(shots), route=route)
         state = MontageState(job, identity, request.get("seed", -1), read_only=verify_only)
         native = None
         receipts, previous_hash = [], state.input_hash
@@ -763,6 +823,11 @@ def run(request, request_file=None, verify_only=False):
                             raise ValueError("A reference changed before it could be used in a montage shot.")
                         with Image.open(io.BytesIO(image_data)) as image:
                             image = ImageOps.exif_transpose(image)
+                            if score and (side := score.get("groupParts", {}).get(str(index))):
+                                view = portrait_half(image, side)
+                                emit("reference-view", index=shot["index"], picture=index, side=side,
+                                     sourceSize=list(image.size), viewSize=list(view.size))
+                                image = view
                             if score and index in score.get("singleViews", []):
                                 view = single_view(image, np)
                                 emit("reference-view", index=shot["index"], picture=index,
