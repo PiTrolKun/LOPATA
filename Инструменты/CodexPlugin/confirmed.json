@@ -1,15 +1,15 @@
 {
   "format": 1,
-  "version": "0.11.67-beta",
-  "capabilitiesRevision": "bd26342350ac2fa1ba5ed3392188f0380779465e4a6a9c2b2272fb2359273542",
+  "version": "0.11.71-beta",
+  "capabilitiesRevision": "efab8b1f119a54c8e5484efa326569a78ea2caf29fe1f7580cd747dfe3efd99f",
   "files": {
     "app/Lopata.Agent.exe": {
       "size": 338432,
-      "sha256": "8529e4b3f0b404634dd13f513eeade97c08c438b8a4df32c8a0678d29e9c7717"
+      "sha256": "391953bd3e1104eed26bcd93300ec8810a7b0d63ed79275c6e2de6c64bcfde0b"
     },
     "app/AIHub.dll": {
-      "size": 184733696,
-      "sha256": "737cdca17690776e02dd20baf66fd4742ce59b8e3f5e3bdc6e6324c5f8fa2b2a"
+      "size": 185362432,
+      "sha256": "836ec4e570315156bc431b452f85124e0b605af5484018e099c56aac14bc97ee"
     },
     "app/Assets/ExternalAgents/emblem.png": {
       "size": 16377,
@@ -29,11 +29,11 @@
     },
     "market/plugins/lopata/.codex-plugin/plugin.json": {
       "size": 1322,
-      "sha256": "39b58679b6a340061cd82e98b049a6842a350750b3cbf446a842e6bbd3636fe9"
+      "sha256": "04ebb13e042b778fedbde526d22049473c4200bf571c2b85d5a9441418affa46"
     },
     "market/plugins/lopata/.mcp.json": {
       "size": 216,
-      "sha256": "033970e3b00a919ba9094c870d146d06110b06cda13edb82c5c903ca9500af07"
+      "sha256": "c5a857ac6afb536bb47a9b3c8b9bd9a70c90f512ae394458aadee721842260b3"
     },
     "market/plugins/lopata/assets/emblem.png": {
       "size": 16377,
@@ -64,7 +64,7 @@
     "plugins/lopata/.codex-plugin/plugin.json#$.mcpServers": "./.mcp.json",
     "plugins/lopata/.codex-plugin/plugin.json#$.name": "lopata",
     "plugins/lopata/.codex-plugin/plugin.json#$.skills": "./skills/",
-    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.67-beta",
+    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.71-beta",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.args[0]": "--codex-plugin",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.command": "<app>/Lopata.Agent.exe"
   },
@@ -3461,6 +3461,8 @@
     "song_clip_live_preview": "song_clip",
     "song_clip_frame_history": "song_clip",
     "song_clip_lightpro": "song_clip",
+    "song_clip_lightpro_layers": "song_clip",
+    "song_clip_lightpro_review": "song_clip",
     "song_clip_lightpro_solo": "song_clip",
     "song_clip_inspection": "song_clip",
     "song_clip_timing_highlight": "song_clip",
