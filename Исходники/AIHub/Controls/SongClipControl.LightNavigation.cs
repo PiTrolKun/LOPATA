@@ -28,10 +28,11 @@ public sealed partial class SongClipControl
         var back = LightButton("←  " + _l("LightPro.Back"),LightBack,"Back");
         back.IsEnabled = !_lightWorking;
         var buttons = MW();
-        if (step is 6 or 7)
+        var pendingDetail = LightDetailAt(step) != null;
+        if (!pendingDetail && step is 6 or 7)
             buttons.Children.Add(LightButton(step == 7 ? _l("LightPro.End") :
                 _l("LightPro.Delegate"), LightFinishDialogue,"FinishDialogue"));
-        if (step is >= 9 and <= 12 && (!_lightLaunching || Light.Automatic))
+        if (!pendingDetail && step is >= 9 and <= 12 && (!_lightLaunching || Light.Automatic))
             buttons.Children.Add(LightButton(Light.Automatic ? _l("LightPro.Manual")
                 : _l("LightPro.Auto"), LightTrust,"Auto"));
         _lightStatus = LightText(_lightMessage,14);
@@ -45,7 +46,7 @@ public sealed partial class SongClipControl
             },"Stop"));
         else if (!_lightWorking)
         {
-            var next = step <= 5 ? LightMaterialNextTitle(step) : step switch
+            var next = pendingDetail ? _l("LightPro.Detail.Apply") : step <= 5 ? LightMaterialNextTitle(step) : step switch
             {
                 6 => _l("LightPro.Discuss"),
                 7 => _l("LightPro.Reply"),
@@ -77,6 +78,9 @@ public sealed partial class SongClipControl
         try
         {
             var step = Light.Step;
+            if (LightDetailAt(step) is { } detail) { await LightAnswerDetailAsync(detail, false); return; }
+            if (Light.DetailCheck is { Key.Length: 0 } batch && batch.Step == step)
+            { await LightRunAsync("details"); return; }
             if (step <= 5)
             {
                 if (!await LightMaterialNextAsync(step)) return;
@@ -97,6 +101,7 @@ public sealed partial class SongClipControl
                     if (Light.IdeaKind == 0 && string.IsNullOrWhiteSpace(Light.Idea))
                     { LightNotice(_l("LightPro.NeedIdea")); return; }
                     LightGo(7);
+                    if (LightDetailAt(7) != null) break;
                     if (Light.Current == null) await LightRunAsync("question");
                     break;
                 case 7:
@@ -162,7 +167,9 @@ public sealed partial class SongClipControl
         }
         Light.Delegated = true;
         Light.Record("delegate.remaining", string.Join(", ",Light.Topics.Where(t => Light.Decisions.All(d=>d.Topic!=t))));
+        Light.Current = null;
         LightGo(8);
+        if (_project.Song.Length > 0) _ = LightRunAsync("delegateDetails");
     }
 
     private async Task LightAnswerAsync(LightQuestion question, string answer, bool delegated)
@@ -181,7 +188,7 @@ public sealed partial class SongClipControl
     private void LightTrust()
     {
         if (Light.Automatic) { Light.Revoke(); LightRefresh(); Checkpoint(); return; }
-        if (_trustOpen || _lightLaunching || Window.GetWindow(this) is not { } owner) return;
+        if (Light.Inquiry != null || _trustOpen || _lightLaunching || Window.GetWindow(this) is not { } owner) return;
         var draft = Light;
         if (draft.Conflict.Length > 0 || draft.Warnings.Any(x=>!x.Accepted) || draft.Production.Issues.Any(x=>!x.Accepted))
         { LightNotice(_l("LightPro.Review")); return; }

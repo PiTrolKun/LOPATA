@@ -18,7 +18,7 @@ internal sealed record LightDecision(string Topic, string Question, string Answe
 internal sealed record LightEntry(DateTimeOffset Time, int Version, string Kind, string Text);
 internal sealed record LightWarning(string Fragment, string Reason, string Proposal, bool Accepted = false,
     string Scope = "story");
-internal sealed class LightProDraft
+internal sealed partial class LightProDraft
 {
     internal const string Kind = "song.clip.lightpro";
     public int Step { get; set; } = 1;
@@ -50,6 +50,8 @@ internal sealed class LightProDraft
     public string Story { get; set; } = "";
     public LightWarning[] Warnings { get; set; } = [];
     public bool StoryChecked { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LightDetailMoment[]? DetailMoments { get; set; }
     public LightProduction Production { get; set; } = new();
     public List<LightEntry> History { get; set; } = [];
     public string Pending { get; set; } = "";
@@ -99,6 +101,7 @@ internal sealed class LightProDraft
         }
         Record("story.change", change);
         Story = story;
+        DetailMoments = null;
         Warnings = [];
         StoryChecked = false;
         RevisionText = "";
@@ -115,6 +118,7 @@ internal sealed class LightProDraft
     {
         Revoke();
         Version++;
+        if (step <= 10) DetailCheck = null;
         if (step <= 6)
         {
             Understanding = Suggestion = Conflict = "";
@@ -134,6 +138,7 @@ internal sealed class LightProDraft
         {
             if (Story.Length != 0) Record("story.archived", Story);
             Story = "";
+            DetailMoments = null;
             VocalPolicy = null;
             VocalPolicyChecked = false;
             StoryChecked = false;

@@ -41,6 +41,15 @@ public sealed class LightProRevisionTests
         Assert.AreEqual("structure", LightRevisionPolicy.Scope("Merge the last three shots.", "shot"));
         Assert.AreEqual("shot", LightRevisionPolicy.Scope("Объединить героев в кадре.", "shot"));
         Assert.AreEqual("shot", LightRevisionPolicy.Scope("Change the result so the bird flies away.", "shot"));
+        foreach (var proposal in new[] { "Добавить промежуточный кадр между 55 и 56",
+                 "Добавь между сценами 8 и 9 новый общий план", "Разделить сцену 7 на две",
+                 "Объедини два соседних кадра", "Insert an intermediate shot between 7 and 8.",
+                 "Split the scene in two.", "Merge adjacent shots.", "Изменить длительность кадра" })
+            Assert.AreEqual("structure", LightRevisionPolicy.Scope(proposal, "shot"), proposal);
+        foreach (var proposal in new[] { "Не добавлять промежуточный кадр. Показать ближе.",
+                 "Добавить фонарь в кадр", "Сменить ракурс, показать перчатку крупнее", "Add a lamp to this shot.",
+                 "Оставить табличку «Вставить кадр»", "Do not split the scene. Tilt down." })
+            Assert.AreEqual("shot", LightRevisionPolicy.Scope(proposal, "shot"), proposal);
         Assert.IsFalse(LightRevisionPolicy.Changed("The bird flies.", "The   bird flies!"));
     }
 
@@ -191,6 +200,12 @@ public sealed class LightProRevisionTests
         var director = new LightDirector(null!, null!, Grid(), draft, (_, input, _, _, thinking, _) =>
         {
             calls++;
+            if (input.Contains("suggestedScope"))
+            {
+                var target = input.Contains("Show the tree in focus") ? "camera" : "shot";
+                return Task.FromResult(new VideoStructuredAnswer(JsonSerializer.Serialize(new { scope = target, fact = 0, value = "" }),
+                    new("test", "Gemma", "1", "director")));
+            }
             Assert.IsTrue(thinking);
             StringAssert.Contains(input, "Gradually");
             StringAssert.Contains(input, "A blue bird in a small coat.");
@@ -204,7 +219,8 @@ public sealed class LightProRevisionTests
         }, () => { }, (_,_) => { }, key => key);
         await director.ReviewAsync(draft.Production, scenes, default);
         await director.ReviewAsync(draft.Production, scenes, default);
-        Assert.AreEqual(1, calls);
+        Assert.AreEqual(3, calls);
+        Assert.IsTrue(draft.Production.Issues.All(i => LightRevisionPolicy.Ready(scenes[1], i)));
         CollectionAssert.AreEqual(new[] { "shot", "camera" }, draft.Production.Issues.Select(i => i.Scope).ToArray());
     }
 }

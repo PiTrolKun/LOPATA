@@ -184,6 +184,77 @@ public sealed class H3WorkerStabilityTests
         }
     }
 
+    [TestMethod, TestCategory("InstalledRuntime")]
+    [DataRow("recover", 2)]
+    [DataRow("repeat", 2)]
+    [DataRow("different-second", 2)]
+    [DataRow("cancel", 1)]
+    [DataRow("other-stage", 1)]
+    [DataRow("other-error", 1)]
+    [DataRow("other-library", 1)]
+    [DataRow("render", 1)]
+    public async Task BeatStartupRetriesOnlyOneMatchingNumbaFailure(string mode, int attempts)
+    {
+        using var files = new VideoPreparationTests.TestFiles();
+        using var storage = ManagedWorkStorage.Use(new(files.Root, () => new()));
+        using var policy = ComponentAudit.UseTestStore(files.File("audit"), true);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var worker = files.File("beats.py");
+        File.WriteAllText(worker, """
+            import json, os, sys
+            from pathlib import Path
+            root = Path(__file__).parent
+            mode = sys.argv[-1]
+            assert os.environ["LOPATA_H3_RETRY_OFFLOAD"] == "0"
+            second = (root / "calls").exists()
+            with (root / "calls").open("a") as calls:
+                print(os.getpid(), file=calls)
+            stage = "montage-assembly" if mode == "other-stage" else "montage-analysis"
+            print("@motion " + json.dumps(dict(kind="stage", stage=stage)))
+            if second and mode == "recover":
+                assert sys.argv[1] == "--analyze"
+                (root / "montage-analysis.json").write_text("{}")
+                sys.exit(0)
+            if mode != "other-library":
+                print(r'  File "C:\Lib\numba\core\typing\templates.py", line 368, in apply', file=sys.stderr)
+            msg = "'tuple_iterator' object is not callable"
+            if mode == "other-error" or (mode == "different-second" and second):
+                msg = "unrelated error"
+            print("@motion " + json.dumps(dict(kind="error", type="TypeError", message=msg)))
+            sys.exit(1)
+            """);
+        var retries = 0;
+        var python = Python();
+        Task Analyze() => H3MusicRunner.RunWorkerAsync(python, mode, files.Root, (_, message) =>
+        {
+            if (message != "SongClip.BeatAnalysisRetrying") return;
+            retries++;
+            if (mode == "cancel") deadline.Cancel();
+        }, deadline.Token, montage: true, analyze: mode != "render", worker: worker);
+
+        if (mode == "recover")
+        {
+            await Analyze();
+            Assert.IsTrue(File.Exists(files.File("montage-analysis.json")));
+        }
+        else if (mode == "cancel") await Assert.ThrowsAsync<OperationCanceledException>(Analyze);
+        else
+        {
+            var failure = await Assert.ThrowsAsync<IOException>(Analyze);
+            if (mode == "repeat") Assert.AreEqual("SongClip.BeatAnalysisFailed", failure.Message);
+            else StringAssert.Contains(failure.Message, mode is "other-error" or "different-second"
+                ? "unrelated error" : "tuple_iterator");
+        }
+        Assert.AreEqual(attempts, File.ReadAllLines(files.File("calls")).Length);
+        Assert.AreEqual(mode == "cancel" ? 1 : attempts - 1, retries);
+        if (mode == "repeat")
+        {
+            var failures = File.ReadLines(files.File("progress.jsonl")).Where(l => l.Contains("worker-failure")).ToArray();
+            Assert.AreEqual(2, failures.Length);
+            Assert.IsTrue(failures.All(l => l.Contains("\"stage\":\"montage-analysis\"")));
+        }
+    }
+
     private static string Python()
     {
         var manager = new ComponentManager();

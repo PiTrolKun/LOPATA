@@ -124,7 +124,7 @@ public sealed partial class SongClipControl
             }));
         var center = MS(Panel(PartyPicker(card)), Panel(MS(LightText(MT("Keep"), 16, true),
             RoleChecks(["Face", "Hair", "Body", "Clothing", "Accessories"], card.Keep, x => card.Keep = x, keep), keep)),
-            Panel(EventEditor(card)));
+            LightLayerEditor(card), Panel(EventEditor(card)));
         var side = Panel(MS(MaterialSongCard(), MaterialPlayer(), VoicePreview(card), MB("Remove", () => RemoveCard(card))));
         return MS(MH(MT("CastCard")), MG((4, Panel(details)), (4, center), (3, side)));
     }

@@ -23,7 +23,12 @@ internal sealed record MusicResingDraft(string Id, MusicResingSource Source, Mus
     string Lyrics, MusicFtwPrompt Prompt, double? Guidance, MusicResingCandidate[] Candidates)
 {
     public string? SourceSha256 { get; init; }
+    public bool PreferVulkan { get; init; }
     public MusicStemReceipt? SourceStems { get; init; }
+    // A device can become unavailable between two candidates. Keep the prior candidate and its source.
+    public MusicStemReceipt? ClassicSourceStems { get; init; }
+    internal MusicStemReceipt? SourceFor(MusicStemReceipt candidate) =>
+        MusicSeparationRuntime.Classic(candidate) && ClassicSourceStems is not null ? ClassicSourceStems : SourceStems;
     public string? ResultJobId { get; init; }
     public int? ChosenCandidate { get; init; }
 }
@@ -33,13 +38,13 @@ internal sealed class MusicResingStore(MusicGenerationJobs jobs)
     private static readonly JsonSerializerOptions Options = new() { IncludeFields = false };
 
     internal MusicResingDraft Create(MusicResingSource source, MusicResingSpan span, string lyrics,
-        MusicFtwPrompt prompt, double? guidance, int count, int? seed)
+        MusicFtwPrompt prompt, double? guidance, int count, int? seed, bool preferVulkan = false)
     {
         if (count is < 1 or > 3 || seed is < 1 or > int.MaxValue - 3)
             throw new InvalidDataException("Music.Resing.RangeInvalid");
         var draft = new MusicResingDraft(Guid.NewGuid().ToString("N"), source, span, lyrics, prompt, guidance,
             Enumerable.Range(0, count).Select(i => new MusicResingCandidate(seed is { } value
-                ? value + i : RandomNumberGenerator.GetInt32(1, int.MaxValue))).ToArray());
+                ? value + i : RandomNumberGenerator.GetInt32(1, int.MaxValue))).ToArray()) { PreferVulkan = preferVulkan };
         Save(draft);
         WriteJson(Path.Combine(SourceFolder(source), "latest.json"), draft.Id);
         return draft;

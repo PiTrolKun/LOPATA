@@ -11,7 +11,7 @@ internal static class MusicFlashResingPublish
     {
         if (previous.DurationSeconds is not { } duration || previous.FlashAssets is not { } original ||
             candidate.FlashAssets is not { } assets || draft.Guidance is not null || draft.Prompt.Lyrics != draft.Lyrics ||
-            (tail ? candidate.Stems is not null : candidate.Stems?.ModelRevision != MusicStemsCatalog.ModelRevision))
+            (tail ? candidate.Stems is not null : !MatchingSeparation(draft, candidate)))
             throw new InvalidDataException("Music.Resing.DraftIncomplete");
 
         MusicFlashResingRange.Validate(draft.Span, duration);
@@ -29,6 +29,19 @@ internal static class MusicFlashResingPublish
         SafeUpdatePath.RejectLinks(prefix + ".vae");
         await MusicOutputPublisher.MatchHashAsync(prefix + ".replay.json", assets.ReplayHash, token);
         await MusicOutputPublisher.MatchHashAsync(prefix + ".vae", assets.LatentHash, token);
+    }
+
+    internal static bool MatchingSeparation(MusicResingDraft draft, MusicResingCandidate candidate)
+    {
+        if (candidate.Stems is not { } stems || !double.IsFinite(stems.Gain) || stems.Gain is <= 0 or > 1)
+            return false;
+        var source = draft.SourceFor(stems);
+        // Existing ONNX previews can be published after their private intermediate data was removed.
+        if (MusicSeparationRuntime.Classic(stems) && source is null && !draft.PreferVulkan) return true;
+        if (source is null || !double.IsFinite(source.Gain) || source.Gain is <= 0 or > 1 ||
+            source.SourceHash != draft.SourceSha256 || stems.SourceHash != candidate.RenderHash) return false;
+        if (MusicSeparationRuntime.Classic(stems)) return MusicSeparationRuntime.Classic(source);
+        return draft.PreferVulkan && MusicSeparationRuntime.Matches(stems) && MusicSeparationRuntime.Matches(source);
     }
 
     internal static async Task<MusicGenerationVariant> AttachAsync(MusicGenerationJobs jobs, string draftFolder,

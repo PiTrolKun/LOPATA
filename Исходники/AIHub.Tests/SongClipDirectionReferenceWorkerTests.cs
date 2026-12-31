@@ -40,11 +40,29 @@ public sealed class SongClipDirectionReferenceWorkerTests
 
         var song = await H3MontageBinding.HashAsync(audio, default);
         var binding = Path.Combine(job, "montage-input-binding.json");
-        var adapters = H3MontageBinding.IdentityAdapters(attempt).Select(file => file.Path == "song_clip_montage.py"
-            ? new PinnedTreeFile(file.Path, 40149, H3MontageBinding.PreDirectionWorkerSha) : file).ToArray();
-        var hash = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
-            new { attempt, song, references = "", adapters, pins = Array.Empty<object>() })));
-        SongClipStore.Atomic(binding, new { Schema = 1, Mode = SongClipDeno.Mode, Hash = hash });
+        var active = H3MontageBinding.IdentityAdapters(attempt);
+        void Record(PinnedTreeFile[] adapters)
+        {
+            var hash = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+                new { attempt, song, references = "", adapters, pins = Array.Empty<object>() })));
+            SongClipStore.Atomic(binding, new { Schema = 1, Mode = SongClipDeno.Mode, Hash = hash });
+        }
+        // No release combined the old worker with the corrected RTX finisher.
+        var oldWorker = new PinnedTreeFile("song_clip_montage.py", 56191, H3MontageBinding.BeforeFrameCountSha);
+        var oldFinish = new PinnedTreeFile(SongClipDeno.FinishWorker, 8531,
+            "04D76DB95B789F30503BDA936AEBEC60AAFDEA78B5EAF0E0E995669EA632CC83");
+        foreach (var single in new[] { oldWorker, oldFinish })
+        {
+            Record(H3MontageBinding.WithAdapters(active, [single]));
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                H3MontageBinding.EnsureAsync(attempt, store, job, [], default));
+        }
+        Record(H3MontageBinding.WithAdapters(active, [oldWorker, oldFinish]));
+        var earlier = File.ReadAllBytes(binding);
+        Assert.IsNull(await H3MontageBinding.EnsureAsync(attempt, store, job, [], default));
+        CollectionAssert.AreEqual(earlier, File.ReadAllBytes(binding));
+        Record(H3MontageBinding.WithAdapters(active,
+            [new("song_clip_montage.py", 40149, H3MontageBinding.PreDirectionWorkerSha), oldFinish]));
         var before = File.ReadAllBytes(binding);
         Assert.IsNull(await H3MontageBinding.EnsureAsync(attempt, store, job, [], default));
         CollectionAssert.AreEqual(before, File.ReadAllBytes(binding));

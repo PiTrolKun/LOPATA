@@ -93,14 +93,22 @@ public sealed class MusicFlashResingWorkTests
         {
             var span = MusicFlashResingRange.Snap(new(edit.Start, edit.End), duration);
             var tail = MusicFlashResingRange.IsTail(span);
-            var draft = store.Create(source, span, edit.Lyrics, new(job.Style, edit.Lyrics), null, 1, edit.Seed);
+            var vulkan = !tail && Environment.GetEnvironmentVariable("LOPATA_FLASH_RESING_VULKAN") == "1";
+            var draft = store.Create(source, span, edit.Lyrics, new(job.Style, edit.Lyrics), null, 1, edit.Seed, vulkan);
             var ready = await work.RunAsync(draft, line => { lock (log) log.WriteLine(line); }, token);
             var complete = await work.RunAsync(ready, _ => Assert.Fail("Replayed a finished stage."), token);
             Assert.AreEqual(ready.Candidates[0].AudioHash, complete.Candidates[0].AudioHash);
             Assert.AreEqual(tail, complete.Candidates[0].Stems is null);
+            if (vulkan)
+            {
+                Assert.IsTrue(MusicSeparationRuntime.Matches(complete.SourceStems!));
+                Assert.IsTrue(MusicSeparationRuntime.Matches(complete.Candidates[0].Stems!));
+                Assert.IsTrue(MusicFlashResingPublish.MatchingSeparation(complete, complete.Candidates[0]));
+            }
             var result = await new MusicResingPublish(jobs).FinishAsync(complete, 0,
                 tail ? "(new ending)" : "(re-sung)", null, null, token);
-            var (_, published) = work.ReadSource(new(result.Id, 0));
+            var (reopened, published) = work.ReadSource(new(result.Id, 0));
+            if (vulkan) Assert.AreEqual(MusicSeparationRuntime.ModelRevision, reopened.Resing!.SeparatorRevision);
             _ = await MusicFlashResingRecipe.LoadAsync(jobs, new(result.Id, 0), result, token);
             Assert.AreEqual(hash, await MusicOutputPublisher.HashAsync(variant.ResultPath, token));
             var actual = MusicPcm16.Read(published.ResultPath);

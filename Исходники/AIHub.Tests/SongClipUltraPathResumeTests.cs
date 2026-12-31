@@ -94,6 +94,8 @@ public sealed class SongClipUltraPathResumeTests
         {
             var adapters = H3MontageBinding.IdentityAdapters(snapshot).Select(file => file.Path switch
             {
+                SongClipDeno.FinishWorker when montageSize != null => new PinnedTreeFile(file.Path, 8531,
+                    "04D76DB95B789F30503BDA936AEBEC60AAFDEA78B5EAF0E0E995669EA632CC83"),
                 "song_clip_montage.py" when montageSize is int bytes =>
                     new PinnedTreeFile(file.Path, bytes, H3MontageBinding.PreScopedStyleWorkerSha),
                 SongClipUltra.Worker when size != 0 => new PinnedTreeFile(file.Path, size, oldSha),

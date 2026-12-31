@@ -19,6 +19,18 @@ public sealed partial class MusicGenerationSession : IDisposable
     private Guid _loraWarningOperation;
     private bool _ready, _starting, _working, _disposed, _checking, _cancelRequested;
     private bool _aceIdeaPreview;
+    private bool? _useFastSeparation;
+
+    private async Task<bool> PrepareOutputAsync(string variation, CancellationToken token, bool offer = false,
+        bool? saved = null)
+    {
+        if (!MusicFlashCatalog.IsFlash(variation))
+            return await MusicStemsPreparationWindow.EnsureAsync(_view, _l, token);
+        var selected = await MusicStemsPreparationWindow.ChooseAsync(_view, _l, token,
+            offer || (saved ?? _useFastSeparation ?? false), offer, chooseProfile: offer);
+        if (selected is not null) _useFastSeparation = selected;
+        return selected is not null;
+    }
     private MusicFlashListening? _preview;
     public async Task StartAceIdeasAsync(bool preview) {
         if(_starting||_working)throw new InvalidOperationException("Music.Generation.OtherOperation");
@@ -33,7 +45,7 @@ public sealed partial class MusicGenerationSession : IDisposable
         _jobs = jobs ?? MusicGenerationJobs.Default;
         _view = view; _controller = ApplicationBackgroundOperations.Current;
         _view.Generation.StartPause = StartPauseAsync; _view.Generation.Cancel = CancelAsync;
-        _view.Generation.PrepareSeparation = () => MusicStemsPreparationWindow.EnsureAsync(_view, _l, ApplicationBackgroundOperations.ExitToken);
+        _view.Generation.PrepareSeparation = () => PrepareOutputAsync(_view.Generation.Variation, ApplicationBackgroundOperations.ExitToken, offer: true);
         _view.Generation.OptionsChanged += RefreshBudget; _view.Wishes.Changed += WishesChanged;
         _view.Editor.ValidityChanged += ValidityChanged;
         _view.Player.KaraokeModeChanged += RefreshButtons;
@@ -257,7 +269,7 @@ public sealed partial class MusicGenerationSession : IDisposable
                 var choice = ConfirmSeparation(); if (choice is null) return;
                 _view.Generation.SeparateTracks = choice.Value; options = _view.Generation.Options;
             }
-            if (options.SeparateTracks && !await MusicStemsPreparationWindow.EnsureAsync(_view, _l, ApplicationBackgroundOperations.ExitToken)) return;
+            if (options.SeparateTracks && !await PrepareOutputAsync(_view.Generation.Variation, ApplicationBackgroundOperations.ExitToken)) return;
             if (options.AudioTask is { Enabled: true, Mode: MusicAudioTaskMode.StyleAndVoice }
                 && (_view.Wishes.State.Instrumental || string.IsNullOrWhiteSpace(lyrics)))
                 throw new InvalidDataException("Music.Transform.FlashSampleWords");
@@ -279,6 +291,8 @@ public sealed partial class MusicGenerationSession : IDisposable
                 wishes: MusicWishSnapshot.Capture(_view.Wishes.State), outputSettings: options.Output, artist: options.Artist, comment: options.Comment,
                 durationAutomatic: options.DurationSeconds is null && !options.UsesSourceDuration,
                 cover: _view.Covers.CaptureSelection(options.Artist, options.Title), loras: loras, separateTracks: options.SeparateTracks);
+            if (job.SeparateTracks && MusicFlashCatalog.IsFlash(job.Variation))
+                job = job with { FastSeparation = _useFastSeparation == true };
             job = await CaptureAudioTaskAsync(job, options.AudioTask, ApplicationBackgroundOperations.ExitToken);
             job = AIHub.Services.MusicMidi.MusicMelodyPipeline.Capture(job, options.Melody);
             job=await AIHub.Services.MusicScore.MusicScorePipeline.CaptureAsync(_jobs,job,scores,ApplicationBackgroundOperations.ExitToken);
@@ -325,7 +339,8 @@ public sealed partial class MusicGenerationSession : IDisposable
             var split = original.SeparateTracks;
             if (split) { var choice = ConfirmSeparation(); if (choice is null) return; split = choice.Value; }
             _view.Generation.SeparateTracks = split;
-            if (split && !await MusicStemsPreparationWindow.EnsureAsync(_view, _l, ApplicationBackgroundOperations.ExitToken)) return;
+            if (split && !await PrepareOutputAsync(original.Variation, ApplicationBackgroundOperations.ExitToken,
+                saved: original.FastSeparation)) return;
             if (original.Expert.Hybrid is not null)
             {
                 var token = ApplicationBackgroundOperations.ExitToken;
@@ -349,6 +364,11 @@ public sealed partial class MusicGenerationSession : IDisposable
                 catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
                 {
                     throw new InvalidDataException("Music.Flash.SoundMissing", ex);
+                }
+                if (split)
+                {
+                    sound = sound with { FastSeparation = _useFastSeparation == true };
+                    _jobs.Save(sound);
                 }
                 submitted = _view.Projects.Record(sound, MusicProjectSnapshot.FromJob(sound));
                 await MusicAudioRuntime.Default.PrepareAsync(token);
@@ -424,7 +444,7 @@ public sealed partial class MusicGenerationSession : IDisposable
         if (_working) throw new InvalidOperationException("Music generation is already active.");
         var job = _jobs.Load(id);
         if (!await MusicAudioTaskPreparationWindow.EnsureAsync(_view, job.AudioTask, job.Variation, _l, token, job.ModelsRoot)) return;
-        if (job.SeparateTracks && !await MusicStemsPreparationWindow.EnsureAsync(_view, _l, token)) return;
+        if (job.SeparateTracks && !await PrepareOutputAsync(job.Variation, token, saved: job.FastSeparation)) return;
         if (restored is not null) job = _view.Projects.RestoreJob(job);
         _working = true;
         _worker.Log -= NativeLog; if (_worker is MusicYueWorker oldNative) oldNative.HardwareChanged -= HardwareChanged;
@@ -437,7 +457,9 @@ public sealed partial class MusicGenerationSession : IDisposable
             : job.Variation == MusicModelVariants.Bf16 ? new MusicBf16Worker() : new MusicYueWorker(MusicYueRuntime.DirectoryPath);
         _worker.Log += NativeLog; if (_worker is MusicYueWorker native) native.HardwareChanged += HardwareChanged;
         if (_worker is MusicStudioWorker studio) studio.HardwareChanged += HardwareChanged;
-        var runner = new MusicGenerationRunner(_jobs, _worker, synchronizeLyrics: _view.LyricsPlayback.SynchronizeGeneratedAsync, log: NativeLog);
+        var fast = job.SeparateTracks && MusicFlashCatalog.IsFlash(job.Variation) && _useFastSeparation == true;
+        var runner = new MusicGenerationRunner(_jobs, _worker, synchronizeLyrics: _view.LyricsPlayback.SynchronizeGeneratedAsync,
+            stemsWorker: fast ? new MusicFlashStems() : null, log: NativeLog);
         if (_worker is MusicHybridWorker hybrid) ConnectHybrid(hybrid, runner, job);
         if (_worker is IMusicPreviewSource flash && MusicFlashPreviewButton.SupportsPreview(job.Expert))
         {
@@ -631,8 +653,11 @@ public sealed partial class MusicGenerationSession : IDisposable
         if (error.Message.StartsWith("Music.Transform.", StringComparison.Ordinal))
             _view.Dispatcher.Invoke(() => System.Windows.MessageBox.Show(System.Windows.Window.GetWindow(_view), _l(error.Message), _l("Music.Transform.Title"), System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning));
         if (error is MusicStemsException) {
-            _view.Status.AppendLog(_l("Music.Stems.Failed") + " " + error.InnerException?.Message);
-            _view.Dispatcher.Invoke(() => System.Windows.MessageBox.Show(System.Windows.Window.GetWindow(_view), _l("Music.Stems.Failed"), _l("Music.Stems.Title"),
+            var detail = error.InnerException?.Message;
+            var failure = detail?.StartsWith("Music.Resing.", StringComparison.Ordinal) == true
+                ? _l(detail) : _l("Music.Stems.Failed");
+            _view.Status.AppendLog(failure);
+            _view.Dispatcher.Invoke(() => System.Windows.MessageBox.Show(System.Windows.Window.GetWindow(_view), failure, _l("Music.Stems.Title"),
                 System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning));
         }
         if (!_view.Status.Telemetry.Report(_telemetry, MusicGenerationStage.Error))

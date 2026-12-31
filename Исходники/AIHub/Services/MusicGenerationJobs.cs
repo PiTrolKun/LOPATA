@@ -66,6 +66,8 @@ public sealed record MusicGenerationJob(string Id, string ModelsRoot, string Out
     // Missing in saved jobs predating model-specific duration. They keep their original worker contract.
     public bool UseNativeDurationPolicy { get; init; }
     public bool SeparateTracks { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FastSeparation { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MusicWorkshopOrigin? WorkshopOrigin { get; init; }
     public MusicAudioTask? AudioTask { get; init; }
@@ -308,8 +310,8 @@ public sealed class MusicGenerationJobs(string? directory)
         if (job.Schema is not (1 or 2) || job.Schema == 1 && (bf16 || studio || ace || diff || heart || ftw || flash) || !MusicModelVariants.Supported(job.Variation) || job.Expert.Variation != job.Variation
             || job.ModelRevision != MusicModelVariants.Revision(job.Variation)
             || job.DecoderRevision != (hybrid is not null ? hybrid.DecoderRevision : flash ? MusicFlashCatalog.CompanionRevision : ftw ? MusicFtwDecoders.Get(job.Expert.Ftw!.Decoder).Revision : heart ? MusicHeartMuLaCatalog.CompanionRevision : diff ? MusicDiffRhythmCatalog.CompanionRevision : ace ? MusicAceCatalog.CompanionRevision : bf16 ? MusicModelVariants.VaeRevision : MusicComponentCatalog.Revision)
-            || (hybrid is not null ? job.RuntimeRevision != MusicHybridSettings.RuntimeRevision : ftw ? !MusicFtwCatalog.SupportsRuntime(job.RuntimeRevision) : flash ? job.RuntimeRevision != MusicFlashCatalog.SourceRevision : studio ? !MusicStudioRuntime.IsSupported(job.RuntimeRevision, job.RuntimePack) : job.RuntimeRevision != (heart ? MusicHeartMuLaCatalog.SourceRevision : diff ? MusicDiffRhythmCatalog.SourceRevision : ace ? MusicAceCatalog.SourceRevision : bf16 ? MusicModelVariants.RuntimeRevision : MusicYueRuntime.Revision))
-            || (hybrid is not null ? job.RuntimePack != MusicHybridSettings.RuntimePack : ftw ? job.RuntimePack != MusicFtwCatalog.RuntimePack : flash ? job.RuntimePack != MusicFlashCatalog.RuntimeRevision : heart ? job.RuntimePack != MusicHeartMuLaCatalog.RuntimeRevision : diff ? job.RuntimePack != MusicDiffRhythmCatalog.RuntimeRevision : ace ? job.RuntimePack != MusicAceCatalog.RuntimeRevision : studio ? false : bf16 ? job.RuntimePack != "pytorch-bf16" : job.RuntimePack is not (MusicYueRuntime.CpuPack or MusicYueRuntime.CudaPack))
+            || (hybrid is not null ? !MusicHybridSettings.SupportsRevision(job.RuntimeRevision) : ftw ? !MusicFtwCatalog.SupportsRuntime(job.RuntimeRevision) : flash ? !MusicFlashCatalog.SupportsRuntime(job.RuntimeRevision, job.RuntimePack) : studio ? !MusicStudioRuntime.IsSupported(job.RuntimeRevision, job.RuntimePack) : job.RuntimeRevision != (heart ? MusicHeartMuLaCatalog.SourceRevision : diff ? MusicDiffRhythmCatalog.SourceRevision : ace ? MusicAceCatalog.SourceRevision : bf16 ? MusicModelVariants.RuntimeRevision : MusicYueRuntime.Revision))
+            || (hybrid is not null ? job.RuntimePack != MusicHybridSettings.RuntimePack : ftw ? job.RuntimePack != MusicFtwCatalog.RuntimePack : flash ? false : heart ? job.RuntimePack != MusicHeartMuLaCatalog.RuntimeRevision : diff ? job.RuntimePack != MusicDiffRhythmCatalog.RuntimeRevision : ace ? job.RuntimePack != MusicAceCatalog.RuntimeRevision : studio ? false : bf16 ? job.RuntimePack != "pytorch-bf16" : job.RuntimePack is not (MusicYueRuntime.CpuPack or MusicYueRuntime.CudaPack))
             || job.Variants.Length is < 1 or > 8 || !Path.IsPathFullyQualified(job.ModelsRoot)
             || !Path.IsPathFullyQualified(job.OutputFolder) || job.DurationSeconds < 1 || job.DurationSeconds > maximum)
             throw new InvalidDataException("Unsupported music job.");
@@ -341,7 +343,8 @@ public sealed class MusicGenerationJobs(string? directory)
                 if (stems.Published && (!v.Completed || stems.MusicHash is null || stems.TextHash is null ||
                     v.AdditionalPath is not null && stems.AdditionalMusicHash is null)) throw new InvalidDataException("Incomplete song bundle receipt.");
                 if (stems.Receipt is { } r) {
-                    if (r.SourceHash != v.AudioHash || r.ModelRevision != MusicStemsCatalog.ModelRevision || r.ModelHash != MusicStemsCatalog.ModelHash ||
+                    if (r.SourceHash != v.AudioHash || (!MusicSeparationRuntime.Classic(r) &&
+                        !(flash && MusicSeparationRuntime.Matches(r))) ||
                         !double.IsFinite(r.Gain) || r.Gain is <= 0 or > 1) throw new InvalidDataException("Invalid separation receipt.");
                     foreach (var path in new[] { r.VoicePcm, r.MusicPcm })
                         if (!OwnsStage(path)) throw new InvalidDataException("Separation stage escapes job.");

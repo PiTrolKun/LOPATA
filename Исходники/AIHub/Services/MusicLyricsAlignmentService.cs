@@ -25,12 +25,16 @@ public sealed class MusicLyricsAlignmentService(ComponentManager? components = n
         string speechLanguage = "auto", string? corroboratingVoice = null) =>
         AlignCoreAsync(audioPath, lyrics, workDirectory, token, speechLanguage, corroboratingVoice, false, null);
 
+    internal Task<MusicLyricsAlignmentResult> AlignFlashAsync(string audioPath, string lyrics, string workDirectory,
+        CancellationToken token, string speechLanguage, string? corroboratingVoice) =>
+        AlignCoreAsync(audioPath, lyrics, workDirectory, token, speechLanguage, corroboratingVoice, false, null, reuseProbe: true);
+
     internal Task<MusicLyricsAlignmentResult> AlignExternalAsync(string audioPath, string lyrics, string workDirectory,
         IProgress<string>? progress, CancellationToken token) =>
         AlignCoreAsync(audioPath, lyrics, workDirectory, token, "auto", null, true, progress);
 
     private async Task<MusicLyricsAlignmentResult> AlignCoreAsync(string audioPath, string lyrics, string workDirectory,
-        CancellationToken token, string speechLanguage, string? corroboratingVoice, bool external, IProgress<string>? stages)
+        CancellationToken token, string speechLanguage, string? corroboratingVoice, bool external, IProgress<string>? stages, bool reuseProbe = false)
     {
         using var auditOperation = ComponentAudit.CaptureOperation();
         using var auditLog = ComponentAudit.CaptureLog(line => Log?.Invoke(line));
@@ -59,7 +63,9 @@ public sealed class MusicLyricsAlignmentService(ComponentManager? components = n
             var progress = new AlignmentProgress(p => Emit($"[Lyrics prepare] {p.ComponentId}: {p.Stage} {p.DownloadedBytes}/{p.TotalBytes}"));
             await MusicLyricsComponentCatalog.PrepareAsync(true, progress, token);
             await MusicLyricsComponentCatalog.VerifyAsync(_components, token);
-            var runtime = await ManagedPythonRuntime.ResolveAsync("auto", token, MusicLyricsDevicePolicy.Profiles, Emit);
+            await using var shared = new MusicLyricsWorkerProcess(Emit);
+            var runtime = await ManagedPythonRuntime.ResolveAsync("auto", token, MusicLyricsDevicePolicy.Profiles, Emit,
+                singleProfileProbe: reuseProbe ? shared.ProbeAsync : null);
             if (runtime.Device != "cpu" && runtime.FreeBytes < MusicLyricsDevicePolicy.MinimumGpuFreeBytes) {
                 Emit($"[Lyrics hardware] {runtime.Device}: free={runtime.FreeBytes}, requiredReserve={MusicLyricsDevicePolicy.MinimumGpuFreeBytes}; CPU fallback.");
                 runtime = await ManagedPythonRuntime.ResolveAsync("cpu", token, log: Emit);
@@ -92,7 +98,9 @@ public sealed class MusicLyricsAlignmentService(ComponentManager? components = n
                     import_roots = MusicLyricsComponentCatalog.GetImportRoots(_components), output = resultPath,
                     device = runtime.Device, component_audit_prepared = true,
                     threads = Math.Clamp(Environment.ProcessorCount / 2, 1, 8), provider = Provider, version = ProviderVersion }), Encoding.UTF8, token);
-                var outcome = await MusicLyricsWorkerProcess.RunAsync(runtime.Python, script, requestPath, Emit, token);
+                var outcome = retry == 0 && shared.Ready
+                    ? await shared.ContinueAsync(runtime, requestPath, token)
+                    : await MusicLyricsWorkerProcess.RunAsync(runtime.Python, script, requestPath, Emit, token);
                 if (retry == 0 && MusicLyricsDevicePolicy.CanRetryOnCpu(runtime.Device, outcome.ExitCode, outcome.Error, token.IsCancellationRequested)) {
                     Emit("[Lyrics hardware] GPU worker exited with a recoverable hardware error; retry once on CPU.");
                     runtime = await ManagedPythonRuntime.ResolveAsync("cpu", token, log: Emit);

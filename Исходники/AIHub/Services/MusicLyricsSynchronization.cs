@@ -102,8 +102,10 @@ public sealed class MusicLyricsSynchronization : IMusicLyricsSynchronization
                 { Log?.Invoke("[Lyrics] Isolated vocal receipt could not be verified; use the original mix."); }
             }
         }
-        var result = await _alignment.AlignAsync(analysisSource, job.Lyrics,
-            Path.Combine(_jobs.Folder(jobId), "lyrics-alignment-" + index), token, language, verifiedVoice);
+        var directory = Path.Combine(_jobs.Folder(jobId), "lyrics-alignment-" + index);
+        var result = job.Variation == MusicFlashCatalog.Variation
+            ? await _alignment.AlignFlashAsync(analysisSource, job.Lyrics, directory, token, language, verifiedVoice)
+            : await _alignment.AlignAsync(analysisSource, job.Lyrics, directory, token, language, verifiedVoice);
         Log?.Invoke("[Lyrics] " + result.Diagnostics);
         token.ThrowIfCancellationRequested();
         // Recognition ran on a copy; confirm that the submitted performance has not changed meanwhile.

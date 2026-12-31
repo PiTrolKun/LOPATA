@@ -19,9 +19,16 @@ internal sealed partial class LightDirector
         the start, who is made or introduced
         later, who is meant to stay in the background. Check the first appearance and each transformation against
         that subject's card. Do not assign one character's materials, outfit, features or scale to another.
+        Compare the visible layers, fastenings, material, fit and authorized changes with wardrobe and acceptedDetails
+        in every actual prompt. Check the first view after each cut, new angle or manual revision. A held position
+        is not a repeated motion. A small shift must not become a costume swap. Do not expose a concealed layer.
         Check that visible identities have the right pictures, the camera agrees with the action, the command
         does not forbid a visible singer, and opening facts do not undo later reactions or prior outcomes.
         Report ONLY concrete conflicts at numbered shots in the requested range. Never rewrite a scene.
+        A binding must be fulfilled at that specific lyric, even if a similar interaction occurs earlier.
+        The exact order of the numbered lyrics wins over a general narrative, summary or expectation.
+        An undated general camera motif is not mandatory in every single shot. Never invent a repeat.
+        Check which of two separate objects is the target of the gesture, not just what appears in the set.
         For each issue give the shot index, earlier shot number (0 if none), a short quote or precise fragment,
         violated decision and consequence in problem, and ONE actionable local proposal. Use [] if sound.
         Scope shot changes only this shot's staging and result. Camera changes only framing, motion and focus.
@@ -49,13 +56,12 @@ internal sealed partial class LightDirector
                 var response = Read<Reading>(raw);
                 if (string.IsNullOrWhiteSpace(response.Summary) || response.Issues.Any(x => x is null
                     || x.Index < from || x.Index > to || x.Earlier < 0 || x.Earlier >= x.Index || x.Accepted
-                    || x.Scope is not ("shot" or "camera" or "opening" or "requirements" or "structure")
+                    || x.Repair != null || x.Decision != null || x.Scope is not ("shot" or "camera" or "opening" or "requirements" or "structure")
                     || string.IsNullOrWhiteSpace(x.Problem) || string.IsNullOrWhiteSpace(x.Proposal))) throw Invalid();
                 return response;
             }, token);
-        var lines = await ExplainAsync(reading.Issues.SelectMany(i => new[] { i.Problem, i.Proposal }).ToArray(), token);
-        var page = new LightReading(fingerprint, reading.Summary, reading.Issues.Select((issue, i) =>
-            issue with { Problem = lines[2 * i], Proposal = lines[2 * i + 1] }).ToArray());
+        // These are intermediate reports. Localize only the findings that survive reconciliation.
+        var page = new LightReading(fingerprint, reading.Summary, reading.Issues);
         state.Readings = [.. state.Readings, page];
         if (ReferenceEquals(state, draft.Production)) save();
         return page;
@@ -64,16 +70,18 @@ internal sealed partial class LightDirector
     internal async Task ReviewAsync(LightProduction state, LightScene[] scenes, CancellationToken token)
     {
         var completed = new List<LightReading>();
+        var starts = new List<int>();
         var constraints = new
         {
             draft.Intent, draft.Story, draft.Correction, standingVocalFraming = draft.VocalPolicy?.Instruction, materialCorrection = Materials.Correction,
             acceptedStoryExceptions = draft.Warnings.Where(w => w.Accepted).Select(w => new { w.Fragment, w.Reason }),
-            answers = draft.Decisions.Select(d => new { d.Topic, d.Answer, d.Delegated }),
-            cards = Materials.Cards.Where(c => !c.Empty).Select(c => new { c.Name, c.Role, c.Description, c.Keep, c.Target }),
+            bindings = scenes.Select(s => new { s.Index, s.Start, s.End, decisions = LightCue.During(state, s.Start, s.End) })
+                .Where(x => x.decisions.Length > 0), acceptedDetails = draft.Resolutions, answers = draft.Decisions.Select(d => new { d.Topic, d.Answer, d.Delegated }),
+            cards = Materials.Cards.Where(c => !c.Empty).Select(c => new { c.Name, c.Role, c.Description, c.Keep, c.Target, layers = c.Wardrobe.Select(v => v.ForDirector()) }),
             authorLanguage = Language
         };
         object Span(LightScene s) => new { s.Index, s.Action, s.Result, s.Cast, s.Camera, s.EventIds };
-        var required = Required.Select(e => new { e.Id, e.Card, e.Action, e.Result, e.Start, e.End,
+        var required = Scheduled(state).Select(e => new { e.Id, e.Card, e.Action, e.Result, e.Start, e.End,
             shots = scenes.Where(s => s.EventIds.Contains(e.Id)).Select(s => s.Index).ToArray() }).ToArray();
         int offset = 0;
         while (offset < scenes.Length)
@@ -90,10 +98,13 @@ internal sealed partial class LightDirector
                     constraints, from = offset + 1, to = stop, total = scenes.Length,
                     required = required.Where(e => e.shots.Any(n => n > offset && n <= stop)),
                     preceding = scenes.Take(offset).TakeLast(2).Select(Span), before,
+                    wardrobe = section.Select(s => new { s.Index, items = FrameAt(state, state.Board!.Analysis.Slots[s.Index - 1]).Clothing })
+                        .Where(x => x.items.Length > 0),
                     section, following = scenes.Skip(stop).Take(2).Select(Span)
                 });
                 return (Page: await ReadRangeAsync(state, data, offset + 1, stop, token), Stop: stop);
             });
+            starts.Add(offset + 1);
             completed.Add(result.Page);
             offset = result.Stop;
         }
@@ -115,10 +126,10 @@ internal sealed partial class LightDirector
             }));
         }
         var previous = state.Scenes;
-        bool Unchanged(int index) => index == 0 || previous.Length == scenes.Length && previous[index - 1] == scenes[index - 1]
-            || previous.Length == scenes.Length && Protocol.Hash(previous[index - 1]) == Protocol.Hash(scenes[index - 1]);
+        bool Unchanged(int index) => index == 0 || index > 0 && index <= previous.Length && previous.Length == scenes.Length
+            && Protocol.Hash(previous[index - 1]) == Protocol.Hash(scenes[index - 1]);
         var old = state.Issues.Where(i => i.Accepted && Unchanged(i.Index) && Unchanged(i.Earlier)).ToArray();
-        state.Issues = completed.SelectMany(r => r.Issues).Select(i =>
+        var reports = completed.SelectMany(r => r.Issues).Select(i =>
         {
             var scope = LightRevisionPolicy.Scope(i.Proposal, i.Scope);
             if (scope == "requirements" && required.FirstOrDefault() is { } first
@@ -126,7 +137,10 @@ internal sealed partial class LightDirector
                 && first.shots.FirstOrDefault() is > 0 and var target)
                 return i with { Index = target, Earlier = 0, Scope = scope };
             return i with { Scope = scope };
-        }).Distinct().Select(issue => old.FirstOrDefault(i => i == (issue with { Accepted = true })) ?? issue)
+        }).Distinct().ToArray();
+        var checkedIssues = await ReconcileAsync(state, scenes, completed, starts, reports, constraints, token);
+        state.Issues = old.Concat(checkedIssues.Where(issue => !old.Any(i => i.Index == issue.Index &&
+            i.Earlier == issue.Earlier && i.Problem == issue.Problem && i.Proposal == issue.Proposal)))
             .OrderBy(i => i.Index).ToArray();
         state.Readings = completed.ToArray();
     }
@@ -184,11 +198,12 @@ internal sealed partial class LightDirector
                         "Preserve existing pictured identities, independent choices and durable outcomes unless explicitly changed. " +
                         "The opening facts here supersede older priorState values.",
                     current = original.Scenes[index - 1], correction = change, before = frame.Context.State,
-                    frame.Photos, frame.Actors, outcomes,
+                    frame.Photos, frame.Actors, frame.Clothing, outcomes,
                     following = original.Scenes.Skip(index).Take(2).Select(s => new { s.Action, s.Result, s.Cast })
                 };
                 var shots = (original.Script ?? throw Mismatch()).Plan.Shots;
-                var cue = new Cue(frame.Key, slot.StartSeconds, slot.EndSeconds, shots[index - 1].LyricAnchors, frame.Events);
+                var cue = new Cue(frame.Key, slot.StartSeconds, slot.EndSeconds, shots[index - 1].LyricAnchors, frame.Events,
+                    LightRevisionPolicy.RestoresDecision(original, original.Scenes[index - 1], change));
                 var replacement = await DirectAsync(revised, [cue], prior, request,
                     Pictures.Any(p => p.Kind == "performer") && !shots.Any(s => s.Index != index && s.PerformerVisible), token);
                 Replace(revised, slot, edit.Scope == "cast" ? replacement[0] :

@@ -65,6 +65,7 @@ internal sealed partial class LightDirector
     private sealed record Frame(SongClipMontageSlot Slot, SongClipScoreContext Context, LightBeat[] Beats)
     {
         public int[] Photos { get; init; } = Beats[0].Photos;
+        public string[] Clothing { get; init; } = [];
         public string VocalView { get; init; } = "";
         public string Vocalists { get; init; } = "";
         public string VocalNames { get; init; } = "";
@@ -90,7 +91,7 @@ internal sealed partial class LightDirector
             Completes = p.Completes && !beats[i].Unfinished,
             Result = beats[i].Unfinished ? "" : p.Result
         }).ToArray();
-        return WithVocalists(new(slot, context with { Phases = phases }, beats));
+        return WithWardrobe(state, WithVocalists(new(slot, context with { Phases = phases }, beats)));
     }
 
     private const string Operator = """
@@ -104,6 +105,10 @@ internal sealed partial class LightDirector
         Keep story actions in the same frame and vocalFace true for these views. When vocalFace is true explicitly mention the visible face
         or lips in motion or focus. Set vocalFace true for this view, false for inserts, hands,
         rear views, covered mouths, distant silhouettes or no assigned vocal. Never force a face into a cutaway.
+        Honor the author's explicit view and real interaction target in each binding's evidence. Use the
+        camera angle requested there. Keep lookalikes in the background photograph distinct from the target.
+        Show the correct physical details in motion and focus.
+        Follow clothing for this shot exactly. A new view never causes a new garment or another movement.
         Preserve the card's clothing, materials and scale. Do not invent a prop, garment, action or emotion in focus.
         A deliberate fixed view is allowed. A continued move must not restart. Preserve screen direction and
         eyelines across the previous cut. Choose fresh on a change of visible subjects or world. Choose match
@@ -112,6 +117,25 @@ internal sealed partial class LightDirector
         cast, location and motion even for the first shot of this group. Provide a concise description of the camera
         and sharp detail in summary in authorLanguage.
         """;
+    // The operator sometimes substitutes closed mittens even when wardrobe
+    // explicitly specifies open fingers. Leave mixed or ambiguous costumes alone.
+    internal static LightCamera MatchHandwear(LightCamera camera, string[] clothing)
+    {
+        const RegexOptions flags = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        const string closed = @"\bmitten(s?)\b";
+        if (!Regex.IsMatch(camera.Motion + " " + camera.Focus, closed, flags)
+            || clothing.Any(t => Regex.IsMatch(t, closed, flags))
+            || !clothing.Any(t => Regex.IsMatch(t, @"\bfingerless (?:gloves?|mitts?)\b", flags)))
+            return camera;
+        static string Match(string value) => Regex.Replace(value, @"\b(?:fingerless )?mitten(s?)\b",
+            m => "fingerless glove" + m.Groups[1].Value, flags);
+        var motion = Match(camera.Motion);
+        var focus = Match(camera.Focus);
+        return camera with { Motion = motion, Focus = focus,
+            Summary = Regex.IsMatch(camera.Summary, @"\b(?:вареж\w*|mittens?)\b", flags)
+                ? motion + " " + focus : camera.Summary };
+    }
+
     private async Task<LightCamera[]> PhotographAsync(LightProduction state, Frame[] page, CancellationToken token,
         string? correction = null)
     {
@@ -123,12 +147,13 @@ internal sealed partial class LightDirector
         var files = page.SelectMany(f => f.Photos).Select(n => Pictures[n - 1].File).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var (cameras, _) = await Ask(Operator, Encode(new
         {
-            draft.Intent, state.Style, authorLanguage = Language, draft.Vertical, correction,
+            intent = state.StoryClock?.Reminder ?? draft.Intent, state.Style, authorLanguage = Language, draft.Vertical, correction,
             previous = before.Select(f => new { f.Photos, f.Actors, endpoint = f.Context.Phases.Last().Result,
                 camera = state.Cameras[f.Slot.Index - 1] }),
             cards = Materials.Cards.Where(c => c.Files.Any(files.Contains)).Select(c => new { c.Name, c.Description, c.Keep, c.Target }),
             pictures = state.Roles.Where(p => page.Any(f => f.Photos.Contains(p.Index))),
-            shots = page.Select(f => new { f.Key, f.Slot.DurationSeconds, f.Photos, f.Actors, f.VocalView, f.VocalNames, f.Beats[0].Note.Medium,
+            shots = page.Select(f => new { f.Key, f.Slot.DurationSeconds, f.Photos, f.Actors, f.VocalView, f.VocalNames, f.Clothing, f.Beats[0].Note.Medium,
+                bindings = LightCue.During(state, f.Slot.StartSeconds, f.Slot.EndSeconds),
                 actions = f.Context.Phases.Select(p => new { p.Action, p.Result, p.Continuation, p.Frame }),
                 timedVocal = VoiceText(Materials, Pictures, f.Photos, Vocals(f.Slot.StartSeconds, f.Slot.EndSeconds), f.Actors) })
         }), Obj(page.Select(f => (f.Key, item)).ToArray()), 110 + page.Length * 190, LightRules.Camera, raw =>
@@ -139,7 +164,7 @@ internal sealed partial class LightDirector
                 if (!answer.TryGetValue(f.Key, out var c) || c is null || string.IsNullOrWhiteSpace(c.Summary)
                     || c.Transition is not ("fresh" or "continue" or "match") || !Protocol.ShotSizes.Contains(c.ShotSize)
                     || !Protocol.CameraAngles.Contains(c.CameraAngle)) throw Invalid();
-                if (f.VocalView != "") c = c with { Motion = UntimedAction(c.Motion), Focus = UntimedAction(c.Focus) };
+                c = MatchHandwear(c with { Motion = UntimedAction(c.Motion), Focus = UntimedAction(c.Focus) }, f.Clothing);
                 foreach (string value in new[] { c.Motion, c.Focus })
                 {
                     SongClipVisualProtocol.ValidatePromptText(value, 260);
@@ -208,7 +233,7 @@ internal sealed partial class LightDirector
             @"(?=$|[.,!?:'’)]|\s+(?:and|or|but|as|while|is|are|has|have|was|were|remains?|stays?|stands?|lies?|rests?|sits?|moves?|falls?|rises?|turns?|rolls?|glows?|on|in|by|from|into|through|at|with|without|to|of|under|above|behind|beside|towards?|near|inside|outside|against|between|across|over|before|after)\b)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private string Compose(Frame frame, LightCamera camera, CastMember[] cast)
+    private string Compose(Frame frame, LightCamera camera, CastMember[] cast, Requirement[] required)
     {
         var text = new StringBuilder();
         void Add(string sentence) => text.Append(sentence.Trim().TrimEnd('.')).Append(". ");
@@ -217,8 +242,8 @@ internal sealed partial class LightDirector
         var pictured = frame.Photos.Where(i => Pictures[i - 1].Direction?.Category is not ("appearance" or "style" or "staging"))
             .DistinctBy(i => Pictures[i - 1].Direction?.EntityId ?? Pictures[i - 1].File).ToArray();
         foreach (var number in pictured) Add(Identity(number, cast));
+        foreach (var garment in frame.Clothing) Add(garment);
         foreach (var fact in Carry(frame.Context, Pictures, frame.Photos)) Add(fact);
-        var required = Required;
         foreach (var (phase, i) in frame.Context.Phases.Select((p, i) => (p, i)))
         {
             var windows = required.Where(e => frame.Beats[i].EventIds.Contains(e.Id)
@@ -250,13 +275,14 @@ internal sealed partial class LightDirector
         if (draft.VocalPolicy?.Closer == true) _refrains = LightVocalPolicy.Refrains(song);
         var shots = new List<SongClipMontageShot>();
         var cast = Members(state);
+        var requirements = Scheduled(state);
         LightActor[] priorActors = [];
         foreach (var slot in board.Analysis.Slots)
         {
             var frame = FrameAt(state, slot);
             var camera = VocalCamera(frame, state.Cameras[slot.Index - 1]);
             var row = new SongClipMontageShot(slot.Index, slot.StartSeconds, slot.DurationSeconds,
-                Compose(frame, camera, cast), Protocol.Anchors(song, slot), camera.Transition, Performer(frame.Photos) || frame.Actors.Length > 0,
+                Compose(frame, camera, cast, requirements), Protocol.Anchors(song, slot), camera.Transition, Performer(frame.Photos) || frame.Actors.Length > 0,
                 frame.Photos, camera.ShotSize, camera.CameraAngle);
             CheckVocalCommand(frame, row.Prompt);
             shots.Add(row with { Transition = frame.Photos.Length < SongClipReferences.MaximumCount && priorActors.Select(a => a.Card).SequenceEqual(frame.Actors.Select(a => a.Card))
@@ -268,6 +294,22 @@ internal sealed partial class LightDirector
             committedStyle: true, supplyTimedAnchors: true, englishPrompts: true, scoreReview: true);
         if (shots.Where((shot, i) => Encode(shot) != Encode(plan.Shots[i])).Any()) throw Mismatch();
         return plan;
+    }
+
+    // Outcomes of earlier phases precede the next action. Presenting all of them at the end
+    // can make an already finished pose look like the result of a later, incomplete movement.
+    internal static (string Action, string Result) DescribeActions(LightBeat[] beats, SongClipScorePhase[] phases,
+        string continuing, bool legacy)
+    {
+        var actions = beats.Select((b, i) => (phases[i].Continuation ? "… " : "") + b.Action).ToArray();
+        if (legacy)
+        {
+            var results = beats.Where((_, i) => phases[i].Completes).Select(b => b.Result).ToArray();
+            return (string.Join(" ", actions), results.Length == 0 ? continuing : string.Join(" ", results));
+        }
+        for (int i = 0; i + 1 < actions.Length; i++)
+            if (phases[i].Completes) actions[i] += " → " + beats[i].Result;
+        return (string.Join("\n", actions), phases[^1].Completes ? beats[^1].Result : continuing);
     }
 
     internal LightScene[] Describe(LightProduction state, SongClipMontagePlan plan, string[] commands)
@@ -286,14 +328,13 @@ internal sealed partial class LightDirector
             }).Concat(frame.Actors.Select(a => Materials.Cards[a.Card - 1].Name is { Length: > 0 } name ? name : a.Description));
             CheckVocalCommand(frame, commands[shot.Index - 1]);
             var vocals = LightVocalDisplay.Describe(Materials, song, slot.StartSeconds, slot.EndSeconds, l);
-            var actions = frame.Beats.Select((b, i) => (frame.Context.Phases[i].Continuation ? "… " : "") + b.Action);
-            var results = frame.Beats.Where((_, i) => frame.Context.Phases[i].Completes).Select(b => b.Result).ToArray();
+            var (action, result) = DescribeActions(frame.Beats, frame.Context.Phases,
+                l("LightPro.Director.Continues"), state.Wardrobe == null);
             rows.Add(new(slot.Index, slot.StartSeconds, slot.EndSeconds, string.Join("\n", SongClipSceneTiming.Lines(song, slot)),
-                vocals, string.Join(", ", cast), string.Join(" ", actions),
-                results.Length == 0 ? l("LightPro.Director.Continues") : string.Join(" ", results),
+                vocals, string.Join(", ", cast), action, result,
                 VocalCamera(frame, state.Cameras[shot.Index - 1]).Summary, commands[shot.Index - 1], frame.Events));
         }
-        if (!Required.All(e => rows.Any(r => r.EventIds.Contains(e.Id) && Fits(e.Start, e.End, r.Start, r.End))))
+        if (!Scheduled(state).All(e => rows.Any(r => r.EventIds.Contains(e.Id) && Fits(e.Start, e.End, r.Start, r.End))))
             throw new InvalidDataException("LightPro.Director.LostEvent");
         return rows.ToArray();
     }

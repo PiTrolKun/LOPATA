@@ -13,7 +13,11 @@ public static class MusicFlashCatalog
     public const string Revision = ModelRevision;
     public const string CompanionRevision = ModelRevision;
     public const string RuntimeId = "runtime-music-ace-flash";
-    public const string SourceRevision = "83c10ad23774d71cc6796581c319b613bd7d42c3";
+    public const string SourceRevision = "53bc029db12cd8568658e71c077afa3a62274df2";
+    // The immediately preceding build used the same GGML, weights, ABC and replay contract.
+    internal const string PreviousRevision = "83c10ad23774d71cc6796581c319b613bd7d42c3";
+    internal static bool SupportsRuntime(string? revision, string? pack) =>
+        revision is SourceRevision or PreviousRevision && revision == pack;
     public const string RuntimeRevision = SourceRevision;
     public const string LmFile = "ACE-Music-V1-Flash-lm-BF16.gguf";
     public const string DitFile = "ACE-Music-V1-Flash-dit-BF16.gguf";

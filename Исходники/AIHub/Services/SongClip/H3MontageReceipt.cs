@@ -7,6 +7,31 @@ namespace AIHub.Services.SongClip;
 /// <summary>The host accepts actual worker routes and artifacts, never just a successful exit code.</summary>
 internal static class H3MontageReceipt
 {
+    // The RTX pass after Kandinsky must consume the actual validated grid too.
+    // Older receipts kept the ceiling of ffprobe's rounded audio duration.
+    internal static (int Frames, double Duration) FinishClock(JsonElement receipt)
+    {
+        int frames = 0;
+        foreach (var shot in receipt.GetProperty("shotReceipts").EnumerateArray())
+        {
+            var id = shot.GetProperty("identity");
+            int count = id.GetProperty("outputFrames").GetInt32();
+            if (count < 1 || id.GetProperty("startFrame").GetInt32() != frames)
+                throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+            frames = checked(frames + count);
+        }
+        var duration = receipt.GetProperty("duration").GetDouble();
+        int reported = receipt.GetProperty("frames").GetInt32();
+        double end = duration * 24;
+        double rounded = Math.Ceiling(end);
+        if (frames < 1 || !double.IsFinite(end) || end <= 0 ||
+            reported != frames && reported != rounded ||
+            frames != rounded && (Math.Abs(frames - rounded) != 1 ||
+                Math.Abs(end - Math.Min(frames, rounded)) > 24 * .00001 + 1e-7))
+            throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
+        return (frames, frames == rounded ? duration : frames / 24d);
+    }
+
     internal static bool UsesSingleViews(JsonElement request) => UsesView(request, "singleViews");
 
     private static bool UsesView(JsonElement request, string key) =>
@@ -29,7 +54,7 @@ internal static class H3MontageReceipt
             || adapter == H3MontageBinding.PreSubjectVariantsWorkerSha.ToLowerInvariant();
         var legacyView = adapter == H3MontageBinding.PreSingleViewWorkerSha.ToLowerInvariant()
             || adapter == H3MontageBinding.PreScopedStyleWorkerSha.ToLowerInvariant();
-        var compatibleAdapter = adapter == currentAdapter
+        var compatibleAdapter = adapter == currentAdapter || adapter == H3MontageBinding.BeforeFrameCountSha.ToLowerInvariant()
             || (adapter == H3MontageBinding.PreLabelWorkerSha.ToLowerInvariant() || legacyView)
                 && !UsesView(JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(request, token)), "groupParts")
                 && (!legacyView || !UsesSingleViews(JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(request, token))))

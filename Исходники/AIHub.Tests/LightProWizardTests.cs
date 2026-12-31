@@ -16,7 +16,7 @@ using AIHub.Services.VideoPreparation;
 namespace AIHub.Tests;
 
 [TestClass, DoNotParallelize]
-public sealed class LightProWizardTests
+public sealed partial class LightProWizardTests
 {
     private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
     private static T Find<T>(DependencyObject root,string id) where T:DependencyObject =>
@@ -43,6 +43,115 @@ public sealed class LightProWizardTests
         Assert.IsNull(typeof(SongClipControl).GetField("_lightHost",Flags)!.GetValue(control.SongClip));
         CollectionAssert.AreEqual(new[]{"song_clip"},profile.Load());
     }
+    [STATestMethod]
+    public void TheLegacyShotOfferIsCheckedBeforeOneClickAndStoryEditsHaveNoFixedCuts()
+    {
+        foreach (var language in new[] { "ru", "en" })
+        {
+            using var files = new VideoPreparationTests.TestFiles();
+            var l = new LocalizationService(); l.Load(language);
+            var view = new SongClipControl(l.T, new SongClipStore(files.File("projects")));
+            Theme(view, language == "ru");
+            view.OpenLightPro();
+            var draft = ((SongClipProject)typeof(SongClipControl).GetField("_project", Flags)!.GetValue(view)!).LightPro!;
+            bool saved = false;
+            Action applied = () => Assert.Fail("Unverified fix was applied.");
+            Action kept = () => saved = true;
+            var input = new TextBox();
+            UIElement Review(string suggestion, bool ready, bool legacy) =>
+                (UIElement)typeof(SongClipControl).GetMethod("LightReviewCard", Flags)!.Invoke(view,
+                    new object[] { "!", suggestion, applied, kept, input, "shot", ready, legacy })!;
+            static bool Offers(UIElement root, string id) => ScenarioNavigationTests.LogicalDescendants(root)
+                .OfType<Button>().Any(b => AutomationProperties.GetAutomationId(b) == "SongClip.LightPro." + id);
+            string structure = language == "ru" ? "Добавить промежуточный кадр между 5 и 6."
+                : "Insert a brief transition shot between scenes 5 and 6.";
+            draft.Step = 11;
+            var old = Review(structure, false, true);
+            Assert.IsFalse(Offers(old, "UseFix"));
+            Assert.IsTrue(Offers(old, "CheckFix"));
+            Assert.IsTrue(Offers(old, "OwnFix"));
+            Assert.IsTrue(ScenarioNavigationTests.LogicalDescendants(old).OfType<TextBlock>()
+                .Any(b => b.Text == l.T("LightPro.Director.FixedCuts")));
+            Find<Button>(old, "SongClip.LightPro.Keep").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.IsTrue(saved);
+            Assert.IsFalse(Offers(Review(structure, true, false), "UseFix"));
+            Assert.IsTrue(Offers(Review(language == "ru" ? "Показать жест сбоку." : "Show the gesture from the side.", true, false), "UseFix"));
+            draft.Step = 10;
+            Assert.IsTrue(Offers(Review(structure, true, false), "UseFix"));
+        }
+    }
+
+    [STATestMethod]
+    public void LayersAndPendingRevealsCanBeEditedInBothLanguages()
+    {
+        foreach (var language in new[] { "ru", "en" })
+        {
+            using var files = new VideoPreparationTests.TestFiles();
+            var l = new LocalizationService(); l.Load(language);
+            var view = new SongClipControl(l.T, new SongClipStore(files.File("projects")));
+            Theme(view, language == "ru");
+            view.OpenLightPro();
+            var project = (SongClipProject)typeof(SongClipControl).GetField("_project", Flags)!.GetValue(view)!;
+            var draft = project.LightPro!;
+            var coat = new LightCard { Name = "Alex" };
+            draft.Materials.Cards.Add(coat);
+            draft.Step = 3;
+            typeof(SongClipControl).GetField("_lightPerson", Flags)!.SetValue(view, coat);
+            void Show(int step, string name)
+            {
+                draft.Step = step;
+                typeof(SongClipControl).GetMethod("LightRefresh", Flags)!.Invoke(view, null);
+                foreach (var size in new[] { new Size(1170, 634), new Size(1580, 840) })
+                {
+                    view.Measure(size);
+                    view.Arrange(new Rect(size));
+                    view.UpdateLayout();
+                    var next = Find<Button>(view, "SongClip.LightPro.Next");
+                    var edge = next.TranslatePoint(new Point(next.ActualWidth, next.ActualHeight), view);
+                    Assert.IsTrue(next.ActualWidth > 0 && edge.X <= size.Width + 1 && edge.Y <= size.Height + 1);
+                    if (name == "layer")
+                    {
+                        var field = Find<TextBox>(view, "SongClip.Light.Materials.LayerName" + coat.Layers!.Single().Id);
+                        var scroll = ScenarioNavigationTests.LogicalDescendants(view).OfType<ScrollViewer>()
+                            .Last(s => s.IsAncestorOf(field));
+                        scroll.ScrollToVerticalOffset(scroll.VerticalOffset + field.TranslatePoint(new Point(), scroll).Y - 55);
+                        view.UpdateLayout();
+                        var location = field.TranslatePoint(new Point(), scroll);
+                        Assert.IsTrue(location.Y >= -1 && location.Y + field.ActualHeight < scroll.ActualHeight);
+                    }
+                    Capture(view, size, $"{language}-{name}");
+                }
+            }
+            Show(3, "new-layer");
+            Find<Button>(view, "SongClip.LightPro.Materials.AddLayer" + coat.Id)
+                .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            var layer = coat.Layers!.Single();
+            Find<TextBox>(view, "SongClip.Light.Materials.LayerName" + layer.Id).Text = "Coat";
+            Find<TextBox>(view, "SongClip.Light.Materials.LayerLook" + layer.Id).Text = "Blue wool";
+            Assert.AreEqual("Blue wool", layer.Look);
+            Show(3, "layer");
+            var question = new LightInquiry("layer", coat.Id, "", language == "ru" ? "Свитер" : "Sweater", "",
+                language == "ru" ? "У двери Алекс снимает пальто. Что будет видно под ним в следующей сцене?"
+                    : "Alex takes off the coat at the door. What should we see underneath in the next scene?",
+                language == "ru" ? "Серый свитер с красным воротником." : "A grey sweater with a red collar.");
+            foreach (int step in new[] { 7, 10 })
+            {
+                draft.DetailCheck = new(step, "check", [question]);
+                Show(step, "detail-" + step);
+                Assert.IsTrue(Find<Button>(view, "SongClip.LightPro.DelegateDetail").IsEnabled);
+                Assert.IsTrue(Find<Button>(view, "SongClip.LightPro.DetailPhoto").IsEnabled);
+                Find<TextBox>(view, "SongClip.LightPro.DetailAnswer").Text = "My answer";
+                Assert.AreEqual("My answer", question.Input);
+                Assert.IsFalse(ScenarioNavigationTests.LogicalDescendants(view).OfType<Button>().Any(b =>
+                    AutomationProperties.GetAutomationId(b) is "SongClip.LightPro.Auto" or "SongClip.LightPro.FinishDialogue"));
+            }
+            draft.ResolveDetail("", true);
+            Show(8, "approved-detail");
+            Assert.IsTrue(ScenarioNavigationTests.LogicalDescendants(view).OfType<TextBlock>()
+                .Any(b => b.Text.Contains(question.Advice)));
+        }
+    }
+
     [STATestMethod]
     public void AllStepsFitAndEarlyExitKeepsAuthorDecisions()
     {
@@ -315,11 +424,15 @@ public sealed class LightProWizardTests
         Assert.IsNotNull(prepared.InspectionNotes);
         Assert.AreSame(draft.Production.Script,prepared.ApprovedScript);
         Assert.IsFalse(draft.Automatic);
-        foreach (var item in prepared.References ?? [])
+        // A sources/*.json entry is a project-owned pointer, not the image itself. Resolve
+        // follows the pointer, so copy the actual index file first in this disposable workspace.
+        foreach (var relative in (prepared.References ?? []).Select(x => x.File).Append(project.Song)
+            .Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var file = sandbox.Resolve(project.Id,item.File);
+            var file = RuntimeFileAudit.Contained(sandbox.Folder(project.Id), relative);
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.Copy(store.Resolve(project.Id,item.File), file);
+            File.Copy(RuntimeFileAudit.Contained(store.Folder(project.Id), relative), file);
+            Assert.IsTrue(File.Exists(sandbox.Resolve(project.Id, relative)));
         }
         foreach (var step in new[]{10,11,12})
         {
@@ -328,7 +441,24 @@ public sealed class LightProWizardTests
             var size = new Size(1170,634);
             view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
             Capture(view,size,"live-"+step);
-            if (step==11) Assert.IsNotNull(Find<Button>(view,"SongClip.LightPro.Scene.1"));
+            if (step != 11) continue;
+            Assert.IsNotNull(Find<Button>(view,"SongClip.LightPro.Scene.1"));
+            var state = draft.Production;
+            var saved = state.Issues;
+            var original = state.Scenes.Select(s => s.Prompt).ToArray();
+            var legacy = new LightIssue(1, 0, "Контроль старой правки", "Добавить промежуточный кадр между 1 и 2.", Scope: "shot");
+            state.Issues = [legacy];
+            draft.SceneIndex = 0;
+            typeof(SongClipControl).GetMethod("LightRefresh",Flags)!.Invoke(view,null);
+            Assert.IsTrue(Find<Button>(view, "SongClip.LightPro.CheckFix").IsEnabled);
+            Assert.IsFalse(ScenarioNavigationTests.LogicalDescendants(view).OfType<Button>().Any(b =>
+                AutomationProperties.GetAutomationId(b) == "SongClip.LightPro.UseFix"));
+            Find<Button>(view, "SongClip.LightPro.Keep").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            var reopened = sandbox.Load(project.Id).LightPro!;
+            Assert.IsTrue(reopened.Production.Issues.Single().Accepted);
+            CollectionAssert.AreEqual(original, reopened.Production.Scenes.Select(s => s.Prompt).ToArray());
+            Assert.AreEqual("scene.exception", reopened.History.Last().Kind);
+            state.Issues = saved;
         }
         typeof(SongClipControl).GetMethod("LightLeave",Flags)!.Invoke(view,[true]);
         Assert.AreSame(previous,view.Content);

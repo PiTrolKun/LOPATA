@@ -21,11 +21,11 @@ internal sealed partial class MusicHybridWorker
 
     // Every stage has its own identity. Decoder, denoising steps and sound seed do not
     // change the score or the codes, so a new take may safely reuse both checkpoints.
-    private static string ScoreKey(MusicYueRequest input, MusicHybridSettings settings) => Hash(new
+    private static string ScoreKey(MusicYueRequest input, MusicHybridSettings settings, string flashRuntime) => Hash(new
     {
         schema = 1, input.Style, input.Lyrics, input.LanguageSeed, input.DurationSeconds, input.DurationAutomatic,
         settings.PlanFtw, settings.ShortIntro, flash = MusicFlashCatalog.ModelRevision, ftw = MusicFtwCatalog.Revision,
-        flashRuntime = MusicFlashCatalog.RuntimeRevision, ftwRuntime = MusicFtwCatalog.RuntimeRevision,
+        flashRuntime, ftwRuntime = MusicFtwCatalog.RuntimeRevision,
         adapter = MusicFlashRuntime.Adapter
     });
 

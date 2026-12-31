@@ -80,7 +80,8 @@ internal static partial class SongClipDirectionBoard
     // lightPRO can lock a cast or a timed event to an exact cue. A change of pictures requires
     // a real cut, even in the same medium. Other workflows retain the original musical margins.
     internal static Prepared ScheduleClock(SongClipAttempt attempt, SongClipMontageAnalysis analysis, SongClipLyricSource source,
-        Cell[] cells, Note[] notes, OutputModelUse model, CancellationToken token, bool[]? fixedCuts)
+        Cell[] cells, Note[] notes, OutputModelUse model, CancellationToken token, bool[]? fixedCuts,
+        IReadOnlySet<int>? wholeCellStarts = null)
     {
         var clock = new Clock(attempt, analysis, source);
         var starts = cells.Select(c => Snap(c.Start)).ToArray();
@@ -89,7 +90,8 @@ internal static partial class SongClipDirectionBoard
         {
             var note = notes[i];
             var prior = notes[i - 1];
-            if (fixedCuts?[i] == true)
+            if (fixedCuts?[i] == true || wholeCellStarts?.Contains(starts[i]) == true ||
+                wholeCellStarts?.Contains(starts[i - 1]) == true)
             {
                 pins.Add(starts[i]);
                 continue;
@@ -106,7 +108,7 @@ internal static partial class SongClipDirectionBoard
             starts[i] = pick;
         }
         pins.Add(clock.Total);
-        int[] cuts = clock.Solve(pins, starts, notes, token);
+        int[] cuts = clock.Solve(pins, starts, notes, token, wholeCellStarts);
         var slots = new SongClipMontageSlot[cuts.Length - 1];
         for (int i = 0; i < slots.Length; i++)
             slots[i] = new(i + 1, cuts[i] / (double)Fps, i + 1 == slots.Length ? analysis.DurationSeconds : cuts[i + 1] / (double)Fps);
@@ -208,7 +210,8 @@ internal static partial class SongClipDirectionBoard
         internal double ChangeCost(int x) => x == _vocalEntry ? 0 : Risk(x) + .23 * Band(x) + Math.Min(3.2, .52 * Distance(x, _beats))
             + (_words.Contains(x) ? 3.25 : _lines.Contains(x) ? .62 : 0) + (Distance(x, _original) == 0 ? 0 : .41);
 
-        internal int[] Solve(List<int> pins, int[] starts, Note[] notes, CancellationToken token)
+        internal int[] Solve(List<int> pins, int[] starts, Note[] notes, CancellationToken token,
+            IReadOnlySet<int>? wholeCellStarts)
         {
             if (Total <= LastMin) return [0, Total];
             _points.UnionWith(starts);
@@ -222,6 +225,13 @@ internal static partial class SongClipDirectionBoard
                 foreach (var (left, right) in pins.Zip(pins.Skip(1)))
                 {
                     token.ThrowIfCancellationRequested();
+                    // Both edges of a one-off action are pinned. A cut inside it would tell
+                    // two shots to perform the same gesture or separate it from its outcome.
+                    if (right - left <= Max && wholeCellStarts?.Contains(left) == true)
+                    {
+                        cuts.Add(right);
+                        continue;
+                    }
                     var points = Near(left, right).ToArray();
                     var cost = new double[points.Length];
                     var previous = new int[points.Length];

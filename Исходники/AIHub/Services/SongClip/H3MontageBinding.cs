@@ -52,6 +52,10 @@ internal static class H3MontageBinding
     private static readonly PinnedTreeFile PreScopedStyleWorker = new("song_clip_montage.py", 48406, PreScopedStyleWorkerSha);
     internal const string PreSingleViewWorkerSha = "0C7C8D1B506EDA054BCE1FD338F30E081478C66AAE7C9DA769B4AAEB66052831";
     private static readonly PinnedTreeFile PreSingleViewWorker = new("song_clip_montage.py", 50515, PreSingleViewWorkerSha);
+    internal const string BeforeFrameCountSha = "2F47BA648490809F2A7DC33BF2FEB924A4CF9D3561A5A7D60ED538B7B16F152F";
+    private static readonly PinnedTreeFile[] BeforeFrameCount = [
+        new("song_clip_montage.py", 56191, BeforeFrameCountSha),
+        new(SongClipDeno.FinishWorker, 8531, "04D76DB95B789F30503BDA936AEBEC60AAFDEA78B5EAF0E0E995669EA632CC83")];
     internal const string PreLabelWorkerSha = "7D76E84295B95675CB527DD0685B9AEFFC017C300D7615579142A81C1336C265";
     private static readonly PinnedTreeFile PreLabelWorker = new("song_clip_montage.py", 52577, PreLabelWorkerSha);
     private static readonly PinnedTreeFile[] PreSharedSubjectAdapters = [
@@ -151,21 +155,26 @@ internal static class H3MontageBinding
         if (File.Exists(path)) {
             var recorded = JsonSerializer.Deserialize<Binding>(await File.ReadAllTextAsync(path, token));
             if (recorded == expected) return null;
-            var beforeLabel = WithAdapters(adapters, [PreLabelWorker]);
+            // Duration rounding did not change any rendered shot, route or content.
+            // Replace the exact historical pair, retaining all other pins and settings.
+            var beforeCount = WithAdapters(adapters, BeforeFrameCount);
+            if (recorded == Identity(beforeCount)) return null;
+            var beforeLabel = WithAdapters(beforeCount, [PreLabelWorker]);
             if (recorded == Identity(beforeLabel)) return null;
-            var beforeSingleView = WithAdapters(adapters, [PreSingleViewWorker]);
+            var beforeSingleView = WithAdapters(beforeCount, [PreSingleViewWorker]);
             if (recorded == Identity(beforeSingleView)) return null;
             // The previous worker rejected unbound style references before committing any shots.
-            var beforeScopedStyle = WithAdapters(adapters, [PreScopedStyleWorker]);
+            var beforeScopedStyle = WithAdapters(beforeCount, [PreScopedStyleWorker]);
             if (recorded == Identity(beforeScopedStyle)) return null;
-            var beforeScore = WithAdapters(adapters, [PreScoreWorker]);
+            var beforeScore = WithAdapters(beforeCount, [PreScoreWorker]);
             if (recorded == Identity(beforeScore)) return null;
             // NewDirection must always retain its own montage worker and prompt semantics.
-            var beforeDirection = attempt.NewDirection ? null : WithAdapters(adapters, [PreDirectionWorker]);
+            var beforeDirection = attempt.NewDirection ? null : WithAdapters(beforeCount, [PreDirectionWorker]);
             if (beforeDirection is not null && recorded == Identity(beforeDirection)) return null;
             if (attempt.Settings.Deno?.UltraProfile is not null)
             {
                 bool Verified(PinnedTreeFile[] prior) => recorded == Identity(WithAdapters(adapters, prior))
+                    || recorded == Identity(WithAdapters(beforeCount, prior))
                     || recorded == Identity(WithAdapters(beforeLabel, prior))
                     || recorded == Identity(WithAdapters(beforeSingleView, prior))
                     || recorded == Identity(WithAdapters(beforeScopedStyle, prior))
@@ -201,9 +210,9 @@ internal static class H3MontageBinding
             bool Matches(PinnedTreeFile[] scripts) => recorded == Identity(scripts)
                 || (deno && attempt.Settings.Deno?.LipSync is not null
                     && recorded == Identity(WithAdapters(scripts, [PreLipSyncGridAdapter])));
-            if (!Matches(adapters) && !Matches(beforeLabel) && !Matches(beforeSingleView)
+            if (!Matches(adapters) && !Matches(beforeCount) && !Matches(beforeLabel) && !Matches(beforeSingleView)
                 && !Matches(beforeScopedStyle) && !Matches(beforeScore) && !Matches(beforeDirection)
-                && !compatible.Any(previous => Matches(WithAdapters(adapters, previous))))
+                && !compatible.Any(previous => Matches(WithAdapters(beforeCount, previous))))
                 throw new InvalidDataException(SongClipMontageProtocol.Mismatch);
             return null;
         }

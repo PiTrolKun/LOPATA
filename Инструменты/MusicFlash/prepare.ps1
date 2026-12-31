@@ -9,7 +9,7 @@ param(
     [string]$MsvcDirectory = ""
 )
 $ErrorActionPreference = 'Stop'
-$revision = '83c10ad23774d71cc6796581c319b613bd7d42c3'
+$revision = '53bc029db12cd8568658e71c077afa3a62274df2'
 $ggml = '9b044a1dabb929ba14444fab3fdff5ddebe067ee'
 $destination = Join-Path $Workspace ('Runtime\MusicFlash\' + $revision.Substring(0,12))
 if (Test-Path -LiteralPath $destination) { throw "Preserve the previous runtime before installing into $destination" }

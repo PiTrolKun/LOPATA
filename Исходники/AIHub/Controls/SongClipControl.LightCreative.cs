@@ -29,6 +29,7 @@ public sealed partial class SongClipControl
         $"{CardName(card)}  ·  {(e.Start.HasValue ? $"{e.Start:0.##} – {e.End:0.##} s   " : "")}{e.Action} → {e.Result}")));
     private string LightAuthor() => string.Join("\n",new[] {Light.Idea, Mat.Correction}
         .Concat(Light.Decisions.Where(d=>!d.Delegated || d.Answer.Length>0).Select(d => d.Question+"  "+d.Answer))
+        .Concat(LightDetailText())
         .Concat(Mat.Cards.Where(x=>x.Keep.Length>0).Select(c=>CardName(c)+" · "+c.Keep))
         .Where(x=>!string.IsNullOrWhiteSpace(x)));
     private string LightBriefText() => string.Join("\n",new[] { LightAuthor(),LightEvents(),
@@ -49,7 +50,7 @@ public sealed partial class SongClipControl
     private UIElement LightCreativePage(int step)
     {
         string heading = _l("LightPro.Headings").Split('·')[step-6];
-        var page = step switch
+        var page = LightDetailAt(step) is { } inquiry ? LightDetailPage(inquiry) : step switch
         {
             6 => LightIdeaPage(), 7 => LightDialoguePage(), 8 => LightSummaryPage(), 9 => LightFormatPage(),
             10 => LightStoryPage(), 11 => LightScenesPage(), _ => LightCheckPage()
@@ -62,8 +63,8 @@ public sealed partial class SongClipControl
         else
         {
             var photo = Mat.Cards.SelectMany(c=>c.Files).FirstOrDefault();
-            var side = MS(MH(_project.Name), LightText($"{TimeSpan.FromSeconds(Mat.Duration):mm\\:ss}   ·   {Mat.Parts.Count} " +
-                _l("LightPro.Voices") + $"   ·   {Mat.Cards.Count} " + _l("LightPro.Cards"),14));
+            var side = MS(MH(_project.Name), LightText($"{TimeSpan.FromSeconds(Mat.Duration):mm\\:ss}   ·   " +
+                _l("LightPro.Voices") + $" {Mat.Parts.Count}   ·   " + _l("LightPro.Cards") + $" {Mat.Cards.Count}",14));
             if (photo != null) side.Children.Add(MaterialPhoto(photo,145));
             if (step >= 9) side.Children.Add(LightText(LightProfile(),16,true));
             side.Children.Add(LightText(Light.MaterialSummary,15));
@@ -198,7 +199,7 @@ public sealed partial class SongClipControl
     }
     private UIElement LightSummaryPage()
     {
-        var body = MS(MH(_l("LightPro.Author")),LightText(LightAuthor()),
+        var body = MS(MH(_l("LightPro.Author")),LightText(LightAuthor()), LightDetailPhotos(),
             MH(_l("LightPro.Required")), LightText(LightEvents().Length==0 ? "—" : LightEvents()),
             MH(_l("LightPro.Proposal")),LightText(Light.Suggestion),
             MH(_l("LightPro.Pending")));

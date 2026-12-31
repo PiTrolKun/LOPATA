@@ -49,20 +49,22 @@ internal sealed partial class LightRoom(SongClipProject project, SongClipMontage
                 lyrics = project.Lyrics, beats = analysis.BeatTimes.Length,
                 sections = analysis.Slots.Select(s => Math.Round(s.StartSeconds, 2)) },
             voices = m.Parts, intervals = m.Spans.Select(x => new object[] { Math.Round(x.Start, 2), Math.Round(x.End, 2), x.Parts, x.Confirmed }),
-            cast = m.Cards.Select(c => new { c.Id, c.Name, c.Category, c.Role, c.Description, c.Parts, c.Target, c.Keep, required = c.Events }),
+            cast = m.Cards.Select(c => new { c.Id, c.Name, c.Category, c.Role, c.Description, c.Parts, c.Target, c.Keep, required = c.Events,
+                layers = c.Wardrobe.Select(layer => layer.ForDirector()) }),
             materialCorrection = m.Correction, author = includeIdea ? Draft.Idea : null,
             approach = includeIdea ? new[] { "author plan", "collaborate", "suggest unexpected readings" }[Math.Clamp(Draft.IdeaKind,0,2)] : "",
-            decisions = Draft.Decisions, finalCorrection = Draft.Correction, extra
+            decisions = Draft.Decisions, acceptedDetails = Draft.Resolutions, finalCorrection = Draft.Correction, extra
         }, Json);
     }
     private async Task<JsonElement> AskAsync(string system, string body, object schema, int limit, bool think,
-        CancellationToken token, Func<JsonElement,bool>? languageCheck = null)
+        CancellationToken token, Func<JsonElement,bool>? languageCheck = null, bool rejectPartial = false)
     {
         for (int pass = 0; ; pass++)
         {
             token.ThrowIfCancellationRequested();
             var answer = await generate(system, body, schema, limit, think, token);
             token.ThrowIfCancellationRequested();
+            if (rejectPartial && answer.IsPartial) return default;
             var reply = JsonSerializer.Deserialize<JsonElement>(answer.Text);
             if (languageCheck == null || languageCheck(reply)) return reply;
             if (pass > 0) throw new InvalidDataException("LightPro.ExplanationLanguage");
@@ -114,38 +116,61 @@ internal sealed partial class LightRoom(SongClipProject project, SongClipMontage
         Draft.Record("understood", result.GetRawText());
     }
 
+    // A constrained decoder may close a string or the whole reply on its token
+    // boundary. Do not turn that tail into a confirmed direction when a choice is clicked.
+    internal static bool CompleteOption(string text, int limit)
+    {
+        var line = text.Trim();
+        if (line.Length == 0) return true;
+        if (line.Length > limit || ",;:-—–/".Contains(line[^1])) return false;
+        if (line.Length >= limit - 1 && !".!?…»”".Contains(line[^1])) return false;
+        return true;
+    }
+
     internal async Task QuestionAsync(string fallback, bool options, CancellationToken token)
     {
         if (Draft.NextTopic is not { } topic) return;
         var prior = Draft.Current;
+        const int questionLimit = 300, answerLimit = 220, effectLimit = 180, adviceLimit = 240;
         var choicesSpec = new { type = "array", minItems = 2, maxItems = 3,
-            items = Obj(("answer",Str(155)),("effect",Str(140))) };
-        var schema = Obj(("question",Str(250)), ("choices",choicesSpec), ("advice",Str(200)));
+            items = Obj(("answer",Str(answerLimit)),("effect",Str(effectLimit))) };
+        var schema = Obj(("question",Str(questionLimit)), ("choices",choicesSpec), ("advice",Str(adviceLimit)));
         string? fixedQuestion = options ? prior?.Question : null;
         for (int retry = 0; retry < 2; retry++)
         {
             var result = await AskAsync(SystemText("""
                 Ask exactly one open question on topic. Connect it to a concrete lyric or person. Never revisit answered choices.
-                Supply three distinct actionable choices and explain the visual effect of each. Recommend one with a reason.
+                Write a complete plain question of at most 25 words ending with a question mark.
+                Supply three distinct actionable choices of at most 16 words and explain each effect in 12 words.
+                Always finish every sentence. Avoid technical camera terms. Recommend one with a short reason.
                 When fixedQuestion is present, answer that exact question. If optionsOnly give new choices for it.
                 If clarifying, ask only about the remaining ambiguity.
                 """ + (retry == 0 ? "" : "\n" + ExplanationRule)), Pack(new { topic, Draft.Understanding, prior, fixedQuestion, optionsOnly = options,
                     avoid = Draft.Asked.Select(x => x.Question), clarifying = Draft.PendingAnswer, retry }),
-                schema, 690, LightRules.Dialogue, token);
+                schema, 880, LightRules.Dialogue, token, rejectPartial: true);
+            if (result.ValueKind != JsonValueKind.Object)
+            {
+                Draft.Record("question.rejected", $"{topic} incomplete");
+                continue;
+            }
             var text = fixedQuestion ?? Read(result, "question");
+            bool incomplete = (fixedQuestion == null && !CompleteOption(text, questionLimit))
+                || !CompleteOption(Read(result, "advice"), adviceLimit);
             var choices = result.GetProperty("choices").EnumerateArray().Select(c =>
                 new LightChoice(Read(c, "answer"), Read(c,"effect"))).Where(x => x.Answer.Length > 0 && x.Effect.Length > 0)
+                .Where(x => CompleteOption(x.Answer, answerLimit) && CompleteOption(x.Effect, effectLimit))
                 .DistinctBy(x => x.Answer, StringComparer.OrdinalIgnoreCase).ToArray();
             bool repeat = !options && !Draft.CanAsk(topic,text);
             bool wrongLanguage = !InInterfaceLanguage(text,Read(result,"advice")) || !choices.All(ChoiceLanguage);
             bool unchanged = options && prior != null && choices.All(c =>
                 prior.Options.Any(p => string.Equals(c.Answer, p.Answer, StringComparison.OrdinalIgnoreCase)));
-            if (wrongLanguage || repeat || choices.Length < 2 || unchanged)
+            if (incomplete || wrongLanguage || repeat || choices.Length < 2 || unchanged)
             {
-                var reason = wrongLanguage ? "language" : repeat ? "question" : choices.Length < 2 ? "choices" : "unchanged";
+                var reason = incomplete ? "incomplete" : wrongLanguage ? "language" : repeat ? "question" : choices.Length < 2 ? "choices" : "unchanged";
                 Draft.Record("question.rejected", $"{topic} {reason}");
                 // Use the one retry for choices tied to a known question. Never attach rejected answers to a different prompt.
-                fixedQuestion = !repeat && InInterfaceLanguage(text) ? text : Draft.CanAsk(topic,fallback) ? fallback : null;
+                fixedQuestion = !incomplete && !repeat && InInterfaceLanguage(text) ? text :
+                    Draft.CanAsk(topic,fallback) ? fallback : null;
                 continue;
             }
             var question = new LightQuestion(topic, text, choices, Read(result,"advice"));
@@ -172,7 +197,8 @@ internal sealed partial class LightRoom(SongClipProject project, SongClipMontage
             Give one concrete suggestion for the current question and a short reason tied to the song or cast.
             Write a ready-to-use answer. Respect earlier decisions and the author's partial answer.
             """), Pack(new { question.Question, question.Options, Draft.Understanding, Draft.PendingAnswer }),
-            Obj(("advice",Str(240))), 240, LightRules.Dialogue, token, r => InInterfaceLanguage(Read(r,"advice")));
+            Obj(("advice",Str(240))), 270, LightRules.Dialogue, token,
+            r => InInterfaceLanguage(Read(r,"advice")) && CompleteOption(Read(r,"advice"), 240));
         if (!ReferenceEquals(question, Draft.Current)) return;
         Draft.Current = question with { Advice = Require(result, "advice") };
         Draft.Record("advice", Draft.Current.Advice);

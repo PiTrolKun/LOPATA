@@ -63,13 +63,21 @@ internal static class PythonRuntimeHealthProbe
         }
     }
 
-    internal static async Task<string> ReadBoundedAsync(StreamReader reader, CancellationToken token)
+    internal static async Task<string> ReadBoundedAsync(StreamReader reader, CancellationToken token, bool singleReply = false)
     {
         var text = new StringBuilder(); var buffer = new char[4096]; int count;
         while ((count = await reader.ReadAsync(buffer.AsMemory(), token)) != 0)
         {
             if (text.Length + count > 32768) throw new InvalidDataException("Python health probe exceeds the output limit.");
             text.Append(buffer, 0, count);
+            // The one-shot alignment worker flushes its probe reply before it waits for a request.
+            if (!singleReply) continue;
+            var end = Array.IndexOf(buffer, '\n', 0, count);
+            if (end >= 0)
+            {
+                if (end != count - 1) throw new InvalidDataException("Unexpected data following the Python probe.");
+                break;
+            }
         }
         return text.ToString();
     }

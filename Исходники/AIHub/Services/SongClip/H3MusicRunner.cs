@@ -208,6 +208,21 @@ internal static class H3MusicRunner
             await RunWorkerOnceAsync(python, request, job, progress, token, montage, analyze, verify, worker, action,
                 launchArguments, preview, preferOffload: render && SongClipRecovery.Current?.PreferOffload == true, montageLibraries: libraries, previewSlots: previewSlots);
         }
+        catch (WorkerFailure failure) when (failure.BeatStartupFailed)
+        {
+            // Restart only the beat analyzer, before the enclosing background job records a failure.
+            token.ThrowIfCancellationRequested();
+            progress(0, "SongClip.BeatAnalysisRetrying");
+            try
+            {
+                await RunWorkerOnceAsync(python, request, job, progress, token, montage, analyze, verify, worker, action,
+                    launchArguments, preview, preferOffload: false, localRetry: true);
+            }
+            catch (WorkerFailure retry) when (retry.BeatStartupFailed)
+            {
+                throw new IOException("SongClip.BeatAnalysisFailed", retry);
+            }
+        }
         catch (WorkerFailure failure) when (render && SongClipUltraImprovements.IsUltra(worker) && failure.CudaOutOfMemory)
         {
             throw new IOException("SongClip.CudaOutOfMemoryError", failure);
@@ -245,9 +260,10 @@ internal static class H3MusicRunner
     }
 
     private sealed class WorkerFailure(int code, string? kind, bool started, string? workerError, string detail,
-        bool assemblyImportFailed) : IOException(detail)
+        bool assemblyImportFailed, bool beatStartupFailed) : IOException(detail)
     {
         internal bool AssemblyImportFailed => assemblyImportFailed;
+        internal bool BeatStartupFailed => beatStartupFailed;
         internal bool CudaOutOfMemory => kind == "OutOfMemoryError"
             && workerError?.Contains("CUDA out of memory", StringComparison.OrdinalIgnoreCase) == true;
         internal bool PreferOffload => kind == "OutOfMemoryError"
@@ -368,6 +384,7 @@ internal static class H3MusicRunner
                 trace.Observe(kind, value);
                 if (kind is "vovr" or "prompt-invalid" || kind == "error" && recovery is not null) continue;
                 if (kind == "error" && trace.AssemblyImportFailed && montageLibraries is not null) continue;
+                if (kind == "error" && montage && analyze && trace.BeatIteratorFailed) continue;
                 if (kind == "error" && trace.CanRestart(worker, analyze, verify, action, localRetry)
                     && VideoGenerationWorkerCrashException.UsesDurableRetry) continue;
                 var fraction = value.TryGetProperty("fraction", out var f) ? f.GetDouble() : 0;
@@ -420,7 +437,9 @@ internal static class H3MusicRunner
                     && process.ExitCode == VideoGenerationWorkerCrashException.AccessViolation && VideoGenerationWorkerCrashException.UsesDurableRetry)
                     throw new VideoGenerationWorkerCrashException(detail);
                 throw new WorkerFailure(process.ExitCode, failureType, started, workerError, detail,
-                    trace.AssemblyImportFailed && montageLibraries is not null);
+                    trace.AssemblyImportFailed && montageLibraries is not null,
+                    montage && analyze && !verify && action is null && trace.BeatIteratorFailed
+                        && diagnostics.ToString().Replace('\\', '/').Contains("/numba/core/", StringComparison.OrdinalIgnoreCase));
             }
             try { RequireWorkerResult(job, worker, analyze); }
             catch (InvalidDataException)

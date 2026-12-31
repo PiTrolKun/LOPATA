@@ -62,6 +62,8 @@ public sealed partial class SongClipControl
         {
             if (Light.VocalPolicy is { } vocals) stack.Children.Add(LightText(vocals.Describe(_l), 16, true));
             stack.Children.Add(Panel(LightText(Light.Story,18)));
+            if (LightDetailText().Any()) stack.Children.Add(Panel(MS(MH(_l("LightPro.Detail.Agreed")),
+                LightText(string.Join("\n", LightDetailText())), LightDetailPhotos())));
         }
         var field = LightInput("StoryChange",Light.RevisionText,v=>{Light.Revoke(); Light.RevisionText=v;});
         foreach (var warning in Light.Warnings.Where(x=>!x.Accepted))
@@ -85,16 +87,19 @@ public sealed partial class SongClipControl
         return stack;
     }
 
-    private UIElement LightReviewCard(string text,string proposal,Action apply,Action keep,TextBox input,string scope)
+    private UIElement LightReviewCard(string text,string proposal,Action apply,Action keep,TextBox input,string scope, bool ready = true, bool legacy = false)
     {
-        scope = LightRevisionPolicy.Scope(proposal,scope);
+        // A story can still change its sequence. Only the shot editor is bound to the cut.
+        if (Light.Step == 11) scope = LightRevisionPolicy.Scope(proposal, scope);
         var actions = MW();
         if (scope == "requirements")
         {
             if (Mat.OrderedEvents().Count > 0) actions.Children.Add(LightButton(_l("LightPro.Director.EditResults"),
                 () => LightEditResults(proposal), "EditResults"));
         }
-        else if (scope != "structure") actions.Children.Add(LightButton(_l("LightPro.Apply"),apply,"UseFix"));
+        else if (legacy)
+            actions.Children.Add(LightButton(_l("LightPro.Director.CheckFix"),()=>_ = LightRunAsync("recheck"),"CheckFix"));
+        else if (ready && scope != "structure") actions.Children.Add(LightButton(_l("LightPro.Apply"),apply,"UseFix"));
         actions.Children.Add(LightButton(_l("LightPro.Keep"),keep,"Keep"));
         if (scope != "requirements")
             actions.Children.Add(LightButton(_l("LightPro.OwnFix"),()=>{input.BringIntoView();input.Focus();},"OwnFix"));
@@ -158,6 +163,13 @@ public sealed partial class SongClipControl
         var detail = MS(MH($"{scene.Index}/{state.Scenes.Length}   ·   {Time(scene.Start)} – {Time(scene.End)}"),
             MaterialPlayer(scene:new LightSpan { Start = scene.Start, End = scene.End }));
         if (!string.IsNullOrWhiteSpace(scene.Lyrics)) detail.Children.Add(LightText(scene.Lyrics));
+        foreach (var binding in LightCue.During(state, scene.Start, scene.End))
+        {
+            var excerpt = LightRules.DecisionExcerpt(binding.Evidence);
+            var caption = LightText(_l("LightPro.Director.Bound") + "   ·   " + excerpt, 16, true);
+            if (excerpt != binding.Evidence) caption.ToolTip = LightText(binding.Evidence);
+            detail.Children.Add(caption);
+        }
         detail.Children.Add(LightText(_l("LightPro.Voice")+"   ·   "+Voices(scene),16,true));
         if (LightDirector.Slice(Mat, scene.Start, scene.End).Any(v => v.Confirmed && v.Parts.Length > 0))
             detail.Children.Add(LightText(_l(LightDirector.VoiceMode(scene.Prompt) == "directed"
@@ -191,7 +203,11 @@ public sealed partial class SongClipControl
                     new LightDirector(Light.InputSnapshot!,_store,state.Script.Analysis,Light,Studio.GenerateAsync,
                         LightPersist,LightProgress,_l).AcceptIssue(scene.Index,issue);
                     LightRefresh();
-                },field,issue.Scope));
+                },field,issue.Scope, LightRevisionPolicy.Ready(scene,issue),
+                    state.Inspection == null || issue.Repair == null &&
+                        LightRevisionPolicy.Scope(issue.Proposal,issue.Scope) is not ("requirements" or "structure")));
+        if (!_lightWorking && !state.Issues.Any(i=>!i.Accepted && i.Index == scene.Index && state.Inspection == null))
+            detail.Children.Add(LightButton(_l("LightPro.Director.Recheck"),()=>_ = LightRunAsync("recheck"),"Recheck"));
         detail.Children.Add(field);
         detail.Children.Add(MW(LightButton(_l("LightPro.Fix"),Revise,"Revise"),
             LightButton(_l("LightPro.Another"),()=>_ = LightRunAsync("variant"),"ReplaceScene")));

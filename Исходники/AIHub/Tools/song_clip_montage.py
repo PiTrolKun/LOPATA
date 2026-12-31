@@ -667,6 +667,7 @@ PRE_DIRECTION_ADAPTER = "384303cab3a9dce83aa2e4ba2950495473509cc9e040f673f66fe49
 PRE_SCORE_ADAPTER = "7dc7d0a6124435246996e1d2ef98f3a044f3dad48808c6449b1e29eaed81649c"
 PRE_SCOPED_STYLE_ADAPTER = "5d546a3564c48dfa131cf80d322dc22ab7197e9ab3cd1cda965ca0d1ebbbf83f"
 PRE_SINGLE_VIEW_ADAPTER = "0c7c8d1b506eda054bce1fd338f30e081478c66aae7c9da769b4aaeb66052831"
+PRE_FRAME_COUNT_ADAPTER = "2f47ba648490809f2a7dc33bf2feb924a4cf9d3561a5a7d60ed538b7b16f152f"
 PRE_LABEL_ADAPTER = "7d76e84295b95675cb527dd0685b9aeffc017c300d7615579142a81c1336c265"
 PRE_SHARED_SUBJECT_ADAPTERS = {
     "adapterSha256": "e745be02a3b48a96bd92411fd6034fccf8b35d2955e94e7afdfccbc780711e8b",
@@ -680,6 +681,8 @@ LEGACY_TEXT_POLICY_ADAPTERS = (
 def compatible_identity(stored, current):
     # A previous worker could only commit after all final prompts passed validation.
     # Require an exact match including every composed prompt digest.
+    if stored == {**current, "adapterSha256": PRE_FRAME_COUNT_ADAPTER}:
+        return stored
     if any("groupParts" in row for row in current.get("scoreRender", {}).get("shots", [])):
         return current
     if stored == {**current, "adapterSha256": PRE_LABEL_ADAPTER}:
@@ -710,13 +713,36 @@ def compatible_identity(stored, current):
     return stored if stored in (prior, pre_storage, pre_text_policy, pre_variants, pre_shared) else current
 
 
+def output_frame_count(parts, duration):
+    """Use the accepted shot grid. ffprobe rounds its audio duration to microseconds."""
+    count = 0
+    for part in parts:
+        if (type(part.get("startFrame")) is not int or part["startFrame"] != count
+                or type(part.get("outputFrames")) is not int or part["outputFrames"] < 1):
+            raise ValueError("Invalid or discontinuous montage frame ranges.")
+        count += part["outputFrames"]
+    end = duration * FPS
+    if count <= 0 or not math.isfinite(end) or end <= 0:
+        raise ValueError("Invalid montage duration or frame count.")
+    rounded = math.ceil(end)
+    # Match validate_plan's 10 microsecond audio tolerance at an exact frame boundary.
+    if rounded != count and (abs(rounded - count) != 1 or abs(end - min(count, rounded)) > FPS * .00001 + 1e-7):
+        raise ValueError("The accepted shot frames do not cover the song.")
+    return count
+
+
 def verify_result(request, request_file, state, identity, actual_adapter, facts, receipts, previous_hash, duration):
     """Read-only acceptance of an already committed run; never re-mux or rewrite."""
     if request_file is None:
         raise ValueError("A source request file is required for montage receipt verification.")
     result = read_document(contained(state.root, "worker-result.json"), maximum=None)
     target = contained(state.root, "montage-raw.mp4")
-    expected = {"output": str(target), "duration": duration, "frames": math.ceil(duration * FPS),
+    frames = output_frame_count((r["identity"] for r in receipts), duration)
+    if isinstance(result, dict) and result.get("actualAdapterSha256") != actual_adapter:
+        # Keep the original receipt byte for byte. Historical adapters reported
+        # the ceiling of the rounded audio length. RTX reads the shot grid below.
+        frames = math.ceil(duration * FPS)
+    expected = {"output": str(target), "duration": duration, "frames": frames,
                 "outputSha256": file_hash(target), "outputBytes": target.stat().st_size,
                 "completedChunks": len(receipts), "completedShots": len(receipts),
                 "inputHash": state.input_hash, "seed": state.seed, "sourceRevision": SOURCE_REVISION,
@@ -728,6 +754,7 @@ def verify_result(request, request_file, state, identity, actual_adapter, facts,
     compatible = {identity["adapterSha256"], actual_adapter}
     if identity["adapterSha256"] != actual_adapter:
         # An older checkpoint may have been completed by the last worker.
+        compatible.add(PRE_FRAME_COUNT_ADAPTER)
         compatible.add(PRE_LABEL_ADAPTER)
         compatible.add(PRE_SINGLE_VIEW_ADAPTER)
         compatible.add(PRE_SCOPED_STYLE_ADAPTER)
@@ -789,10 +816,10 @@ def run(request, request_file=None, verify_only=False):
         native = None
         receipts, previous_hash = [], state.input_hash
         completed_bytes, completed_frames = 0, 0
-        total_frames = math.ceil(duration * FPS)
+        total_frames = output_frame_count((shot_frames(s) for s in shots), duration)
         verify = lambda path, item: verify_media(request, path, item)
         emit("plan", inputHash=state.input_hash, seed=state.seed, total=len(shots), duration=duration,
-             frames=math.ceil(duration * FPS), generationMode="montage")
+             frames=total_frames, generationMode="montage")
         try:
             for shot, route, prompt, score in zip(shots, routes, prompts, scores):
                 receipt = state.load(shot, previous_hash, verify)
@@ -861,6 +888,8 @@ def run(request, request_file=None, verify_only=False):
                          cachedFrames=completed_frames, audioTargetBytes=math.ceil(duration * 192000 / 8),
                          projectedRemainingShotBytes=math.ceil(completed_bytes / completed_frames * (total_frames - completed_frames)))
                 previous_hash = receipt["data"]["sha256"]
+            if completed_frames != total_frames:
+                raise ValueError("Completed shot length differs from the accepted montage plan.")
             if verify_only:
                 result = verify_result(request, request_file, state, identity, actual_adapter, facts, receipts, previous_hash, duration)
                 emit("verified", fraction=1, message="Existing montage checkpoints, prompts and result were verified", **result)
@@ -871,7 +900,7 @@ def run(request, request_file=None, verify_only=False):
                 raise ValueError("A source attachment changed before the montage result was accepted.")
             if {name: file_hash(path) for name, path in files.items()} != identity["sourceSha256"]:
                 raise ValueError("The audited Any Song helpers changed during montage generation.")
-            result = {"output": str(output), "duration": duration, "frames": math.ceil(duration * FPS),
+            result = {"output": str(output), "duration": duration, "frames": completed_frames,
                       "outputSha256": file_hash(output), "outputBytes": output.stat().st_size,
                       "seconds": time.monotonic() - started, "completedChunks": len(receipts), "completedShots": len(receipts),
                       "inputHash": state.input_hash, "seed": state.seed, "sourceRevision": SOURCE_REVISION,

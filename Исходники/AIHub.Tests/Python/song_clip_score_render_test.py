@@ -10,6 +10,53 @@ import song_clip_montage as worker
 from song_clip_deno_ultra import hand_focus
 
 
+class MontageFrameCount(unittest.TestCase):
+    def setUp(self):
+        self.parts = [{"startFrame": 0, "outputFrames": 139}, {"startFrame": 139, "outputFrames": 351}]
+        self.report = {"generationMode": "montage", "frames": 490, "duration": 20.416667,
+                       "shotReceipts": [{"identity": part} for part in self.parts]}
+
+    def test_microsecond_rounding_cannot_add_a_frame_to_a_completed_montage(self):
+        from song_clip_deno_finish import accepted_frames
+        for duration in (20.416667, 490 / 24, 20.416666, 20.4):
+            self.assertEqual(490, worker.output_frame_count(iter(self.parts), duration))
+            self.assertEqual(490, accepted_frames({**self.report, "duration": duration}))
+        # An archived rounded receipt must remain readable without rewriting it.
+        old = {**self.report, "frames": 491}
+        self.assertEqual(490, accepted_frames(old))
+        self.assertEqual(491, old["frames"])
+        # If the plan just crossed a boundary and the audio clock rounded down,
+        # the already validated render grid still wins.
+        self.assertEqual(490, accepted_frames({**self.report, "duration": 20.375}))
+        self.assertEqual(491, accepted_frames({"frames": 491, "duration": 20.416667}))
+        self.assertEqual(490, accepted_frames({"frames": 490}, lossless=True))
+
+    def test_rtx_reads_each_decoder_frame_exactly_once(self):
+        from song_clip_deno_finish import decode_command
+        command = decode_command("ffmpeg", "staged.mp4")
+        self.assertEqual("passthrough", command[command.index("-fps_mode") + 1])
+        self.assertLess(command.index("-i"), command.index("-fps_mode"))
+        self.assertEqual("pipe:1", command[-1])
+
+    def test_missing_parts_and_changed_counts_are_rejected(self):
+        from song_clip_deno_finish import accepted_frames
+        for update in ({"frames": 489}, {"frames": 492}, {"frames": "490"}, {"frames": 490.0},
+                       {"duration": 20.417}, {"duration": 20.374}, {"shotReceipts": []},
+                       {"generationMode": "music"}):
+            with self.assertRaises(ValueError):
+                accepted_frames({**self.report, **update})
+        for bad in ({"startFrame": 140}, {"startFrame": 138}, {"outputFrames": 350},
+                    {"outputFrames": 0}, {"outputFrames": 351.0}):
+            with self.assertRaises(ValueError):
+                worker.output_frame_count([self.parts[0], {**self.parts[1], **bad}], self.report["duration"])
+
+    def test_only_the_previous_unchanged_montage_identity_is_compatible(self):
+        current = {"adapterSha256": "current", "scoreRender": {"shots": [{"groupParts": {"2": "right"}}]}}
+        old = {**current, "adapterSha256": worker.PRE_FRAME_COUNT_ADAPTER}
+        self.assertEqual(old, worker.compatible_identity(old, current))
+        self.assertEqual(current, worker.compatible_identity({**old, "scoreRender": {}}, current))
+
+
 class Composer:
     @staticmethod
     def compose(data, *_args, **_kwargs):

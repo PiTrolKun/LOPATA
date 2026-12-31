@@ -145,8 +145,10 @@ internal sealed class MusicResingController : IDisposable
             var tail = flash && MusicFlashResingRange.IsTail(input.Span);
             _running = started = true;
             Refresh();
-            if (!tail && !await MusicStemsPreparationWindow.EnsureAsync(_view, _l, _lifetime.Token)) return;
-            var draft = _store.Create(source, input.Span, input.Lyrics, input.Prompt, input.Guidance, input.Count, input.Seed);
+            var fast = tail ? false : await MusicStemsPreparationWindow.ChooseAsync(
+                _view, _l, _lifetime.Token, _editor.PreferVulkan, offerDownload: true);
+            if (fast is null) return;
+            var draft = _store.Create(source, input.Span, input.Lyrics, input.Prompt, input.Guidance, input.Count, input.Seed, fast.Value);
             ShowDraft(draft);
             await RunAsync(draft, null, null, _lifetime.Token);
         }

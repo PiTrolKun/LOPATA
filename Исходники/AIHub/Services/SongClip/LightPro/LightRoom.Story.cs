@@ -8,14 +8,15 @@ namespace AIHub.Services.SongClip;
 
 internal sealed partial class LightRoom
 {
-    internal async Task StoryAsync(string change, bool alternate, Action save, CancellationToken token)
+    internal async Task StoryAsync(string change, bool alternate, Action save, CancellationToken token, bool alignDetails = false)
     {
         var previous = Draft.Story;
-        var editing = previous.Length > 0 && (alternate || change.Length > 0);
+        var editing = previous.Length > 0 && (alternate || change.Length > 0 || alignDetails);
         if (editing) Draft.Revoke();
         if (editing && LightRevisionPolicy.Scope(change, "story") == "requirements")
             throw new InvalidDataException("LightPro.Director.RequirementEdit");
         var story = previous;
+        var moments = Draft.DetailMoments;
         var vocals = Draft.VocalPolicy;
         if (previous.Length == 0 || editing)
         {
@@ -26,24 +27,30 @@ internal sealed partial class LightRoom
                 Respect screen duration. Never invent a second hero from a costume reference. No shot numbers, headings, technical notes or quotes from the lyrics.
                 Explicit author answers and corrections override prior proposals or superseded details on cards.
                 Track who already exists, who is created later and when. Preserve each person's own clothes,
-                materials, proportions and role. A requested transformation never licenses an unrelated costume swap.
+                materials, proportions and role. Treat acceptedDetails and layer constraints as binding.
+                Each adjustment of a garment changes its position once. Preserve that position until another explicit action.
+                Describe camera angles in everyday language with no technical abbreviations or parenthetical translations.
+                No repeated drift, redesign or damage without the author's instruction. Do not invent a hidden layer's details.
                 A standing vocal framing rule, if supplied, applies throughout the story, even in detail views.
                 Only when this rule is supplied, keep the singer visible alongside the action throughout every vocal phrase.
                 If editing, apply only the requested change and consequences, retaining unaffected paragraphs.
+                If alignDetails, keep the same plot verbatim except where needed to reconcile newly accepted details.
+                Do not repeat an unresolved question or insert unrelated technical descriptions into the narrative.
                 """ + "\n" + LightRules.H3), Pack(new { standingVocalFraming = vocals?.Instruction, approvedIntent = Draft.Intent, acceptedProposal = Draft.Suggestion,
-                    Draft.Delegated, format = Draft.Vertical ? "9:16" : "16:9", previous, instructions = change, distinctAlternative = alternate }),
+                    Draft.Delegated, alignDetails, format = Draft.Vertical ? "9:16" : "16:9", previous, instructions = change, distinctAlternative = alternate }),
                 Obj(("story",Str(3500))), 1650, LightRules.Story, token,
                 r => InInterfaceLanguage(Read(r,"story")));
-            story = Require(result, "story");
+            (story, moments) = await AlignProseAsync(Require(result, "story"), change, token);
             if (editing)
             {
-                if (!LightRevisionPolicy.Changed(previous, story)) throw new InvalidDataException("LightPro.Director.NotApplied");
+                if (!alignDetails && !LightRevisionPolicy.Changed(previous, story)) throw new InvalidDataException("LightPro.Director.NotApplied");
             }
             else
             {
                 Draft.VocalPolicy = vocals;
                 Draft.VocalPolicyChecked = true;
                 Draft.ChangeStory(story, change);
+                Draft.DetailMoments = moments;
                 save();
             }
         }
@@ -51,6 +58,8 @@ internal sealed partial class LightRoom
         var check = await AskAsync(SystemText("""
             Reread the whole story as an independent continuity editor. Compare it to explicit author instructions and the song.
             Flag only concrete contradictions, missing required events, reversed causality, unexplained repetitions or impossible object locations.
+            Treat the latest accepted details as more authoritative than the older idea and any generated summary.
+            One approved motion is not permission to repeat it. Protect all unchanged layers, even at the ending.
             Check the standing vocal framing rule against the whole story. Flag any instruction to hide a required singer.
             Track each subject from first appearance through changes of state and the final image. Check clothing, appearance,
             scale and materials against their own cards. Distinguish an author's answer from unchosen alternatives in a question.
@@ -67,16 +76,17 @@ internal sealed partial class LightRoom
                 ("replacement", Str(200)), ("scope", new { type = "string", @enum = new[] { "story", "requirements" } })), 4))),
             1150, LightRules.StoryReview, token, r => r.GetProperty("issues").EnumerateArray().All(
                 issue => InInterfaceLanguage(Read(issue,"reason"),Read(issue,"replacement"))));
-        if (editing && !check.GetProperty("applied").GetBoolean()) throw new InvalidDataException("LightPro.Director.NotApplied");
+        if (editing && !alignDetails && !check.GetProperty("applied").GetBoolean()) throw new InvalidDataException("LightPro.Director.NotApplied");
         var warnings = check.GetProperty("issues").EnumerateArray().Select(i =>
             new LightWarning(Read(i,"fragment"), Require(i,"reason"), Require(i,"replacement"), Scope: Require(i,"scope"))).ToArray();
         token.ThrowIfCancellationRequested();
-        if (editing)
+        if (editing && previous != story)
         {
             Draft.ChangeStory(story, change);
             Draft.VocalPolicy = vocals;
             Draft.VocalPolicyChecked = true;
         }
+        Draft.DetailMoments = moments;
         Draft.Warnings = warnings;
         Draft.StoryChecked = true;
         Draft.Record("story.review", check.GetRawText());

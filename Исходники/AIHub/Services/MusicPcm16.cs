@@ -21,9 +21,16 @@ internal static class MusicPcm16
     {
         using var stream = new FileStream(path, replaceOwned ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None);
         using var w = new BinaryWriter(stream);
-        w.Write(0x46464952u); w.Write(checked((uint)samples.Length + 36)); w.Write(0x45564157u); w.Write(0x20746d66u); w.Write(16u);
-        w.Write((ushort)1); w.Write((ushort)2); w.Write(48000u); w.Write(192000u); w.Write((ushort)4); w.Write((ushort)16);
-        w.Write(0x61746164u); w.Write((uint)samples.Length); w.Write(samples); stream.Flush(true);
+        WriteHeader(w, 48000, checked((uint)samples.Length));
+        w.Write(samples); stream.Flush(true);
+    }
+
+    // The bundled music converter accepts WAV input, including streamed PCM16, not headerless s16le.
+    internal static void WriteHeader(BinaryWriter w, uint sampleRate, uint sampleBytes)
+    {
+        w.Write(0x46464952u); w.Write(checked(sampleBytes + 36)); w.Write(0x45564157u); w.Write(0x20746d66u); w.Write(16u);
+        w.Write((ushort)1); w.Write((ushort)2); w.Write(sampleRate); w.Write(checked(sampleRate * 4)); w.Write((ushort)4); w.Write((ushort)16);
+        w.Write(0x61746164u); w.Write(sampleBytes);
     }
     internal static void MatchLength(string path, long frames)
     {

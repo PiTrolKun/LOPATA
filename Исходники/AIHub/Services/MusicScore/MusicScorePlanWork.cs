@@ -21,7 +21,7 @@ public static class MusicScorePlanWork
     public static MusicScorePlanRequest Load(string id)=>Default.Load(id);
     internal static void Validate(MusicScorePlanRequest work) {
         var supported = MusicFlashCatalog.IsFlash(work.Input.Variation)
-            ? work.RuntimeRevision == MusicFlashCatalog.SourceRevision && work.RuntimePack == MusicFlashCatalog.RuntimeRevision &&
+            ? MusicFlashCatalog.SupportsRuntime(work.RuntimeRevision, work.RuntimePack) &&
                 work.Input.ModelRevision == MusicFlashCatalog.Revision && work.Loras.Length == 0
             : work.Input.Variation == MusicStudioRuntime.Variation && MusicStudioRuntime.IsSupported(work.RuntimeRevision, work.RuntimePack);
         if(work.Candidates.Length is <1 or >8 || !Guid.TryParseExact(work.ProjectId,"N",out _) || !supported)
@@ -60,7 +60,8 @@ public static class MusicScorePlanWork
                         abc=await MusicScoreNative.MarkAsync(abc,MusicLora.MusicLoraCatalog.EffectiveStyle(work.Style,work.Loras),work.Input.Lyrics,work.Input.Expert.Cot,false,attempt);
                     var version=new MusicScoreVersion {Name=(index+1).ToString(),Origin="generated",Abc=abc,Hash=MusicScoreVersion.Stamp(abc),
                         InputHash=MusicScoreVersion.Bind(work.Style,work.Input.Lyrics,work.Input.Expert.Cot,work.Loras),Cot=work.Input.Expert.Cot,
-                        RuntimeRevision=work.RuntimeRevision,RuntimePack=work.RuntimePack,ModelRevision=work.Input.ModelRevision,Seed=candidate.Seed,WorkId=work.Id,WorkIndex=index};
+                        RuntimeRevision=flash ? MusicFlashCatalog.SourceRevision : work.RuntimeRevision,
+                        RuntimePack=flash ? MusicFlashCatalog.RuntimeRevision : work.RuntimePack,ModelRevision=work.Input.ModelRevision,Seed=candidate.Seed,WorkId=work.Id,WorkIndex=index};
                     candidate=candidate with {Version=version};
                 } catch(OperationCanceledException) {throw;}
                 catch(BackgroundOperationWaitingException error) when (MusicFlashGpu.IsStatusKey(error.Message)) {throw;}

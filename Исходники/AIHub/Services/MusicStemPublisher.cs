@@ -69,9 +69,11 @@ public sealed class MusicStemPublisher(IMusicStemsWorker worker, IMusicAudioEnco
     {
         var tags = new Dictionary<string, string>(MusicSongMetadata.Create(job, v, index), StringComparer.OrdinalIgnoreCase) {
             ["LOPATA_OPERATION"] = "music.generate; music.separate", ["LOPATA_SONG_BUNDLE"] = job.Id + ":" + index,
-            ["LOPATA_FILE_ROLE"] = role, ["LOPATA_SEPARATOR"] = "HT-Demucs 6s / ONNX",
+            ["LOPATA_FILE_ROLE"] = role, ["LOPATA_SEPARATOR"] =
+                v.Stems?.Receipt is { } receipt && MusicSeparationRuntime.Matches(receipt) ? "HT-Demucs 6s / Vulkan" : "HT-Demucs 6s / ONNX",
             ["LOPATA_SOURCE_AUDIO_SHA256"] = v.AudioHash ?? "unknown",
-            ["LOPATA_SEPARATOR_REVISION"] = MusicStemsCatalog.ModelRevision, ["LOPATA_SEPARATOR_SHA256"] = MusicStemsCatalog.ModelHash,
+            ["LOPATA_SEPARATOR_REVISION"] = v.Stems?.Receipt?.ModelRevision ?? MusicStemsCatalog.ModelRevision,
+            ["LOPATA_SEPARATOR_SHA256"] = v.Stems?.Receipt?.ModelHash ?? MusicStemsCatalog.ModelHash,
             ["LOPATA_SEPARATOR_RUNTIME"] = v.Stems?.Receipt?.Runtime ?? "unknown",
             ["LOPATA_SEPARATOR_PROVIDER"] = v.Stems?.Receipt?.Provider ?? "unknown",
             ["LOPATA_SEPARATOR_SHARED_GAIN"] = (v.Stems?.Receipt?.Gain ?? 1).ToString("R", CultureInfo.InvariantCulture)

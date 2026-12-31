@@ -1,0 +1,39 @@
+[
+  {
+    "Id": "runtime.music-stems.vulkan",
+    "Name": "audio.cpp · HT-Demucs 6s · Vulkan",
+    "Version": "b677fc9b75177cc4cafb23a0912c0668f74039ee",
+    "Author": "ShugoAI LLC, ggml and dependency authors",
+    "License": "Apache-2.0 / MIT / BSD / Unicode-3.0 / Vulkan notices / Microsoft Visual C++ 2015–2022 Runtime",
+    "Source": "https://github.com/0xShug0/audio.cpp/tree/b677fc9b75177cc4cafb23a0912c0668f74039ee",
+    "Checked": "2026-12-31",
+    "Basic": false,
+    "Delivery": "bundled",
+    "Terms": "AA16A3618FFFF234A878E569D98A3079FA71E254A799347BB2C055468CDE5234",
+    "Ru": "Локальное разделение дорожек через Vulkan. Собрана консольная часть audio.cpp с поддержкой Demucs. В сборку не входят веб-сервер, примеры голосов и записи песен. Библиотеки Microsoft Visual C++ и OpenMP поставляются без изменений. Драйвер видеокарты устанавливается отдельно. Для модели действуют собственные условия.",
+    "En": "Local separation via Vulkan. The audio.cpp command-line build includes Demucs support. The web server, demo voices and recorded songs are excluded. Microsoft Visual C++ and OpenMP runtime files are unmodified. GPU drivers are installed separately. Model terms apply separately.",
+    "Texts": [
+      "texts/music-separation-NOTICES.txt",
+      "texts/ACE-Flash-LICENSE-APACHE-2.0.txt",
+      "texts/music-Vulkan-LICENSE.txt",
+      "texts/music-MSVC-RUNTIME.txt"
+    ]
+  },
+  {
+    "Id": "model.music-stems.htdemucs-f16",
+    "Name": "HT-Demucs 6s · F16 GGUF",
+    "Version": "7bf59653219e111a6850422fdbdf27faeb4c3c33",
+    "Author": "Meta Demucs contributors, audio-cpp GGUF conversion",
+    "License": "MIT",
+    "Source": "https://huggingface.co/audio-cpp/audio.cpp-gguf/tree/7bf59653219e111a6850422fdbdf27faeb4c3c33/HTDemucs-6stems-GGUF",
+    "Checked": "2026-12-31",
+    "Basic": false,
+    "Delivery": "download",
+    "Terms": "F81B11E121084E46946FFC30B576F9F349F60B653911FC4A7496B87FC886B7A2",
+    "Ru": "По выбору пользователя загружается модель HT-Demucs 6s F16 для локального разделения голоса и музыки. В перечне автора конверсии для этой модели указана MIT. Права на исходную запись определяются отдельно.",
+    "En": "An optional HT-Demucs 6s F16 model download for local separation of vocals and music. The converter's model list identifies this model as MIT. Rights to the input recording are separate.",
+    "Texts": [
+      "texts/music.stems_DEMUCS-LICENSE.txt"
+    ]
+  }
+]

@@ -56,7 +56,7 @@ public sealed partial class SongClipControl
         return body;
     }
 
-    private async Task AttachLightPhotosAsync(LightCard card, bool fromLibrary = false, string? replace = null)
+    private async Task AttachLightPhotosAsync(LightCard card, bool fromLibrary = false, string? replace = null, LightLayer? layer = null)
     {
         if (_materialImport) return;
         _materialImport = true;
@@ -80,7 +80,7 @@ public sealed partial class SongClipControl
             {
                 var dialog = new Microsoft.Win32.OpenFileDialog
                     { Title = MT("FromFiles"), Filter = MT("Pictures") + "|*.png;*.jpg;*.jpeg;*.webp",
-                        CheckFileExists = true, Multiselect = replace == null };
+                        CheckFileExists = true, Multiselect = replace == null && layer == null };
                 if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
                 foreach (var file in dialog.FileNames)
                 {
@@ -93,14 +93,21 @@ public sealed partial class SongClipControl
             string? duplicate = null;
             foreach (var candidate in proposed.DistinctBy(x => x.File, StringComparer.OrdinalIgnoreCase))
             {
-                if (Mat.Cards.FirstOrDefault(c => c.Files.Contains(candidate.File, StringComparer.OrdinalIgnoreCase)) is { } current)
+                if (Mat.Cards.FirstOrDefault(c => c.AllFiles.Contains(candidate.File, StringComparer.OrdinalIgnoreCase)) is { } current)
                 {
                     duplicate = CardName(current);
                     continue;
                 }
                 added.Add(candidate);
             }
-            if (added.Count > 0)
+            if (added.Count > 0 && layer != null)
+            {
+                if (card.Layers?.Contains(layer) != true) return;
+                layer.File = added[0].File;
+                layer.Description = "";
+                UpdateLightReferences(); LightChanged(); LightRefresh(); Checkpoint();
+            }
+            else if (added.Count > 0)
             {
                 var files = card.Files.ToList();
                 if (replace != null && files.IndexOf(replace) is >= 0 and var index) files[index] = added[0].File;
@@ -150,6 +157,20 @@ public sealed partial class SongClipControl
                     entry = entry with { Direction = entry.Direction! with { Reading = reading } };
                 ordered.Add(entry);
             }
+        }
+        // Keep the original subject numbers stable when a wardrobe photo is added.
+        foreach (var card in Mat.Cards)
+        foreach (var layer in card.Wardrobe.Where(x => x.File.Length != 0))
+        {
+            var name = CardName(card) + " · " + (layer.Name.Length == 0 ? MT("Layers") : layer.Name);
+            var entry = SongClipDirectionReference.Create(layer.File, name, new()
+            {
+                EntityId = layer.Id, Name = name, Category = "appearance", Rules = layer.Notes
+            });
+            if (previous.GetValueOrDefault(layer.File)?.Direction?.Reading is { } reading &&
+                SongClipDirectionReference.InputKey(entry, reading.SourceHash) == reading.InputKey)
+                entry = entry with { Direction = entry.Direction! with { Reading = reading } };
+            ordered.Add(entry);
         }
         _project.References = ordered.ToArray();
         _project.Reference = ordered.FirstOrDefault()?.File ?? "";

@@ -16,7 +16,7 @@ internal sealed record PythonHardwareSnapshot(string Device, long FreeBytes, str
 /// <summary>Call only after full file verification and the component license gate.</summary>
 internal static class ManagedPythonHardwareProbe
 {
-    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(60);
+    internal static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan RetryTimeout = TimeSpan.FromSeconds(120);
 
     internal static Task<PythonHardwareSnapshot> ReadAsync(PythonRuntimeProfile profile, string directory,
@@ -38,12 +38,10 @@ internal static class ManagedPythonHardwareProbe
         }
     }
 
-    private static async Task<PythonHardwareSnapshot> ReadOnceAsync(PythonRuntimeProfile profile, string directory,
-        string requested, TimeSpan timeLimit, CancellationToken token)
+    internal static string Script(PythonRuntimeProfile profile, string requested)
     {
-        var root = Path.GetFullPath(directory);
         var policy = Path.Combine(AppContext.BaseDirectory, "Tools", "runtime_hardware.py");
-        var code = "import sys,json,runpy,torch,transformers\n"
+        return "import sys,json,runpy,torch,transformers\n"
             + $"assert torch.__version__=={JsonSerializer.Serialize(profile.TorchVersion())} and transformers.__version__=='5.3.0'\n"
             + "p=runpy.run_path(" + JsonSerializer.Serialize(policy) + ")\n"
             + "requested=" + JsonSerializer.Serialize(requested) + "\n"
@@ -55,6 +53,42 @@ internal static class ManagedPythonHardwareProbe
             + "free=p['system_memory']()[1] if device=='cpu' else memory[0]\n"
             + "print(json.dumps({'device':device,'free':free,'total_video':0 if device=='cpu' else memory[1],'reason':reason,'prefix':sys.prefix,'paths':sys.path,"
             + "'devices':[{'device':family+':'+str(index),'free':free,'name':name} for free,family,index,total,name in discovered]}))\n";
+    }
+
+    internal static PythonHardwareSnapshot Parse(string root, string output)
+    {
+        using var json = JsonDocument.Parse(output);
+        var value = json.RootElement;
+        if (!ManagedModelPathIdentity.SameDirectory(root, ManagedPythonLaunch.OrdinaryPath(value.GetProperty("prefix").GetString()!)))
+            throw new InvalidDataException("Hardware probe used a different Python prefix.");
+        foreach (var path in value.GetProperty("paths").EnumerateArray())
+        {
+            var full = Path.GetFullPath(ManagedPythonLaunch.OrdinaryPath(path.GetString()!));
+            if (!ManagedModelPathIdentity.SameDirectory(root, full)
+                && !full.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Hardware probe imported from outside its verified runtime.");
+        }
+        var device = value.GetProperty("device").GetString()!;
+        var free = value.GetProperty("free").GetInt64();
+        var totalVideo = value.GetProperty("total_video").GetInt64();
+        if (free <= 0 || device != "cpu" && (totalVideo < free ||
+            !System.Text.RegularExpressions.Regex.IsMatch(device, @"\A(cuda|xpu):[0-9]{1,2}\z")))
+            throw new InvalidDataException("Invalid Python hardware inventory.");
+        var devices = value.GetProperty("devices").EnumerateArray().Select(row =>
+            new PythonGpuSnapshot(row.GetProperty("device").GetString()!, row.GetProperty("name").GetString()!,
+                row.GetProperty("free").GetInt64())).ToArray();
+        if (devices.Length > 100 || devices.Any(row => row.FreeBytes <= 0 || row.Name.Length > 1024
+            || !System.Text.RegularExpressions.Regex.IsMatch(row.Device, @"\A(cuda|xpu):[0-9]{1,2}\z"))
+            || devices.Select(row => row.Device).Distinct().Count() != devices.Length)
+            throw new InvalidDataException("Invalid Python device inventory.");
+        return new(device, free, value.GetProperty("reason").GetString()!, devices, totalVideo);
+    }
+
+    private static async Task<PythonHardwareSnapshot> ReadOnceAsync(PythonRuntimeProfile profile, string directory,
+        string requested, TimeSpan timeLimit, CancellationToken token)
+    {
+        var root = Path.GetFullPath(directory);
+        var code = Script(profile, requested);
         var info = new ProcessStartInfo(Path.Combine(root, "python.exe"))
         {
             WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
@@ -74,31 +108,7 @@ internal static class ManagedPythonHardwareProbe
         {
             await Task.WhenAll(process.WaitForExitAsync(timeout.Token), output, errors);
             if (process.ExitCode != 0) throw new PythonHardwareProbeException($"Python hardware probe exit {process.ExitCode}: {await errors}");
-            using var json = JsonDocument.Parse(await output);
-            var value = json.RootElement;
-            if (!ManagedModelPathIdentity.SameDirectory(root, ManagedPythonLaunch.OrdinaryPath(value.GetProperty("prefix").GetString()!)))
-                throw new InvalidDataException("Hardware probe used a different Python prefix.");
-            foreach (var path in value.GetProperty("paths").EnumerateArray())
-            {
-                var full = Path.GetFullPath(ManagedPythonLaunch.OrdinaryPath(path.GetString()!));
-                if (!ManagedModelPathIdentity.SameDirectory(root, full)
-                    && !full.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Hardware probe imported from outside its verified runtime.");
-            }
-            var device = value.GetProperty("device").GetString()!;
-            var free = value.GetProperty("free").GetInt64();
-            var totalVideo = value.GetProperty("total_video").GetInt64();
-            if (free <= 0 || device != "cpu" && (totalVideo < free ||
-                !System.Text.RegularExpressions.Regex.IsMatch(device, @"\A(cuda|xpu):[0-9]{1,2}\z")))
-                throw new InvalidDataException("Invalid Python hardware inventory.");
-            var devices = value.GetProperty("devices").EnumerateArray().Select(row =>
-                new PythonGpuSnapshot(row.GetProperty("device").GetString()!, row.GetProperty("name").GetString()!,
-                    row.GetProperty("free").GetInt64())).ToArray();
-            if (devices.Length > 100 || devices.Any(row => row.FreeBytes <= 0 || row.Name.Length > 1024
-                || !System.Text.RegularExpressions.Regex.IsMatch(row.Device, @"\A(cuda|xpu):[0-9]{1,2}\z"))
-                || devices.Select(row => row.Device).Distinct().Count() != devices.Length)
-                throw new InvalidDataException("Invalid Python device inventory.");
-            return new(device, free, value.GetProperty("reason").GetString()!, devices, totalVideo);
+            return Parse(root, await output);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         { throw new PythonHardwareProbeException("Python hardware probe timed out.", timedOut: true); }

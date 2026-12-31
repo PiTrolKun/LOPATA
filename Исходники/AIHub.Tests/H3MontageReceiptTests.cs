@@ -11,6 +11,30 @@ namespace AIHub.Tests;
 public sealed class H3MontageReceiptTests
 {
     [TestMethod]
+    public void RtxUsesTheAcceptedShotLengthsAtRoundedAudioBoundaries()
+    {
+        static JsonElement Receipt(int frames, double duration, int start = 139) => JsonSerializer.SerializeToElement(new
+        {
+            duration, frames, shotReceipts = new[]
+            {
+                new { identity = new { startFrame = 0, outputFrames = 139 } },
+                new { identity = new { startFrame = start, outputFrames = 351 } }
+            }
+        });
+        foreach (var frames in new[] { 490, 491 })
+        {
+            var grid = H3MontageReceipt.FinishClock(Receipt(frames, 20.416667));
+            Assert.AreEqual(490, grid.Frames);
+            Assert.AreEqual(490d / 24, grid.Duration, 1e-12);
+        }
+        var partial = H3MontageReceipt.FinishClock(Receipt(490, 20.4));
+        Assert.AreEqual(20.4, partial.Duration, 1e-12);
+        foreach (var bad in new[] { Receipt(489, 20.416667), Receipt(491, 20.445),
+            Receipt(490, 20.416667, 140), Receipt(490, 20.416667, 138) })
+            Assert.ThrowsExactly<InvalidDataException>(() => H3MontageReceipt.FinishClock(bad));
+    }
+
+    [TestMethod]
     public async Task CompleteTwoShotReceiptBindsRequestTypedImagesNativeRoutesAndActualArtifactBytes()
     {
         using var fixture = new Fixture();

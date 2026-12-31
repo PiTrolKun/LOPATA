@@ -163,11 +163,12 @@ internal static class H3MontageRunner
         if (deno is not null && kandinsky is not null)
         {
             var size = SongClipDeno.Intermediate(attempt.Settings);
+            var clock = H3MontageReceipt.FinishClock(receipt.RootElement);
             var runtime = new SongClipDenoRuntime(deno.Vfx, deno.Attention, deno.AcceleratedTorch, environment.Cards);
             raw = await VideoH3DenoFinish.RunAsync(environment.Motion.H3.Python, runtime, Path.Combine(job, "rtx-kandinsky"), raw,
-                "setsar=1,format=yuv420p", size.Width, size.Height, 2, receipt.RootElement.GetProperty("frames").GetInt32(),
+                "setsar=1,format=yuv420p", size.Width, size.Height, 2, clock.Frames,
                 attempt.Settings.Quality, true, ReportKandinskyFinish, token, kandinsky,
-                duration: receipt.RootElement.GetProperty("duration").GetDouble());
+                duration: clock.Duration);
 
             void ReportKandinskyFinish(string message)
             {

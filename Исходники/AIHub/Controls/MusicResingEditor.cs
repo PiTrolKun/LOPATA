@@ -38,6 +38,8 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
     private readonly TextBox _replace = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     private readonly ComboBox _versions = new() { MinWidth = 144, Margin = new(0, 0, 8, 0) };
     private readonly ComboBox _count = new() { MinWidth = 55, ItemsSource = new[] { 1, 2, 3 }, SelectedIndex = 1 };
+    private readonly CheckBox _fast = new() { VerticalContentAlignment = VerticalAlignment.Center, Margin = new(8, 0, 0, 0) };
+    internal bool PreferVulkan => _flash && !_range.IsTail && _fast.IsChecked == true;
     private readonly CheckBox _guided = new() { VerticalContentAlignment = VerticalAlignment.Center };
     private readonly Slider _guidance = new() { Minimum = 1, Maximum = 5, TickFrequency = 0.1, IsSnapToTickEnabled = true, Width = 96, Margin = new(8, 0, 12, 0) };
     private readonly TextBox _seed = new() { Width = 115, Margin = new(8, 0, 0, 0), MaxLength = 10 };
@@ -124,6 +126,14 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
         if (!_flash) _settings.Children.Add(Band(_guided, _guidance));
         _settings.Children.Add(Band(countLabel, _count));
         _settings.Children.Add(Band(seedLabel, _seed, _accent));
+        if (_flash && MusicSeparationRuntime.Available)
+        {
+            _fast.Content = _l("Music.Resing.FastSeparation");
+            _fast.ToolTip = _l("Music.Resing.SeparationHint");
+            _fast.IsChecked = MusicSeparationRuntime.Installed;
+            AutomationProperties.SetAutomationId(_fast, "Music.Resing.FastSeparation");
+            _settings.Children.Add(_fast);
+        }
         Add(_settings);
         _textHint.TextWrapping = TextWrapping.Wrap;
         AutomationProperties.SetAutomationId(_textHint, "Music.Resing.TextHint");
@@ -207,6 +217,7 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
     internal void SetDraft(MusicResingDraft? draft, Func<int, string>? candidatePath = null, bool restore = false)
     {
         _draft = draft;
+        if (_flash && draft is not null) _fast.IsChecked = draft.PreferVulkan;
         if (restore && draft is not null)
         {
             _range.Set(draft.Span, feedback: false);
@@ -267,6 +278,7 @@ internal sealed class MusicResingEditor : UserControl, IDisposable
         var span = _range.Span;
         _preview.Range = span;
         _preview.ThroughEnd = _range.IsTail;
+        _fast.Visibility = _range.IsTail ? Visibility.Collapsed : Visibility.Visible;
         _changing = true;
         try
         {

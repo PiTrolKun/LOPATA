@@ -130,7 +130,7 @@ public sealed partial class SongClipControl
             LightText(MT("Take")), MaterialInput("Take", card.Role, x => card.Role = x, 4), LightText(MT("Where")), target, actions,
             LightText(MT("Keep")), MaterialInput("Keep", card.Keep, x => card.Keep = x, 2));
         return MS(MH(ObjectTitle(card)), LightText(MT("ObjectHint"), 15),
-            MG((3, Panel(MS(PhotoEditor(card), MaterialPlayer()))), (4, MS(Panel(fields), Panel(EventEditor(card)))), (2.5, Panel(ObjectQueue()))));
+            MG((3, Panel(MS(PhotoEditor(card), MaterialPlayer()))), (4, MS(Panel(fields), LightLayerEditor(card), Panel(EventEditor(card)))), (2.5, Panel(ObjectQueue()))));
     }
 
     private LightSpan? MaterialRange(double? start, double? end)

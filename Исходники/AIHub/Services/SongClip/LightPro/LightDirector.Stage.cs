@@ -12,10 +12,14 @@ internal sealed partial class LightDirector
         new Requirement(e.Id, Materials.Cards.First(c => c.Events.Contains(e)).Name,
             e.Action, e.Result, e.Start, e.End)).ToArray();
 
-    private object[] Cast() => Materials.Cards.Where(c => !c.Empty).Select(c => (object)new
+    private Requirement[] Scheduled(LightProduction state) => Required.Select(e =>
+        state.Placements.FirstOrDefault(p => p.EventId == e.Id)?.Window is { } w
+            ? e with { Start = w.Start, End = w.End } : e).ToArray();
+
+    private object[] Cast(bool scheduled = false) => Materials.Cards.Where(c => !c.Empty).Select(c => (object)new
     {
         card = Materials.Cards.IndexOf(c) + 1,
-        c.Name, c.Category, c.Role, c.Parts, c.Target, c.Keep, c.Description,
+        c.Name, c.Category, c.Role, c.Parts, c.Target, c.Keep, c.Description, layers = scheduled ? null : c.Wardrobe.Select(layer => layer.ForDirector()),
         pictures = Pictures.Select((p, i) => (p.File, number: i + 1)).Where(p => c.Files.Contains(p.File)).Select(p => p.number)
     }).ToArray();
 
@@ -24,7 +28,7 @@ internal sealed partial class LightDirector
 
     // Reserve room for later fixed events before asking Gemma to place free ones.
     // The overlap relation uses half-open intervals, just like lyric scheduling.
-    internal static int[][] Windows(LightProMaterials materials, Board.Cell[] cells)
+    internal static int[][] Windows(LightProMaterials materials, Board.Cell[] cells, double? duration = null)
     {
         var events = materials.OrderedEvents();
         int limit = cells.Length;
@@ -32,11 +36,14 @@ internal sealed partial class LightDirector
         for (int i = events.Count - 1; i >= 0; i--)
         {
             var e = events[i];
+            var window = LightTimeWindow.From(e, duration ?? cells.LastOrDefault()?.End ?? 0);
+            var start = e.Start ?? window?.Start;
+            var end = e.End ?? window?.End;
             var available = Enumerable.Range(1, limit)
-                .Where(j => Fits(e.Start, e.End, cells[j - 1].Start, cells[j - 1].End)).ToArray();
+                .Where(j => Fits(start, end, cells[j - 1].Start, cells[j - 1].End)).ToArray();
             // A rounded boundary can overlap a neighbour by less than a frame. Prefer
             // intervals containing actual frames, while keeping genuinely short cues.
-            if (e.Start is double a && e.End is double b)
+            if (start is double a && end is double b)
             {
                 var interior = available.Where(j =>
                     Math.Min(b, cells[j - 1].End) - Math.Max(a, cells[j - 1].Start) >= 1d / 24).ToArray();
@@ -49,29 +56,46 @@ internal sealed partial class LightDirector
         return windows;
     }
 
+    internal static string VisualTreatment(string? value)
+    {
+        const int limit = 160;
+        string style = (value ?? "").Trim();
+        if (style.Length > limit || !EnglishText(style) ||
+            style.Length == limit && !style.EndsWith('.'))
+        {
+            // The constrained decoder may close the string in the middle of a word.
+            // Retain full sentences only. A fragment without a treatment needs another answer.
+            int end = style.AsSpan(0, Math.Min(limit, style.Length)).LastIndexOfAny(".!?");
+            while (end >= 0 && end + 1 < style.Length && !char.IsWhiteSpace(style[end + 1]))
+                end = style.AsSpan(0, end).LastIndexOfAny(".!?");
+            style = style[..(end + 1)];
+        }
+        if (style.Length < 24 || !EnglishText(style)) throw Invalid();
+        SongClipVisualProtocol.ValidatePromptText(style, limit);
+        return "Use the following visual style. " + style;
+    }
+
     private async Task PlaceAsync(LightProduction state, Board.Cell[] cells, CancellationToken token)
     {
         var events = Required;
-        var windows = Windows(Materials, cells);
+        var times = Materials.OrderedEvents().Select(e => LightTimeWindow.From(e, analysis.DurationSeconds)).ToArray();
+        var windows = Windows(Materials, cells, analysis.DurationSeconds);
         if (events.Any(e => string.IsNullOrWhiteSpace(e.Id)) || events.Select(e => e.Id).Distinct().Count() != events.Length)
             throw Mismatch();
         if (state.Style.Length == 0)
         {
             report(.06, l("LightPro.Director.Events"));
             var (style, model) = await Ask("""
-                Choose ONE photographic treatment for every single frame. Write one short English sentence.
+                Choose ONE photographic treatment for every single frame. Write ONE complete English sentence of 12 to 18 words. Finish with a period.
                 Use only medium, palette, contrast, light quality and grain. Keep the requested art style.
                 Do not describe what is filmed. Omit objects, characters, places, wardrobe, materials,
                 actions, motion and effects even when important in the story. These belong only to local shots.
                 """, Encode(new { draft.Intent, styleReferences = Materials.Cards.Where(c =>
                     c.Category is "style" or "palette" or "light" or "mood").Select(c => new { c.Role, c.Keep, c.Description }) }),
-                Obj(("style", Text(24, 160))), 160, false, raw =>
+                Obj(("style", Text(24, 288))), 200, false, raw =>
                 {
                     var value = Read<Dictionary<string, string>>(raw).GetValueOrDefault("style");
-                    if (value is not { Length: >= 24 and <= 160 } || !EnglishText(value))
-                        throw Invalid();
-                    SongClipVisualProtocol.ValidatePromptText(value, 160);
-                    return "Use the following visual style. " + value;
+                    return VisualTreatment(value);
                 }, token);
             state.Style = style;
             state.Model = model;
@@ -84,7 +108,8 @@ internal sealed partial class LightDirector
             {
                 var page = events.Skip(from).Take(size).Select((e, i) => new
                 {
-                    key = "e" + (from + i + 1), e.Id, e.Card, e.Action, e.Result, e.Start, e.End,
+                    key = "e" + (from + i + 1), e.Id, e.Card, e.Action, e.Result,
+                    start = e.Start ?? times[from + i]?.Start, end = e.End ?? times[from + i]?.End,
                     available = windows[from + i].Where(x => x >= (state.Placements.LastOrDefault()?.Cell ?? 1)).ToArray()
                 }).ToArray();
                 if (page.Any(x => x.available.Length == 0)) throw new InvalidDataException("LightPro.Director.OutOfRange");
@@ -99,8 +124,8 @@ internal sealed partial class LightDirector
                     schema, 540 + size * 42, LightRules.Staging, raw =>
                     {
                         var answer = Read<Dictionary<string, int>>(raw);
-                        var placements = page.Select(x => answer.TryGetValue(x.key, out var slot) && x.available.Contains(slot)
-                            ? new LightPlacement(x.Id, slot) : throw Invalid()).ToArray();
+                        var placements = page.Select((x, i) => answer.TryGetValue(x.key, out var slot) && x.available.Contains(slot)
+                            ? new LightPlacement(x.Id, slot) { Window = times[from + i] } : throw Invalid()).ToArray();
                         if (!placements.SequenceEqual(placements.OrderBy(x => x.Cell))) throw Invalid();
                         return placements;
                     }, token);
@@ -115,6 +140,26 @@ internal sealed partial class LightDirector
         each requested key in order. Preserve the approved story, the actual lyrics, casting and ALL required
         actions with their results in their assigned cells. Respect accepted story exceptions and the author's
         latest explicit corrections over earlier suggestions. Treat the current physical state as authoritative.
+        Each binding contains the original author's instructions for this line in evidence. Show the real
+        physical target of the action on this lyric, even when the character mistakes it for something else.
+        Include the distinguishing features in moment or result and respect the view, action and outcome.
+        Never substitute a similar object in a location photograph. Keep lighting, ornament and order distinct.
+        Wardrobe is authoritative for each numbered character. It applies only when that character is seen.
+        When referring to a garment or accessory, use its exact English item name from wardrobe.
+        Do not translate it again, shorten to another garment or use a near synonym.
+        If moves is nonempty show that wearer and the exact bounded movement once. Do not extrapolate further.
+        In other cells keep the given fit, including after camera changes. Never replay a prior adjustment.
+        Use visibleCards for a wearer without a portrait. Do not select layer photos. They are added automatically.
+        Do not encode tracked garment movements or clothing in changes. That state is supplied separately.
+        When storyTiming exists, each performOnce is the only new story event in that interval.
+        Other intervals develop the last result with a NEW physical detail, reaction or a change in posture.
+        Never retell the whole arc in this small window. An empty performOnce is not a request for a recap.
+        When wardrobe is present the costume department adds all garment descriptions. Do NOT mention a
+        dress, jacket, strap, hem or other garment motion in moment or result, even if performOnce or required
+        describes it. Give the gesture that triggers it and the subject's reaction. For empty moves there is
+        absolutely no change to position, not even a slight adjustment caused by motion or stumbling.
+        Clothing is not an action to fill empty cells. Develop the current situation with different gestures.
+        On a bound cue always describe the ACTUAL physical object AND its distinctive features in English.
         Continue prior actions without replaying them. A repeated chorus does not reverse time. Keep the ending
         for the final cells only. Use one world per cell. Link carry continues an action and turn begins a beat.
         Plane present is physical reality, portrayed a memory or imagined world, detail an insert, together a
@@ -124,6 +169,8 @@ internal sealed partial class LightDirector
         garment pieces, exposed areas and relative size. Never borrow another character's costume or materials.
         Keep requested observers visible at their stated scale in the background where framing allows.
         Store changes only for lasting physical facts. Put gestures, looks and expressions in the action alone.
+        A change property is a reusable noun label such as location or colour. Never use an action, a sentence
+        or the text of the new value as a property. A passing movement is never an opening state.
         Pace is the intended shot length in whole seconds. In English, describe the physical action in moment,
         its visible consequence in result, and only durable NEW facts in changes (or []). Reuse stable entity
         keys only in changes.entity. Use ref followed by the FIRST PHOTO NUMBER for a pictured entity.
@@ -155,7 +202,8 @@ internal sealed partial class LightDirector
         public Appearance[] VisibleCards { get; init; } = [];
         public int[] HiddenCards { get; init; } = [];
     }
-    private sealed record Cue(string Key, double Start, double End, string[] Lyrics, string[] EventIds);
+    private sealed record Cue(string Key, double Start, double End, string[] Lyrics, string[] EventIds,
+        bool RestoreDecision = false);
 
     private object StageSchema()
     {
@@ -176,20 +224,27 @@ internal sealed partial class LightDirector
     private async Task<LightBeat[]> DirectAsync(LightProduction state, Cue[] page, Board.Note[] previous, object? revision,
         bool requirePerformer, CancellationToken token)
     {
-        var required = Required;
+        var required = Scheduled(state);
         var members = Members(state);
         var payload = new
         {
-            draft.Intent, draft.Story, state.Style, draft.Vertical, totalSeconds = analysis.DurationSeconds, authorLanguage = Language,
+            intent = state.StoryClock?.Reminder ?? draft.Intent, story = state.StoryClock == null ? draft.Story : null,
+            state.Style, draft.Vertical, totalSeconds = analysis.DurationSeconds, authorLanguage = Language,
             acceptedStoryExceptions = draft.Warnings.Where(w => w.Accepted).Select(w => new { w.Fragment, w.Reason }),
             standingVocalFraming = draft.VocalPolicy?.Instruction,
-            cast = Cast(), references = state.Roles, priorState = SongClipScoreMemory.Current(previous)
-                .Where(c => !Transient(c.Property)),
+            // An answer to a style question may also contain a one-off plot beat. Under
+            // the story clock only its lasting direction is global, never its raw action.
+            answers = draft.Decisions.Where(_ => state.StoryClock == null)
+                .Select(d => new { d.Topic, d.Answer }),
+            cast = Cast(state.StoryClock != null), references = state.Roles, priorState = SongClipScoreMemory.Current(previous)
+                .Where(c => !MomentaryState(c) && !LightWardrobe.Owns(state, Materials, Pictures, c.Entity, c.Property)),
             lastEvents = previous.TakeLast(2).Select(n => new { n.Moment, n.Result }),
             turns = previous.Where(n => n.Link == "turn").TakeLast(6).Select(n => n.Result),
             requested = page.Select(c => new
             {
-                c.Key, c.Start, c.End, c.Lyrics, voices = Vocals(c.Start, c.End),
+                c.Key, c.Start, c.End, c.Lyrics, bindings = LightCue.During(state, c.Start, c.End), voices = Vocals(c.Start, c.End),
+                storyTiming = state.StoryClock?.ForCell(c.Start, c.End),
+                wardrobe = LightWardrobe.In(state, c.Start, c.End).Select(w => w.Direction()),
                 requiredVocalCards = RequiredVocalCards(c.Start, c.End),
                 vocalView = RequiredVocalCards(c.Start, c.End).Length > 0 ? VocalView(c.Start, c.End) : "",
                 required = required.Where(e => c.EventIds.Contains(e.Id))
@@ -208,14 +263,15 @@ internal sealed partial class LightDirector
                 var result = page.Select(c =>
                 {
                     if (!rows.TryGetValue(c.Key, out var row) || row is null) throw Invalid();
+                    // Allow equivalent descriptions. ReconcileAsync checks every bound shot against
+                    // the action, result, camera and the actual compiled command, including omissions.
                     var vocalCards = RequiredVocalCards(c.Start, c.End);
-                    if (vocalCards.Length > 0)
-                    {
-                        row = row with { Moment = UntimedAction(row.Moment), Result = UntimedAction(row.Result) };
-                        if (SongClipScoreRender.HidesMouth(row.Moment + " " + row.Result)) throw Invalid();
-                    }
+                    row = row with { Moment = StageAction(row.Moment, c.Lyrics), Result = StageAction(row.Result, c.Lyrics) };
+                    if (vocalCards.Length > 0 && SongClipScoreRender.HidesMouth(row.Moment + " " + row.Result))
+                        throw Invalid();
                     var changes = row.Changes.Select(d => d with
-                        { Entity = StateKey(d.Entity, members) }).ToArray();
+                        { Entity = StateKey(d.Entity, members) })
+                        .Where(d => !MomentaryState(d) && !LightWardrobe.Owns(state, Materials, Pictures, d.Entity, d.Property)).ToArray();
                     var note = new Board.Note(row.Link, row.Plane, row.Medium, row.Pace, row.Moment)
                         { Result = row.Result, Changes = changes, Then = [] };
                     if (!Board.Valid(note) || row.Photos.Length > SongClipReferences.MaximumCount
@@ -237,12 +293,36 @@ internal sealed partial class LightDirector
                         row.ActionSummary, row.ResultSummary, c.EventIds) { Actors = row.Actors.OrderBy(a => a.Card).ToArray() };
                     if (vocalCards.Any(card => Materials.Cards[card - 1].Files.Length == 0
                         && !beat.Actors.Any(a => a.Card == card))) throw Invalid();
+                    if (state.Wardrobe is { Length: > 0 })
+                    {
+                        beat = beat with
+                        {
+                            Photos = beat.Photos.Except(LayerPhotos()).ToArray(),
+                            VisibleOwners = row.VisibleCards.Where(v => !row.HiddenCards.Contains(v.Card)
+                                && (row.Moment + " " + row.Result).Contains(v.Phrase, StringComparison.OrdinalIgnoreCase))
+                                .Select(v => v.Card).Distinct().ToArray()
+                        };
+                    }
                     last = beat with { Photos = ResolvePictures(members, beat, row.VisibleCards, row.HiddenCards, last) };
                     return last;
                 }).ToArray();
                 if (requirePerformer && !result.Any(b => Performer(b.Photos))) throw Invalid();
                 return result;
             }, token);
+        for (int i = 0; i < beats.Length; i++)
+        {
+            beats[i] = await CheckFitAsync(state, beats[i], page[i].Start, page[i].End,
+                revision != null, token);
+            beats[i] = await CheckTriggerAsync(state, beats[i], page[i].Start, page[i].End,
+                revision != null, token);
+            if (revision == null)
+                beats[i] = await CheckReactionAsync(state, beats[i], page[i].Start, page[i].End, token);
+            if (revision == null || page[i].RestoreDecision)
+            {
+                beats[i] = await ClarifyTargetAsync(state, beats[i], page[i].Start, page[i].End, token);
+                beats[i] = await CompleteNearMissAsync(state, beats[i], page[i].Start, page[i].End, token);
+            }
+        }
         var summaries = await ExplainAsync(beats.SelectMany(b => new[] { b.Action, b.Result }).ToArray(), token);
         return beats.Select((b, i) => b with { Action = summaries[2 * i], Result = summaries[2 * i + 1] }).ToArray();
     }
@@ -271,8 +351,42 @@ internal sealed partial class LightDirector
             : EnglishText(entity);
     }
 
+    internal static string StageAction(string value, string[] lyrics)
+    {
+        // Only literal words from this exact fragment may be stripped. A quotation on
+        // a real prop is part of the description. Never add an untimed vocal instruction.
+        if (lyrics.Length > 0)
+            value = Regex.Replace(value, @"\b(?<verb>say|speak|sing|utter|mouth|whisper|mutter|shout)(?<ending>s|ing)?(?:\s+the\s+(?:words|line|phrase))?[,:]?\s*[""«“](?<quote>[^""»”]+)[""»”]",
+                match => LightCue.Contains(string.Join(" ", lyrics), match.Groups["quote"].Value)
+                    ? (char.IsUpper(match.Value[0]) ? "Perform" : "perform") + match.Groups["ending"].Value : match.Value,
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return UntimedAction(value);
+    }
+
+    // Filter a new note at the point of creation. Recompiling an already approved
+    // board must not change its prompts. The performed action stays in Moment/Result.
+    internal static bool MomentaryPosture(string property) => Regex.IsMatch(property.Trim().Replace('_', ' '),
+        @"^(?:body |current )?posture$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    internal static bool MomentaryState(SongClipScoreDelta delta)
+    {
+        if (string.IsNullOrWhiteSpace(delta.Property) || string.IsNullOrWhiteSpace(delta.Value)) return false;
+        if (MomentaryPosture(delta.Property) || Transient(delta.Property)) return true;
+        // A model can put the verb phrase in both fields, with the subject added to
+        // the value. Such keys never get replaced when the next action starts.
+        // Leave genuine facts (location, colour, damage, etc.) and old boards intact.
+        var key = delta.Property.Replace('_', ' ').Trim().TrimEnd('.', '!');
+        var value = delta.Value.Replace('_', ' ').Trim().TrimEnd('.', '!');
+        if (!value.EndsWith(key, StringComparison.OrdinalIgnoreCase) ||
+            value.Length > key.Length && !char.IsWhiteSpace(value[value.Length - key.Length - 1])) return false;
+        return Regex.IsMatch(key,
+            @"^(?:\w+ly\s+)*(?:(?:walk|jump|look|laugh|lean|sway)(?:s|ing)?|(?:danc|gaz|glanc|wav|smil|stumbl|wobbl|gestur|shak)(?:es?|ing)" +
+            @"|run(?:s|ning)?|nod(?:s|ding)?|(?:slip|trip|step)(?:s|ping)?|reach(?:es|ing)?)\s+",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+    }
+
     private static bool Transient(string property) => Regex.IsMatch(property.Trim().Replace('_', ' '),
-        @"^(?:(?:facial |face )?expression|emotion|mood|reaction|gaze|(?:hand|eye|arm|head) position|gesture|pose)$",
+        @"^(?:(?:facial |face )?expression|emotion|mood|reaction|gaze|(?:hand|eye|arm|head) position|gesture|pose|(?:body |current )?(?:movement|motion))$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     internal static bool EnglishText(string text) => SongClipScreenwriterTranslation.IsEnglish(text)
@@ -282,6 +396,13 @@ internal sealed partial class LightDirector
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private bool Performer(int[] pictures) => pictures.Any(i => Pictures[i - 1].Kind == "performer");
+
+    internal static HashSet<int> WholeCells(LightProduction state, Board.Cell[] cells)
+    {
+        var changes = (state.Wardrobe ?? []).SelectMany(w => w.Changes).Select(m => m.At).ToArray();
+        return cells.Where(c => changes.Any(t => t >= Board.Snap(c.Start) && t < Board.Snap(c.End)) ||
+            LightCue.During(state, c.Start, c.End).Length != 0).Select(c => Board.Snap(c.Start)).ToHashSet();
+    }
 
     private async Task StageAsync(LightProduction state, SongClipLyricSource song, Board.Cell[] cells, CancellationToken token)
     {
@@ -302,10 +423,12 @@ internal sealed partial class LightDirector
         var fixedCuts = state.Beats.Select((b, i) => i > 0 &&
             (!b.Photos.SequenceEqual(state.Beats[i - 1].Photos)
                 || !b.Actors.Select(x => x.Card).SequenceEqual(state.Beats[i - 1].Actors.Select(x => x.Card))
+                || !SameWearers(b, state.Beats[i - 1], state)
                 || b.EventIds.Length != 0 || state.Beats[i - 1].EventIds.Length != 0))
             .ToArray();
+        var whole = WholeCells(state, cells);
         var board = Board.ScheduleClock(attempt, analysis, song, cells, state.Beats.Select(b => b.Note).ToArray(),
-            state.Model ?? throw Mismatch(), token, fixedCuts);
+            state.Model ?? throw Mismatch(), token, fixedCuts, whole);
         board.Validate(analysis);
         state.Board = board;
         save();

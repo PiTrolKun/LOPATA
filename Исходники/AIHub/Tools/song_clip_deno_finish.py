@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from song_clip_montage import contained, emit, file_hash
+from song_clip_montage import contained, emit, file_hash, output_frame_count
 
 
 class DenoEffects:
@@ -26,6 +26,35 @@ class DenoEffects:
         elif self.key != key:
             raise ValueError("The next Deno RTX request does not match the resident effects.")
         return self.effects
+
+
+def decode_command(ffmpeg, source):
+    # Rawvideo defaults to CFR. It can otherwise silently duplicate a lost
+    # frame when the following packets keep their original timestamps.
+    return [
+        ffmpeg, "-nostdin", "-v", "error", "-i", str(source), "-map", "0:v:0",
+        "-fps_mode", "passthrough", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1",
+    ]
+
+
+def accepted_frames(receipt, lossless=False):
+    reported = receipt["frames"]
+    if type(reported) is not int or reported < 1:
+        raise ValueError("The accepted video has an invalid frame count.")
+    if lossless:
+        return reported
+    duration = receipt["duration"]
+    estimated = math.ceil(duration * 24)
+    if receipt.get("generationMode") == "montage":
+        # Old verified receipts may report one extra frame due to rounding.
+        # The decoder must still supply exactly the sum of ALL accepted shots.
+        actual = output_frame_count((r["identity"] for r in receipt["shotReceipts"]), duration)
+        if reported not in (actual, estimated):
+            raise ValueError("Montage length differs from its accepted frames.")
+        return actual
+    if reported != estimated:
+        raise ValueError("The accepted video has an invalid frame count.")
+    return reported
 
 
 def finish(request, resident=None):
@@ -67,13 +96,8 @@ def finish(request, resident=None):
         raise RuntimeError("SongClip.DenoGpuRequired")
     index = device.index or 0
     frame_bytes = width * height * 3
-    expected_frames = int(receipt["frames"])
-    if expected_frames <= 0 or (not lossless and expected_frames != math.ceil(receipt["duration"] * 24)):
-        raise ValueError("The accepted video has an invalid frame count.")
-    decode = [
-        request["ffmpeg"], "-nostdin", "-v", "error", "-i", str(source), "-map", "0:v:0",
-        "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"
-    ]
+    expected_frames = accepted_frames(receipt, lossless)
+    decode = decode_command(request["ffmpeg"], source)
     encode = [
         request["ffmpeg"], "-nostdin", "-v", "error", "-y", "-f", "rawvideo",
         "-pix_fmt", "rgb24", "-s", f"{target_width}x{target_height}", "-r", str(rate),

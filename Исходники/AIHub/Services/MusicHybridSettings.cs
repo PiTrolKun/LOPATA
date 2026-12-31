@@ -7,6 +7,8 @@ public sealed record MusicHybridSettings(bool PlanFtw = false, bool PerformanceF
     bool ShortIntro = true, bool FlashStyle = true, bool StudioDecoder = false, int FlashSteps = -1)
 {
     internal const string RuntimeRevision = MusicFlashCatalog.SourceRevision + "+" + MusicFtwCatalog.RuntimeRevision;
+    internal static bool SupportsRevision(string revision) =>
+        revision == RuntimeRevision || revision == MusicFlashCatalog.PreviousRevision + "+" + MusicFtwCatalog.RuntimeRevision;
     internal const string RuntimePack = "acemusic.cpp+" + MusicFtwCatalog.RuntimePack;
     internal string DecoderRevision => !SoundFtw ? MusicFlashCatalog.CompanionRevision :
         StudioDecoder ? MusicComponentCatalog.Revision : MusicFtwCatalog.VaeRevision;

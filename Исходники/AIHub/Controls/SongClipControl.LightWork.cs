@@ -85,7 +85,14 @@ public sealed partial class SongClipControl
             throw new InvalidDataException("LightPro.Changed");
         Light.SongHash = hash;
         var folder = _store.Resolve(attempt.ProjectId, "lightpro/audio/" + hash);
-        studio.Analysis = await H3MontageRunner.AnalyzeForScreenwriterAsync(attempt, _store, folder, (_,_)=>{}, token);
+        studio.Analysis = await H3MontageRunner.AnalyzeForScreenwriterAsync(attempt, _store, folder, (_, message) =>
+        {
+            if (message != "SongClip.BeatAnalysisRetrying") return;
+            Dispatcher.Invoke(() =>
+            {
+                if (!token.IsCancellationRequested && ReferenceEquals(studio, _lightStudio)) LightNotice(_l(message));
+            });
+        }, token);
     }
 
     private void LightPersist()
@@ -118,6 +125,17 @@ public sealed partial class SongClipControl
     {
         if (_lightWorking || _lightHost == null || _materialImport) return;
         var draft = Light;
+        if (job == "revise" && resume == null)
+        {
+            var match = draft.Production.Issues.FirstOrDefault(i => !i.Accepted && i.Index == draft.SceneIndex + 1
+                && i.Proposal.Trim() == draft.RevisionText.Trim());
+            var target = LightRevisionPolicy.Scope(draft.RevisionText, match?.Scope ?? "");
+            if (target is "structure" or "requirements")
+            {
+                LightNotice(_l(target == "structure" ? "LightPro.Director.FixedCuts" : "LightPro.Director.RequirementEdit"));
+                return;
+            }
+        }
         var previousQuestion = draft.Current;
         var stamp = _lightGeneration;
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(parent, ApplicationBackgroundOperations.ExitToken);
@@ -191,7 +209,7 @@ public sealed partial class SongClipControl
         if (studio.Analysis == null) await LightAudioCoreAsync(attempt, token);
         if (job == "audio") return draft.Step;
         if (job == "check") { await LightCheckAsync(token); return 12; }
-        if (job == "materials")
+        if (job is "materials" or "details")
         {
             await studio.ReadImagesAsync((i,n) => LightNotice(_l("LightPro.Seeing") + $"  {i}/{n}"), LightPersist, token);
         }
@@ -221,6 +239,35 @@ public sealed partial class SongClipControl
                 draft.Topics = [pending.Topic,..draft.Topics.Where(t=>t!=pending.Topic)];
             LightPersist();
         }
+        async Task<bool> NeedDetails(int step)
+        {
+            LightNotice(_l("LightPro.Detail.Check"));
+            var waiting = await room.CheckDetailsAsync(step, token);
+            LightPersist();
+            return waiting;
+        }
+        if (job == "delegateDetails")
+        {
+            if (await NeedDetails(7)) return 7;
+            if (draft.Resolutions.Any()) await room.RecapAsync(token);
+            return 8;
+        }
+        if (job == "details")
+        {
+            if (draft.DetailCheck is { Questions.Length: > 0 } batch) return batch.Step;
+            if (draft.Step == 10)
+            {
+                draft.Intent = LightBriefText();
+                _project.Settings.Prompt = draft.Intent;
+                await room.StoryAsync("", false, LightPersist, token, alignDetails: true);
+                draft.ApprovedVersion = draft.Version;
+                room.CompleteDetails(10);
+                return 10;
+            }
+            await room.RecapAsync(token);
+            room.CompleteDetails(7);
+            return 8;
+        }
         if (job == "advice")
         {
             await room.AdviceAsync(token);
@@ -243,6 +290,7 @@ public sealed partial class SongClipControl
                 else await room.QuestionAsync(fallback, job == "options",token);
                 return 7;
             }
+            if (await NeedDetails(7)) return 7;
             await room.RecapAsync(token);
             return 8;
         }
@@ -252,10 +300,12 @@ public sealed partial class SongClipControl
             if (draft.Conflict.Length > 0) { draft.Revoke(); return 8; }
             LightNotice(_l("LightPro.ReadingStory"));
             await room.StoryAsync(job == "editStory" ? draft.RevisionText : "", job=="another", LightPersist,token);
+            if (await NeedDetails(10)) return 10;
             if (draft.Warnings.Any(x=>!x.Accepted)) draft.Revoke();
             return draft.Automatic ? 11 : 10;
         }
-        if (job is not ("scenes" or "revise" or "variant")) throw new InvalidDataException("SongClip.VisualPlanMismatch");
+        if (job is not ("scenes" or "revise" or "variant" or "recheck")) throw new InvalidDataException("SongClip.VisualPlanMismatch");
+        if (job == "scenes" && draft.Production.Script == null && await NeedDetails(10)) return 10;
         if (draft.InputSnapshot == null)
         {
             var confirmed = await ConfirmStartTimingAsync(LightAttempt(),SongFile,token);
@@ -274,6 +324,13 @@ public sealed partial class SongClipControl
         var director = new LightDirector(draft.InputSnapshot,_store,studio.Analysis!,draft,studio.GenerateAsync,
             LightPersist,LightProgress,_l);
         if (job == "scenes") await director.PrepareAsync(token);
+        else if (job == "recheck")
+        {
+            await director.RecheckAsync(token);
+            if (draft.Production.Issues.FirstOrDefault(i => !i.Accepted) is { } issue)
+                draft.SceneIndex = issue.Index - 1;
+            draft.RevisionText = "";
+        }
         else
         {
             await director.ReviseAsync(draft.SceneIndex + 1, job == "revise" ? draft.RevisionText : "", token);

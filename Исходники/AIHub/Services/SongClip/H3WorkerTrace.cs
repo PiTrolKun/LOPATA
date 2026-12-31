@@ -9,7 +9,7 @@ internal sealed class H3WorkerTrace
     internal string? ErrorType { get; private set; }
     internal string? ErrorMessage { get; private set; }
     internal string? PromptIssue { get; private set; }
-    private bool _assembling, _restoring;
+    private bool _analyzing, _assembling, _restoring;
     private int? _total, _tile, _tiles, _childPid, _childExit, _saved;
     private string? _requested, _lastTileEvent;
     private long? _allocated, _reserved, _free, _limit;
@@ -18,6 +18,8 @@ internal sealed class H3WorkerTrace
         _restoring ? "restore" : _assembling ? "assembly" : "render",
         _scene ?? 0, _total ?? 0, _tile ?? 0, _tiles ?? 0, _saved);
     internal bool AssemblyImportFailed => _assembling && ErrorType is "ModuleNotFoundError" or "ImportError";
+    internal bool BeatIteratorFailed => _analyzing && ErrorType == "TypeError"
+        && ErrorMessage == "'tuple_iterator' object is not callable";
     private int? _activeScene;
     internal int? RetryScene { get; private set; }
 
@@ -79,7 +81,7 @@ internal sealed class H3WorkerTrace
                 break;
             case "chunk-start":
             case "deno-pass":
-                _assembling = _restoring = false;
+                _analyzing = _assembling = _restoring = false;
                 _scene = Number("index");
                 _total = Number("total") ?? _total;
                 _tile = _tiles = _saved = null;
@@ -98,6 +100,7 @@ internal sealed class H3WorkerTrace
                 break;
             case "stage":
                 _activeScene = null;
+                _analyzing = Text("stage") == "montage-analysis";
                 _assembling = Text("stage") == "montage-assembly";
                 _restoring = Text("stage") == "ultra-restore";
                 if (_assembling || _restoring)
@@ -111,6 +114,7 @@ internal sealed class H3WorkerTrace
                 }
                 break;
             case "cached" or "chunk" when Number("index") is int saved:
+                _analyzing = false;
                 _activeScene = null;
                 _total = Number("total") ?? _total;
                 _scene = _total > saved ? saved + 1 : null;
@@ -118,8 +122,8 @@ internal sealed class H3WorkerTrace
                 _assembling = saved == _total;
                 Track();
                 break;
-            case "chunk" or "cached" or "verified" or "complete" or "plan":
-                _assembling = false;
+            case "chunk" or "cached" or "verified" or "complete" or "plan" or "analysis":
+                _analyzing = _assembling = false;
                 _activeScene = null;
                 break;
             case "error" when ErrorType is null:
@@ -139,7 +143,8 @@ internal sealed class H3WorkerTrace
     internal string Failure(int pid, int exitCode, bool preferOffload) => JsonSerializer.Serialize(new
     {
         kind = "worker-failure", pid, exitCode, failureType = ErrorType,
-        stage = PromptIssue is not null ? "prompt" : _restoring ? "ultra-restore" : _assembling ? "montage-assembly" : null,
+        stage = PromptIssue is not null ? "prompt" : _analyzing ? "montage-analysis"
+            : _restoring ? "ultra-restore" : _assembling ? "montage-assembly" : null,
         scene = _scene, promptIssue = PromptIssue,
         total = _total, tile = _tile, tiles = _tiles, tileEvent = _lastTileEvent, childPid = _childPid, childExit = _childExit, saved = _saved,
         requested = _requested, allocated = _allocated, reserved = _reserved, free = _free, limit = _limit,

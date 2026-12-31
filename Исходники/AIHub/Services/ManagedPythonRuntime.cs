@@ -25,7 +25,8 @@ internal static partial class ManagedPythonRuntime
 
     internal static async Task<ManagedPythonSelection> ResolveAsync(string requested, CancellationToken token,
         IReadOnlySet<string>? allowedProfiles = null, Action<string>? log = null, bool requireReliableGpuProbe = false,
-        bool probeCpuWithTorch = true, bool requireGpu = false, Action? onGpuProbeTimeoutRetry = null)
+        bool probeCpuWithTorch = true, bool requireGpu = false, Action? onGpuProbeTimeoutRetry = null,
+        Func<PythonRuntimeProfile, string, string, CancellationToken, Task<PythonHardwareSnapshot>>? singleProfileProbe = null)
     {
         using var auditOperation = ComponentAudit.CaptureOperation();
         using var auditLog = ComponentAudit.CaptureLog(log);
@@ -34,6 +35,11 @@ internal static partial class ManagedPythonRuntime
         var statuses = manager.GetStatus();
         var gpu = new List<ManagedPythonSelection>();
         var failures = new List<PythonHardwareProbeException>();
+        // Keep only one verified worker alive. Multiple profiles still need independent memory snapshots.
+        if (singleProfileProbe is not null && (onGpuProbeTimeoutRetry is not null ||
+            statuses.Count(s => s.IsAvailable && GpuProfiles.Contains(s.Entry.Id) &&
+                (allowedProfiles is null || allowedProfiles.Contains(s.Entry.Id))) != 1))
+            singleProfileProbe = null;
         if (requested != "cpu")
         {
             foreach (var id in GpuProfiles)
@@ -58,7 +64,9 @@ internal static partial class ManagedPythonRuntime
                 {
                     var runtimeRequest = family == "hip" && requested.StartsWith("hip", StringComparison.Ordinal)
                         ? "cuda" + requested[3..] : requested;
-                    var probe = await ManagedPythonHardwareProbe.ReadAsync(profile, directory, runtimeRequest, token,
+                    var probe = singleProfileProbe is not null
+                        ? await singleProfileProbe(profile, directory, runtimeRequest, token)
+                        : await ManagedPythonHardwareProbe.ReadAsync(profile, directory, runtimeRequest, token,
                         onGpuProbeTimeoutRetry is null ? null : () =>
                         {
                             new ComponentEventLog().Write("python_hardware_probe_timeout_retry", new { id });

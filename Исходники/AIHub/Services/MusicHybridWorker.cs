@@ -42,8 +42,7 @@ internal sealed partial class MusicHybridWorker(string modelsRoot) : IMusicYueWo
         try
         {
             token.ThrowIfCancellationRequested();
-            var scoreKey = ScoreKey(input, settings);
-            var score = await ComposeAsync(input, settings, requestPath, scoreKey, stage, stages, token);
+            var (score, scoreKey) = await ComposeAsync(input, settings, requestPath, stage, stages, token);
             token.ThrowIfCancellationRequested();
             var withScore = input with { Abc = score.Abc };
             var key = PerformanceKey(scoreKey, score, settings);
@@ -89,16 +88,20 @@ internal sealed partial class MusicHybridWorker(string modelsRoot) : IMusicYueWo
         }
     }
 
-    private async Task<Score> ComposeAsync(MusicYueRequest input, MusicHybridSettings settings, string requestPath,
-        string key, string stage, Stages status, CancellationToken token)
+    private async Task<(Score Score, string Key)> ComposeAsync(MusicYueRequest input, MusicHybridSettings settings,
+        string requestPath, string stage, Stages status, CancellationToken token)
     {
         var path = requestPath + ScoreFile;
-        var saved = await ReadAsync<Score>(path, key, token);
+        var key = ScoreKey(input, settings, MusicFlashCatalog.RuntimeRevision);
+        var saved = await ReadAsync<Score>(path, null, token);
         if (saved is not null)
         {
+            // Validate every bound input against one complete profile. Keep the matching key for the code file.
+            if (saved.Input != key && saved.Input != ScoreKey(input, settings, MusicFlashCatalog.PreviousRevision))
+                throw new InvalidDataException(Mismatch);
             ValidateScore(saved.Data.Abc);
             status.Done(1, reused: true);
-            return saved.Data;
+            return (saved.Data, saved.Input);
         }
         if (File.Exists(requestPath + CodesFile)) throw new InvalidDataException(Mismatch);
         status.Start(1);
@@ -115,7 +118,7 @@ internal sealed partial class MusicHybridWorker(string modelsRoot) : IMusicYueWo
         await SaveAsync(path, key, score, token);
         Emit($"[Hybrid] ABC {HashText(abc)} · intro groups removed: {groups}");
         status.Done(1);
-        return score;
+        return (score, key);
     }
 
     private async Task<(Performance Take, string? Audio)> PerformAsync(MusicYueRequest input, MusicHybridSettings settings,

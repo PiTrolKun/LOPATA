@@ -9,7 +9,6 @@ internal sealed class MusicResingWork(MusicGenerationJobs jobs, IMusicStemsWorke
 {
     internal const string Kind = "music.resing";
     private readonly MusicResingStore _store = new(jobs);
-    private readonly IMusicStemsWorker _separation = separation ?? new MusicStemsWorker();
 
     internal (MusicGenerationJob Job, MusicGenerationVariant Variant) ReadSource(MusicResingSource source)
     {
@@ -59,6 +58,7 @@ internal sealed class MusicResingWork(MusicGenerationJobs jobs, IMusicStemsWorke
         if (Math.Abs(duration - renderer.Seconds) > 0.05)
             throw new InvalidDataException("Music.Resing.ClockMismatch");
 
+        var useVulkan = !renderer.Tail && draft.PreferVulkan && MusicFlashCatalog.IsFlash(source.Variation);
         if (!renderer.Tail && draft.SourceStems is null)
         {
             draft = draft with { SourceStems = await Separate(sourcePath, draft.SourceSha256!, "source", token) };
@@ -91,7 +91,20 @@ internal sealed class MusicResingWork(MusicGenerationJobs jobs, IMusicStemsWorke
                 if (candidate.Stems is null)
                     SaveCandidate(candidate with { Stems = await Separate(render, candidate.RenderHash!, $"candidate-{index}", token) });
                 else await VerifyStemAsync(candidate.Stems, root, candidate.RenderHash!, token);
-                await Task.Run(() => MusicResingMix.Write(sourcePath, draft.SourceStems!, candidate.Stems!, draft.Span, mix, token), token);
+                if (useVulkan && MusicSeparationRuntime.Matches(draft.SourceStems!) &&
+                    MusicSeparationRuntime.Classic(candidate.Stems!) && draft.ClassicSourceStems is null)
+                {
+                    // The second separation used the fallback. Rebuild only the source voice, never the Flash take.
+                    draft = draft with { ClassicSourceStems = await new MusicStemsWorker().SeparateAsync(sourcePath,
+                        draft.SourceSha256!, NewStage(root, "source-onnx"), log, token) };
+                    _store.Save(draft);
+                }
+                var matched = draft.SourceFor(candidate.Stems!)!;
+                if (matched.ModelRevision != candidate.Stems!.ModelRevision || matched.ModelHash != candidate.Stems.ModelHash)
+                    throw new InvalidDataException("Music.Resing.DraftIncomplete");
+                if (matched == draft.ClassicSourceStems)
+                    await VerifyStemAsync(matched, root, draft.SourceSha256!, token);
+                await Task.Run(() => MusicResingMix.Write(sourcePath, matched, candidate.Stems, draft.Span, mix, token), token);
             }
             var savedHash = await MusicOutputPublisher.HashAsync(mix, token);
             File.Move(mix, preview, overwrite: true);
@@ -110,8 +123,13 @@ internal sealed class MusicResingWork(MusicGenerationJobs jobs, IMusicStemsWorke
 
         return draft;
 
-        Task<MusicStemReceipt> Separate(string file, string sha, string label, CancellationToken attempt) =>
-            _separation.SeparateAsync(file, sha, NewStage(root, label), log, attempt);
+        Task<MusicStemReceipt> Separate(string file, string sha, string label, CancellationToken attempt)
+        {
+            var fast = useVulkan && draft.ClassicSourceStems is null &&
+                (draft.SourceStems is null || MusicSeparationRuntime.Matches(draft.SourceStems));
+            IMusicStemsWorker worker = separation ?? (fast ? new MusicFlashStems() : new MusicStemsWorker());
+            return worker.SeparateAsync(file, sha, NewStage(root, label), log, attempt);
+        }
     }
 
     private static async Task CaptureSourceAsync(MusicGenerationVariant variant, string path, CancellationToken token)

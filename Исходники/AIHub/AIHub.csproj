@@ -132,10 +132,13 @@
     <Content Include="..\..\Runtime\Backends\yue2.cpp\11c1ecb084329200e22fcb286e252b847442ea5c\win-cuda128-x64\*.exe;..\..\Runtime\Backends\yue2.cpp\11c1ecb084329200e22fcb286e252b847442ea5c\win-cuda128-x64\*.dll;..\..\Runtime\Backends\yue2.cpp\11c1ecb084329200e22fcb286e252b847442ea5c\win-cuda128-x64\manifest.json;..\..\Runtime\Backends\yue2.cpp\11c1ecb084329200e22fcb286e252b847442ea5c\win-cuda128-x64\LICENSE-*.txt" Link="MusicRuntime\win-cuda128-x64\%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="..\..\Runtime\MusicFlash\83c10ad23774\*.exe;..\..\Runtime\MusicFlash\83c10ad23774\*.dll;..\..\Runtime\MusicFlash\83c10ad23774\manifest.json;..\..\Runtime\MusicFlash\83c10ad23774\LICENSE-*.txt" Link="MusicFlash\83c10ad23774\%(Filename)%(Extension)">
+    <Content Include="..\..\Runtime\MusicFlash\53bc029db12c\*.exe;..\..\Runtime\MusicFlash\53bc029db12c\*.dll;..\..\Runtime\MusicFlash\53bc029db12c\manifest.json;..\..\Runtime\MusicFlash\53bc029db12c\LICENSE-*.txt" Link="MusicFlash\53bc029db12c\%(Filename)%(Extension)">
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
     <EmbeddedResource Include="Tools\ace-xl-python-files.json" LogicalName="AIHub.AcePythonManifest" />
+    <Content Include="..\..\Runtime\MusicSeparation\b677fc9b7517\*.exe;..\..\Runtime\MusicSeparation\b677fc9b7517\*.dll;..\..\Runtime\MusicSeparation\b677fc9b7517\manifest.json;..\..\Runtime\MusicSeparation\b677fc9b7517\LICENSE-*.txt" Link="MusicSeparation\b677fc9b7517\%(Filename)%(Extension)">
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
     <EmbeddedResource Include="Tools\music-stems-components.json" LogicalName="AIHub.MusicStemsManifest" />
     <EmbeddedResource Include="Tools\video-h3-components.json" LogicalName="AIHub.VideoH3Manifest" />
     <EmbeddedResource Include="Tools\song-clip-glitch-components.json" LogicalName="AIHub.SongClip.Components" />

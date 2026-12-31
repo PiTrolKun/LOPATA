@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace AIHub.Services.SongClip;
@@ -43,8 +44,12 @@ internal sealed class LightCard
     public string[]? ProposedParts { get; set; }
     internal string[] SelectedParts => ProposedParts ?? Parts;
     public string[] Files { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<LightLayer>? Layers { get; set; }
+    internal IEnumerable<string> AllFiles => Files.Concat((Layers ?? []).Select(x => x.File).Where(f => f.Length > 0));
+    internal IEnumerable<LightLayer> Wardrobe => (Layers ?? []).Where(x => !x.Empty);
     public List<LightEvent> Events { get; set; } = [];
-    internal bool Empty => Files.Length == 0 && Name.Trim().Length == 0 && Description.Trim().Length == 0
+    internal bool Empty => !Wardrobe.Any() && Files.Length == 0 && Name.Trim().Length == 0 && Description.Trim().Length == 0
         && Role.Trim().Length == 0 && Parts.Length == 0 && Target.Trim().Length == 0 && Keep.Trim().Length == 0 && Events.Count == 0;
 }
 
