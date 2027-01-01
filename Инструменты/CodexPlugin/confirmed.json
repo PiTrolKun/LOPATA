@@ -1,15 +1,15 @@
 {
   "format": 1,
-  "version": "0.11.71-beta",
-  "capabilitiesRevision": "efab8b1f119a54c8e5484efa326569a78ea2caf29fe1f7580cd747dfe3efd99f",
+  "version": "0.11.72-beta",
+  "capabilitiesRevision": "c3912f2ae4879c652ad1ed0f0d0c9126f7860d3a87a5a20fd6b1d99b529d9fe1",
   "files": {
     "app/Lopata.Agent.exe": {
       "size": 338432,
-      "sha256": "391953bd3e1104eed26bcd93300ec8810a7b0d63ed79275c6e2de6c64bcfde0b"
+      "sha256": "784d86a5a520f14294ff45150fd094ebac3f271d3e3138be341c07095cbd74c2"
     },
     "app/AIHub.dll": {
-      "size": 185362432,
-      "sha256": "836ec4e570315156bc431b452f85124e0b605af5484018e099c56aac14bc97ee"
+      "size": 185543680,
+      "sha256": "a606471e3f5c37d77a9f0af352c50dae9a90e905bd40a07ed824055e8417cb81"
     },
     "app/Assets/ExternalAgents/emblem.png": {
       "size": 16377,
@@ -29,11 +29,11 @@
     },
     "market/plugins/lopata/.codex-plugin/plugin.json": {
       "size": 1322,
-      "sha256": "04ebb13e042b778fedbde526d22049473c4200bf571c2b85d5a9441418affa46"
+      "sha256": "03294bf27e496ff7c116f1134b2ee12f1dac9f21a0cae14c86e56cb769cb0c98"
     },
     "market/plugins/lopata/.mcp.json": {
-      "size": 216,
-      "sha256": "c5a857ac6afb536bb47a9b3c8b9bd9a70c90f512ae394458aadee721842260b3"
+      "size": 236,
+      "sha256": "c7f2be0dc21b2b7c16c631cbb6975ab204306ba983b908cee5764b23f92d830d"
     },
     "market/plugins/lopata/assets/emblem.png": {
       "size": 16377,
@@ -64,7 +64,7 @@
     "plugins/lopata/.codex-plugin/plugin.json#$.mcpServers": "./.mcp.json",
     "plugins/lopata/.codex-plugin/plugin.json#$.name": "lopata",
     "plugins/lopata/.codex-plugin/plugin.json#$.skills": "./skills/",
-    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.71-beta",
+    "plugins/lopata/.codex-plugin/plugin.json#$.version": "0.11.72-beta",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.args[0]": "--codex-plugin",
     "plugins/lopata/.mcp.json#$.mcpServers.lopata.command": "<app>/Lopata.Agent.exe"
   },
@@ -3332,6 +3332,7 @@
     "component_audit": "processing_utilities",
     "local_storage": "processing_utilities",
     "pc_inspector": "processing_utilities",
+    "stand_checks": "processing_utilities",
     "header_resources": "processing_utilities",
     "island_model_tasks": "nabyscape_island",
     "island_core_chat": "nabyscape_island",
