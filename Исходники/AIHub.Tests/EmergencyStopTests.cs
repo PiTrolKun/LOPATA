@@ -199,6 +199,98 @@ public sealed class EmergencyStopTests
     }
 
     [TestMethod]
+    public async Task LockedResumeMirrorDoesNotLeavePhantomWorkBlockingStopOrRetry()
+    {
+        using var fixture = new Fixture(); using var registry = new OwnedProcessRegistry();
+        var input = Input("Resume") with { Phase = BackgroundOperationPhase.Paused, UserPaused = true };
+        var controller = fixture.Load(input); var attempts = 0;
+        controller.Register(input.Kind, (state, token) => controller.RunAsync(state,
+            _ => Task.FromResult(++attempts), () => Task.CompletedTask, token));
+        using (File.Open(fixture.CheckpointPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            try { await controller.ResumeAsync(input.Id, default); Assert.Fail("Locked checkpoint was overwritten."); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+        Assert.AreEqual(0, attempts);
+        Assert.IsFalse(controller.BlocksNewWork);
+        await controller.WaitForAllIdleAsync().WaitAsync(Timeout);
+        await BackgroundEmergencyStop.ExecuteAsync(controller, registry, BackgroundEmergencyStop.Capture(controller, registry),
+            () => Task.CompletedTask).WaitAsync(Timeout);
+        AssertPaused(fixture, input);
+        await controller.ResumeAsync(input.Id, default).WaitAsync(Timeout);
+        Assert.AreEqual(1, attempts);
+        Assert.IsEmpty(controller.PendingOperations);
+    }
+
+    [TestMethod]
+    public async Task ExitWaitsForPreparationToFinishAfterCancellationBeforeRetiringModels()
+    {
+        using var fixture = new Fixture(); using var lifetime = new CancellationTokenSource();
+        var input = Input("Restoring") with { Phase = BackgroundOperationPhase.Paused, UserPaused = true };
+        var controller = fixture.Load(input);
+        var started = Signal(); var cleaning = Signal(); var release = Signal();
+        controller.Register(input.Kind, async (_, token) => {
+            started.SetResult();
+            try { await Task.Delay(System.Threading.Timeout.Infinite, token); }
+            finally { cleaning.SetResult(); await release.Task.WaitAsync(Timeout); }
+        });
+        var resume = controller.ResumeAsync(input.Id, lifetime.Token);
+        await started.Task.WaitAsync(Timeout);
+        controller.CheckpointForExit(); lifetime.Cancel();
+        await cleaning.Task.WaitAsync(Timeout);
+        var idle = controller.WaitForAllIdleAsync();
+        try { Assert.IsFalse(idle.IsCompleted); }
+        finally { release.TrySetResult(); }
+        await idle.WaitAsync(Timeout);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => resume);
+        controller.Load();
+        Assert.AreEqual(input.Id, controller.PausedOperations.Single().Id);
+        Assert.IsFalse(controller.BlocksNewWork);
+    }
+
+    [TestMethod]
+    public async Task FourSongClipPausesSurviveRepeatedStopRestartAndIndependentActions()
+    {
+        using var fixture = new Fixture(); using var registry = new OwnedProcessRegistry();
+        string[] kinds = ["song.clip.lightpro", "song.clip.screenwriter", "song.clip.h3_music_context", "song.clip.direction.reference"];
+        var inputs = kinds.Select(kind => Input(kind) with
+            { Kind = kind, UserPaused = true, Phase = BackgroundOperationPhase.Paused }).ToArray();
+        foreach (var input in inputs) fixture.Store.Operation(input.Id).Save(input);
+        var resumed = new List<string>();
+        BackgroundOperationController Reload()
+        {
+            var value = new BackgroundOperationController(fixture.Store);
+            foreach (var kind in kinds)
+                value.Register(kind, (state, token) => value.RunAsync(state, _ => {
+                    resumed.Add(state.Id); return Task.FromResult(1);
+                }, () => Task.CompletedTask, token));
+            value.Load();
+            return value;
+        }
+        var controller = Reload();
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var plan = BackgroundEmergencyStop.Capture(controller, registry);
+            Assert.HasCount(4, plan.Tasks); Assert.IsEmpty(plan.Workers);
+            await BackgroundEmergencyStop.ExecuteAsync(controller, registry, plan, () => Task.CompletedTask).WaitAsync(Timeout);
+            Assert.IsFalse(controller.BlocksNewWork);
+            foreach (var input in inputs) AssertPaused(fixture, input);
+        }
+        controller.CheckpointForExit();
+        controller = Reload();
+        Assert.HasCount(4, controller.PausedOperations);
+        Assert.AreEqual(42, await controller.RunAsync(Input("New"), _ => Task.FromResult(42), () => Task.CompletedTask, default));
+        Assert.IsEmpty(resumed);
+        await controller.ResumeAsync(inputs[2].Id, default).WaitAsync(Timeout);
+        controller.DiscardPending(inputs[0].Id);
+        controller = Reload();
+        Assert.AreEqual(inputs[2].Id, resumed.Single());
+        CollectionAssert.AreEquivalent(new[] { inputs[1].Id, inputs[3].Id }, controller.PausedOperations.Select(item => item.Id).ToArray());
+        Assert.IsFalse(controller.BlocksNewWork);
+        fixture.AssertArtifactUnchanged();
+    }
+
+    [TestMethod]
     public async Task StopCancelsRestorerPreparingBeforeItsExecutorStarts()
     {
         using var fixture = new Fixture(); using var registry = new OwnedProcessRegistry();

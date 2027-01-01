@@ -83,6 +83,47 @@ public sealed class MusicOutputTests
         finally { Directory.Delete(root, true); }
     }
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ChangedPrimaryWhileEncodingAdditionalKeepsPcmUntilVerifiedRetry(bool replaced)
+    {
+        var root = Temporary();
+        try {
+            var jobs = new MusicGenerationJobs(Path.Combine(root, "jobs")); var worker = new Worker();
+            var settings = new MusicExpertSettings(); settings.Values["cot"] = 2;
+            var job = jobs.Create(root, Path.Combine(root, "out"), "Повтор", 1, 30, "", "", expert: settings,
+                outputSettings: new() { Format = MusicAudioFormat.Wav, AdditionalFormat = MusicAudioFormat.Flac });
+            var primary = job.Variants[0].ResultPath;
+            var encoder = new ChangePrimary(primary, replaced);
+            var ready = 0;
+            var runner = new MusicGenerationRunner(jobs, worker, encoder);
+            runner.TrackReady += _ => ready++;
+            if (replaced) await Assert.ThrowsAsync<InvalidDataException>(() => runner.RunAsync(job.Id, default));
+            else await Assert.ThrowsAsync<FileNotFoundException>(() => runner.RunAsync(job.Id, default));
+            var pending = jobs.Load(job.Id).Variants[0];
+            Assert.AreEqual(0, ready); Assert.IsFalse(pending.Completed);
+            Assert.AreEqual(0, runner.FailedPublicationIndex);
+            Assert.IsTrue(await MusicOutputPublisher.HasRecoverableWaveAsync(jobs, job.Id, 0, default));
+            Assert.AreEqual(pending.AudioHash, await MusicOutputPublisher.HashAsync(pending.AudioFile!, default));
+            var additional = await MusicOutputPublisher.HashAsync(pending.AdditionalPath!, default);
+            if (replaced) {
+                await Assert.ThrowsAsync<InvalidDataException>(() => runner.RunAsync(job.Id, default));
+                Assert.AreEqual("unrelated", File.ReadAllText(primary));
+                File.Move(primary, Path.Combine(root, "unrelated.txt"));
+            }
+            await runner.RunAsync(job.Id, default);
+            Assert.AreEqual(1, worker.Syntheses); Assert.AreEqual(3, encoder.Calls); Assert.AreEqual(1, ready);
+            var done = await MusicOutputPublisher.VerifyCompletedAsync(jobs, job.Id, 0, default);
+            Assert.IsNull(runner.FailedPublicationIndex);
+            Assert.IsFalse(await MusicOutputPublisher.HasRecoverableWaveAsync(jobs, job.Id, 0, default));
+            Assert.AreEqual(additional, done.Variants[0].AdditionalHash);
+            Assert.IsFalse(File.Exists(pending.AudioFile));
+            Assert.IsEmpty(Directory.GetFiles(job.OutputFolder, "*.partial"));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [TestMethod]
     public async Task EncodingCancellationKeepsPcmAndRemovesOnlyItsPartialFile()
     {
         var root = Temporary();
@@ -123,6 +164,19 @@ public sealed class MusicOutputTests
         }
         finally { Directory.Delete(root, true); }
     }
+    private sealed class ChangePrimary(string primary, bool replaced) : IMusicAudioEncoder
+    {
+        public int Calls { get; private set; }
+        public async Task EncodeAsync(string source, string destination, MusicAudioFormat format, int bitrate,
+            IReadOnlyDictionary<string, string> metadata, CancellationToken token)
+        {
+            await MusicAudioEncoder.Default.EncodeAsync(source, destination, format, bitrate, metadata, token);
+            if (++Calls != 2) return;
+            if (replaced) File.WriteAllText(primary, "unrelated");
+            else File.Delete(primary);
+        }
+    }
+
     private sealed class SecondFails : IMusicAudioEncoder
     {
         private int _calls;

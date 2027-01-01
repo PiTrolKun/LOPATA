@@ -50,7 +50,7 @@ internal static class VideoH3Runtime
         {
             store.Upsert(c); log("[Prepare] " + c.DisplayName);
             var checkedCard = await downloads.VerifyAsync(c.ModelArtifactId, null, token);
-            if (!editing && checkedCard.Status != ManagedModelStatuses.Installed && c.ModelArtifactId == VideoH3RuntimeCatalog.Id)
+            if (!editing && !SongClip.ClipStand.IsRunning && checkedCard.Status != ManagedModelStatuses.Installed && c.ModelArtifactId == VideoH3RuntimeCatalog.Id)
                 checkedCard = await downloads.DownloadAsync(c.ModelArtifactId, new InlineProgress(p => log($"[Download] {p.FileName} {p.DownloadedBytes}/{p.TotalBytes}")), token);
             if (checkedCard.Status != ManagedModelStatuses.Installed) throw new IOException("VideoPrep.H3FilesRequired");
         }

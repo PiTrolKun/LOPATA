@@ -4,8 +4,9 @@ namespace AIHub;
 
 public partial class MainWindow
 {
-    private async Task StopBackgroundForExitAsync()
+    private async Task StopBackgroundForExitAsync(Action<string> trace)
     {
+        trace("checkpoints");
         if (ScenarioNavigationPage.GameSoundsView?.Checkpoint() == false)
             throw new System.IO.IOException("Game sound project checkpoint failed.");
         if (ScenarioNavigationPage.OneCView?.Checkpoint() == false) throw new System.IO.IOException("1C project checkpoint failed.");
@@ -31,13 +32,18 @@ public partial class MainWindow
         _backgroundCountdown.Cancel();
         _backgroundTimer.Stop();
         StatusText.Text = L("Tray.Exiting");
+        trace("dictation");
         await DisposeDictationAsync();
+        trace("cancel");
         try { _backgroundLifetime.Cancel(); }
         catch (AggregateException error)
         { OwnedProcessRegistry.Log("background_cancel_callback_failed", "Application", detail: error.GetType().Name); }
+        trace("wait_for_jobs");
         if (_backgroundOperations is not null)
             await _backgroundOperations.WaitForAllIdleAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        trace("retire_models");
         await ApplicationBackgroundOperations.RetireModelsAsync();
+        trace("final_checkpoint");
         CheckpointVectorEditors();
     }
 }

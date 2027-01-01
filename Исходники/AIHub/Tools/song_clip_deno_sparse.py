@@ -4,6 +4,40 @@ from functools import wraps
 
 
 GIB = 1024 ** 3
+MIN_GROUP = 14
+
+
+def host_required(tokens):
+    # Grouped attention collects the full result on the CPU before its final transfer.
+    return 2 * tokens * 56 * 128 * 2 + GIB
+
+
+def host_budget(worker, tokens):
+    try:
+        free = int(worker.memory.get_free_memory(worker.torch.device("cpu")))
+    except Exception:
+        free = None
+    required = host_required(tokens)
+    reason = "host-unavailable" if free is None else "host-pressure" if free < required else None
+    return dict(hostFree=free, hostRequired=required, retryBlocker=reason)
+
+
+def supported(torch, x):
+    return (not torch.is_grad_enabled() and x.ndim == 2 and x.shape[1] == 5376
+            and x.dtype in (torch.float16, torch.bfloat16))
+
+
+def retry_policy(worker, x, heads, retry):
+    """Only a provably smaller supported SOL workspace is a useful automatic retry."""
+    data = host_budget(worker, len(x))
+    if retry:
+        data["retryBlocker"] = "already-retried"
+    elif heads == MIN_GROUP:
+        data["retryBlocker"] = "minimum-group"
+    elif heads not in (28, 56) or not supported(worker.torch, x):
+        data["retryBlocker"] = "unsupported-layout"
+    possible = data["retryBlocker"] is None
+    return dict(data, retryPossible=possible, retryHeadsPerGroup=MIN_GROUP if possible else None)
 
 
 def sol_group(tokens, capacity, reserve, allocated, available, ram, limit=None):
@@ -13,19 +47,18 @@ def sol_group(tokens, capacity, reserve, allocated, available, ram, limit=None):
     output = tokens * 56 * 128 * 2
     budget = min(capacity - reserve - allocated, available) - hidden - GIB // 4
     work = output * 13 // 4
-    if capacity <= 0 or ram < 2 * output + GIB:
+    if capacity <= 0 or ram < host_required(tokens):
         return None
     # Free memory can include cached segments made for the previous groups.
     # Do not expand to larger, incompatible allocations on the same grid.
     if work <= budget:
         return limit
-    return min(limit or 56, 28 if work // 2 <= budget else 14)
+    return min(limit or 56, 28 if work // 2 <= budget else MIN_GROUP)
 
 
 def choose(worker, x, capacity, reserve, limit=None):
     torch = worker.torch
-    if (torch.is_grad_enabled() or x.ndim != 2 or x.shape[1] != 5376
-            or x.dtype not in (torch.float16, torch.bfloat16)):
+    if not supported(torch, x):
         return None
     return sol_group(len(x), capacity, reserve, torch.cuda.memory_allocated(worker.device),
                      worker.memory.get_free_memory(worker.device),
@@ -115,7 +148,7 @@ def output_tiles(head, tokens, rows=8192):
 
 
 @contextmanager
-def dispatch(worker, size, tokens, log, head=None):
+def dispatch(worker, size, tokens, log, head=None, *, record=None):
     import comfy_kitchen as ck
     kernel = ck.sol_attn_chunked
 
@@ -125,7 +158,22 @@ def dispatch(worker, size, tokens, log, head=None):
                 or options.get("coarse_gate") is not None or options.get("block_len") is not None):
             return kernel(chunks, n, heads, rotation, norms, **options)
         before = worker.sparse_calls if log is not None else 0
-        result = grouped(kernel, chunks, n, rotation, norms, worker.torch, options, size)
+        if record is None:
+            result = grouped(kernel, chunks, n, rotation, norms, worker.torch, options, size)
+        else:
+            record("ultra-sol", size or heads)
+            try:
+                if size is None:
+                    return kernel(chunks, n, heads, rotation, norms, **options)
+                result = grouped(kernel, chunks, n, rotation, norms, worker.torch, options, size)
+            except worker.torch.cuda.OutOfMemoryError as error:
+                try:
+                    record("ultra-oom", size or heads, error)
+                except Exception:
+                    # A CUDA failure may also break diagnostic queries or the output channel.
+                    # Preserve the original exception for the worker's outer error handler.
+                    pass
+                raise
         if log is not None:
             if worker.sparse_calls - before != 56 // size:
                 raise RuntimeError("Missing SOL call in grouped H3 block.")

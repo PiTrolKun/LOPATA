@@ -18,10 +18,10 @@ internal sealed class SongClipRecovery : IDisposable
     internal bool AlreadyRepeated => _history.Any(r => r.Stage == _stage && r.Scene == _scene);
     private string _stage;
     private int _scene, _total, _tile, _tiles;
-    private int? _saved;
+    private int? _saved, _firstSolTokens;
     private string? _reason, _worker;
     internal void WorkerFailure(string trace) => _worker = trace;
-    private bool _offload, _closed;
+    private bool _offload, _closed, _noMemoryRetry;
     private const string First = "SongClip.Recovery.First", Last = "SongClip.Recovery.Last";
     private const string Event = "clip-recovery ";
 
@@ -50,12 +50,18 @@ internal sealed class SongClipRecovery : IDisposable
     internal string Detail => JsonSerializer.Serialize(_history[^1]);
     internal bool PreferOffload => Pending is { Offload: true, Stage: "render" };
     internal bool RetryWithSmallerRows => Pending is { Stage: "render", Reason: "Memory" };
+    internal string? FirstSolTarget => Pending is
+        { Stage: "render", Reason: "Memory", Scene: > 0, FirstSolTokens: > 0 } item
+        ? FormattableString.Invariant($"{item.Scene}:{item.FirstSolTokens}") : null;
+    internal void FirstSolRetry(int tokens) => _firstSolTokens = tokens;
+    internal void MemoryRetryUnavailable() => _noMemoryRetry = true;
     internal void Listen(Action<double, string> report) => _report = report;
     internal void Work(string stage, int scene = 0, int total = 0, int tile = 0, int tiles = 0, int? saved = null)
     {
         if (_closed) return;
         (_stage, _scene, _total, _tile, _tiles, _saved) = (stage, scene, total, tile, tiles, saved);
-        _offload = false;
+        _offload = _noMemoryRetry = false;
+        _firstSolTokens = null;
         _reason = _worker = null;
     }
 
@@ -64,7 +70,7 @@ internal sealed class SongClipRecovery : IDisposable
         _offload = offload;
         _reason = type switch
         {
-            "OutOfMemoryError" => "Memory",
+            "OutOfMemoryError" or "SolRetryUnavailable" => "Memory",
             "ModuleNotFoundError" or "ImportError" => "Library",
             "DiskSpaceError" => "Disk",
             "PromptReference" or "PromptFraming" or "PromptVoice" or "PromptAction" when _stage == "prompt" => type,
@@ -99,9 +105,14 @@ internal sealed class SongClipRecovery : IDisposable
             _ => "Unknown"
         };
         var first = _history.LastOrDefault(r => r.Stage == _stage && r.Scene == _scene);
-        var retry = first is null;
+        // A retry can carry the reduced memory policy into a later scene.
+        // A fresh scene budget alone does not make an identical attempt useful.
+        var retry = first is null && !(reason == "Memory" && _stage == "render" && _noMemoryRetry);
         var item = new SongClipRepeat(_stage, _scene, _total, _tile, _tiles, reason,
-            retry ? "pending" : "failed", _offload, _saved, _worker);
+            retry ? "pending" : "failed", _offload, _saved, _worker)
+        {
+            FirstSolTokens = retry && reason == "Memory" && _stage == "render" ? _firstSolTokens : null
+        };
         if (first is not null) error.Data[First] = first;
         error.Data[Last] = item;
         if (Pending is { } previous && first is null)
@@ -112,7 +123,8 @@ internal sealed class SongClipRecovery : IDisposable
         _history.Add(item);
         if (!retry)
             _history.RemoveAll(r => r.Stage == _stage && r.Scene == _scene && r.Status != "failed");
-        VideoFailureReport.Recovery((retry ? "first failure " : "repeat exhausted ") + Detail + " " + error.GetType().Name);
+        var phase = retry ? "first failure " : first is null ? "no lower memory policy " : "repeat exhausted ";
+        VideoFailureReport.Recovery(phase + Detail + " " + error.GetType().Name);
         return retry;
     }
 
@@ -169,7 +181,9 @@ internal sealed class SongClipRecovery : IDisposable
             ? " " + string.Format(CultureInfo.CurrentCulture, localize("SongClip.Screenwriter.ReportSaved"), path) : "";
         if (last.Stage == "prompt")
             return Describe(last, localize) + " " + localize("SongClip.Recovery.Second") + report;
-        return Attempts(error, localize) + Describe(last, localize)
+        var restart = last is { Stage: "render", Reason: "Memory", Scene: 1, Saved: 0 }
+            ? " " + localize("SongClip.Recovery.FirstSceneRestart") : "";
+        return Attempts(error, localize) + Describe(last, localize) + restart
             + " " + localize("SongClip.Recovery.Continue") + report;
     }
 
@@ -184,7 +198,8 @@ internal sealed class SongClipRecovery : IDisposable
             work += " · " + Format(unit, action.Scene) + (action.Total > 0 ? "/" + action.Total : "");
         }
         if (action.Tile > 0) work += " · " + Format("Tile", action.Tile, action.Tiles);
-        if (action.Saved is int saved) work += " · " + Format(action.Stage == "plan" ? "PlanSaved" : "Saved", saved);
+        if (action.Saved is int saved && !(action.Stage == "render" && saved == 0))
+            work += " · " + Format(action.Stage == "plan" ? "PlanSaved" : "Saved", saved);
         return work + ". " + Format(action.Reason);
     }
 

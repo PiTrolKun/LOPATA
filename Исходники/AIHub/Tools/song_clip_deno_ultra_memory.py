@@ -136,6 +136,94 @@ def first_pass_mlp(worker, rows):
         model.MLP.forward = original
 
 
+@contextmanager
+def first_pass_sol(worker, shot, rows, emit):
+    """Bound the real first-pass SOL producer, keeping all tokens and head order."""
+    from comfy.ldm.minimax import model
+    if not hasattr(model, "DiTBlock"):
+        yield
+        return
+    torch, device = worker.torch, worker.device
+    cuda = torch.cuda
+    capacity = cuda.get_device_properties(device).total_memory
+    reserve = int(worker.request.get("vramReserveGb", 2) * GIB)
+    original = model.DiTBlock.forward
+    retry = os.environ.get("LOPATA_H3_RETRY_ROWS") == "1"
+    target = os.environ.get("LOPATA_H3_RETRY_SOL", "") if retry else ""
+    scene, _, tokens = target.partition(":")
+    failed_grid = int(tokens) if scene == str(shot["index"]) and tokens.isdecimal() and len(tokens) <= 10 else None
+
+    def require_smaller_group(group):
+        # A previous process may have observed more free host memory. Never
+        # silently fall back to a full SOL call for the failed scene and grid.
+        data = sparse.host_budget(worker, failed_grid)
+        if group != sparse.MIN_GROUP and data["retryBlocker"] is None:
+            data["retryBlocker"] = "unchanged-group"
+        if data["retryBlocker"]:
+            emit("ultra-sol-blocked", index=shot["index"], passIndex=1, tokens=failed_grid,
+                 type="SolRetryUnavailable", retryPossible=False, rows=rows,
+                 retryHeadsPerGroup=sparse.MIN_GROUP, **data)
+            raise RuntimeError("SongClip.SolRetryUnavailable")
+
+    if failed_grid:
+        require_smaller_group(sparse.MIN_GROUP)
+    grid = size = last_record = None
+    evaluation = 0
+
+    @wraps(original)
+    def observe(module, x, t_emb, mod_segments, rope_freqs, transformer_options=None, attention=None):
+        nonlocal grid, size, last_record, evaluation
+        opts = transformer_options or {}
+        index = opts.get("block_index", -1)
+        if index == 0:
+            evaluation += 1
+        args = module, x, t_emb, mod_segments, rope_freqs, opts, attention
+        if attention is None or x.device != device or torch.is_grad_enabled():
+            return original(*args)
+        n = len(x)
+        if grid != n or index == 0:
+            previous = size if grid == n else None
+            size = None
+            if rows < ROWS or memory_plan(n, capacity, reserve) != "native":
+                # Only shrink on the same grid. Retry must change the SOL
+                # workspace too, even when the allocator reports free cache.
+                size = sparse.choose(worker, x, capacity, reserve, sparse.MIN_GROUP if retry else previous)
+            if n == failed_grid:
+                require_smaller_group(size)
+            grid = n
+        step = getattr(worker, "ultra_evaluation", None) or evaluation
+        state = (evaluation, n, size)
+        def record(kind, width, error=None):
+            nonlocal last_record
+            if error is None and last_record == state:
+                return
+            last_record = state
+            fields = dict(index=shot["index"], passIndex=1, step=step, evaluation=evaluation,
+                          block=index, tokens=n, solHeadsPerGroup=width, rows=rows, limit=capacity)
+            for key, query in (("allocated", lambda: cuda.memory_allocated(device)),
+                               ("free", lambda: cuda.mem_get_info(device)[0]),
+                               ("reserved", lambda: cuda.memory_reserved(device)),
+                               ("peak", lambda: cuda.max_memory_allocated(device))):
+                try:
+                    fields[key] = query()
+                except Exception:
+                    fields[key] = None
+            if error is not None:
+                fields.update(type="OutOfMemoryError", message=str(error),
+                              **sparse.retry_policy(worker, x, width, retry))
+            emit(kind, **fields)
+
+        head = getattr(module.attn, "out_proj", None)
+        with sparse.dispatch(worker, size, n, None, head, record=record):
+            return original(*args)
+
+    try:
+        model.DiTBlock.forward = observe
+        yield
+    finally:
+        model.DiTBlock.forward = original
+
+
 def grouped_attention(forward, container, inputs, heads, options, host=None, group_size=HEADS):
     # Keep every position in K and V. Only divide independent heads, in order.
     # On a tighter budget, collect the answer on the host until QKV is released.
@@ -353,10 +441,11 @@ def install(deno):
             return original(*args)
         if offset == 0:
             rows = mlp_rows(worker.torch.cuda.get_device_properties(worker.device).total_memory)
-            if rows == ROWS:
-                return original(*args)
-            with first_pass_mlp(worker, rows):
-                return original(*args)
+            with first_pass_sol(worker, shot, rows, deno.montage.emit):
+                if rows == ROWS:
+                    return original(*args)
+                with first_pass_mlp(worker, rows):
+                    return original(*args)
         with refinement(worker, shot, deno.montage.emit):
             return original(*args)
 

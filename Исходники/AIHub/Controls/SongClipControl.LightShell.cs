@@ -67,7 +67,7 @@ public sealed partial class SongClipControl
         _lightMessage = "";
         LoadFields();
         LightRefresh();
-        if (project.Song.Length > 0) _ = LightAnalyzeAsync();
+        if (project.Song.Length > 0 && Light.Production.Script == null) _ = LightAnalyzeAsync();
     }
 
     private void LightSettings()
@@ -154,6 +154,8 @@ public sealed partial class SongClipControl
     {
         if (_lightHost == null) return;
         _lightChecked = false;
+        if (Light.Step <= 5 && Light.Production.Script != null)
+            LightNotice(_l("LightPro.PlanOutdated"));
         Light.Change(Light.Step);
         LightSaveLater();
     }
@@ -171,8 +173,7 @@ public sealed partial class SongClipControl
     }
     private void LightGo(int step)
     {
-        if (step >= 6) Light.MaterialReturnStep = 0;
-        Light.Step = step;
+        LightProRevisit.Go(Light, step);
         _lightMessage = "";
         LightRefresh();
         Checkpoint();

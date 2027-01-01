@@ -38,18 +38,25 @@ public sealed class MusicAudioRuntime(string directory)
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         token.ThrowIfCancellationRequested();
         using var process = OwnedProcessRegistry.Shared.Start(start, "Music.Audio");
+        MusicPublicationTrace.Codec(probe, process.Id, "started");
         var output = probe ? ReadProbeAsync(process.StandardOutput, 4 * 1024 * 1024)
             : ReadAsync(process.StandardOutput, 4 * 1024 * 1024);
         var diagnostic = ReadAsync(process.StandardError, 65536);
         try { await process.WaitForExitAsync(timeout.Token); }
         catch (OperationCanceledException) {
-            if (!process.HasExited) process.Kill(true);
+            MusicPublicationTrace.Codec(probe, process.Id, token.IsCancellationRequested ? "cancelled" : "timeout");
+            try { if (!process.HasExited) process.Kill(true); }
+            catch (Exception stopped) when ((stopped is InvalidOperationException or System.ComponentModel.Win32Exception) && process.HasExited)
+            { /* STOP can retire the same owned process while cancellation is delivered. */ }
             await process.WaitForExitAsync(CancellationToken.None);
+            MusicPublicationTrace.Codec(probe, process.Id, $"exit={process.ExitCode}");
             try { await Task.WhenAll(output, diagnostic); }
             catch (InvalidDataException) { /* Cancellation or timeout takes precedence over the partial response. */ }
             token.ThrowIfCancellationRequested(); throw new TimeoutException("Audio codec operation timed out.");
         }
+        MusicPublicationTrace.Codec(probe, process.Id, $"exit={process.ExitCode}");
         var text = await output; var error = await diagnostic;
+        token.ThrowIfCancellationRequested();
         if (process.ExitCode != 0) throw new InvalidDataException("Audio codec failed: " + error);
         return text;
     }

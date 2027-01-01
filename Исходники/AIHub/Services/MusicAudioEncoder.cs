@@ -24,6 +24,7 @@ public sealed class MusicAudioEncoder(MusicAudioRuntime runtime) : IMusicAudioEn
         IReadOnlyDictionary<string, string> metadata, MusicCoverSelection? selected, CancellationToken token)
     {
         if (!MusicOutputSettings.Bitrates.Contains(bitrate)) throw new InvalidDataException("Invalid bitrate.");
+        MusicPublicationTrace.Step($"prepare_{format}");
         var expectedDuration = MusicWaveFile.ReadDuration(source);
         await runtime.PrepareAsync(token);
         var fileMetadata = new Dictionary<string, string>(metadata) { ["LOPATA_ENCODING"] = format +
@@ -43,10 +44,15 @@ public sealed class MusicAudioEncoder(MusicAudioRuntime runtime) : IMusicAudioEn
                 MusicAudioFormat.Flac => ["-c:a", "flac", "-compression_level", "8", "-f", "flac"],
                 MusicAudioFormat.Wav => ["-c:a", "pcm_s16le", "-f", "wav"],
                 _ => throw new InvalidDataException("Unknown audio format.") });
+            MusicPublicationTrace.Step($"encode_{format}");
             args.Add(destination); await runtime.RunAsync(false, args, token);
+            MusicPublicationTrace.Step("metadata");
             await AudioMetadataWriter.AttachAsync(destination, format, fileMetadata, [cover], token);
+            MusicPublicationTrace.Step("validate_audio");
             await ValidateAsync(destination, format, expectedDuration, token, fileMetadata);
+            MusicPublicationTrace.Step("validate_cover");
             await MusicCoverArt.VerifyAsync(runtime, destination, token, cover);
+            MusicPublicationTrace.Step("flush");
             using var file = new FileStream(destination, FileMode.Open, FileAccess.ReadWrite, FileShare.None); file.Flush(true);
         }
         finally { if (File.Exists(tags)) File.Delete(tags); }

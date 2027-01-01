@@ -132,8 +132,7 @@ public sealed partial class SongClipControl
         if (_materialImport) { LightNotice(MT("Busy")); return true; }
         if (step == 3 && _lightPerson != null)
         {
-            _lightPerson.ProposedParts = null;
-            if (_lightPerson.Empty) Mat.Cards.Remove(_lightPerson);
+            LightProRevisit.Cancel(Mat, _lightPerson);
             _lightPerson = null;
             LightSaveLater();
             LightRefresh();
@@ -200,6 +199,8 @@ public sealed partial class SongClipControl
         }
         if (step == 3 && _lightPerson != null)
         {
+            if (_lightPerson.ProposedParts is { } saved && _lightPerson.Parts.ToHashSet().SetEquals(saved))
+                _lightPerson.ProposedParts = null;
             if (_lightPerson.ProposedParts is { } ids)
             {
                 var previous = People.Where(x => x != _lightPerson && x.Parts.Intersect(ids).Any()).ToArray();

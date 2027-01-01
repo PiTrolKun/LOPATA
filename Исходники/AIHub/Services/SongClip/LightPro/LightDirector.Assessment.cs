@@ -70,7 +70,9 @@ internal sealed partial class LightDirector
         bool Unchanged(int i) => state.Scenes.Length == scenes.Length &&
             Protocol.Hash(state.Scenes[i - 1]) == Protocol.Hash(scenes[i - 1]);
         reports = await IndependentClaimsAsync(state, bound, reports, token);
-        if (readings.Count == 1 && bound.Length == 0 &&
+        var exceptions = state.Issues.Where(x => x.Accepted && SameReviewedPair(state, scenes, x)).ToArray();
+        if (readings.Count == 1 && bound.Length == 0 && !reports.Any(r =>
+                exceptions.Any(e => e.Index == r.Index && e.Earlier == r.Earlier)) &&
             reports.All(i => LightRevisionPolicy.Scope(i.Proposal, i.Scope) != "structure"))
         {
             var values = await ExplainAsync(reports.SelectMany(i => new[] { i.Problem, i.Proposal }).ToArray(), token);
@@ -99,7 +101,7 @@ internal sealed partial class LightDirector
                     checkedAtLyrics = bound.Select(b => new { b.Index, corrections = issues
                         .Where(x => x.Decision != null && x.Index == b.Index).Select(x => new { x.Problem, x.Proposal }).ToArray() }),
                     targets = new[] { new { key, index = i } }, reports = claims,
-                    exceptions = state.Issues.Where(x => x.Accepted && needed.Contains(x.Index) && Unchanged(x.Index)),
+                    exceptions = exceptions.Where(x => x.Index == i && earlierIndices.Contains(x.Earlier)),
                     sequence = readings.Select(r => r.Summary), actual = evidence,
                     wardrobeTimeline = (state.Wardrobe ?? []).SelectMany(w => w.Changes.Select(m => new
                     {
@@ -134,9 +136,7 @@ internal sealed partial class LightDirector
                     .Where(x => !route || !LightRevisionPolicy.MovesTimedShot(i, x.Earlier, x.Proposal, timeline.Select(t => t.Index)))
                     .ToArray();
                 issues.AddRange(remaining);
-                if (remaining.Length == 0 &&
-                    !state.Issues.Any(x => x.Index == i && x.Accepted && Unchanged(i) && x.Earlier == i - 1 && i > 1 && Unchanged(i - 1)) &&
-                    await RecheckBeatAsync(state, scenes, i, claims, token) is { } replay)
+                if (remaining.Length == 0 && await RecheckBeatAsync(state, scenes, i, claims, token) is { } replay)
                     issues.Add(replay);
             }
         }
@@ -145,7 +145,8 @@ internal sealed partial class LightDirector
         foreach (var issue in issues.Distinct().OrderBy(i => i.Index))
         {
             var scene = scenes[issue.Index - 1];
-            var prior = state.Issues.FirstOrDefault(i => i.Index == issue.Index && i.Proposal == issue.Proposal &&
+            var prior = state.Issues.FirstOrDefault(i => !i.Accepted && i.Index == issue.Index &&
+                i.Earlier == issue.Earlier && i.Scope == issue.Scope && i.Proposal == issue.Proposal &&
                 i.Problem == issue.Problem && i.Decision == issue.Decision && LightRevisionPolicy.Ready(scene, i));
             ready.Add(prior ?? await PrepareRepairAsync(state, scene, issue, token));
         }

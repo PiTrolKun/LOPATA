@@ -137,6 +137,7 @@ public sealed partial class SongClipControl
             }
         }
         var previousQuestion = draft.Current;
+        var previousJob = draft.Pending;
         var stamp = _lightGeneration;
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(parent, ApplicationBackgroundOperations.ExitToken);
         _lightCts = cancel;
@@ -152,6 +153,16 @@ public sealed partial class SongClipControl
             if (_lightAudio is { } audio) await audio.WaitAsync(cancel.Token);
             cancel.Token.ThrowIfCancellationRequested();
             LightSettings();
+            // An unchanged review needs file checks, but no model, downloads or new background operation.
+            // A paused operation still goes through its controller to complete its own checkpoint.
+            if (job == "materials" && resume == null && await LightReuseMaterialsAsync(cancel.Token))
+            {
+                draft.Pending = previousJob == "materials" ? "" : previousJob;
+                draft.Record("materials.reused", draft.MaterialKey);
+                LightPersist();
+                advance = 5;
+                return;
+            }
             var attempt = job == "check" ? LightOutput() : Light.InputSnapshot ?? LightAttempt();
             if (job != "audio" && !PrepareClipComponents(attempt))
                 throw new InvalidOperationException("SongClip.DownloadRequired");
@@ -205,10 +216,10 @@ public sealed partial class SongClipControl
     private async Task<int> LightExecuteAsync(string job, SongClipAttempt attempt, CancellationToken token)
     {
         var draft = Light;
+        if (job == "check") { await LightCheckAsync(token); return 12; }
         var studio = Studio;
         if (studio.Analysis == null) await LightAudioCoreAsync(attempt, token);
         if (job == "audio") return draft.Step;
-        if (job == "check") { await LightCheckAsync(token); return 12; }
         if (job is "materials" or "details")
         {
             await studio.ReadImagesAsync((i,n) => LightNotice(_l("LightPro.Seeing") + $"  {i}/{n}"), LightPersist, token);
@@ -220,8 +231,8 @@ public sealed partial class SongClipControl
         if (job == "materials")
         {
             LightNotice(_l("LightPro.Reading"));
-            var key = SongClipMontageProtocol.Hash(new { draft.SongHash, _project.Lyrics, _project.Timings, draft.Materials, LightRussian });
-            if (key != draft.MaterialKey || draft.MaterialSummary.Length == 0)
+            var key = LightMaterialKey();
+            if (key != draft.MaterialKey || string.IsNullOrWhiteSpace(draft.MaterialSummary))
                 await room.SummarizeMaterialsAsync(token);
             draft.MaterialKey = key;
             return 5;

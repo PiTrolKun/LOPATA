@@ -93,6 +93,13 @@ internal static class H3MontageBinding
         return Pin(scripts);
     }
 
+    // The final full evaluation no longer retains unused forecast buffers.
+    internal static readonly PinnedTreeFile BeforeForecastCleanup = new("song_clip_ultra3_forecast.py", 9796,
+        "43662785C484856C5A32F3D89898B5D235E6C72672EA08C848C91F6DFF6E497F");
+    // Same predictor before adding the inline Comfy block interface (engine sets 001/002).
+    internal static readonly PinnedTreeFile BeforeInlineBlocks = new("song_clip_ultra3_forecast.py", 10659,
+        "8A16846E9E30476FFA321B1B80987BBA746C11850D5BFCFC710A888DBD51B81B");
+
     // Before deterministic LR decoder cleanup. Accept only the complete known old binding.
     internal static readonly PinnedTreeFile[] BeforeRestoreCleanup = [
         new("song_clip_ultra3_post.py", 3511,
@@ -180,8 +187,18 @@ internal static class H3MontageBinding
                     || recorded == Identity(WithAdapters(beforeScopedStyle, prior))
                     || recorded == Identity(WithAdapters(beforeScore, prior))
                     || beforeDirection is not null && recorded == Identity(WithAdapters(beforeDirection, prior));
-                if (attempt.Settings.Deno.UltraProfile == "RV91" && attempt.UltraImprovementRevision == 1
-                    && Verified(BeforeRestoreCleanup)) return BeforeRestoreCleanup;
+                if (attempt.UltraImprovementRevision == 1 && adapters.Any(file => file.Path == BeforeForecastCleanup.Path))
+                {
+                    var restoration = attempt.Settings.Deno.UltraProfile == "RV91";
+                    if (restoration && Verified(BeforeRestoreCleanup)) return BeforeRestoreCleanup;
+                    foreach (var forecast in new[] { BeforeInlineBlocks, BeforeForecastCleanup })
+                    {
+                        if (Verified([forecast])) return [forecast];
+                        if (!restoration) continue;
+                        PinnedTreeFile[] both = [forecast, .. BeforeRestoreCleanup];
+                        if (Verified(both)) return both;
+                    }
+                }
                 var maskCompatible = attempt.Settings.Deno.UltraRevision == 1
                     && adapters.Any(file => file.Path == PriorMask.Path && file.Sha256 == LocalMaskSha);
                 if (maskCompatible && Verified([PriorMask])) return [PriorMask];

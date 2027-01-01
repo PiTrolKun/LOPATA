@@ -14,9 +14,11 @@ public sealed class MusicStemPublisher(IMusicStemsWorker worker, IMusicAudioEnco
         Action<MusicGenerationVariant> save, CancellationToken token)
     {
         try {
+            MusicPublicationTrace.Step("restore_stems");
             variant = await MusicStemRecovery.RestoreAsync(variant, save, log, token);
             var bundle = variant.Stems ?? throw new InvalidDataException("Missing song bundle request.");
             if (bundle.Receipt is null) {
+                MusicPublicationTrace.Step("separate");
                 var receipt = await worker.SeparateAsync(variant.AudioFile!, variant.AudioHash!,
                     Path.Combine(Path.GetDirectoryName(variant.AudioFile!)!, "stems-" + Guid.NewGuid().ToString("N")), log ?? (_ => { }), token);
                 bundle = bundle with { Receipt = receipt, Error = null }; variant = variant with { Stems = bundle }; save(variant);
@@ -45,6 +47,7 @@ public sealed class MusicStemPublisher(IMusicStemsWorker worker, IMusicAudioEnco
 
         async Task Publish(string destination, string source, MusicAudioFormat format, int bitrate, bool music, bool additional, bool mix = false)
         {
+            MusicPublicationTrace.Step(mix ? "mix" : music ? "music" : "voice");
             var known = mix ? variant.WorkshopMixHash : music ? additional ? variant.Stems!.AdditionalMusicHash : variant.Stems!.MusicHash : additional ? variant.AdditionalHash : variant.ResultHash;
             if (File.Exists(destination)) {
                 if (known is null) throw new IOException("An unrelated file occupies the song bundle.");
@@ -55,11 +58,15 @@ public sealed class MusicStemPublisher(IMusicStemsWorker worker, IMusicAudioEnco
             var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".partial";
             try {
                 await encoder.EncodeAsync(source, temporary, format, bitrate, Metadata(job, variant, index, mix ? "mix" : music ? "music" : "voice"), job.Cover, token);
+                MusicPublicationTrace.Step("checkpoint_hash");
                 var hash = await MusicOutputPublisher.HashAsync(temporary, token);
                 variant = mix ? variant with { WorkshopMixHash = hash }
                     : music ? variant with { Stems = additional ? variant.Stems! with { AdditionalMusicHash = hash } : variant.Stems! with { MusicHash = hash } }
                     : additional ? variant with { AdditionalHash = hash } : variant with { ResultHash = hash };
-                save(variant); token.ThrowIfCancellationRequested(); File.Move(temporary, destination, false);
+                save(variant); token.ThrowIfCancellationRequested();
+                MusicPublicationTrace.Step("move");
+                File.Move(temporary, destination, false);
+                MusicPublicationTrace.Step("register");
                 CollectionExportJournal.Record(destination, "music/separate");
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }

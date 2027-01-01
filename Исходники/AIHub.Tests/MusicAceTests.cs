@@ -167,9 +167,13 @@ public sealed class MusicAceTests
     public async Task PreparationHasPinnedFilesLicensesAndNoImplicitDownload()
     {
         using var files = new MusicProjectTests.Files(); var store = new ManagedModelLibraryStore(Path.Combine(files.Root, "library"));
+        using var audit = ComponentAudit.UseTestStore(Path.Combine(files.Root, "audit"));
+        var manager = new ComponentManager(new ComponentStateStore(Path.Combine(files.Root, "components.json")));
         using var preparation = new MusicPreparationService(store) { Variation = MusicAceCatalog.Variation };
-        var root = Path.Combine(files.Root, "models"); var cards = await preparation.CheckAsync(root, null, default);
+        var root = Path.Combine(files.Root, "models");
+        var cards = await preparation.CheckAsync(root, null, default, manager, files.Root);
         Assert.HasCount(3, cards); Assert.IsFalse(Directory.Exists(root));
+        Assert.IsTrue(cards.All(card => ModelStorageAddresses.IsBelow(root, card.InstallDirectory)));
         var licenses = new ComponentLicenseService(Path.Combine(AppContext.BaseDirectory, "Licenses"), Path.Combine(files.Root, "consent.json"));
         foreach (var card in cards) {
             Assert.IsTrue(licenses.Entries.Any(e => e.Id == card.ModelArtifactId));
@@ -180,7 +184,58 @@ public sealed class MusicAceTests
         Assert.IsFalse(cards[1].Files.Any(f => f.RelativePath.StartsWith("acestep-v15-turbo/")));
         Assert.IsTrue(MusicModelSelectionCatalog.CanOpen("ace-step", "xl-turbo"));
         Assert.IsFalse(MusicModelSelectionCatalog.CanOpen("ace-step", "turbo"));
+
+        var movedRoot = Path.Combine(files.Root, "moved");
+        var original = cards[0];
+        var moved = Path.Combine(movedRoot, "XL");
+        store.Addresses.Publish([new(original.ModelArtifactId, original.Revision, movedRoot, moved, [original.InstallDirectory])]);
+        var reopened = await preparation.CheckAsync(root, null, default, manager, files.Root);
+        Assert.AreEqual(moved, reopened.Single(c => c.ModelArtifactId == original.ModelArtifactId).InstallDirectory);
+        Assert.IsFalse(Directory.Exists(movedRoot));
     }
+    [TestMethod]
+    public async Task LegacyPreparationRestoresSourceFromBundledZipAfterFlashMigration()
+    {
+        using var files = new MusicProjectTests.Files();
+        using var audit = ComponentAudit.UseTestStore(Path.Combine(files.Root, "audit"), enabled: false);
+        var store = new ManagedModelLibraryStore(Path.Combine(files.Root, "library"));
+        var root = Path.Combine(files.Root, "models");
+        Directory.CreateDirectory(root);
+        store.Upsert(MusicAceCatalog.PinnedCards(root)[0]);
+        var source = Path.Combine(files.Root, "Music", "AceSource", MusicAceCatalog.SourceRevision);
+        await MusicAceSource.VerifyAsync(files.Root, default);
+        var result = await RetiredMusicAceCleanup.RunAsync(store, files.Root, [root], true,
+            () => (0, 0), new NullModelUsageGuard(), default);
+        Assert.IsTrue(result is { Complete: true, Preserved: 0 });
+        Assert.IsTrue(Directory.Exists(Path.Combine(source, "acestep", "models")));
+        Assert.IsFalse(Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories).Any());
+
+        var manager = new ComponentManager(new ComponentStateStore(Path.Combine(files.Root, "components.json")));
+        using var preparation = new MusicPreparationService(store) { Variation = MusicAceCatalog.Variation };
+        var cards = await preparation.CheckAsync(root, null, default, manager, files.Root);
+        Assert.HasCount(3, cards);
+        Assert.IsFalse(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Any());
+        await MusicAceSource.VerifyDirectoryAsync(source, default);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task RecoveryDoesNotReplaceUnknownEntriesInManifestlessSource(bool file)
+    {
+        using var files = new MusicProjectTests.Files();
+        using var audit = ComponentAudit.UseTestStore(Path.Combine(files.Root, "audit"));
+        var source = Path.Combine(files.Root, "Music", "AceSource", MusicAceCatalog.SourceRevision);
+        var nested = Directory.CreateDirectory(Path.Combine(source, "acestep", "models")).FullName;
+        var unknown = Path.Combine(nested, "unrelated");
+        if (file) await File.WriteAllTextAsync(unknown, "keep");
+        else Directory.CreateDirectory(unknown);
+        await Assert.ThrowsAsync<InvalidDataException>(() => MusicAceSource.VerifyAsync(files.Root, default));
+        if (file) Assert.AreEqual("keep", await File.ReadAllTextAsync(unknown));
+        else Assert.IsTrue(Directory.Exists(unknown));
+        Assert.IsFalse(File.Exists(Path.Combine(source, "manifest.json")));
+    }
+
     [TestMethod]
     public void InvalidACEParametersCannotBecomeAnEffectivePreview()
     {

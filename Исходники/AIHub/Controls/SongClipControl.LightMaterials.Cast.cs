@@ -63,6 +63,13 @@ public sealed partial class SongClipControl
 
     private UIElement PartyPicker(LightCard card)
     {
+        // A checkbox edits only the proposal. AdvanceMaterials commits the binding after confirmation.
+        void Propose(string[] ids)
+        {
+            LightProRevisit.Propose(card, ids);
+            LightSaveLater();
+            LightRefresh();
+        }
         var choices = MS(MH(MT("SongParts")));
         foreach (var part in Mat.Parts)
         {
@@ -72,8 +79,7 @@ public sealed partial class SongClipControl
             listen.IsEnabled = pieces.Length > 0;
             var check = MaterialChoice(part.Id + "  " + part.Name, card.SelectedParts.Contains(part.Id), active =>
             {
-                card.ProposedParts = active ? [.. card.SelectedParts, part.Id] : card.SelectedParts.Where(id => id != part.Id).ToArray();
-                LightChanged(); LightRefresh();
+                Propose(active ? [.. card.SelectedParts, part.Id] : card.SelectedParts.Where(id => id != part.Id).ToArray());
             });
             var row = MS(MG((1, check), (0, listen)));
             if (linked != null) row.Children.Add(LightText(MT("Already", CardName(linked)), 14));
@@ -81,8 +87,8 @@ public sealed partial class SongClipControl
         }
         choices.Children.Add(MaterialChoice(MT("NoVoice"), card.SelectedParts.Length == 0, active =>
         {
-            if (active) { card.ProposedParts = []; LightChanged(); }
-            LightRefresh();
+            if (active) Propose([]);
+            else LightRefresh();
         }));
         choices.Children.Add(MB("BackToVoices", () => LightGo(2)));
         return choices;

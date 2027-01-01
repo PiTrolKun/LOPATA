@@ -13,8 +13,10 @@ public sealed class MusicGenerationRunner(MusicGenerationJobs jobs, IMusicYueWor
     public event Action<MusicGenerationStage>? Stage;
     public event Action<MusicTrack>? TrackReady;
     internal event Action<int>? Synthesizing;
+    internal int? FailedPublicationIndex { get; private set; }
     public async Task RunAsync(string id, CancellationToken token)
     {
+        FailedPublicationIndex = null;
         var job = jobs.Load(id);
         string Artifact(string key) => MusicModelVariants.Artifact(job.ModelsRoot, job.Variation, key);
         for (var i = 0; i < job.Variants.Length; i++)
@@ -103,33 +105,57 @@ public sealed class MusicGenerationRunner(MusicGenerationJobs jobs, IMusicYueWor
                     variant = jobs.Load(id).Variants[i] with { GenerationSeconds = previousSeconds + elapsed.Elapsed.TotalSeconds }; Save(variant);
                 }
                 // AudioHash is durable before publishing. Recovery can recognise the completed move.
-                Stage?.Invoke(MusicGenerationStage.Encoding);
-                if (job.SeparateTracks)
-                    variant = await new MusicStemPublisher(stemsWorker ?? new MusicStemsWorker(), encoder ?? MusicAudioEncoder.Default, log)
-                        .PublishAudioAsync(job, variant, i, Save, token);
-                else if (job.Output is not null)
-                    variant = await new MusicOutputPublisher(encoder ?? MusicAudioEncoder.Default).PublishAsync(job, variant, i, Save, token);
-                else if (File.Exists(variant.ResultPath)) await MatchHashAsync(variant.ResultPath, variant.AudioHash!, token);
-                else
+                using var publication = MusicPublicationTrace.Begin(job, variant, i);
+                try
                 {
-                    await MatchHashAsync(variant.AudioFile!, variant.AudioHash!, token);
-                    var temporary = variant.ResultPath + "." + Guid.NewGuid().ToString("N") + ".partial";
-                    try
+                    Stage?.Invoke(MusicGenerationStage.Encoding);
+                    if (job.SeparateTracks)
+                        variant = await new MusicStemPublisher(stemsWorker ?? new MusicStemsWorker(), encoder ?? MusicAudioEncoder.Default, log)
+                            .PublishAudioAsync(job, variant, i, Save, token);
+                    else if (job.Output is not null)
+                        variant = await new MusicOutputPublisher(encoder ?? MusicAudioEncoder.Default).PublishAsync(job, variant, i, Save, token);
+                    else if (File.Exists(variant.ResultPath)) await MatchHashAsync(variant.ResultPath, variant.AudioHash!, token);
+                    else
                     {
-                        using (var source = File.OpenRead(variant.AudioFile!))
-                        using (var target = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                        { await source.CopyToAsync(target, token); target.Flush(flushToDisk: true); }
-                        await MatchHashAsync(temporary, variant.AudioHash!, token); _ = MusicWaveFile.ReadDuration(temporary);
-                        File.Move(temporary, variant.ResultPath, false);
+                        MusicPublicationTrace.Step("copy_legacy");
+                        await MatchHashAsync(variant.AudioFile!, variant.AudioHash!, token);
+                        var temporary = variant.ResultPath + "." + Guid.NewGuid().ToString("N") + ".partial";
+                        try
+                        {
+                            using (var source = File.OpenRead(variant.AudioFile!))
+                            using (var target = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                            { await source.CopyToAsync(target, token); target.Flush(flushToDisk: true); }
+                            await MatchHashAsync(temporary, variant.AudioHash!, token); _ = MusicWaveFile.ReadDuration(temporary);
+                            MusicPublicationTrace.Step("move_legacy");
+                            File.Move(temporary, variant.ResultPath, false);
+                        }
+                        finally { if (File.Exists(temporary)) File.Delete(temporary); }
                     }
-                    finally { if (File.Exists(temporary)) File.Delete(temporary); }
+                    // A primary file can disappear or be replaced while the second format is being
+                    // written. Check the entire durable set before marking it complete or removing PCM.
+                    MusicPublicationTrace.Step("verify_files");
+                    job = await MusicOutputPublisher.VerifyBeforeCommitAsync(jobs, id, i, token);
+                    token.ThrowIfCancellationRequested();
+                    MusicPublicationTrace.Step("commit");
+                    variant = job.Variants[i] with { Completed = true }; Save(variant);
+                    if (!job.SeparateTracks && !MusicFtwCatalog.IsFtw(job.Variation)
+                        && job.Output is not null && variant.AudioFile is { } nativeAudio && File.Exists(nativeAudio))
+                    {
+                        MusicPublicationTrace.Step("cleanup");
+                        try { File.Delete(nativeAudio); }
+                        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                        { OwnedProcessRegistry.Log("music_pcm_cleanup_deferred", "Music.Audio", detail: error.GetType().Name); }
+                    }
+                    MusicPublicationTrace.Step("committed");
                 }
-                variant = variant with { Completed = true }; Save(variant);
-                if (!job.SeparateTracks && !MusicFtwCatalog.IsFtw(job.Variation)
-                    && job.Output is not null && variant.AudioFile is { } nativeAudio && File.Exists(nativeAudio))
-                    File.Delete(nativeAudio);
+                catch (Exception error)
+                {
+                    if (error is not OperationCanceledException) FailedPublicationIndex = i;
+                    MusicPublicationTrace.Failed(error);
+                    throw;
+                }
             }
-            job = await MusicOutputPublisher.VerifyCompletedAsync(jobs, id, i, token);
+            else job = await MusicOutputPublisher.VerifyCompletedAsync(jobs, id, i, token);
             variant = job.Variants[i];
             void Save(MusicGenerationVariant updated)
             {

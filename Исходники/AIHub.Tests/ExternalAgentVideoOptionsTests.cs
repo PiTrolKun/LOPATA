@@ -18,6 +18,10 @@ public sealed class ExternalAgentVideoOptionsTests
     {
         var info = JsonSerializer.SerializeToElement(await AgentTools.CallAsync("lopata_info", Parse("{}")), AgentProtocol.Json);
         Assert.AreEqual(64, info.GetProperty("capabilitiesRevision").GetString()!.Length);
+        var diagnostics = info.GetProperty("diagnosticChecks");
+        Assert.IsTrue(diagnostics.GetProperty("userInitiatedOnly").GetBoolean());
+        CollectionAssert.AreEqual(AIHub.Services.Diagnostics.StandService.Cases.Select(c => c.Code).ToArray(),
+            diagnostics.GetProperty("codes").EnumerateArray().Select(c => c.GetString()!).ToArray());
         CollectionAssert.AreEquivalent(ScenarioNavigationCatalog.CloudTags.Select(x => x.Id).ToArray(),
             info.GetProperty("mechanics").EnumerateArray().Select(x => x.GetProperty("id").GetString()!).ToArray());
         var song = Description(ScenarioNavigationCatalog.SongClip);

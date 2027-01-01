@@ -12,7 +12,8 @@ namespace AIHub;
 
 public sealed class AboutWindow : Window
 {
-    public AboutWindow(Window owner, string productName, string version, Func<string, string> text, Action updates)
+    public AboutWindow(Window owner, string productName, string version, Func<string, string> text, Action updates,
+        Action? standChecks = null)
     {
         Owner = owner;
         Resources = owner.Resources;
@@ -80,6 +81,7 @@ public sealed class AboutWindow : Window
         AddButton("About.Repository", () => OpenLink("https://github.com/PiTrolKun/LOPATA/releases"), "https://github.com/PiTrolKun/LOPATA/releases");
         AddButton("About.AceMusic", () => OpenLink("https://acemusic.ai"), "https://acemusic.ai");
         AddButton("Updates.Check", updates);
+        if (standChecks != null) AddButton("Stand.Title", standChecks, text("Stand.Intro"));
         foreach (var key in new[] { "Intro", "Choice", "Control" }) panel.Children.Add(Paragraph("About." + key));
         var guideHeading = Paragraph("About.GuideTitle");
         guideHeading.FontWeight = FontWeights.SemiBold;
@@ -143,6 +145,7 @@ public sealed class AboutWindow : Window
         void AddButton(string key, Action action, string? tooltip = null)
         {
             var button = new Button { Content = text(key), Margin = new Thickness(0, 0, 8, 8), ToolTip = tooltip };
+            AutomationProperties.SetAutomationId(button, key);
             button.SetResourceReference(StyleProperty, "SecondaryButtonStyle");
             button.Click += (_, _) => action(); links.Children.Add(button);
         }

@@ -10,23 +10,32 @@ internal static class MusicAceSource
     internal const string ArchiveDigest = "BA8D5E5874F61140C2EC15FB9BFE36ABDF22B63BC7A7A7476EE8ECE0D1387D5B";
     internal const string ManifestDigest = "30A8D64E4D945F6C5E633F268554081F146FA6CE38868AE34A7001D06540E04E";
     internal static string ArchivePath => Path.Combine(AppContext.BaseDirectory, "MusicAceRuntime", "source.zip");
-    internal static string DirectoryPath => Path.Combine(AppDataPaths.BaseDirectory, "Music", "AceSource", MusicAceCatalog.SourceRevision);
-    internal static Task VerifyAsync(CancellationToken token) =>
-        ComponentAudit.RunAsync("Music.Ace.Source", DirectoryPath, MusicAceCatalog.SourceRevision + ArchiveDigest,
-            PresenceAsync, VerifyFullAsync, token);
-    private static async Task PresenceAsync(CancellationToken token)
+    private static string SourceDirectory(string appData) => Path.Combine(appData, "Music", "AceSource", MusicAceCatalog.SourceRevision);
+    internal static string DirectoryPath => SourceDirectory(AppDataPaths.BaseDirectory);
+    internal static Task VerifyAsync(CancellationToken token) => VerifyAsync(AppDataPaths.BaseDirectory, token);
+
+    internal static async Task VerifyAsync(string appData, CancellationToken token)
+    {
+        var root = SourceDirectory(appData);
+        Lopata.Updates.SafeUpdatePath.RejectLinks(root);
+        // A retired cache may have an old receipt and its directory tree, but no payload.
+        using var force = File.Exists(Path.Combine(root, "manifest.json")) ? null : ComponentAudit.ForceFull();
+        await ComponentAudit.RunAsync("Music.Ace.Source", root, MusicAceCatalog.SourceRevision + ArchiveDigest,
+            ct => PresenceAsync(root, ct), ct => VerifyFullAsync(root, ct), token);
+    }
+    private static async Task PresenceAsync(string root, CancellationToken token)
     {
         if (!File.Exists(ArchivePath)) throw new FileNotFoundException("Missing ACE source archive.");
-        await using var input = File.OpenRead(Path.Combine(DirectoryPath, "manifest.json"));
+        await using var input = File.OpenRead(RuntimeFileAudit.Contained(root, "manifest.json"));
         var manifest = await JsonSerializer.DeserializeAsync<Manifest>(input, cancellationToken: token)
             ?? throw new InvalidDataException("Missing ACE source manifest.");
         if (manifest.Revision != MusicAceCatalog.SourceRevision || manifest.Files.Count < 10)
             throw new InvalidDataException("Unsupported ACE engine revision.");
         foreach (var relative in manifest.Files.Keys)
-            if (!File.Exists(RuntimeFileAudit.Contained(DirectoryPath, relative)))
+            if (!File.Exists(RuntimeFileAudit.Contained(root, relative)))
                 throw new FileNotFoundException("Missing ACE source file: " + relative);
     }
-    private static async Task VerifyFullAsync(CancellationToken token)
+    private static async Task VerifyFullAsync(string root, CancellationToken token)
     {
         await Gate.WaitAsync(token);
         try {
@@ -34,9 +43,8 @@ internal static class MusicAceSource
             await using (var archive = File.OpenRead(ArchivePath))
                 if (archive.Length != 2_157_596 || Convert.ToHexString(await SHA256.HashDataAsync(archive, token)) != ArchiveDigest)
                     throw new InvalidDataException("ACE source archive integrity failure.");
-            var root = DirectoryPath;
             Lopata.Updates.SafeUpdatePath.RejectLinks(root);
-            if (!Directory.Exists(root)) {
+            if (!File.Exists(Path.Combine(root, "manifest.json"))) {
                 var staging = root + "." + Guid.NewGuid().ToString("N") + ".partial";
                 if (!Path.GetFullPath(staging).StartsWith(Path.GetFullPath(root) + ".", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("ACE source staging path escapes cache.");
@@ -46,6 +54,7 @@ internal static class MusicAceSource
                         2_157_596, ArchiveDigest, new("https://github.com/ace-step/ACE-Step-1.5"));
                     await PythonWheelExtractor.ExtractAsync(artifact, ArchivePath, staging, token, wheelLayout: false);
                     await VerifyDirectoryAsync(staging, token);
+                    RemoveRetiredSkeleton(root, staging, token);
                     token.ThrowIfCancellationRequested(); Directory.Move(staging, root); ComponentAudit.Invalidate(root);
                 }
                 finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
@@ -54,6 +63,35 @@ internal static class MusicAceSource
         }
         finally { Gate.Release(); }
     }
+
+    // RetiredMusicAceCleanup removes only pinned files. Accept only empty directories
+    // also present in the verified archive. A new file racing the check blocks deletion.
+    private static void RemoveRetiredSkeleton(string root, string staging, CancellationToken token)
+    {
+        Lopata.Updates.SafeUpdatePath.RejectLinks(root);
+        if (!Directory.Exists(root)) return;
+        var directories = new List<string> { root };
+        for (var index = 0; index < directories.Count; index++)
+        {
+            token.ThrowIfCancellationRequested();
+            var parent = directories[index];
+            Lopata.Updates.SafeUpdatePath.RejectLinks(parent);
+            foreach (var entry in Directory.EnumerateFileSystemEntries(parent))
+            {
+                Lopata.Updates.SafeUpdatePath.RejectLinks(entry);
+                if (!Directory.Exists(entry) || !Directory.Exists(Path.Combine(staging, Path.GetRelativePath(root, entry))))
+                    throw new InvalidDataException("Unrecognized contents in ACE source cache without a manifest.");
+                directories.Add(entry);
+            }
+        }
+        for (var index = directories.Count - 1; index >= 0; index--)
+        {
+            token.ThrowIfCancellationRequested();
+            Lopata.Updates.SafeUpdatePath.RejectLinks(directories[index]);
+            Directory.Delete(directories[index], recursive: false);
+        }
+    }
+
     internal static async Task VerifyDirectoryAsync(string root, CancellationToken token)
     {
         var files = await ReadPinnedFilesAsync(root, token);

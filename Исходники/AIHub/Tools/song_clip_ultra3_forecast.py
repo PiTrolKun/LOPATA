@@ -1,6 +1,7 @@
 """Predict selected H3 block outputs from the last two full evaluations in this shot."""
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
+from functools import wraps
 from pathlib import Path
 import itertools, sys
 import torch as t
@@ -139,12 +140,76 @@ def adjust(history, i, alpha, head, groups, k, heads):
 
 
 @contextmanager
+def _inline_blocks(net, evaluation):
+    """Comfy 426f5ee keeps its block loop inside _forward. Use its per-block API."""
+    forward = net._forward
+    own = "_forward" in vars(net)
+
+    @wraps(forward)
+    def run(x, timestep, context, transformer_options=None, *args, **kwargs):
+        opts = {} if transformer_options is None else transformer_options
+        previous = opts.get("patches_replace")
+        patches = previous or {}
+        dit = patches.get("dit", {})
+        count = len(net.blocks)
+        position = 0
+        output = None
+
+        def block(data, hooks):
+            nonlocal position, output
+            i = data["transformer_options"]["block_index"]
+            if position != i or i >= count:
+                raise RuntimeError("Unexpected inline H3 block order")
+            position += 1
+            if i == 0:
+                output = stack.enter_context(evaluation(
+                    data["img"], data["t_emb"], data["mod_segments"], data["layout"]))
+            if output is None:
+                # The forecast has already updated both target streams in place.
+                result = {"img": data["img"]}
+            else:
+                patch = dit.get(("double_block", i))
+                result = patch(data, hooks) if patch is not None else hooks["original_block"](data)
+                if position == count:
+                    output.append(result["img"])
+            if position == count:
+                stack.close()  # restore the native gates before the output heads
+                output = None
+            return result
+
+        with ExitStack() as stack:
+            opts["patches_replace"] = {**patches, "dit": {**dit, **{("double_block", i): block for i in range(count)}}}
+            try:
+                result = forward(x, timestep, context, opts, *args, **kwargs)
+                if position != count:
+                    raise RuntimeError("Missing inline H3 blocks")
+                return result
+            finally:
+                if previous is None:
+                    opts.pop("patches_replace", None)
+                else:
+                    opts["patches_replace"] = previous
+
+    net._forward = run
+    try:
+        yield
+    finally:
+        if own:
+            net._forward = forward
+        else:
+            del net._forward
+
+
+@contextmanager
 def predict(w, lock, sigmas, stats):
     n, k, chunk = 10, 3, 1024
     skip = (5, 6, 8)
     net = w.model.model.diffusion_model
     impl = sys.modules[net.__class__.__module__]
-    old = net._run_blocks
+    old = getattr(net, "_run_blocks", None)
+    if old is None and (not callable(getattr(net, "_forward", None))
+                        or len(getattr(net, "blocks", ())) != 50 or not callable(getattr(impl, "_mod_gate", None))):
+        raise RuntimeError("Unsupported MiniMax H3 block interface")
     lock_at = lock.step if lock else None
     applied = sigmas.clone()
     applied[7:] = tail(sigmas)
@@ -158,11 +223,13 @@ def predict(w, lock, sigmas, stats):
     coeff = np.ones(k)
     last = None
 
-    def wrapped(h, t_emb, mod_segments, layout, transformer_options):
+    @contextmanager
+    def evaluation(h, t_emb, mod_segments, layout):
         nonlocal last, coeff
         i = len(stats["actual"]) + len(stats["full"])
         if i >= n:
             raise RuntimeError("more evals than predicted")
+        w.ultra_evaluation = i + 1
         segments = []
         delta = []
         for a, b, tag in layout.segments:
@@ -196,8 +263,17 @@ def predict(w, lock, sigmas, stats):
             for a, b, tag, rank, c in segments:
                 h[a:b].copy_(predicted[tag])
             stats["actual"].append(i + 1)
-            out = h
+            if i == skip[-1]:
+                hist.clear()
+            yield None
 
+        elif i >= skip[-1]:
+            # No later call can consume a prediction. Drop the previous grids
+            # before entering SOL, and do not allocate another FP32 basis bank.
+            # Also covers a forced full evaluation after a last-step reset.
+            stats["full"].append(i + 1)
+            hist.clear()
+            yield []
         else:
             stats["full"].append(i + 1)
             groups = {}
@@ -221,12 +297,14 @@ def predict(w, lock, sigmas, stats):
                 index += 1
                 return call(x, gate, other, packed)
 
+            result = []
             impl._mod_gate = record
             try:
-                out = old(h, t_emb, mod_segments, layout, transformer_options)
+                yield result
             finally:
                 impl._mod_gate = call
 
+            out, = result
             if index != 100:
                 raise RuntimeError(f"{index} gate calls")
             if i >= 4 and hist:
@@ -237,19 +315,37 @@ def predict(w, lock, sigmas, stats):
                 hist.pop(0)
             slots = {}
             for mod, (a, b, part, rank, _) in groups.items():
-                slots[mod] = [(out[a:b].float() - part["source"].float()).bfloat16()] + [
-                    d.bfloat16() for d in part["bank"]
-                ]
+                # Keep the FP32 subtraction, but never materialize three full
+                # FP32 grids just to store a BF16 residual for the next step.
+                source = part.pop("source")
+                diff = t.empty_like(source, dtype=t.bfloat16)
+                for sl in parts(0, b - a, chunk):
+                    diff[sl].copy_(out[a:b][sl].float() - source[sl].float())
+                del source
+                slots[mod] = [diff] + [d.bfloat16() for d in part.pop("bank")]
             hist.append((i, slots))
         if float(residual) > 0.005:
             raise RuntimeError("H3 time embedding mismatch")
-        return out
 
-    net._run_blocks = wrapped
+    def wrapped(h, t_emb, mod_segments, layout, transformer_options):
+        with evaluation(h, t_emb, mod_segments, layout) as output:
+            if output is None:
+                return h
+            out = old(h, t_emb, mod_segments, layout, transformer_options)
+            output.append(out)
+            return out
+
     try:
-        yield
+        with ExitStack() as stack:
+            if old is None:
+                stack.enter_context(_inline_blocks(net, evaluation))
+            else:
+                net._run_blocks = wrapped
+            yield
         if len(stats["actual"]) + len(stats["full"]) != n:
             raise RuntimeError("Unexpected H3 solver calls")
     finally:
-        net._run_blocks = old
+        if old is not None:
+            net._run_blocks = old
+        w.ultra_evaluation = None
         hist.clear()

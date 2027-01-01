@@ -13,6 +13,11 @@ internal sealed class H3WorkerTrace
     private int? _total, _tile, _tiles, _childPid, _childExit, _saved;
     private string? _requested, _lastTileEvent;
     private long? _allocated, _reserved, _free, _limit;
+    private H3WorkerMemory? _memory;
+    private object? _beforeSol, _failedSol;
+    private long? _rows, _totalMiB;
+    private bool? _retryRows;
+    private bool _montagePlan;
     internal bool InnerFailed => _childExit is not (null or 0);
     private void Track() => SongClipRecovery.Current?.Work(
         _restoring ? "restore" : _assembling ? "assembly" : "render",
@@ -25,12 +30,24 @@ internal sealed class H3WorkerTrace
 
     internal void Observe(string? kind, JsonElement value)
     {
+        // Shutdown can emit an additional error or stale progress after the
+        // actual failure. VOVR still needs to report its child exit code.
+        if (ErrorType is not null && !(kind == "vovr" && _restoring && Text("phase") == "exit")) return;
         int? Number(string key) => value.TryGetProperty(key, out var item) && item.ValueKind == JsonValueKind.Number
             && item.TryGetInt32(out var n) ? n : null;
         string? Text(string key) => value.TryGetProperty(key, out var item) && item.ValueKind == JsonValueKind.String
             ? item.GetString() : null;
         switch (kind)
         {
+            case "ultra-vram":
+                _totalMiB = H3WorkerMemory.Count(value, "totalMiB");
+                _rows = H3WorkerMemory.Count(value, "rows");
+                _retryRows = H3WorkerMemory.Flag(value, "retry");
+                break;
+            case "ultra-sol" when !_restoring && _activeScene is not null
+                && (Number("index") is null || Number("index") == _activeScene):
+                _beforeSol = H3WorkerMemory.Sol(value);
+                break;
             case "prompt-invalid" when ErrorType is null && PromptIssue is null
                 && Number("index") is int index && index > 0 && Number("total") is int total && total >= index:
                 // Only known categories may reach the UI. Never include a prompt in a retry record.
@@ -84,7 +101,13 @@ internal sealed class H3WorkerTrace
                 _analyzing = _assembling = _restoring = false;
                 _scene = Number("index");
                 _total = Number("total") ?? _total;
-                _tile = _tiles = _saved = null;
+                _tile = _tiles = null;
+                _beforeSol = null;
+                // A fresh montage emits chunk-start only after checking for
+                // a committed shot. Do not infer completion from previews.
+                if (_montagePlan && kind == "chunk-start" && _scene == 1 && _saved is null)
+                    _saved = 0;
+                if (_saved != _scene - 1) _saved = null;
                 Track();
                 _activeScene = _scene is > 0 ? _scene : null;
                 _offset = Number("offset");
@@ -105,6 +128,7 @@ internal sealed class H3WorkerTrace
                 _restoring = Text("stage") == "ultra-restore";
                 if (_assembling || _restoring)
                 {
+                    _beforeSol = null;
                     _scene = _restoring ? Number("index") : null;
                     _total = _restoring ? Number("total") : null;
                     _saved = _restoring && _scene is > 0 ? _scene - 1 : null;
@@ -114,6 +138,7 @@ internal sealed class H3WorkerTrace
                 }
                 break;
             case "cached" or "chunk" when Number("index") is int saved:
+                _beforeSol = null;
                 _analyzing = false;
                 _activeScene = null;
                 _total = Number("total") ?? _total;
@@ -123,13 +148,33 @@ internal sealed class H3WorkerTrace
                 Track();
                 break;
             case "chunk" or "cached" or "verified" or "complete" or "plan" or "analysis":
+                _montagePlan = kind == "plan" && Text("generationMode") == "montage";
+                _beforeSol = null;
                 _analyzing = _assembling = false;
                 _activeScene = null;
                 break;
-            case "error" when ErrorType is null:
-                // Preserve the first failure even when shutdown produces another event.
+            case "ultra-sol-blocked" when !_restoring && Text("type") == "SolRetryUnavailable":
+                ErrorType = "SolRetryUnavailable";
+                _failedSol = H3WorkerMemory.Sol(value);
+                SongClipRecovery.Current?.MemoryRetryUnavailable();
+                break;
+            case "ultra-oom" when !_restoring && Text("type") == "OutOfMemoryError":
+            case "error":
                 ErrorType = Text("type") ?? "WorkerError";
                 ErrorMessage = Text("message");
+                if (ErrorType == "OutOfMemoryError" && !_restoring)
+                {
+                    _memory = new H3WorkerMemory(value, ErrorMessage);
+                    if (kind == "ultra-oom")
+                    {
+                        _failedSol = H3WorkerMemory.Sol(value);
+                        if (Number("passIndex") != 2 && _offset is 0 or null
+                            && _memory.FirstSolRetry(value, _activeScene, _retryRows == true) is int tokens)
+                            SongClipRecovery.Current?.FirstSolRetry(tokens);
+                    }
+                    if (_memory.RetryPossible == false || _retryRows == true)
+                        SongClipRecovery.Current?.MemoryRetryUnavailable();
+                }
                 if (ErrorType == "SystemError" && ErrorMessage == "bad BUILD_CONST_KEY_MAP keys argument")
                     RetryScene = _activeScene;
                 break;
@@ -144,10 +189,16 @@ internal sealed class H3WorkerTrace
     {
         kind = "worker-failure", pid, exitCode, failureType = ErrorType,
         stage = PromptIssue is not null ? "prompt" : _analyzing ? "montage-analysis"
-            : _restoring ? "ultra-restore" : _assembling ? "montage-assembly" : null,
+            : _restoring ? "ultra-restore" : _assembling ? "montage-assembly" : _activeScene.HasValue ? "render" : null,
         scene = _scene, promptIssue = PromptIssue,
         total = _total, tile = _tile, tiles = _tiles, tileEvent = _lastTileEvent, childPid = _childPid, childExit = _childExit, saved = _saved,
-        requested = _requested, allocated = _allocated, reserved = _reserved, free = _free, limit = _limit,
+        requested = (object?)_memory?.Requested ?? _requested, allocated = _memory?.Allocated ?? _allocated,
+        reserved = _memory?.Reserved ?? _reserved, free = _memory?.Free ?? _free, limit = _memory?.Limit ?? _limit,
+        peak = _memory?.Peak, memoryUnit = _memory is null ? null : "bytes",
+        capacity = _memory?.Capacity, reservedUnused = _memory?.ReservedUnused,
+        reportedText = _memory?.FromMessage, approximateBytes = _memory?.Approximate, missingMemory = _memory?.Missing,
+        totalMiB = _totalMiB, rows = _rows, retryRows = _retryRows, retryPossible = _memory?.RetryPossible,
+        beforeSol = _beforeSol, failedSol = _failedSol,
         offset = _offset, width = _width, height = _height, step = _step, steps = _steps, preferOffload
     });
 }

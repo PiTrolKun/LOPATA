@@ -13,9 +13,10 @@ internal static partial class ShortsDirection
     [GeneratedRegex(Speaker, RegexOptions.CultureInvariant, 100)]
     private static partial Regex SpeakerId();
 
-    [GeneratedRegex(@"<d>[^<]*</d>|(?<!не )(?<!not )(?:(?<id>" + Speaker + @")\s+)?(?:(?<modifier>дважды|twice)\s+)?(?<cue>" + Cue + @")(?:\s+(?<modifier>фразу|слова|по-русски|по-английски|вслух|дважды|twice|in Russian|in English))*\s*(?:(?<id>" + Speaker + @")\s*)?(?:[:—-]\s*)?(?:" + Quoted + @"|(?<=:\s)(?!<d>)(?<line>[^\r\n]+))",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 100)]
-    private static partial Regex Spoken();
+    // The large generated matcher could spend the first 100 ms in JIT under render load.
+    // Reuse the interpreted expression and keep the original per-match time limit.
+    private static readonly Regex Spoken = new(@"<d>[^<]*</d>|(?<!не )(?<!not )(?:(?<id>" + Speaker + @")\s+)?(?:(?<modifier>дважды|twice)\s+)?(?<cue>" + Cue + @")(?:\s+(?<modifier>фразу|слова|по-русски|по-английски|вслух|дважды|twice|in Russian|in English))*\s*(?:(?<id>" + Speaker + @")\s*)?(?:[:—-]\s*)?(?:" + Quoted + @"|(?<=:\s)(?!<d>)(?<line>[^\r\n]+))",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
     [GeneratedRegex(@"<d>\s*\[[^\]\r\n]+\]\s*[^<]+</d>", RegexOptions.CultureInvariant, 100)]
     private static partial Regex Dialogue();
@@ -26,7 +27,7 @@ internal static partial class ShortsDirection
         // A user may keep the tagged example and add a second speaker in ordinary quotes.
         var reserved = SpeakerId().Matches(prompt).Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
         int speaker = 0;
-        return Spoken().Replace(prompt, match =>
+        return Spoken.Replace(prompt, match =>
         {
             if (match.Value.StartsWith("<d>", StringComparison.OrdinalIgnoreCase))
             {

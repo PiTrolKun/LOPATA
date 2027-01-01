@@ -52,21 +52,8 @@ public sealed partial class SongClipControl
         return attempt with { ApprovedScript = script, InspectionNotes = new(story, notes) };
     }
 
-    private async Task LightVerifySourcesAsync(SongClipAttempt attempt, CancellationToken token)
-    {
-        var hash = Light.SongHash;
-        if (hash.Length == 0 || hash != await MusicLyricsTimingMetadata.AudioPayloadHashAsync(SongFile,token))
-            throw new InvalidDataException("LightPro.Changed");
-        await Task.Run(() =>
-        {
-            foreach (var item in attempt.References ?? [])
-            {
-                token.ThrowIfCancellationRequested();
-                if (!SongClipDirectionReference.IsCurrent(item,_store.Resolve(attempt.ProjectId,item.File)))
-                    throw new InvalidDataException("LightPro.Changed");
-            }
-        }, token);
-    }
+    private Task LightVerifySourcesAsync(SongClipAttempt attempt, CancellationToken token) =>
+        LightVerifyInputsAsync(attempt.ProjectId, attempt.Song, attempt.References ?? [], token);
 
     private async Task LightCheckAsync(CancellationToken token)
     {

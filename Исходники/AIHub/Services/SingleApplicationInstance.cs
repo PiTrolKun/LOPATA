@@ -31,7 +31,11 @@ internal sealed class SingleApplicationInstance : IDisposable
     {
         var name = IslandLink.InstallationName(AppContext.BaseDirectory);
         var mutex = new Mutex(true, @"Local\" + name, out var first);
-        if (first) return new(mutex, name);
+        if (first)
+        {
+            OwnedProcessRegistry.Log("instance_acquired", "Application");
+            return new(mutex, name);
+        }
         mutex.Dispose();
         if (readerRequest is not null) SendReaderAsync(name, readerRequest).GetAwaiter().GetResult();
         else if (videoRequest is not null) SendVideoAsync(name, videoRequest).GetAwaiter().GetResult();
@@ -50,9 +54,11 @@ internal sealed class SingleApplicationInstance : IDisposable
         }
         else if (!background || inspectorReport)
         {
+            OwnedProcessRegistry.Log("instance_forward_begin", "Application");
             using var pipe = new NamedPipeClientStream(".", name, PipeDirection.Out, PipeOptions.CurrentUserOnly);
             pipe.Connect(5000);
             pipe.WriteByte(inspectorReport ? InspectorReportMarker : (byte)1); pipe.Flush();
+            OwnedProcessRegistry.Log("instance_forward_sent", "Application");
         }
         return null;
     }
@@ -148,6 +154,7 @@ internal sealed class SingleApplicationInstance : IDisposable
                 if (await pipe.ReadAsync(request, read.Token).ConfigureAwait(false) != 1) continue;
                 if (request[0] == 1)
                 {
+                    OwnedProcessRegistry.Log("instance_open_received", "Application");
                     Interlocked.Exchange(ref _pendingOpen, 1);
                     if (OpenRequested is not null) DeliverPendingOpen();
                 }
@@ -210,5 +217,10 @@ internal sealed class SingleApplicationInstance : IDisposable
     }
 
     public void Dispose()
-    { _stop.Cancel(); _mutex.ReleaseMutex(); _mutex.Dispose(); }
+    {
+        _stop.Cancel();
+        _mutex.ReleaseMutex();
+        _mutex.Dispose();
+        OwnedProcessRegistry.Log("instance_released", "Application");
+    }
 }

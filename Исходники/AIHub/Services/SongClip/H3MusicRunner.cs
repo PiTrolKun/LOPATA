@@ -301,8 +301,10 @@ internal static class H3MusicRunner
             preview = SongClipLivePreview.ForWorker(preview, previewSlots);
         }
         info.Environment["LOPATA_H3_RETRY_OFFLOAD"] = preferOffload ? "1" : "0";
-        info.Environment["LOPATA_H3_RETRY_ROWS"] = SongClipUltraImprovements.IsUltra(worker)
-            && SongClipRecovery.Current?.RetryWithSmallerRows == true ? "1" : "0";
+        var retryRows = SongClipUltraImprovements.IsUltra(worker) && recovery?.RetryWithSmallerRows == true;
+        info.Environment["LOPATA_H3_RETRY_ROWS"] = retryRows ? "1" : "0";
+        if (retryRows && recovery?.FirstSolTarget is { } target) info.Environment["LOPATA_H3_RETRY_SOL"] = target;
+        else info.Environment.Remove("LOPATA_H3_RETRY_SOL");
         var geek = worker == "song_clip_geek.py";
         if (geek || montage && analyze)
             await SongClipBeatCache.ConfigureAsync(info, job, token);
@@ -382,7 +384,8 @@ internal static class H3MusicRunner
                 if (glitch && kind is null) { progress(0, line); continue; }
                 started |= kind is "stage" or "chunk-start" or "card-start" or "background" or "render";
                 trace.Observe(kind, value);
-                if (kind is "vovr" or "prompt-invalid" || kind == "error" && recovery is not null) continue;
+                if (kind is "vovr" or "prompt-invalid" or "ultra-sol" or "ultra-oom" or "ultra-sol-blocked"
+                    || kind == "error" && recovery is not null) continue;
                 if (kind == "error" && trace.AssemblyImportFailed && montageLibraries is not null) continue;
                 if (kind == "error" && montage && analyze && trace.BeatIteratorFailed) continue;
                 if (kind == "error" && trace.CanRestart(worker, analyze, verify, action, localRetry)

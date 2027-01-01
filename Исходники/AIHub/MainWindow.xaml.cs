@@ -261,20 +261,7 @@ public partial class MainWindow : Window
 
     private void ApplyTheme()
     {
-        SetBrush("WindowBackgroundBrush", _isDarkTheme ? "#111827" : "#F3F3F3");
-        SetBrush("HeaderBackgroundBrush", _isDarkTheme ? "#0B1220" : "#FFFFFF");
-        SetBrush("PanelBrush", _isDarkTheme ? "#172033" : "#FFFFFF");
-        SetBrush("BrandBackdropBrush", _isDarkTheme ? "#00000000" : "#DBD7D7");
-        SetBrush("LineBrush", _isDarkTheme ? "#2D374B" : "#DADDE3");
-        SetBrush("TextPrimaryBrush", _isDarkTheme ? "#F8FAFC" : "#1F1F1F");
-        SetBrush("FirstLaunchDownloadAllBrush", _isDarkTheme ? "#FF5555" : "#B91C1C");
-        SetBrush("KaraokeChangeBrush", _isDarkTheme ? "#83AA88" : "#3D7046");
-        SetBrush("KaraokePlaybackBrush", _isDarkTheme ? "#E27979" : "#AB3D43");
-        SetBrush("ChatUserTextBrush", _isDarkTheme ? "#93C5FD" : "#1D4ED8");
-        SetBrush("TextSecondaryBrush", _isDarkTheme ? "#AAB4C4" : "#5D6470");
-        SetBrush("PoetryThoughtActiveBrush", _isDarkTheme ? "#B6D8C3" : "#3F6851");
-        SetBrush("StepBadgeBrush", _isDarkTheme ? "#1E3A5F" : "#EAF1FF");
-        SetBrush("SecondaryButtonBackgroundBrush", _isDarkTheme ? "#111827" : "#F8F8F8");
+        ApplyShellColors(Resources, _isDarkTheme);
         Controls.LiterarySpellChecking.ApplyMenuTheme(Resources);
 
         RootWindow.Background = (Media.Brush)Resources["WindowBackgroundBrush"];
@@ -293,6 +280,7 @@ public partial class MainWindow : Window
         _sessionTreeWindow?.ApplyTheme(_isDarkTheme);
         _fileViewerService.ApplyTheme(_isDarkTheme);
         _photoNarratorWindow?.ApplyTitleTheme();
+        _standChecks?.ApplyTitleTheme();
         AIHub.Controls.OfficeReader.ReaderWindowGroup.For(this, L, _isDarkTheme).ApplyTheme(_isDarkTheme);
     }
 
@@ -498,9 +486,25 @@ public partial class MainWindow : Window
                 : L("CoreMemory.TooltipReady");
     }
 
-    private void SetBrush(string resourceKey, string color)
+    internal static void ApplyShellColors(ResourceDictionary resources, bool dark)
     {
-        Resources[resourceKey] = new Media.SolidColorBrush((Media.Color)Media.ColorConverter.ConvertFromString(color));
+        void SetBrush(string key, string color) =>
+            resources[key] = new Media.SolidColorBrush((Media.Color)Media.ColorConverter.ConvertFromString(color));
+
+        SetBrush("WindowBackgroundBrush", dark ? "#111827" : "#F3F3F3");
+        SetBrush("HeaderBackgroundBrush", dark ? "#0B1220" : "#FFFFFF");
+        SetBrush("PanelBrush", dark ? "#172033" : "#FFFFFF");
+        SetBrush("BrandBackdropBrush", dark ? "#00000000" : "#DBD7D7");
+        SetBrush("LineBrush", dark ? "#2D374B" : "#DADDE3");
+        SetBrush("TextPrimaryBrush", dark ? "#F8FAFC" : "#1F1F1F");
+        SetBrush("FirstLaunchDownloadAllBrush", dark ? "#FF5555" : "#B91C1C");
+        SetBrush("KaraokeChangeBrush", dark ? "#83AA88" : "#3D7046");
+        SetBrush("KaraokePlaybackBrush", dark ? "#E27979" : "#AB3D43");
+        SetBrush("ChatUserTextBrush", dark ? "#93C5FD" : "#1D4ED8");
+        SetBrush("TextSecondaryBrush", dark ? "#AAB4C4" : "#5D6470");
+        SetBrush("PoetryThoughtActiveBrush", dark ? "#B6D8C3" : "#3F6851");
+        SetBrush("StepBadgeBrush", dark ? "#1E3A5F" : "#EAF1FF");
+        SetBrush("SecondaryButtonBackgroundBrush", dark ? "#111827" : "#F8F8F8");
     }
 
     private static string GetAppVersion()

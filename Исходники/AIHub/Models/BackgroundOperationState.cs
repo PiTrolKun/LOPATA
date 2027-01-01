@@ -42,4 +42,9 @@ public sealed class BackgroundOperationWaitingException(string reason) : Excepti
 
 // No user text or paths. The owning operation supplies the durable job identity.
 public sealed record SongClipRepeat(string Stage, int Scene, int Total, int Tile, int Tiles,
-    string Reason, string Status, bool Offload = false, int? Saved = null, string? Worker = null);
+    string Reason, string Status, bool Offload = false, int? Saved = null, string? Worker = null)
+{
+    // Only a confirmed first-pass SOL retry needs a matching grid and host workspace.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? FirstSolTokens { get; init; }
+}

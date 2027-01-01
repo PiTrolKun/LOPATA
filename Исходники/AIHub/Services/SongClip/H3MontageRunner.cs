@@ -76,7 +76,8 @@ internal static class H3MontageRunner
         Action<SongClipPreviewFrame>? preview, PinnedTreeFile[]? preserveUltraPins, bool everyStep)
     {
         progress(0, "SongClip.Preparing");
-        await ApplicationBackgroundOperations.RetireModelsAsync();
+        // A diagnostic run owns only its worker. Leave unrelated loaded models alone.
+        if (!ClipStand.IsRunning) await ApplicationBackgroundOperations.RetireModelsAsync();
         if (!File.Exists(Path.Combine(job, "worker-result.json")))
             await SongClipResources.CheckH3AudioAsync(store.Resolve(attempt.ProjectId, attempt.Song), token);
         void Log(string message) => progress(0, message);
@@ -202,6 +203,13 @@ internal static class H3MontageRunner
         facts = facts with { ModelHistory = facts.ModelHistory + SongClipDeno.QualityHistory(quality) };
         if (quality.HasFlag(DenoQuality.Primary))
             facts = facts with { ModelHistory = facts.ModelHistory + "; additional first-pass step" };
+        return await FinalizeAsync(attempt, store, job, raw, final, facts, ultraMotion, progress, token);
+    }
+
+    internal static async Task<SongClipResult> FinalizeAsync(SongClipAttempt attempt, SongClipStore store,
+        string job, string raw, string final, OutputProvenance facts, string[]? ultraMotion,
+        Action<double, string> progress, CancellationToken token)
+    {
         SongClipRecovery.Current?.Work("assembly");
         var staging = Path.Combine(job, "clip.installing.mp4"); progress(.99, "SongClip.Finalizing");
         SongClipResources.CheckMuxSpace(raw, staging);

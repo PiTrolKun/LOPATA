@@ -8,6 +8,22 @@ namespace AIHub.Services;
 
 public sealed class ManagedModelLibraryStore
 {
+    // Stand verification must be able to read a moved installation and its card.
+    // Keep all writes (including audit events) in the private directory.
+    private sealed record DiagnosticLibrary(string Directory, string Installed);
+    private static readonly AsyncLocal<DiagnosticLibrary?> Diagnostic = new();
+    private sealed class RestoreLibrary(DiagnosticLibrary? previous) : IDisposable
+    {
+        public void Dispose() => Diagnostic.Value = previous;
+    }
+
+    internal static IDisposable UseDiagnosticLibrary(string directory, string? installed = null)
+    {
+        var scope = new RestoreLibrary(Diagnostic.Value);
+        Diagnostic.Value = new(directory, installed ?? AppDataPaths.ManagedModelLibraryDirectory);
+        return scope;
+    }
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -16,15 +32,18 @@ public sealed class ManagedModelLibraryStore
     };
 
     private readonly string _entriesDirectory;
+    private readonly string? _installedEntries;
     private readonly string _eventsPath;
     internal ModelStorageAddresses Addresses { get; }
 
     public ManagedModelLibraryStore(string? libraryDirectory = null)
     {
-        var root = libraryDirectory ?? AppDataPaths.ManagedModelLibraryDirectory;
+        var diagnostic = libraryDirectory is null ? Diagnostic.Value : null;
+        var root = libraryDirectory ?? diagnostic?.Directory ?? AppDataPaths.ManagedModelLibraryDirectory;
+        if (diagnostic is not null) _installedEntries = Path.Combine(diagnostic.Installed, "Entries");
         _entriesDirectory = Path.Combine(root, "Entries");
         _eventsPath = Path.Combine(root, "events.jsonl");
-        Addresses = new(root);
+        Addresses = new(diagnostic?.Installed ?? root);
     }
 
     public IReadOnlyList<ManagedModelArtifactCard> LoadAll()
@@ -63,6 +82,8 @@ public sealed class ManagedModelLibraryStore
     public ManagedModelArtifactCard? Load(string modelArtifactId)
     {
         var path = GetEntryPath(modelArtifactId);
+        if (!File.Exists(path) && _installedEntries is not null)
+            path = Path.Combine(_installedEntries, Path.GetFileName(path));
         if (!File.Exists(path))
         {
             return null;

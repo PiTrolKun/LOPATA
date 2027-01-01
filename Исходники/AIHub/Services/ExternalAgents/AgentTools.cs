@@ -66,11 +66,18 @@ internal static class AgentTools
 
     internal static object List() => Tools;
 
+    // Local checks can be discovered, but only the owner can start them from the desktop.
+    private static object DiagnosticChecks() => new
+    {
+        location = "About", userInitiatedOnly = true, archiveFormat = "LOPATA-test", schemaVersion = 1,
+        codes = AIHub.Services.Diagnostics.StandService.Cases.Select(c => c.Code)
+    };
+
     private static readonly ConcurrentDictionary<string, string> CapabilitiesRevisions = new(StringComparer.Ordinal);
     internal static string CapabilitiesRevision() => CapabilitiesRevisions.GetOrAdd(AgentProjects.MusicStudioRevisionForAgent(),
         static revision => Convert.ToHexStringLower(SHA256.HashData(
             JsonSerializer.SerializeToUtf8Bytes(new { tools = Tools, projects = AgentProjects.Contracts(revision),
-                operations = AgentModelPlan.Operations, mechanics = ScenarioNavigationCatalog.CloudTags }, AgentProtocol.Json))));
+                operations = AgentModelPlan.Operations, mechanics = ScenarioNavigationCatalog.CloudTags, diagnosticChecks = DiagnosticChecks() }, AgentProtocol.Json))));
 
     internal static async Task<object> CallAsync(string name, JsonElement args, AgentIdentity? client = null)
     {
@@ -102,6 +109,7 @@ internal static class AgentTools
                     developmentTools = Tools.Any(t => t.Name.StartsWith("dev_", StringComparison.Ordinal)),
                     capabilitiesRevision = CapabilitiesRevision(),
                     modelOperations = AgentModelPlan.Operations,
+                    diagnosticChecks = DiagnosticChecks(),
                     mechanics = ScenarioNavigationCatalog.CloudTags.Select(tag => new { tag.Id, scenario = tag.TargetId }) };
             case "project_scenarios": return AgentProjects.List();
             case "project_instructions": return AgentProjects.Describe(RequiredString(args, "scenario"));

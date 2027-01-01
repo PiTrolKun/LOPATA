@@ -41,24 +41,32 @@ public sealed class MusicPreparationService : IMusicPreparation
     private IReadOnlyList<ManagedModelArtifactCard> Register(string root)
     {
         if (string.IsNullOrWhiteSpace(root)) throw new InvalidOperationException("Music.StorageRequired");
-        return MusicModelVariants.Cards(root, Variation).Select(c => _store.Upsert(c)).ToArray();
+        // Upsert applies this library's relocations. Never redirect a private ACE check
+        // through a different library's installed model addresses.
+        var cards = MusicAceCatalog.IsAce(Variation)
+            ? MusicAceCatalog.PinnedCards(root) : MusicModelVariants.Cards(root, Variation);
+        return cards.Select(c => _store.Upsert(c)).ToArray();
     }
 
-    public async Task<IReadOnlyList<ManagedModelArtifactCard>> CheckAsync(string root,
-        IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token)
+    public Task<IReadOnlyList<ManagedModelArtifactCard>> CheckAsync(string root,
+        IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token) =>
+        CheckAsync(root, progress, token, new ComponentManager(), AppDataPaths.BaseDirectory);
+
+    internal async Task<IReadOnlyList<ManagedModelArtifactCard>> CheckAsync(string root,
+        IProgress<ManagedModelDownloadProgress>? progress, CancellationToken token, ComponentManager manager, string appData)
     {
         using var auditOperation = ComponentAudit.CaptureOperation();
         _lyricsVerified = false;
-        if (MusicLyricsComponentCatalog.IsAvailable(new ComponentManager()))
+        if (MusicLyricsComponentCatalog.IsAvailable(manager))
         {
-            try { await MusicLyricsComponentCatalog.VerifyAsync(new ComponentManager(), token); _lyricsVerified = true; }
+            try { await MusicLyricsComponentCatalog.VerifyAsync(manager, token); _lyricsVerified = true; }
             catch (Exception error) when (error is IOException or InvalidDataException)
             { /* The preparation page offers a repair download. Execution never bypasses verification. */ }
         }
         if (Variation == MusicStudioRuntime.Variation) await MusicStudioRuntime.VerifyAsync(token);
         if (MusicFlashCatalog.IsFlash(Variation) || MusicHybridCatalog.IsHybrid(Variation)) await MusicFlashRuntime.VerifyAsync(token);
         if (MusicDiffRhythmCatalog.IsDiff(Variation)) await MusicDiffRhythmSource.VerifyAsync(token);
-        if (MusicAceCatalog.IsAce(Variation)) await MusicAceSource.VerifyAsync(token);
+        if (MusicAceCatalog.IsAce(Variation)) await MusicAceSource.VerifyAsync(appData, token);
         var result = new List<ManagedModelArtifactCard>();
         foreach (var card in Register(root))
         {

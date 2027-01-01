@@ -46,6 +46,14 @@ public sealed partial class SongClipControl
             },"Stop"));
         else if (!_lightWorking)
         {
+            if (LightCanReturnToLaunch())
+                buttons.Children.Add(LightButton(_l("LightPro.ReturnToLaunch"), () =>
+                {
+                    if (_lightWorking || _materialImport || !LightCanReturnToLaunch()) return;
+                    Light.Revoke();
+                    _lightChecked = false;
+                    LightGo(12);
+                }, "ReturnToLaunch"));
             var next = pendingDetail ? _l("LightPro.Detail.Apply") : step <= 5 ? LightMaterialNextTitle(step) : step switch
             {
                 6 => _l("LightPro.Discuss"),

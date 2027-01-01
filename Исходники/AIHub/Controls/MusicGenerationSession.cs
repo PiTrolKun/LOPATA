@@ -524,7 +524,15 @@ public sealed partial class MusicGenerationSession : IDisposable
             _view.Status.Telemetry.Report(_telemetry, settled ? MusicGenerationStage.Completed : explicitCancel ? MusicGenerationStage.Cancelled : MusicGenerationStage.Paused);
             if (error is InspectorDeferredException deferred) _view.Status.AppendLog(deferred.Warning);
         }
-        catch (Exception error) { StopPreview(); Outcome(job, MusicProjectOutcome.Failed, error.Message); ReportFailure(error); }
+        catch (Exception error)
+        {
+            StopPreview(); Outcome(job, MusicProjectOutcome.Failed, error.Message); ReportFailure(error);
+            if (!job.SeparateTracks && runner.FailedPublicationIndex is int index
+                && await MusicOutputPublisher.HasRecoverableWaveAsync(_jobs, id, index, _cancel.Token)
+                && !_disposed && _controller is { HasPending: true, State.Kind: MusicGenerationRunner.BackgroundKind }
+                && _controller.State?.Project == id)
+                _view.Status.AppendLog(_l("Music.Status.Encoding") + ". " + _l("Music.Generation.ResumeEncoding"));
+        }
         finally {
             if (_worker is MusicHybridWorker hybridWorker) DisconnectHybrid(hybridWorker);
             _preview?.Finish();

@@ -19,6 +19,7 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
     private long _auxiliaryVersion;
     private string? _resumingId;
     private TaskCompletionSource _auxiliaryIdle = CompletedSource();
+    private CancellationTokenSource? _auxiliaryCancellation;
     private readonly Dictionary<CancellationTokenSource, Task> _restoring = [];
     public event Action? Changed;
     public event Action<BackgroundOperationNotice>? Completed;
@@ -325,12 +326,13 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
     }
     public IDisposable BeginAuxiliary() => BeginAuxiliary("Music.Poetry.OtherOperation");
 
-    internal IDisposable BeginAuxiliary(string blockedMessage)
+    internal IDisposable BeginAuxiliary(string blockedMessage, CancellationTokenSource? emergencyCancellation = null)
     {
         lock (_gate)
         {
             if (BlocksNewWork) throw Blocked(blockedMessage);
             _auxiliary = true; ++_auxiliaryVersion; _auxiliaryIdle = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _auxiliaryCancellation = emergencyCancellation;
         }
         Notify(); return new Lease(this);
     }
@@ -340,7 +342,12 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _owner, null) is not { } controller) return;
-            lock (controller._gate) { controller._auxiliary = false; controller._auxiliaryIdle.TrySetResult(); }
+            lock (controller._gate)
+            {
+                controller._auxiliaryCancellation = null;
+                controller._auxiliary = false;
+                controller._auxiliaryIdle.TrySetResult();
+            }
             controller.Notify();
         }
     }
@@ -350,7 +357,11 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
             .Select(job => job.WaitForIdleAsync()).Append(_auxiliaryIdle.Task));
     }
     public Task WaitForAllIdleAsync()
-    { lock (_gate) return Task.WhenAll(_jobs.Values.Select(job => job.WaitForIdleAsync()).Append(_auxiliaryIdle.Task)); }
+    {
+        // A restorer can own resources during preparation, before RunAsync has an executor.
+        lock (_gate) return Task.WhenAll(_jobs.Values.Select(job => job.WaitForIdleAsync())
+            .Append(_auxiliaryIdle.Task).Concat(_restoring.Values));
+    }
     public Task WaitForIdleAsync(string id)
     { lock (_gate) return _jobs.GetValueOrDefault(id)?.WaitForIdleAsync() ?? Task.CompletedTask; }
     public Task PauseAsync()
@@ -386,10 +397,14 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
             if (_auxiliary || _jobs.Values.Any(other => !ReferenceEquals(other, job)
                 && (other.IsRunning && !Parked(other) || BlocksPendingWork(other, state.Kind, state.Project, state.Id))))
                 throw Blocked("Music.Poetry.OtherOperation");
+            // A failed mirror write must not leave a phantom restorer that STOP waits on forever.
+            var previous = _selected;
             _selected = job;
+            try { SaveVisibleState(); }
+            catch { _selected = previous; throw; }
             resumeIdle = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _restoring.Add(restoreCancellation, resumeIdle.Task);
-            _resumingId = state.Id; SaveVisibleState();
+            _resumingId = state.Id;
         }
         Notify();
         try { await job.ResumeAsync(restoreCancellation.Token); }
@@ -435,20 +450,23 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
                 || _auxiliary && (!plan.HasAuxiliary || plan.AuxiliaryVersion != _auxiliaryVersion))
                 throw Blocked("Background.Stop.PlanChanged");
             _emergencyStopping = true;
-            return new(this, current, _auxiliaryIdle.Task, _restoring.ToArray());
+            // Capture the source together with the reviewed lease, never look it up after releasing the gate.
+            return new(this, current, _auxiliaryIdle.Task, _auxiliaryCancellation, _restoring.ToArray());
         }
     }
     internal sealed class EmergencyLease(BackgroundOperationController owner, BackgroundOperationExecution[] jobs,
-        Task auxiliaryIdle, KeyValuePair<CancellationTokenSource, Task>[] restoring) : IDisposable
+        Task auxiliaryIdle, CancellationTokenSource? auxiliaryCancellation,
+        KeyValuePair<CancellationTokenSource, Task>[] restoring) : IDisposable
     {
         private bool _mutated, _complete;
         internal Task RequestAsync()
         {
             _mutated = true;
+            var auxiliary = auxiliaryCancellation == null ? Task.CompletedTask : CancelSourceAsync(auxiliaryCancellation);
             return Task.WhenAll(jobs.Select(job => job.RequestEmergencyStopAsync())
-                .Concat(restoring.Select(pair => CancelRestoreAsync(pair.Key))));
+                .Concat(restoring.Select(pair => CancelSourceAsync(pair.Key))).Append(auxiliary));
         }
-        private static Task CancelRestoreAsync(CancellationTokenSource source)
+        private static Task CancelSourceAsync(CancellationTokenSource source)
         {
             try { return source.CancelAsync(); }
             catch (ObjectDisposedException) { return Task.CompletedTask; }

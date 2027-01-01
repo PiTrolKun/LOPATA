@@ -334,7 +334,11 @@ public partial class MainWindow
         }
         if (_processShutdownPending) { e.Cancel = true; base.OnClosing(e); return; }
         if (!TryResolveCloseBehavior(out bool closeToTray)) { e.Cancel = true; base.OnClosing(e); return; }
-        if (TryHideToTray(closeToTray)) { e.Cancel = true; base.OnClosing(e); return; }
+        if (TryHideToTray(closeToTray))
+        {
+            OwnedProcessRegistry.Log("window_hidden_to_tray", "Application");
+            e.Cancel = true; base.OnClosing(e); return;
+        }
         var application = System.Windows.Application.Current as App;
         if (!_processShutdownComplete)
         {
@@ -350,16 +354,23 @@ public partial class MainWindow
             e.Cancel = true;
             base.OnClosing(e);
             _processShutdownPending = true;
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            void TraceExit(string stage) => OwnedProcessRegistry.Log("shutdown_stage", "Application",
+                detail: $"stage={stage} ms={elapsed.ElapsedMilliseconds} visible={IsVisible} explicit={_fullExitRequested} session={_sessionEnding} update={_applicationUpdateStart is not null}");
             try
             {
+                TraceExit("editors");
                 if (_imageLayers is { } layers && !await layers.ConfirmExitAsync()) { _fullExitRequested = false; return; }
                 if (!await CloseOfficeEditorsAsync()) { _fullExitRequested = false; return; }
+                TraceExit("capture");
                 if (_gifTask is { } gifTask) { StopGif(); await gifTask; }
                 if (_videoTask is { } videoTask) { StopCaptureRecording(); await videoTask; }
-                await StopBackgroundForExitAsync();
+                await StopBackgroundForExitAsync(TraceExit);
                 if (!LiteraryPage.CanLeave()) { StatusText.Text = L("Tray.ExitBlocked"); return; }
+                TraceExit("qdrant");
                 await AIHub.Services.QdrantRuntime.Shared.ShutdownAsync();
                 _processShutdownComplete = true;
+                TraceExit("ready_to_close");
             }
             catch (Exception ex)
             {
@@ -373,6 +384,7 @@ public partial class MainWindow
                 _processShutdownPending = false;
                 if (!_processShutdownComplete)
                 {
+                    TraceExit("exit_aborted");
                     _applicationUpdateStart = null;
                     application?.CancelRecoveryExit();
                     _imageLayers?.ReviewWhenVisible();

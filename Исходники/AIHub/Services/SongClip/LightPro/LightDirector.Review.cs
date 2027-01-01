@@ -125,10 +125,6 @@ internal sealed partial class LightDirector
                 return ReadRangeAsync(state, data, 1, scenes.Length, token);
             }));
         }
-        var previous = state.Scenes;
-        bool Unchanged(int index) => index == 0 || index > 0 && index <= previous.Length && previous.Length == scenes.Length
-            && Protocol.Hash(previous[index - 1]) == Protocol.Hash(scenes[index - 1]);
-        var old = state.Issues.Where(i => i.Accepted && Unchanged(i.Index) && Unchanged(i.Earlier)).ToArray();
         var reports = completed.SelectMany(r => r.Issues).Select(i =>
         {
             var scope = LightRevisionPolicy.Scope(i.Proposal, i.Scope);
@@ -139,10 +135,36 @@ internal sealed partial class LightDirector
             return i with { Scope = scope };
         }).Distinct().ToArray();
         var checkedIssues = await ReconcileAsync(state, scenes, completed, starts, reports, constraints, token);
-        state.Issues = old.Concat(checkedIssues.Where(issue => !old.Any(i => i.Index == issue.Index &&
-            i.Earlier == issue.Earlier && i.Problem == issue.Problem && i.Proposal == issue.Proposal)))
-            .OrderBy(i => i.Index).ToArray();
+        state.Issues = MergeReviewIssues(state, scenes, checkedIssues);
         state.Readings = completed.ToArray();
+    }
+
+    private static bool SameReviewedPair(LightProduction previous, LightScene[] current, LightIssue issue)
+    {
+        bool Same(int index) => index > 0 && index <= current.Length && index <= previous.Scenes.Length &&
+            Protocol.Hash(previous.Scenes[index - 1]) == Protocol.Hash(current[index - 1]);
+        return Same(issue.Index) && (issue.Earlier == 0 || Same(issue.Earlier));
+    }
+
+    internal static LightIssue[] MergeReviewIssues(LightProduction previous, LightScene[] current, LightIssue[] findings)
+    {
+        var kept = previous.Issues.Where(i => i.Accepted && SameReviewedPair(previous, current, i)).ToArray();
+        static bool SameIssue(LightIssue a, LightIssue b)
+        {
+            if (a.Index != b.Index || a.Earlier != b.Earlier || a.Scope != b.Scope || a.Decision != b.Decision)
+                return false;
+            // A rephrased suggestion is not a new problem. Only a specific, typed target can
+            // identify a paraphrased problem safely. Never waive all warnings on a cut.
+            if (!LightRevisionPolicy.Changed(a.Problem, b.Problem) &&
+                !LightRevisionPolicy.Changed(a.Proposal, b.Proposal)) return true;
+            if (a.Decision is { Length: > 0 }) return true;
+            return a.Repair is { Scope: "opening", Fact: > 0 } left &&
+                b.Repair is { Scope: "opening" } right && left.Fact == right.Fact && left.Value == right.Value;
+        }
+        // Earlier versions could cache a proposed repair with Accepted=true. A cache entry
+        // must never grant an exception on a changed shot or a different transition.
+        return kept.Concat(findings.Where(i => !kept.Any(k => SameIssue(k, i)))
+            .Select(i => i.Accepted ? i with { Accepted = false } : i)).OrderBy(i => i.Index).ToArray();
     }
 
     internal void AcceptIssue(int index, LightIssue? selected = null)
@@ -151,8 +173,15 @@ internal sealed partial class LightDirector
         if (state.Script is null || state.Issues.FirstOrDefault(i => i.Index == index && !i.Accepted &&
             (selected == null || i == selected)) is not { } issue)
             throw Mismatch();
+        if (issue.Index < 1 || issue.Index > state.Scenes.Length || issue.Earlier < 0 || issue.Earlier >= issue.Index)
+            throw Mismatch();
         state.Issues = state.Issues.Select(i => i == issue ? i with { Accepted = true } : i).ToArray();
-        draft.Record("scene.exception", JsonSerializer.Serialize(issue));
+        draft.Record("scene.exception", JsonSerializer.Serialize(new
+        {
+            issue.Index, issue.Earlier, issue.Problem, issue.Proposal, issue.Scope, issue.Decision, issue.Repair,
+            Accepted = true, SceneHash = Protocol.Hash(state.Scenes[issue.Index - 1]),
+            EarlierHash = issue.Earlier == 0 ? null : Protocol.Hash(state.Scenes[issue.Earlier - 1])
+        }));
         save();
     }
 

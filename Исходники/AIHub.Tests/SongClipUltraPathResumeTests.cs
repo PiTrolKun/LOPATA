@@ -115,14 +115,31 @@ public sealed class SongClipUltraPathResumeTests
                 c.ModelArtifactId, c.Revision, files = c.Files.OrderBy(f => f.RelativePath, StringComparer.Ordinal)
                     .Select(f => new { f.RelativePath, f.SizeBytes, f.Sha256 }) });
             Task<PinnedTreeFile[]?> ResumeVovr() => H3MontageBinding.EnsureAsync(rv, store, job, extras, default);
-            void Previous(int files)
+            void Previous(int files, PinnedTreeFile? forecast = null)
             {
                 var old = H3MontageBinding.BeforeRestoreCleanup.Take(files).ToArray();
+                if (forecast != null) old = [.. old, forecast];
                 var adapters = H3MontageBinding.WithAdapters(H3MontageBinding.IdentityAdapters(rv), old);
                 var hash = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
                     new { attempt = rv, song, references = "", adapters, pins = rvPins })));
                 SongClipStore.Atomic(binding, new { Schema = 1, Mode = SongClipDeno.Mode, Hash = hash });
             }
+            foreach (var forecast in new[] {
+                new PinnedTreeFile("song_clip_ultra3_forecast.py", 9796,
+                    "43662785C484856C5A32F3D89898B5D235E6C72672EA08C848C91F6DFF6E497F"),
+                new PinnedTreeFile("song_clip_ultra3_forecast.py", 10659,
+                    "8A16846E9E30476FFA321B1B80987BBA746C11850D5BFCFC710A888DBD51B81B") })
+            foreach (int count in new[] { 0, 3 })
+            {
+                Previous(count, forecast);
+                var historicalPins = await ResumeVovr();
+                Assert.AreEqual(count + 1, historicalPins!.Length);
+                var resumedPayload = H3MontageRunner.Request(rv, store, job, montage, env, historicalPins);
+                Assert.AreEqual(forecast.Sha256,
+                    resumedPayload["pins"]!["lopata-song_clip_ultra3_forecast.py"]!.GetValue<string>());
+            }
+            Previous(2, H3MontageBinding.BeforeForecastCleanup);
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(ResumeVovr);
             Previous(2);
             await Assert.ThrowsExactlyAsync<InvalidDataException>(ResumeVovr);
             Previous(3);

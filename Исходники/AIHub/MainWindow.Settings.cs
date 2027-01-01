@@ -110,7 +110,9 @@ public partial class MainWindow
         var networkCard = _settingsCards.Card(_settingsCards.Label("Resources.Network", true),
             _settingsCards.Label("Resources.NetworkSetupHelp"), networkSetup);
         networkCard.Visibility = NetworkMonitorSetup.IsPackaged ? Visibility.Visible : Visibility.Collapsed;
-        Section("diagnostics", "\uE9D9", CreateInspectorSettings(_settingsCards), SettingsDiagnosticsCard, networkCard);
+        var checks = _settingsCards.Action("Settings.StandChecks", "Stand.Title", (_, _) => OpenStandChecks());
+        var checkCard = _settingsCards.Card(_settingsCards.Label("Stand.Intro"), checks);
+        Section("diagnostics", "\uE9D9", checkCard, CreateInspectorSettings(_settingsCards), SettingsDiagnosticsCard, networkCard);
         Section("about", "\uE946", about);
 
         void Target(string id, string section, string title, string help, FrameworkElement? element = null) =>
@@ -158,6 +160,7 @@ public partial class MainWindow
         Target("model-storage", "downloads", "ModelStorage.Title", "ModelStorage.Help", storageCard);
         Target("utilities", "utilities", "Capture.Title", "Capture.Description", utilities);
         Target("pc-inspector", "diagnostics", "Inspector.Title", "Inspector.Help", _inspectorSwitch);
+        Target("stand-checks", "diagnostics", "Stand.Title", "Stand.Help", checks);
         Target("logging", "diagnostics", "Diagnostics.Literary.Enabled", "Diagnostics.Literary.Hint", DetailedLiteraryDiagnosticsCheckBox);
         Target("logs", "diagnostics", "Diagnostics.Literary.Open", "Diagnostics.Literary.Hint", OpenLiteraryDiagnosticsButton);
         Target("processes", "diagnostics", "Processes.Title", "Settings.Navigation.diagnostics.Help", OpenProcessesButton);
