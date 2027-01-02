@@ -8,7 +8,7 @@ public static partial class NeuroService
 {
     public static async Task<(string Device,long FreeBytes)> PrepareAsync(NeuroProject p,CancellationToken token=default)
     {
-        using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+        using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(ref token);
         using var audit = ComponentAudit.CaptureOperation();
         using var storage = await ModelStorageWorkGate.Current.EnterWorkAsync(token);
         try

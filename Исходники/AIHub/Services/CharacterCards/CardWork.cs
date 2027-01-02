@@ -63,7 +63,8 @@ internal sealed record CardWork(CardAction Action, string Root, string ProjectId
         var first = project.Looks[0].Id;
         var basis = WriteReference(store, first, "base.png");
         if (!string.IsNullOrWhiteSpace(Sample)) return new(basis, Sample, CardStyleSource.Sample);
-        if (LookId == first) return new(basis, null, CardStyleSource.None);
+        // A look on a 3D branch is only a preview unless explicitly attached as a sample.
+        if (LookId == first || project.ShapeOrigin is not null) return new(basis, null, CardStyleSource.None);
         return new(basis, Reference(store), CardStyleSource.SelectedLook);
     }
 

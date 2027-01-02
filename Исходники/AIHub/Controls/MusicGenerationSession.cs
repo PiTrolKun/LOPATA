@@ -480,7 +480,8 @@ public sealed partial class MusicGenerationSession : IDisposable
             _view.Projects.Outcome(job, MusicProjectOutcome.Running);
             await ApplicationBackgroundOperations.RunAsync(MusicGenerationRunner.BackgroundKind,
                 string.IsNullOrWhiteSpace(job.Title) ? Path.GetFileNameWithoutExtension(job.Variants[0].ResultPath) : job.Title,
-                id, new { JobId = id, job.ProjectName, OutputPath = job.Variants[0].ResultPath }, async attempt =>
+                id, new { JobId = id, job.ProjectName, OutputPath = job.Variants[0].ResultPath,
+                    IsAce = _worker is (MusicAceWorker or MusicFlashWorker) && job.AudioTask is not { Enabled: true, UsesGenerator: false } }, async attempt =>
             {
                 _telemetry = _view.Status.Telemetry.Begin(TimeSpan.FromSeconds(_controller?.State?.ElapsedSeconds ?? 0));
                 await ApplicationBackgroundOperations.RetireModelsAsync();
@@ -603,6 +604,12 @@ public sealed partial class MusicGenerationSession : IDisposable
             RefreshButtons();
         });
     }
+    internal static bool WaitingAfterFailure(BackgroundOperationState? state) =>
+        state is { Kind: MusicGenerationRunner.BackgroundKind, Phase: BackgroundOperationPhase.Waiting,
+            RequiresDecision: true, UserPaused: false, ManualStopRequested: false, ManuallyStopped: false,
+            LastInspectorFailure: { } issue } && issue.OperationId == state.Id &&
+        issue.Attempt == state.InspectorAttempts && Lopata.Inspector.InspectorDiagnostics.IsFailure(issue.Outcome);
+
     private void RefreshButtons()
     {
         if (_disposed) return;
@@ -614,7 +621,8 @@ public sealed partial class MusicGenerationSession : IDisposable
         _view.Projects.SetBusy(_starting || _working || own || planning);
         var karaokeReady = !_view.Wishes.State.Instrumental && _view.Player.CanUseResultLyrics && _view.Editor.CanSubmitResult;
         _view.Generation.UpdateState((_view.Editor.CanGenerate || karaokeReady || _view.Generation.AudioTask is { Enabled: true, Mode: MusicAudioTaskMode.Restore, Source: not null }) && _controller?.IsRunning != true && _controller?.BlocksNewWork != true && !_starting, busy, paused, _ready || _view.Generation.AudioTask is { Enabled: true, Mode: MusicAudioTaskMode.Restore },
-            _starting || planning || _cancelRequested || own && state!.Phase == BackgroundOperationPhase.Pausing);
+            _starting || planning || _cancelRequested || own && state!.Phase == BackgroundOperationPhase.Pausing,
+            retryFailed: own && WaitingAfterFailure(state));
         _view.Player.RefreshRepeat();
         StateChanged?.Invoke();
     }

@@ -17,6 +17,7 @@ internal sealed partial class ConstructorEditor
 {
     private readonly List<(TextBlock Label, string Key)> _labels = [];
     private readonly Button _back = new();
+    private StoppedWorkButton? _resumeStopped;
     internal event Action? BackRequested;
 
     private UIElement Layout()
@@ -56,6 +57,9 @@ internal sealed partial class ConstructorEditor
         });
         Add(commands, "GemmaHistory", BrowseGemmaHistoryAsync);
         Add(commands, "Researcher", OpenResearcherAsync, entry: true);
+        _resumeStopped = new(() => _project?.FilePath, key => _localize(key), ShowError,
+            Services.VisualConstructor.ConstructorGemmaWork.Kind, Services.VisualConstructor.ConstructorResearchWork.Kind);
+        commands.Children.Add(_resumeStopped);
         _projectPath.Text = T("StartHint");
         _projectPath.VerticalAlignment = VerticalAlignment.Center;
         _projectPath.Margin = new Thickness(8, 0, 0, 4);

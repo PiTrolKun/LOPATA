@@ -62,7 +62,7 @@ public sealed class LiteraryFreeChatWindow : Window
         _status.Text = _l(_runtime.IsBusy ? "Studio.Queued" : "Paragraph.Working"); Availability();
         try
         {
-            lease = _background?.BeginAuxiliary();
+            lease = _background?.BeginAuxiliary(cancellation);
             var request = _conversation.Concat([new ImageAnalysisHiddenMessage { Role="user",Content=text }]).ToArray();
             var prefix = previous + "\n\n" + _l("Studio.Role.User") + ":\n" + text + "\n\n" + _l("Studio.Model") + ":\n";
             var result = await _runtime.FreeChatAsync(request,new InlineProgress<ModelStreamChunk>(chunk=>Dispatcher.Invoke(()=>

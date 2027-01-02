@@ -39,7 +39,7 @@ public sealed partial class LetItOutChatControl : UserControl, IDisposable
     private readonly ScrollViewer _scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly TextBox _input = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinLines = 2, MaxLines = 7,
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto, BorderThickness = new(0), Padding = new(12), FontSize = 17 };
-    private readonly Button _send, _stop, _new, _back, _home;
+    private readonly Button _send, _stop, _new, _back, _home, _resumeStopped;
     private readonly Grid _editorHost;
     private LetItOutComposerBrowser? _flowInput;
     private TextBox? _partialText;
@@ -69,6 +69,9 @@ public sealed partial class LetItOutChatControl : UserControl, IDisposable
         _back = MakeButton("LetItOut.Back", () => BackRequested?.Invoke());
         _home = MakeButton("LetItOut.Home", () => HomeRequested?.Invoke());
         _new = MakeButton("LetItOut.New", NewConversation);
+        _resumeStopped = MakeButton("EmergencyStop.Resume", ResumeStopped);
+        _resumeStopped.Visibility = Visibility.Collapsed;
+        actions.Children.Add(_resumeStopped);
         actions.Children.Add(_back); actions.Children.Add(_home); actions.Children.Add(_new);
         DockPanel.SetDock(actions, Dock.Right); header.Children.Add(actions);
         var heading = new StackPanel(); heading.Children.Add(_title); heading.Children.Add(_status); header.Children.Add(heading);
@@ -134,7 +137,7 @@ public sealed partial class LetItOutChatControl : UserControl, IDisposable
         _l = localize; _title.Text = _l("LetItOut.Title");
         _hint.Text = _l("LetItOut.InputHint"); _empty.Text = _l("LetItOut.Empty");
         _input.ToolTip = _l("LetItOut.InputPlaceholder"); AutomationProperties.SetName(_input, _l("LetItOut.InputPlaceholder"));
-        foreach (var button in new[] { _back, _home, _new, _stop }) button.Content = _l((string)button.Tag);
+        foreach (var button in new[] { _back, _home, _new, _stop, _resumeStopped }) button.Content = _l((string)button.Tag);
         _send.ToolTip = _l("LetItOut.Send"); AutomationProperties.SetName(_send, _l("LetItOut.Send"));
         RenderHistory(); RenderAttachmentDraft(); RefreshLibrary(); _relayoutLibrary?.Invoke(); Availability();
     }
@@ -178,6 +181,8 @@ public sealed partial class LetItOutChatControl : UserControl, IDisposable
 
     private void Availability()
     {
+        _resumeStopped.Visibility = StoppedChat(_sessionId).Any() ? Visibility.Visible : Visibility.Collapsed;
+        _resumeStopped.IsEnabled = !IsWorking && !IsWarming && _background?.BlocksNewWork != true;
         var ownPending = _background?.FindOperations(LetItOutChatWork.Kind, _sessionId).FirstOrDefault();
         var ownWarm = _background?.FindOperations(LetItOutChatWarmup.Kind, _sessionId).FirstOrDefault();
         var blocked = _background?.BlocksNewWork == true && !OwnTreeRunning && !OwnSpeechRunning || ownPending is not null || ownWarm is not null || MemoryIsBlocking;
@@ -193,6 +198,30 @@ public sealed partial class LetItOutChatControl : UserControl, IDisposable
             && state.Phase == BackgroundOperationPhase.Waiting && IsMemoryStatus(state.Detail)) key = state.Detail!;
         RenderStatus(MemoryIsBlocking ? "LetItOut.MemorySaving" : _naming ? "LetItOut.Library.Naming" : WarmupStatus(state) ?? key);
         ContextInfoChanged?.Invoke();
+    }
+
+    private IEnumerable<BackgroundOperationState> StoppedChat(string id) =>
+        new[] { LetItOutChatWork.Kind, LetItOutChatWarmup.Kind, LetItOutChatRuntime.MemoryWorkKind,
+            LetItOutChatRuntime.TreeWorkKind, LetItOutConversationExport.Kind, ChatSpeechWork.Kind }
+        .SelectMany(kind => _background?.StoppedFor(kind, id) ?? []);
+
+    private void ResumeStopped()
+    {
+        if (_background is not { } controller) return;
+        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = _resumeStopped };
+        foreach (var job in StoppedChat(_sessionId))
+        {
+            var item = new System.Windows.Controls.MenuItem { Header = $"{job.Title} · {job.UpdatedUtc.LocalDateTime:g}" };
+            item.Click += async (_, _) =>
+            {
+                if (!StoppedChat(_sessionId).Any(state => state.Id == job.Id)) return;
+                try { await controller.ResumeAsync(job.Id, ApplicationBackgroundOperations.ExitToken); }
+                catch (OperationCanceledException) { }
+                catch (Exception error) { HistoryFailure(error); }
+            };
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = menu.Items.Count > 0;
     }
 
     private async Task SendAsync()

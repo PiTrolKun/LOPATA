@@ -288,6 +288,7 @@ internal sealed partial class ConstructorEditor : UserControl
     private void RefreshCommands()
     {
         var idle = _operation is null;
+        _resumeStopped?.Refresh();
         foreach (var command in _entryCommands) command.IsEnabled = idle;
         foreach (var command in _projectCommands) command.IsEnabled = idle && _project is not null;
         _properties.IsEnabled = idle && _project is not null;

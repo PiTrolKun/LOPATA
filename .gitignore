@@ -31,6 +31,7 @@ Runtime/**
 !Runtime/README.md
 !Runtime/*/
 !Runtime/*/README.md
+!Runtime/Character3D/blender-4.5.18-sources.txt
 
 # Small, unmodified official ACE source bundle; no model weights or wheels.
 !Runtime/MusicAce/

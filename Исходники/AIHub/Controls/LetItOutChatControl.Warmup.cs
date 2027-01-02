@@ -36,7 +36,7 @@ public sealed partial class LetItOutChatControl
             || _requiresPreparation || IsWorking || IsWarming || MemoryIsBlocking || _warmAttempted) return;
         // A restored/private conversation can be revealed before its saved session id is applied.
         // Do not start a new load while any chat turn or warmup awaits an explicit resume.
-        if (_background?.PendingOperations.Any(state => state.Kind is LetItOutChatWork.Kind or LetItOutChatWarmup.Kind
+        if (StoppedChat(_sessionId).Any() || _background?.PendingOperations.Any(state => state.Kind is LetItOutChatWork.Kind or LetItOutChatWarmup.Kind
             ||state.Kind is LetItOutChatRuntime.MemoryWorkKind or LetItOutChatRuntime.TreeWorkKind&&!ParkedMemory(state)) == true) return;
         if (_background?.BlocksNewWork == true)
         { _warmDeferred = true; Availability(); return; }

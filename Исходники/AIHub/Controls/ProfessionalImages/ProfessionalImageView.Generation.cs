@@ -266,7 +266,9 @@ internal sealed partial class ProfessionalImageView
                 roles.Add(reference.Role);
                 origins.Add(reference.ObjectOrigin);
                 var imageNumber = references.Count + (source is null || fitSceneObjectToArea ? 0 : 1);
-                instructions += FormattableString.Invariant($"\nImage {imageNumber} is an object reference for the requested content.");
+                instructions += reference.Role == "staging"
+                    ? FormattableString.Invariant($"\nImage {imageNumber} guides pose, proportions and camera angle. Treat it as a rough staging guide. Preserve the subject's identity and clothing from the assigned appearance or source. Do not copy mannequin surfaces or redraw the guide itself.")
+                    : FormattableString.Invariant($"\nImage {imageNumber} is an object reference for the requested content.");
             }
             var hasReferences = references.Count > 0;
             var renderOperation = fitSceneObjectToArea ? ProfessionalImageOperation.Generate : operation;

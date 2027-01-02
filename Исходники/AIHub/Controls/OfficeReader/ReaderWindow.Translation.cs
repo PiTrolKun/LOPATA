@@ -24,9 +24,10 @@ public sealed partial class ReaderWindow
     {
         if (_translating) { _translationCancellation?.Cancel(); return; }
         if (ReferenceEquals(_document, _translatedDocument) && _translationResult is not null) { ShowTranslationPanel(); return; }
-        _translationTask = TranslateAsync();
+        if (!ShowStoppedReaderWork(_translationSession, false, () => _translationTask = TranslateAsync())) _translationTask = TranslateAsync();
     }
-    private async Task TranslateAsync(string? editorSelection = null)
+    private async Task TranslateAsync(string? editorSelection = null, ReaderTranslationRequest? saved = null,
+        string? savedDirectory = null, CancellationToken restoration = default)
     {
         var document = _document;
         if (document is null || _load is null || _loading || _closed || _speaking) return;
@@ -36,54 +37,71 @@ public sealed partial class ReaderWindow
         ReaderDocument? selectedCopy = null;
         try
         {
-            var library = new ManagedModelLibraryStore();
-            var settings = new ReaderAiSettingsStore().Load();
-            var model = ReaderAiModelCatalog.TextModels(new StorageSettingsStore().LoadOrCreate(), library.LoadAll()).FirstOrDefault(m => m.Id == settings.TextModel)
-                ?? throw new InvalidDataException("Reader.Ai.InvalidChoice");
-            var selected = _selection.HasSelection && _selection.Bounds is { } bounds
-                ? new ReaderSpeechRange(bounds.Start.Page, bounds.End.Page - bounds.Start.Page + 1, bounds.Start.Offset, bounds.End.Offset) : null;
-            var selectionOnlyCopy=false;
-            if (!string.IsNullOrWhiteSpace(editorSelection))
-            {
-                selected = await LocateEditorSelectionAsync(document, editorSelection, _load.Token);
-                selectionOnlyCopy = selected == null;
-                selected ??= new ReaderSpeechRange(0,1);
-            }
-            var prompt = new ReaderTranslationPrompt(this, _l, document.Pages.Count, selected, model.Name,selectionCopy:selectionOnlyCopy);
-            if (prompt.ShowDialog() != true || prompt.Range is not { } range || _closed || !ReferenceEquals(document, _document)) return;
-            if (!ReaderTranslationRuntime.CanAttempt(model.Card)) throw new InvalidDataException("Reader.Translation.UnsupportedModel");
             var session = _translationSession ??= new(ReaderTranslationWork.TemporaryRoot);
-            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(session.Token, _load.Token);
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(session.Token, _load.Token, restoration);
             _translationCancellation = cancellation;
-            using (ApplicationBackgroundOperations.Current?.BeginAuxiliary())
+            ReaderTranslationRequest request;
+            string inputDirectory;
+            if (saved is not null && savedDirectory is not null)
             {
-                await ApplicationBackgroundOperations.RetireModelsAsync();
-                using var prepare = new ReaderTextPreparation(library);
-                prepare.ParallelConnections = new AppSettingsStore().LoadOrCreate().ModelDownloads.MaximumParallelConnections;
-                var window = new VideoPreparationWindow(this, _l, model.Name,
-                    (download, progress, ct) => prepare.PrepareAsync(model.Card, download, progress, ct), cancellation.Token);
-                if (window.ShowDialog() != true) { _status.Text = Tr("Cancelled"); return; }
+                request = saved;
+                inputDirectory = savedDirectory;
             }
-            _status.Text = Tr("Reading");
-            var inputDirectory = Path.Combine(session.DirectoryPath, Guid.NewGuid().ToString("N")); Directory.CreateDirectory(inputDirectory);
-            var inputDocument=document;
-            if(selectionOnlyCopy && ReferenceEquals(range,selected))
+            else
             {
-                var fragment=Path.Combine(inputDirectory,"selection.docx");
-                await File.WriteAllBytesAsync(fragment,Services.OfficeEditor.OfficeTextFormats.PlainDocument(editorSelection!),cancellation.Token);
-                selectedCopy=await ReaderPreparation.OpenAsync(fragment,null,cancellation.Token,useCache:false);
-                inputDocument=selectedCopy;
-                range=new ReaderSpeechRange(0,inputDocument.Pages.Count);
+                var library = new ManagedModelLibraryStore();
+                var settings = new ReaderAiSettingsStore().Load();
+                var model = ReaderAiModelCatalog.TextModels(new StorageSettingsStore().LoadOrCreate(), library.LoadAll()).FirstOrDefault(m => m.Id == settings.TextModel)
+                    ?? throw new InvalidDataException("Reader.Ai.InvalidChoice");
+                var selected = _selection.HasSelection && _selection.Bounds is { } bounds
+                    ? new ReaderSpeechRange(bounds.Start.Page, bounds.End.Page - bounds.Start.Page + 1, bounds.Start.Offset, bounds.End.Offset) : null;
+                var selectionOnlyCopy=false;
+                if (!string.IsNullOrWhiteSpace(editorSelection))
+                {
+                    selected = await LocateEditorSelectionAsync(document, editorSelection, _load.Token);
+                    selectionOnlyCopy = selected == null;
+                    selected ??= new ReaderSpeechRange(0,1);
+                }
+                var prompt = new ReaderTranslationPrompt(this, _l, document.Pages.Count, selected, model.Name,selectionCopy:selectionOnlyCopy);
+                if (prompt.ShowDialog() != true || prompt.Range is not { } range || _closed || !ReferenceEquals(document, _document)) return;
+                if (!ReaderTranslationRuntime.CanAttempt(model.Card)) throw new InvalidDataException("Reader.Translation.UnsupportedModel");
+                using (ApplicationBackgroundOperations.Current?.BeginAuxiliary(cancellation))
+                {
+                    await ApplicationBackgroundOperations.RetireModelsAsync();
+                    using var prepare = new ReaderTextPreparation(library);
+                    prepare.ParallelConnections = new AppSettingsStore().LoadOrCreate().ModelDownloads.MaximumParallelConnections;
+                    var window = new VideoPreparationWindow(this, _l, model.Name,
+                        (download, progress, ct) => prepare.PrepareAsync(model.Card, download, progress, ct), cancellation.Token);
+                    if (window.ShowDialog() != true) { _status.Text = Tr("Cancelled"); return; }
+                }
+                _status.Text = Tr("Reading");
+                inputDirectory = Path.Combine(session.DirectoryPath, Guid.NewGuid().ToString("N")); Directory.CreateDirectory(inputDirectory);
+                var inputDocument=document;
+                if(selectionOnlyCopy && ReferenceEquals(range,selected))
+                {
+                    var fragment=Path.Combine(inputDirectory,"selection.docx");
+                    await File.WriteAllBytesAsync(fragment,Services.OfficeEditor.OfficeTextFormats.PlainDocument(editorSelection!),cancellation.Token);
+                    selectedCopy=await ReaderPreparation.OpenAsync(fragment,null,cancellation.Token,useCache:false);
+                    inputDocument=selectedCopy;
+                    range=new ReaderSpeechRange(0,inputDocument.Pages.Count);
+                }
+                var layout = await ReaderTranslationLayoutReader.ReadAsync(inputDocument, range, inputDirectory, cancellation.Token);
+                request = new ReaderTranslationRequest(Guid.NewGuid().ToString("N"), layout, model.Card, prompt.Source, prompt.Target, Tr("Task"));
             }
-            var layout = await ReaderTranslationLayoutReader.ReadAsync(inputDocument, range, inputDirectory, cancellation.Token);
-            var request = new ReaderTranslationRequest(Guid.NewGuid().ToString("N"), layout, model.Card, prompt.Source, prompt.Target, Tr("Task"));
             var progressUpdates = new Progress<(int Done, int Total)>(p => {
                 if (!_closed && _translating && !cancellation.IsCancellationRequested && ReferenceEquals(session, _translationSession)) _status.Text = string.Format(Tr("Progress"), p.Done, p.Total);
             });
-            string reason = Tr("Title") + " · " + model.Card.DisplayName;
+            string reason = Tr("Title") + " · " + request.Model.DisplayName;
             var journal = CreateReaderAiJournal(reason);
-            var result = await new ReaderTranslationWork(session, () => new ReaderTranslationRuntime(journal))
-                .GenerateAsync(request, progressUpdates, cancellation.Token);
+            ReaderTranslationResult result;
+            try { result = await new ReaderTranslationWork(session, () => new ReaderTranslationRuntime(journal))
+                .GenerateAsync(request, progressUpdates, cancellation.Token); }
+            catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+            {
+                _readerRequests[request.Id] = (document, token => TranslateAsync(null, request, inputDirectory, token));
+                throw;
+            }
+            _readerRequests.Remove(request.Id);
             if (_closed || !ReferenceEquals(document, _document) || cancellation.IsCancellationRequested) return;
             var workspace = Path.Combine(inputDirectory, "view"); Directory.CreateDirectory(workspace);
             var backend = await ReaderPdfPages.OpenAsync(result.Path, workspace, cancellation.Token);
@@ -183,6 +201,7 @@ public sealed partial class ReaderWindow
         {
             _translationOriginal = _translatedDocument = null; _translationResult = null;
             _translationToggle.Visibility = Visibility.Collapsed; session?.Dispose();
+            ForgetReaderWork(session, ReaderTranslationWork.Kind);
         }
     }
 }

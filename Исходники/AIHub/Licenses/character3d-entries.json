@@ -1,0 +1,54 @@
+[
+  {
+    "Id": "character3d-blender",
+    "Name": "Blender LTS · Cycles",
+    "Version": "4.5.18",
+    "Author": "Blender Foundation, contributors and dependency authors",
+    "License": "GPL-3.0-or-later and third-party notices",
+    "Source": "https://download.blender.org/release/Blender4.5/blender-4.5.18-windows-x64.zip",
+    "Checked": "2027-01-02",
+    "Basic": true,
+    "Delivery": "bundled",
+    "Terms": "",
+    "Ru": "Переносная сборка Windows x64 для локальной отрисовки кадра. Работает отдельным процессом. Лицензии библиотек сохранены в папке license внутри архива. Исходный сценарий render.py входит в комплект под GPL-3.0-or-later. Исходный архив Blender доступен по адресу https://download.blender.org/source/blender-4.5.18.tar.xz. Перед распространением выпуска требуется сверка полного набора исходников и зависимостей.",
+    "En": "Portable Windows x64 build for offline still rendering in a separate process. The archive retains third-party notices in the license folder. The render.py source ships under GPL-3.0-or-later. Blender sources are at https://download.blender.org/source/blender-4.5.18.tar.xz. Confirm completeness of the corresponding sources and dependencies before distribution.",
+    "Texts": [
+      "texts/character3d-blender-4.5.18.md"
+    ]
+  },
+  {
+    "Id": "character3d-threejs",
+    "Name": "Three.js",
+    "Version": "0.180.0",
+    "Author": "Three.js authors",
+    "License": "MIT",
+    "Source": "https://www.npmjs.com/package/three/v/0.180.0",
+    "Checked": "2027-01-02",
+    "Basic": true,
+    "Delivery": "bundled",
+    "Terms": "",
+    "Ru": "Локальный 3D-холст. В комплекте сохранены текст MIT и сведения об авторстве.",
+    "En": "Local 3D viewport. Includes the original MIT license and copyright notice.",
+    "Texts": [
+      "texts/character3d-three-MIT.txt"
+    ]
+  },
+  {
+    "Id": "character3d-templates",
+    "Name": "MakeHuman · MPFB character templates",
+    "Version": "MPFB 2.0.18 / System Assets CC0",
+    "Author": "MakeHuman Community and asset contributors",
+    "License": "CC0-1.0",
+    "Source": "https://github.com/makehumancommunity/mpfb2/blob/v2.0.18/LICENSE.md",
+    "Checked": "2027-01-02",
+    "Basic": true,
+    "Delivery": "bundled",
+    "Terms": "",
+    "Ru": "Шаблоны персонажей из графических данных MPFB и MakeHuman System Assets CC0. Код дополнения MPFB применяется только при подготовке шаблонов. У пользовательских образцов и сторонних материалов свои условия.",
+    "En": "Character templates based on MPFB graphical assets and MakeHuman System Assets CC0. The MPFB add-on code is used only during preparation. User-supplied references and third-party materials have their own terms.",
+    "Texts": [
+      "texts/character3d-mpfb.md",
+      "texts/character3d-mpfb-CC0.md"
+    ]
+  }
+]

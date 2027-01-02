@@ -71,7 +71,7 @@ internal sealed class MusicLoraTrainingPreparationWindow : Window
                 if (item.TotalBytes > 0)
                     _progress.Value = Math.Clamp(100d * item.DownloadedBytes / item.TotalBytes, 0, 100);
             });
-            using var auxiliary = ApplicationBackgroundOperations.Current?.BeginAuxiliary("Music.Training.ActiveTask");
+            using var auxiliary = ApplicationBackgroundOperations.Current?.BeginAuxiliary("Music.Training.ActiveTask", _stop);
             var cards = download
                 ? await _components.PrepareAsync(_modelsRoot, progress, _stop.Token)
                 : await _components.CheckAsync(_modelsRoot, progress, _stop.Token);

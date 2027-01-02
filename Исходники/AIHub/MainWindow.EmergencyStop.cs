@@ -78,13 +78,26 @@ public partial class MainWindow
         StopEmergencyStopAnimation();
         try
         {
+            string? failure = null;
             while (true)
             {
                 var plan = BackgroundEmergencyStop.Capture(controller, OwnedProcessRegistry.Shared);
-                var tasks = plan.Tasks.Select(task => $"{task.Title} · {L("EmergencyStop.Phase." + task.Phase)} · #{task.Id[..Math.Min(8, task.Id.Length)]}").ToList();
+                var tasks = plan.Tasks.Select(task =>
+                {
+                    var label = $"{task.Title} · {L("EmergencyStop.Phase." + task.Phase)} · #{task.Id[..Math.Min(8, task.Id.Length)]}";
+                    if (task.Kind == Services.MailHub.MailHubScheduler.Kind) return label + " · " + L("EmergencyStop.PrivateResume");
+                    var state = controller.PendingOperations.FirstOrDefault(job => job.Id == task.Id);
+                    if (task.Kind is Services.OfficeReader.ReaderSpeechWork.Kind or Services.OfficeReader.ReaderTranslationWork.Kind && state?.Project is not null)
+                        return label + " · " + L("EmergencyStop.ReaderResume");
+                    if (!controller.CanRestoreKind(task.Kind) || task.Kind == Services.OfficeReader.ReaderTranslationWork.Kind ||
+                        task.Kind == ChatSpeechWork.Kind && state?.Project == Guid.Empty.ToString("N"))
+                        return label + " · " + L("EmergencyStop.RepeatFromStart");
+                    return state?.Private == true
+                        ? label + " · " + L("EmergencyStop.PrivateResume") : label;
+                }).ToList();
                 if (plan.HasAuxiliary) tasks.Add(L("EmergencyStop.Auxiliary"));
                 var workers = plan.Workers.Select(worker => $"{worker.Component} · PID {worker.Pid}").ToArray();
-                var dialog = new EmergencyStopWindow(L, tasks, workers) { Owner = this };
+                var dialog = new EmergencyStopWindow(L, tasks, workers, failure) { Owner = this };
                 if (dialog.ShowDialog() != true) return;
                 EmergencyStopButton.IsEnabled = false;
                 StatusText.Text = L("EmergencyStop.Working");
@@ -104,7 +117,25 @@ public partial class MainWindow
                 catch (InvalidOperationException error) when (error.Message == "Background.Stop.PlanChanged")
                 {
                     StatusText.Text = L("EmergencyStop.Changed");
+                    failure = null;
                     // New work must be shown and confirmed; the previous approval cannot cover it.
+                }
+                catch (Exception error) when (!_backgroundLifetime.IsCancellationRequested)
+                {
+                    _backgroundCountdown.Cancel();
+                    _emergencyStopAttention = controller.BlocksNewWork;
+                    OwnedProcessRegistry.Log("emergency_stop_failed", "Application", detail: error.ToString());
+                    var reason = error is Models.BackgroundOperationWaitingException ? "Lock" :
+                        error.Data["Background.Stop"] switch
+                        {
+                            "checkpoint" => "Save",
+                            "workers" => "Workers",
+                            "retirement" => "Models",
+                            _ => "Drain"
+                        };
+                    var status = controller.BlocksNewWork ? "Blocked" : "Released";
+                    StatusText.Text = failure = L("EmergencyStop.Failure." + reason) + " " + L("EmergencyStop.Failure." + status);
+                    RefreshBackgroundTray();
                 }
             }
         }

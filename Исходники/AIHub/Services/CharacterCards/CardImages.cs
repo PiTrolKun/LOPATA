@@ -25,6 +25,37 @@ internal static class CardImages
     internal static byte[] Wardrobe(string path, string? author, OutputModelUse? advisor = null) =>
         Render([path], "character-cards/wardrobe", author, true, advisor);
 
+    // Fit each view separately so portrait or square sheets keep their three column centres.
+    internal static byte[] ShapeSheet(byte[] sheet, OutputProvenance? original)
+    {
+        var source = Decode(sheet);
+        if (source.Width < 3) throw Invalid();
+        using var card = new SKBitmap(Width, Height, SKColorType.Bgra8888, SKAlphaType.Opaque);
+        using var canvas = new SKCanvas(card);
+        canvas.Clear(Background);
+        using var bitmap = new SKBitmap(source.Width, source.Height, SKColorType.Bgra8888, SKAlphaType.Unpremul);
+        Marshal.Copy(source.Pixels, 0, bitmap.GetPixels(), source.Pixels.Length);
+        using var image = SKImage.FromBitmap(bitmap);
+        var scale = Math.Min((float)Width / source.Width, (float)Height / source.Height);
+        for (var i = 0; i < 3; i++)
+        {
+            var left = i * source.Width / 3;
+            var right = (i + 1) * source.Width / 3;
+            var from = new SKRect(left, 0, right, source.Height);
+            var w = Math.Min(Width / 3f, from.Width * scale);
+            var h = source.Height * scale;
+            var to = SKRect.Create((i + .5f) * Width / 3 - w / 2, (Height - h) / 2, w, h);
+            canvas.DrawImage(image, from, to, Sampling);
+        }
+        canvas.Flush();
+        return Encode(card, new OutputProvenance
+        {
+            Scenario = "character-cards/base", CreatedUtc = DateTimeOffset.UtcNow,
+            ModelHistory = original is null ? "original-source-history-unknown" : "recorded-3d-sheet",
+            Models = original?.Models ?? []
+        });
+    }
+
     internal static BitmapSource Preview(string path, int width = 0) => Preview(Read(path), width);
 
     internal static BitmapSource Preview(byte[] png, int width = 0)
@@ -92,7 +123,11 @@ internal static class CardImages
             Draw(canvas, source, new(left, top, left + width, top + height));
         }
         canvas.Flush();
-        var facts = Provenance(scenario, paths, author, generated, advisor);
+        return Encode(card, Provenance(scenario, paths, author, generated, advisor));
+    }
+
+    private static byte[] Encode(SKBitmap card, OutputProvenance facts)
+    {
         using var encoded = card.Encode(SKEncodedImageFormat.Png, 100) ?? throw Invalid();
         var temp = Path.GetTempFileName();
         try

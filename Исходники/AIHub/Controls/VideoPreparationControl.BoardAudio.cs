@@ -53,7 +53,7 @@ public sealed partial class VideoPreparationControl
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ApplicationBackgroundOperations.ExitToken); _finishingCancel = cancel; Render();
         try
         {
-            using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+            using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(cancel);
             var imported = await VideoBoardAudioImport.ImportAsync(source, Path.Combine(Session.RecoveryRoot, "Media", p.Id, "audio"), cancel.Token);
             if (!ReferenceEquals(p, Session.Project)) throw new InvalidDataException("VideoPrep.AiWrongProject");
             VideoStoryboard.Capture(p); p.Attachments.Add(new(imported.Path, imported.Audio.Role)); VideoStoryboard.Ensure(p).Audio = imported.Audio;

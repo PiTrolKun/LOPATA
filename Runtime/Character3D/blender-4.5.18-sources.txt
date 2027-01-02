@@ -1,0 +1,604 @@
+Blender 4.5.18 LTS · Windows x64
+Исходный код и ссылки на зависимости / Source code and dependencies
+Составлено 03.01.2027 для файловой поставки ЛОПАТЫ.
+
+1. Исходный код Blender, сценарии сборки и лицензии
+=================================================
+
+Официальные исходники / Blender source code with build scripts
+https://download.blender.org/source/blender-4.5.18.tar.xz
+SHA-256 856f2895daf1a26777131e7de2885af90d817b376dd2adae1b55d507785fb745
+Контрольная сумма разработчика
+https://download.blender.org/source/blender-4.5.18.tar.xz.md5sum
+
+Официальный выпуск Windows x64 распространяется без изменения ZIP.
+https://download.blender.org/release/Blender4.5/blender-4.5.18-windows-x64.zip
+SHA-256 a30713554b8fe83e92114d7792a75cbc5204333b6edd886852c82195572a6c34
+https://download.blender.org/release/Blender4.5/blender-4.5.18.sha256
+
+Тег v4.5.18, коммит 4b433dc91dcc616aab70a5845d622a687f7b95fb
+https://projects.blender.org/api/v1/repos/blender/blender/tags/v4.5.18
+Лицензии Blender и его компонентов находятся в каталоге license внутри ZIP.
+https://raw.githubusercontent.com/blender/blender/v4.5.18/release/license/license.md
+GNU GPL v3 или более поздняя версия для сборки Blender
+https://www.gnu.org/licenses/gpl-3.0.html
+
+Исходный сценарий ЛОПАТЫ передаётся вместе с Blender в Character3DRuntime/render.py.
+Copyright (C) 2027 LOPATA contributors. SPDX-License-Identifier: GPL-3.0-or-later.
+Для изменения и сборки самого Blender этот сценарий не нужен.
+
+2. Сборка для Windows / Windows build files
+==========================================
+
+В tar.xz находятся make.bat, CMakeLists.txt, исходники в source, intern, extern и scripts.
+В build_files/build_environment находятся CMakeLists.txt, windows/build_deps.cmd,
+cmake/setup_msys2.cmake, cmake/versions.cmake, cmake/download.cmake и каталог patches.
+Точные имена, версии и контрольные суммы зависимостей приведены в файлах Blender.
+https://raw.githubusercontent.com/blender/blender/v4.5.18/build_files/build_environment/cmake/versions.cmake
+https://raw.githubusercontent.com/blender/blender/v4.5.18/build_files/build_environment/cmake/download.cmake
+
+Готовые библиотеки для Windows можно получить из подмодуля lib/windows_x64
+по ревизии для v4.5.18. Их исходники перечислены далее отдельно.
+https://projects.blender.org/blender/lib-windows_x64.git
+Ревизия a42b02729a0cd508a52e2d9af5ecd6a7cbdf5e2e
+https://projects.blender.org/api/v1/repos/blender/blender/contents/lib/windows_x64?ref=v4.5.18
+
+3. Зависимости и инструменты / Dependency and tool archives
+=========================================================
+
+Все 113 позиций download_source из Blender v4.5.18, в том числе средства сборки
+и условные зависимости других платформ. Для отдельных пакетов могут требоваться
+исправления из build_files/build_environment/patches. Сохраняйте каждый файл
+под указанным именем, независимо от имени файла, которое предлагает сервер.
+Перед сборкой библиотек поместите архивы в PACKAGE_DIR, который задаёт
+windows/build_deps.cmd (подкаталог packages каталога сборки библиотек).
+Сверяйте контрольные суммы с versions.cmake. Никаких сборок автоматически не запускается.
+
+Для девяти позиций из п. 3.1 ссылки ведут напрямую к разработчикам. В ветке
+blender-v4.5-release хранилища lib-source нет нужных версий этих архивов.
+Для остальных позиций используются прямые ссылки на файлы из хранилища Blender.
+Сводка использует указанные Blender обозначения лицензий, где они есть.
+Каждый компонент сохраняет свои условия. Полные тексты входят в соответствующие архивы.
+
+Источники перечня и контрольных сумм — версии файлов проекта Blender v4.5.18.
+versions.cmake  Copyright (C) 2017-2023 Blender Authors, GPL-2.0-or-later
+download.cmake  Copyright (C) 2021-2023 Blender Authors, GPL-2.0-or-later
+setup_msys2.cmake  Copyright (C) 2023 Blender Authors, GPL-2.0-or-later
+В этой редакции ссылки для девяти отсутствующих файлов заменены на адреса поставщиков.
+Код сценариев не включён в текстовый перечень. Источники Python указаны в п. 4.
+https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+https://www.gnu.org/licenses/gpl-3.0.html
+
+3.1. Девять архивов от поставщиков / Nine upstream sources
+----------------------------------------------------------
+
+ffmpeg-7.1.4.tar.bz2    LGPL-2.1-or-later
+SHA256 de02003e8a7f7b08179ddf4a1fdc2599570ca02725fec9a1e465374fd4e514aa
+https://ffmpeg.org/releases/ffmpeg-7.1.4.tar.bz2
+
+openexr-3.3.11.tar.gz    BSD-3-Clause
+MD5 44b9448c981d47480e436236faad39e1
+https://github.com/AcademySoftwareFoundation/openexr/archive/v3.3.11.tar.gz
+
+OpenImageIO-v3.0.19.1.tar.gz    Apache-2.0
+MD5 c25221e9d7abe6d4201e503e20bf55b1
+https://github.com/AcademySoftwareFoundation/OpenImageIO/archive/refs/tags/v3.0.19.1.tar.gz
+
+openjpeg-v2.5.4.tar.gz    BSD-2-Clause
+SHA256 a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a
+https://github.com/uclouvain/openjpeg/archive/v2.5.4.tar.gz
+
+libpng-1.6.58.tar.xz    libpng-2.0
+SHA256 28eb403f51f0f7405249132cecfe82ea5c0ef97f1b32c5a65828814ae0d34775
+https://prdownloads.sourceforge.net/libpng/libpng-1.6.58.tar.xz
+
+Python-3.11.15.tar.xz    Python-2.0
+MD5 a2343c36ae515542c965b5768be4de42
+https://www.python.org/ftp/python/3.11.15/Python-3.11.15.tar.xz
+
+openssl-3.1.8.tar.gz    Apache-2.0
+SHA256 d319da6aecde3aa6f426b44bbf997406d95275c5c59ab6f6ef53caaa079f456f
+https://www.openssl.org/source/openssl-3.1.8.tar.gz
+
+tiff-4.7.1.tar.gz    libtiff
+MD5 f1044dd3b4466cc53464210148e08146
+https://download.osgeo.org/libtiff/tiff-4.7.1.tar.gz
+
+libxml2-2.13.9.tar.xz    MIT
+MD5 ad95ba044a372e2f4c886cbac679e798
+https://download.gnome.org/sources/libxml2/2.13/libxml2-2.13.9.tar.xz
+
+3.2. 104 архива с сайта Blender / Blender mirror
+-------------------------------------------------
+Для win_flex_bison указан служебный пакет сборки. Его исходники доступны отдельно
+https://github.com/lexxmark/winflexbison/archive/refs/tags/v2.5.24.tar.gz
+
+alembic-1.8.3.tar.gz    BSD-3-Clause
+MD5 2cd8d6e5a3ac4a014e24a4b04f4fadf9
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/alembic-1.8.3.tar.gz
+
+libaom-3.4.0.tar.gz    BSD-2-Clause
+SHA256 bd754b58c3fa69f3ffd29da77de591bd9c26970e3b18537951336d6c0252e354
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/libaom-3.4.0.tar.gz
+
+blosc-1.21.1.tar.gz    BSD-3-Clause
+MD5 134b55813b1dca57019d2a2dc1f7a923
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/blosc-1.21.1.tar.gz
+
+brotli-v1.0.9.tar.gz    MIT
+SHA256 f9e8d81d0405ba66d181529af42a3354f838c939095ff99930da6aa9cdf6fe46
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/brotli-v1.0.9.tar.gz
+
+bzip2_1.0.8.orig.tar.gz    bzip2-1.0.6
+SHA256 ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/bzip2_1.0.8.orig.tar.gz
+
+cython-3.0.11.tar.gz    Apache-2.0
+MD5 388b85b7c23f501320d19d991b169f5d
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/cython-3.0.11.tar.gz
+
+libdeflate-v1.18.tar.gz    MIT
+MD5 a29d9dd653cbe03f2d5cd83972063f9e
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/libdeflate-v1.18.tar.gz
+
+DPCPP-v6.1.0.tar.gz    Apache-2.0
+SHA256 a698b953527edeaca0495134cd2655ecaf4826128f85177c20a8749b18df49cd
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/DPCPP-v6.1.0.tar.gz
+
+DPCPP-SPIR-V-Headers-efb6b4099ddb8fa60f62956dee592c4b94ec6a49.tar.gz    MIT-Khronos-old
+SHA256 cb1f5b929f95169493f924f5aacf50ff9ce91e9470c28c5830a5ff4fca47062c
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/DPCPP-SPIR-V-Headers-efb6b4099ddb8fa60f62956dee592c4b94ec6a49.tar.gz
+
+embree-v4.4.0.zip    Apache-2.0
+MD5 56e5f414b9ae441b366be79867b8fb07
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/embree-v4.4.0.zip
+
+libepoxy-1.5.10.tar.gz    MIT
+MD5 f0730aad115c952e77591fcc805b1dc1
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/libepoxy-1.5.10.tar.gz
+
+libexpat-2_6_4.tar.gz    MIT
+MD5 f2f8d61e2bd71d1118e1258ed9f4c0b7
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/libexpat-2_6_4.tar.gz
+
+libffi-3.4.4.tar.gz    MIT
+SHA256 d66c56ad259a82cf2a9dfc408b32bf5da52371500b84745f7fb8b645712df676
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/libffi-3.4.4.tar.gz
+
+fftw-3.3.10.tar.gz    GPL-2.0-or-later
+MD5 8ccbf6a5ea78a16dbc3e1306e234cc5c
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/fftw-3.3.10.tar.gz
+
+flac-1.4.2.tar.xz    GPL-2.0-or-later
+SHA256 e322d58a1f48d23d9dd38f432672865f6f79e73a6f9cc5a5f57fcaa83eb5a8e4
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/flac-1.4.2.tar.xz
+
+flex-2.6.4.tar.gz    см. архив
+MD5 2882e3179748cc9f9c23ec593d6adc8d
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/flex-2.6.4.tar.gz
+
+win_flex_bison-2.5.24.zip    см. архив
+MD5 6b549d43e34ece0e8ed05af92daa31c4
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/win_flex_bison-2.5.24.zip
+
+fmt-9.1.0.tar.gz    MIT
+SHA256 5dea48d1fcddc3ec571ce2058e13910a0d4a6bab4cc09a809d8b1dd1c88ae6f2
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/fmt-9.1.0.tar.gz
+
+freetype-2.13.0.tar.gz    FTL
+MD5 98bc3cf234fe88ef3cf24569251fe0a4
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/freetype-2.13.0.tar.gz
+
+fribidi-v1.0.12.tar.gz    LGPL-2.1-or-later
+SHA256 2e9e859876571f03567ac91e5ed3b5308791f31cda083408c2b60fa1fe00a39d
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/fribidi-v1.0.12.tar.gz
+
+intel-gmmlib-22.5.3.tar.gz    MIT
+SHA256 a8ccba4a71319b66a901df016998a76745ce9624032b6555517607c5bbb2b4e8
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/intel-gmmlib-22.5.3.tar.gz
+
+gmp-6.3.0.tar.xz    GPL-2.0-or-later
+MD5 956dc04e864001a9c22429f761f2c283
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/gmp-6.3.0.tar.xz
+
+harfbuzz-10.0.1.tar.gz    см. архив
+SHA256 e7358ea86fe10fb9261931af6f010d4358dac64f7074420ca9bc94aae2bdd542
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/harfbuzz-10.0.1.tar.gz
+
+libharu-2_3_0.tar.gz    Zlib
+MD5 4f916aa49c3069b3a10850013c507460
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/libharu-2_3_0.tar.gz
+
+hiprt-c4298933fe046e3f915977b5a69537a59aac8f47.tar.gz    MIT
+MD5 65b8a975d23db04d908c758f3fb7bae3
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/hiprt-c4298933fe046e3f915977b5a69537a59aac8f47.tar.gz
+
+icdloader-804b6f040503c47148bee535230070da6b857ae4.tar.gz    Apache-2.0
+SHA256 4a4b790fb67c0c37e63c9193c776b102b13f3fbb40e35ee383cfcd992552edfe
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/icdloader-804b6f040503c47148bee535230070da6b857ae4.tar.gz
+
+libiconv-1.16.tar.gz    LGPL-2.1-or-later
+MD5 7d2a800b952942bb2880efb00cfd524c
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/libiconv-1.16.tar.gz
+
+intel-graphics-compiler-2.1.14.tar.gz    MIT
+SHA256 ebc39f8238dec2983c227d9db204db333b439ba5cd100e0a819a0208ac8066ca
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/intel-graphics-compiler-2.1.14.tar.gz
+
+llvmorg-14.0.5.tar.gz    Apache-2.0 WITH LLVM-exception
+SHA256 a4a57f029cb81f04618e05853f05fc2d21b64353c760977d8e7799bf7218a23a
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/llvmorg-14.0.5.tar.gz
+
+opencl-clang-v14.0.1.tar.gz    Apache-2.0 WITH LLVM-exception
+SHA256 77a023e311f825bbdc242fe9b397bd68bac23a88e68142b4919fa322c6c70392
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/opencl-clang-v14.0.1.tar.gz
+
+SPIR-V-Headers-vulkan-sdk-1.3.275.0.tar.gz    MIT-Khronos-old
+SHA256 d46b261f1fbc5e85022cb2fada9a6facb5b0c9932b45007a77fe05639a605bd1
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/SPIR-V-Headers-vulkan-sdk-1.3.275.0.tar.gz
+
+SPIR-V-Tools-v2023.6.rc1.tar.gz    Apache-2.0
+SHA256 750e4bfcaccd636fb04dd912b668a8a6d29940f8f83b7d9a266170b1023a1a89
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/SPIR-V-Tools-v2023.6.rc1.tar.gz
+
+SPIR-V-Translator-1cfcf1b5ec2ec9c52fd56dc7cb47dcf12125e8db.tar.gz    NCSA
+SHA256 5384344b47b67e3811419599c138284de5490304030096f3bc10271915a8ad76
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/SPIR-V-Translator-1cfcf1b5ec2ec9c52fd56dc7cb47dcf12125e8db.tar.gz
+
+vc-intrinsics-0.20.1.tar.gz    MIT
+SHA256 01a68a3c8299075ad2b094264bef5109d660f1d53faf614f4f95745ad05f4e3e
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/vc-intrinsics-0.20.1.tar.gz
+
+imath-3.1.7.tar.gz    BSD-3-Clause
+MD5 5cedab446ab296c080957c3037c6d097
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/imath-3.1.7.tar.gz
+
+ispc-v1.21.1.tar.gz    см. архив
+MD5 edd16b016aabc07819d14fd86a1fb5d0
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/ispc-v1.21.1.tar.gz
+
+jemalloc-5.2.1.tar.bz2    BSD-2-Clause
+MD5 3d41fbf006e6ebffd489bdb304d009ae
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/jemalloc-5.2.1.tar.bz2
+
+libjpeg-turbo-2.1.3.tar.gz    BSD-3-Clause
+MD5 627b980fad0573e08e4c3b80b290fc91
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/libjpeg-turbo-2.1.3.tar.gz
+
+lame-3.100.tar.gz    LGPL-2.1-or-later
+MD5 83e260acbe4389b54fe08e0bdbf7cddb
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/lame-3.100.tar.gz
+
+level-zero-1.19.2.tar.gz    MIT
+SHA256 b0bea0a09d1a68f68ecf8694e58a60e199fa5785f91c2fd59f026133bc1c4f28
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/level-zero-1.19.2.tar.gz
+
+glu-9.0.1.tar.xz    SGI-B-2.0
+MD5 151aef599b8259efe9acd599c96ea2a3
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/glu-9.0.1.tar.xz
+
+llvm-project-17.0.6.src.tar.xz    Apache-2.0 WITH LLVM-exception
+MD5 62a09d65240a5133f001ace48269dbfc
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/llvm-project-17.0.6.src.tar.xz
+
+xz-5.2.5.tar.bz2    GPL-3.0-or-later
+SHA256 5117f930900b341493827d63aa910ff5e011e0b994197c3b71c08a20228a42df
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/xz-5.2.5.tar.bz2
+
+Manifold-v3.1.0.tar.gz    Apache-2.0
+MD5 ddbc6b342d57b3a1a6c53cd60c63c867
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/Manifold-v3.1.0.tar.gz
+
+materialx-v1.39.2.tar.gz    Apache-2.0
+MD5 e3e413755f525aec96c60af631753044
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/materialx-v1.39.2.tar.gz
+
+mesa-23.3.0.tar.xz    MIT
+SHA256 50f729dd60ed6335b989095baad81ef5edf7cfdd4b4b48b9b955917cb07d69c5
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/mesa-23.3.0.tar.xz
+
+minizip-ng-3.0.7.tar.gz    Zlib
+MD5 09dcc8a9def348e1be9659e384c2cd55
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/minizip-ng-3.0.7.tar.gz
+
+mp11-863d8b8d2b20f2acd0b5870f23e553df9ce90e6c.tar.gz    BSL-1.0
+SHA256 525692267abb8086bb9cc2fe81fb96d73ac645dfa6825cb5114686aafe244e9f
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/mp11-863d8b8d2b20f2acd0b5870f23e553df9ce90e6c.tar.gz
+
+nanobind-v2.1.0.tar.gz    BSD-3-Clause
+MD5 363e96957741869bb16ff983c042e72f
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/nanobind-v2.1.0.tar.gz
+
+nasm-2.15.02.tar.gz    см. архив
+SHA256 aded8b796c996a486a56e0515c83e414116decc3b184d88043480b32eb0a8589
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/nasm-2.15.02.tar.gz
+
+numpy-1.26.4.tar.gz    BSD-3-Clause
+MD5 19550cbe7bedd96a928da9d4ad69509d
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/numpy-1.26.4.tar.gz
+
+ocloc-24.45.31740.15.tar.gz    MIT
+SHA256 f0e3b3b038b585753530a8f1b00a8e71b045ee007b8392aaa986ccad92cf5123
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/ocloc-24.45.31740.15.tar.gz
+
+libogg-1.3.5.tar.gz    BSD-3-Clause
+SHA256 0eb4b4b9420a0f51db142ba3f9c64b333f826532dc0f48c6410ae51f4799b664
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/libogg-1.3.5.tar.gz
+
+oidn-2.3.3.src.tar.gz    Apache-2.0
+MD5 f7756731235b51dfb788787e2f7c9ee0
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/oidn-2.3.3.src.tar.gz
+
+openal-soft-1.23.1.tar.bz2    LGPL-2.1-or-later
+MD5 58a73698288d2787451b61f8f4431513
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/openal-soft-1.23.1.tar.bz2
+
+opencl_headers-542d7a8f65ecfd88b38de35d8b10aa67b36b33b2.tar.gz    Apache-2.0
+SHA256 026e2d39930fc9383f5472d45157254569ef712d11b644fbe4d317175250f409
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/opencl_headers-542d7a8f65ecfd88b38de35d8b10aa67b36b33b2.tar.gz
+
+opencollada-dfc341ab0b3b23ee307ab8660c0213e64da1eac6.tar.gz    MIT
+MD5 2120c8c02aab840e81cb87e625a608f7
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/opencollada-dfc341ab0b3b23ee307ab8660c0213e64da1eac6.tar.gz
+
+OpenColorIO-2.4.1.tar.gz    BSD-3-Clause
+MD5 a11368ef8f001837f29b7dd18dbd2290
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/OpenColorIO-2.4.1.tar.gz
+
+openpgl-v0.6.0.tar.gz    Apache-2.0
+SHA256 4192a4096ee3e3d31878cd013f8de23418c8037c576537551f946c4811931c5e
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/openpgl-v0.6.0.tar.gz
+
+opensubdiv-v3_6_0.tar.gz    TOST-1.0
+MD5 cd03aaf8890bc0b8550eef62029cabe7
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/opensubdiv-v3_6_0.tar.gz
+
+openvdb-12.0.0.tar.gz    MPL-2.0
+MD5 c5cd16784b6b42aaa956b574042f374d
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/openvdb-12.0.0.tar.gz
+
+opus-1.3.1.tar.gz    BSD-3-Clause
+SHA256 65b58e1e25b2a114157014736a3d9dfeaad8d41be1c8179866f144a2fb44ff9d
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/opus-1.3.1.tar.gz
+
+OpenShadingLanguage-1.14.3.0-beta.tar.gz    BSD-3-Clause
+MD5 dbfe1a34249959f2d66296bf04317c1c
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/OpenShadingLanguage-1.14.3.0-beta.tar.gz
+
+potrace-1.16.tar.gz    GPL-2.0-or-later
+MD5 5f0bd87ddd9a620b0c4e65652ef93d69
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/potrace-1.16.tar.gz
+
+pthreads4w-code-3.0.0.zip    Apache-2.0
+MD5 f3bf81bb395840b3446197bcf4ecd653
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/pthreads4w-code-3.0.0.zip
+
+pugixml-1.10.tar.gz    MIT
+MD5 0c208b0664c7fb822bf1b49ad035e8fd
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/pugixml-1.10.tar.gz
+
+pybind-v2.10.1.tar.gz    BSD-2-Clause
+MD5 ce07bfd5089245da7807b3faf6cbc878
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/pybind-v2.10.1.tar.gz
+
+pystring-v1.1.3.tar.gz    BSD-3-Clause
+MD5 f2c68786b359f5e4e62bed53bc4fb86d
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/pystring-v1.1.3.tar.gz
+
+robinmap-v1.3.0.tar.gz    MIT
+SHA256 a8424ad3b0affd4c57ed26f0f3d8a29604f0e1f2ef2089f497f614b1c94c7236
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/robinmap-v1.3.0.tar.gz
+
+SDL2-2.28.2.tar.gz    Zlib
+MD5 06ff379c406cd8318d18f0de81ee2709
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/SDL2-2.28.2.tar.gz
+
+shaderc-v2024.3.tar.gz    Apache-2.0
+MD5 e8d45a77fe8bc954c3ca79aeba8476bd
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/shaderc-v2024.3.tar.gz
+
+glslang-467ce01c71e38cf01814c48987a5c0dadd914df4.tar.gz    Apache-2.0
+MD5 48baea8b66b0bfdc96a9d95a13b0b908
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/glslang-467ce01c71e38cf01814c48987a5c0dadd914df4.tar.gz
+
+SPIRV-Headers-2a9b6f951c7d6b04b6c21fe1bf3f475b68b84801.tar.gz    MIT-Khronos-old
+MD5 f5fc63cd74f5b3deae18e2a1606b8241
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/SPIRV-Headers-2a9b6f951c7d6b04b6c21fe1bf3f475b68b84801.tar.gz
+
+SPIRV-Tools-01c8438ee4ac52c248119b7e03e0b021f853b51a.tar.gz    Apache-2.0
+MD5 8924fd30abc3ee17b77cba5a924f3666
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/SPIRV-Tools-01c8438ee4ac52c248119b7e03e0b021f853b51a.tar.gz
+
+libsndfile-1.2.2.tar.xz    LGPL-2.1-or-later
+MD5 04e2e6f726da7c5dc87f8cf72f250d04
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/libsndfile-1.2.2.tar.xz
+
+SPIRV-Headers-1.3.296.tar.gz    Apache-2.0
+MD5 adee3d432b63f345c8ee6d625d0c8e6c
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/SPIRV-Headers-1.3.296.tar.gz
+
+SPIRV-Reflect-1.4.309.0.tar.gz    Apache-2.0
+MD5 11234b7d7895f69c3955e458c7b98914
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/SPIRV-Reflect-1.4.309.0.tar.gz
+
+libspnav-1.1.tar.gz    BSD-3-Clause
+MD5 7c0032034672dfba3c4bb9b49a440e70
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/libspnav-1.1.tar.gz
+
+sqlite-autoconf-3450100.tar.gz    Public Domain
+SHA1 650305e234add12fc1e6bef0b365d86a087b3d38
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/sqlite-autoconf-3450100.tar.gz
+
+sse2neon-227cc413fb2d50b2a10073087be96b59d5364aea.tar.gz    MIT
+SHA256 3427a495743bb6fd1b5f9f806b80f57d67b1ac7ccf39a5f44aedd487fd7e6da1
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/sse2neon-227cc413fb2d50b2a10073087be96b59d5364aea.tar.gz
+
+oneTBB-v2021.13.0.tar.gz    Apache-2.0
+MD5 f287cd007240a838286ff13e7deaee12
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/oneTBB-v2021.13.0.tar.gz
+
+libtheora-1.1.1.tar.bz2    BSD-3-Clause
+SHA256 b6ae1ee2fa3d42ac489287d3ec34c5885730b1296f0801ae577a35193d3affbc
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/libtheora-1.1.1.tar.bz2
+
+unified-memory-framework-v0.10.0.tar.gz    Apache-2.0 WITH LLVM-exception
+SHA256 fd8b1094fe471d08aebb84d3756bf410810a03e23e1c887b078c6ea73ac21258
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/unified-memory-framework-v0.10.0.tar.gz
+
+unified-runtime-v0.11.8.tar.gz    Apache-2.0 WITH LLVM-exception
+SHA256 bb2d5d753ba23f8984431696b00b838cf6ff9eb5b1610bf262357b623bd6a4b6
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/unified-runtime-v0.11.8.tar.gz
+
+usd-v25.02.tar.gz    TOST-1.0
+MD5 76ee61270e67002ddb2fc76dda6a498d
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/usd-v25.02.tar.gz
+
+vc-intrinsics-2d78d5805670d83b3cc6dc488acbd7f0251340c1.tar.gz    MIT
+SHA256 4acac1df6f0ddbfc32ab560f369e6de307a63560cd4843a5c2b02164a8a3caf2
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/vc-intrinsics-2d78d5805670d83b3cc6dc488acbd7f0251340c1.tar.gz
+
+libvorbis-1.3.7.tar.gz    BSD-3-Clause
+SHA256 0e982409a9c3fc82ee06e08205b1355e5c6aa4c36bca58146ef399621b0ce5ab
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/libvorbis-1.3.7.tar.gz
+
+libvpx-v1.14.0.tar.gz    BSD-3-Clause
+SHA256 5f21d2db27071c8a46f1725928a10227ae45c5cd1cad3727e4aafbe476e321fa
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/libvpx-v1.14.0.tar.gz
+
+Vulkan-Headers-1.3.296.tar.gz    Apache-2.0
+MD5 3f4cd229d8f7c24c9b5a6ead3d674803
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/Vulkan-Headers-1.3.296.tar.gz
+
+Vulkan-Loader-1.3.296.tar.gz    Apache-2.0
+MD5 bca05ec4914888990c92fa9c3e2738ff
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/Vulkan-Loader-1.3.296.tar.gz
+
+Vulkan-Memory-Allocator-3.2.1.tar.gz    MIT
+MD5 f32b8374858566854e5f77564ea2e16d
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/Vulkan-Memory-Allocator-3.2.1.tar.gz
+
+Vulkan-Utility-Libraries-1.3.296.tar.gz    Apache-2.0
+MD5 02091bdc2b5862685da83b37a6c48821
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/Vulkan-Utility-Libraries-1.3.296.tar.gz
+
+wayland-1.23.1.tar.xz    MIT
+MD5 5d27c7d3658fa90f40111b47cdb4a8fb
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/wayland-1.23.1.tar.xz
+
+libdecor-0.2.2.tar.xz    MIT
+MD5 5b7f4a10a9335b62101bccc220e2d13a
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/libdecor-0.2.2.tar.xz
+
+weston-14.0.2.tar.xz    MIT
+MD5 4575a052e2ff3ea7819cfbf33868f8f5
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/weston-14.0.2.tar.xz
+
+libwebp-1.3.2.tar.gz    BSD-3-Clause
+MD5 34869086761c0e2da6361035f7b64771
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/libwebp-1.3.2.tar.gz
+
+wayland-protocols-1.44.tar.xz    MIT
+MD5 bbf053c2d62cf11e253cf2cc151c2df0
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/wayland-protocols-1.44.tar.xz
+
+x264-35fe20d1ba49918ec739a5b068c208ca82f977f7.tar.gz    GPL-2.0-or-later
+SHA256 bb4f7da03936b5a030ed5827133b58eb3f701d7e5dce32cca4ba6df93797d42e
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/x264-35fe20d1ba49918ec739a5b068c208ca82f977f7.tar.gz
+
+x265-3cf6c1e53037eb9e198860365712e1bafb22f7c6.tar.gz    GPL-2.0-or-later
+SHA256 40d12016192cdc740132cb00dd6cc80ead094ff91a1a897181256def2011342e
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/x265-3cf6c1e53037eb9e198860365712e1bafb22f7c6.tar.gz
+
+OpenXR-SDK-1.0.22.tar.gz    Apache-2.0
+MD5 a2623ebab3d0b340bc16311b14f02075
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/OpenXR-SDK-1.0.22.tar.gz
+
+yaml-cpp-0.7.0.tar.gz    MIT
+MD5 74d646a3cc1b5d519829441db96744f0
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/yaml-cpp-0.7.0.tar.gz
+
+zlib-1.3.1.tar.gz    Zlib
+MD5 9855b6d802d7fe5b7bd5b196a2271655
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/zlib-1.3.1.tar.gz
+
+zstandard-0.23.0.tar.gz    BSD-3-Clause
+SHA256 b2d8c62d08e7255f68f7a740bae85b3c9b8e5466baa9cbf7f57f1cde0ac6bc09
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/zstandard-0.23.0.tar.gz
+
+zstd-1.5.6.tar.gz    BSD-3-Clause
+SHA256 8c29e06cf42aacc1eafc4077ae2ec6c6fcb96a626157e0593d5e82a34fd403c1
+https://projects.blender.org/blender/lib-source/media/branch/blender-v4.5-release/zstd-1.5.6.tar.gz
+
+4. Дополнительные исходники Python / Python source distributions
+================================================================
+
+Версии считаны из *.dist-info/METADATA в ZIP для Windows x64.
+Ссылки на исходные дистрибутивы и SHA-256 получены из метаданных PyPI.
+Cython, NumPy и zstandard из *.egg-info уже перечислены в п. 3.
+Права на каждую библиотеку определены лицензией внутри её архива.
+
+autopep8-2.3.1.tar.gz
+SHA256 8d6c87eba648fdcfc83e29b788910b8643171c395d9c4bcf115ece035b9c9dda
+https://files.pythonhosted.org/packages/6c/52/65556a5f917a4b273fd1b705f98687a6bd721dbc45966f0f6687e90a18b0/autopep8-2.3.1.tar.gz
+
+certifi-2026.10.19.tar.gz
+SHA256 035c1e85572b141bf1c3a3eff0e33a8eb74917522f2559075ff8d2fea780a1ae
+https://files.pythonhosted.org/packages/a6/bd/1436c50cc46699de0230fbaacc1d1de7bfec413176099949e9d5112e88f2/certifi-2026.10.19.tar.gz
+
+charset_normalizer-3.4.1.tar.gz
+SHA256 44251f18cd68a75b56585dd00dae26183e102cd5e0f9f1466e6df5da2ed64ea3
+https://files.pythonhosted.org/packages/16/b0/572805e227f01586461c80e0fd25d65a2115599cc9dad142fee4b747c357/charset_normalizer-3.4.1.tar.gz
+
+idna-3.10.tar.gz
+SHA256 12f65c9b470abda6dc35cf8e63cc574b1c52b11df2c86030af0ac09b01b13ea9
+https://files.pythonhosted.org/packages/f1/70/7703c29685631f5a7590aa73f1f1d3fa9a380e654b86af429e0934a32f7d/idna-3.10.tar.gz
+
+meson-0.63.0.tar.gz
+SHA256 3b51d451744c2bc71838524ec8d96cd4f8c4793d5b8d5d0d0a9c8a4f7c94cd6f
+https://files.pythonhosted.org/packages/c5/03/fa2ec33f079e9b31bbd2154257cdfe51de3f085139e75aa945fd2ecdfe86/meson-0.63.0.tar.gz
+
+pip-26.2.2.tar.gz
+SHA256 3a8e5c800492787f33a4114ef54444546c340df428974ebba17e0fd47e11af2f
+https://files.pythonhosted.org/packages/fa/e8/0842d757e483e895e670f655084cfe8b8c72580c6769a76b30b2789a0608/pip-26.2.2.tar.gz
+
+pycodestyle-2.13.0.tar.gz
+SHA256 c8415bf09abe81d9c7f872502a6eee881fbe85d8763dd5b9924bb0a01d67efae
+https://files.pythonhosted.org/packages/04/6e/1f4a62078e4d95d82367f24e685aef3a672abfd27d1a868068fed4ed2254/pycodestyle-2.13.0.tar.gz
+
+requests-2.32.3.tar.gz
+SHA256 55365417734eb18255590a9ff9eb97e9e1da868d4ccd6402399eaf68af20a760
+https://files.pythonhosted.org/packages/63/70/2bf7780ad2d390a8d301ad0b550f1581eadbd9a20f896afe06353c2a2913/requests-2.32.3.tar.gz
+
+setuptools-63.2.0.tar.gz
+SHA256 c04b44a57a6265fe34a4a444e965884716d34bae963119a76353434d6f18e450
+https://files.pythonhosted.org/packages/0a/ba/52611dc8278828eb9ec339e6914a0f865f9e2af967214905927835dfac0a/setuptools-63.2.0.tar.gz
+
+urllib3-2.4.0.tar.gz
+SHA256 414bc6535b787febd7567804cc015fee39daab8ad86268f1310a9250697de466
+https://files.pythonhosted.org/packages/8a/78/16493d9c386d8e60e442a35feac5e00f0913c0f4b7c217c11e8ec2ff53e0/urllib3-2.4.0.tar.gz
+
+5. Дополнительные инструменты Windows / Build environment
+==========================================================
+
+Пять файлов из cmake/setup_msys2.cmake. Это вспомогательные средства сборки,
+включая готовые инструменты. Контрольные суммы соответствуют манифесту Blender.
+
+msys2-base-x86_64-20221028.tar.xz
+SHA1 545cc6a4c36bb98058f2b2945c5d06de523516db
+https://projects.blender.org/blender/lib-windows_x64/media/branch/build_environment/msys2-base-x86_64-20221028.tar.xz
+
+nasm-2.13.02-win64.zip
+SHA1 6ae5eaffde68aa7450fadd7f45ba5c6df3dce558
+https://projects.blender.org/blender/lib-windows_x64/media/branch/build_environment/nasm-2.13.02-win64.zip
+
+strawberry-perl-5.38.0.1-64bit-portable.zip
+SHA1 987c870cc2401e481e3ddbdd1462d2a52da34187
+https://projects.blender.org/blender/lib-windows_x64/media/branch/build_environment/strawberry-perl-5.38.0.1-64bit-portable.zip
+
+gas-preprocessor.pl
+SHA1 313c45e9ae7e4b6c13475e65ee4063593dac2cbe
+https://projects.blender.org/blender/lib-windows_x64/media/branch/build_environment/gas-preprocessor.pl
+
+ar-lib
+SHA1 77194f45708a80f502102fa881a8a5cb048b03af
+https://projects.blender.org/blender/lib-windows_x64/media/branch/build_environment/ar-lib

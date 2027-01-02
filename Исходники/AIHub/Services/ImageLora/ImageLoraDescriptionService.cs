@@ -25,7 +25,7 @@ internal static class ImageLoraDescriptionService
             + (ru ? d.DescriptionRu : d.DescriptionEn)[..Math.Min((ru ? d.DescriptionRu : d.DescriptionEn).Length, 1600)];
         var summary = new ImageLoraSummary(fallback, "", DateTimeOffset.UtcNow);
         try {
-            using var auxiliary = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+            using var auxiliary = ApplicationBackgroundOperations.Current?.BeginAuxiliary(ref token);
 
             var core = ManagedModelCatalog.CreateCore(root);
             var path = Path.Combine(core.InstallDirectory, CoreModelManager.CoreModelFileName);

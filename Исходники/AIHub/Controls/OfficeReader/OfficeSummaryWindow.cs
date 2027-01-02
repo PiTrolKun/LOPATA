@@ -93,7 +93,7 @@ internal sealed class OfficeSummaryView : Grid, IAsyncDisposable
                 .FirstOrDefault(m => m.Id == settings.TextModel) ?? throw new InvalidDataException("Reader.Ai.InvalidChoice");
             if (!ReaderTranslationRuntime.CanAttempt(model.Card)) throw new InvalidDataException("Reader.Translation.UnsupportedModel");
             _status.Text = T("Preparing") + " · " + model.Name;
-            using (ApplicationBackgroundOperations.Current?.BeginAuxiliary())
+            using (ApplicationBackgroundOperations.Current?.BeginAuxiliary(_cancellation))
             {
                 await ApplicationBackgroundOperations.RetireModelsAsync();
                 using var prepare = new ReaderTextPreparation(library);

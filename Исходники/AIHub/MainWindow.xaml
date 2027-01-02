@@ -251,7 +251,7 @@
                 Background="{DynamicResource HeaderBackgroundBrush}"
                 BorderBrush="{DynamicResource LineBrush}"
                 BorderThickness="0,0,0,1">
-            <Grid Margin="28,0">
+            <Grid x:Name="HeaderLayout" Margin="28,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -335,7 +335,7 @@
                     </Button.Style>
                 </Button>
 
-                <StackPanel Grid.Column="2"
+                <StackPanel x:Name="HeaderActions" Grid.Column="2"
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
                     <StackPanel x:Name="ScenarioToolbar" Orientation="Horizontal">

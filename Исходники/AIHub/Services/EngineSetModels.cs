@@ -23,10 +23,18 @@ public sealed record EngineSetDefinition
 public sealed record EngineSetCatalog
 {
     public int SchemaVersion { get; init; } = 1;
-    public string RecommendedId { get; init; } = "002";
+    public required string RecommendedId { get; init; }
     public EngineSetDefinition[] Sets { get; init; } = [];
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 20, WriteIndented = true };
+
+    internal static EngineSetCatalog ReadBundled()
+    {
+        using var stream = typeof(EngineSetCatalog).Assembly.GetManifestResourceStream("AIHub.EngineSets.Catalog")
+            ?? throw new InvalidDataException("Missing bundled engine set catalog.");
+        return JsonSerializer.Deserialize<EngineSetCatalog>(stream, JsonOptions)
+            ?? throw new InvalidDataException("Invalid bundled engine set catalog.");
+    }
 
     public void Validate(IReadOnlyDictionary<string, string> trustedKeys)
     {

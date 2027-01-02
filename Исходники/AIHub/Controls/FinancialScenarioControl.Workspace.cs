@@ -16,7 +16,7 @@ public sealed partial class FinancialScenarioControl
         _body.Children.Add(Text(L("Model"))); _body.Children.Add(ModelCombo());
         var actions = new WrapPanel(); _body.Children.Add(actions);
         AddWorkspaceIcon(actions, "Analyze", "\uE768", () => _ = StartAnalysisAsync(), true, !_busy && _discussionWindow is null && _selectedModel is not null && _context is not null);
-        var paused = ApplicationBackgroundOperations.Current?.State?.Phase is BackgroundOperationPhase.Paused or BackgroundOperationPhase.Waiting or BackgroundOperationPhase.Countdown;
+        var paused = SavedFinance() is not null || ApplicationBackgroundOperations.Current?.State?.Phase is BackgroundOperationPhase.Paused or BackgroundOperationPhase.Waiting or BackgroundOperationPhase.Countdown;
         AddWorkspaceIcon(actions, "Pause", paused ? "\uE768" : "\uE769", () => _ = TogglePauseAsync(), enabled: _discussionWindow is null && (_busy || HasPendingFinance()));
         AddWorkspaceIcon(actions, "Stop", "\uE71A", () => _cancel?.Cancel(), enabled: _busy);
         AddWorkspaceIcon(actions, "Folder", "\uE8B7", OpenFolder);
@@ -77,7 +77,9 @@ public sealed partial class FinancialScenarioControl
         Grid.SetColumn(_output, narrow ? 0 : 1); Grid.SetRow(_output, narrow ? 1 : 0);
         _resultsGrid.ColumnDefinitions[1].Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
     }
-    private bool HasPendingFinance() => ApplicationBackgroundOperations.Current is { HasPending: true, State.Kind: FinancialAnalysisPlan.BackgroundKind };
+    private BackgroundOperationState? SavedFinance() => _store is null ? null :
+        ApplicationBackgroundOperations.Current?.StoppedFor(FinancialAnalysisPlan.BackgroundKind, _store.DirectoryPath).FirstOrDefault();
+    private bool HasPendingFinance() => SavedFinance() is not null || ApplicationBackgroundOperations.Current is { HasPending: true, State.Kind: FinancialAnalysisPlan.BackgroundKind };
     private void EnsureStore()
     {
         if (_store is not null) return;
@@ -133,7 +135,9 @@ public sealed partial class FinancialScenarioControl
     {
         try
         {
-            if (ApplicationBackgroundOperations.Current is not { } controller || controller.State?.Kind != FinancialAnalysisPlan.BackgroundKind) return;
+            if (ApplicationBackgroundOperations.Current is not { } controller) return;
+            if (SavedFinance() is { } saved) { await controller.ResumeAsync(saved.Id, ApplicationBackgroundOperations.ExitToken); return; }
+            if (controller.State?.Kind != FinancialAnalysisPlan.BackgroundKind) return;
             if (controller.IsRunning && controller.State?.Phase == BackgroundOperationPhase.Running) await controller.PauseAsync();
             else
             {
@@ -147,6 +151,7 @@ public sealed partial class FinancialScenarioControl
     private async Task StartAnalysisAsync(BackgroundOperationState? restored = null, CancellationToken token = default)
     {
         if (_busy) return;
+        if (restored is null && SavedFinance() is not null) { await TogglePauseAsync(); return; }
         _busy = true; _cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
         try
         {

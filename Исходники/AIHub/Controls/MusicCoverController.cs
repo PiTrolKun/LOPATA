@@ -161,7 +161,8 @@ public sealed partial class MusicCoverController : IDisposable
             if (!Busy) ApplicationBackgroundOperations.Current?.ReportBlocked();
             throw new InvalidOperationException("Music.Poetry.OtherOperation");
         }
-        using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+        var metadataToken = ApplicationBackgroundOperations.ExitToken;
+        using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(ref metadataToken);
         var selection = _store.Confirm(run.Input, path);
         var applied = true;
         var id = MatchingJob(run.Input.Artist, run.Input.Title, run.Input.JobId);
@@ -169,7 +170,7 @@ public sealed partial class MusicCoverController : IDisposable
         {
             var playing = _view.Player.CurrentTrack;
             if (playing?.JobId == id) _view.Player.Clear();
-            try { applied = await MusicCoverMetadata.ApplyAsync(_jobs, id, selection, ApplicationBackgroundOperations.ExitToken); }
+            try { applied = await MusicCoverMetadata.ApplyAsync(_jobs, id, selection, metadataToken); }
             finally { if (playing?.JobId == id) _view.Player.Select(playing); }
         }
         Error = applied ? null : _l("Music.Cover.ApplyPending"); Refresh();

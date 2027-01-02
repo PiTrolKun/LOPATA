@@ -5,14 +5,85 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using AIHub.Models;
 using AIHub.Services;
+using AIHub.Services.VisualScenario;
 using Lopata.Updates;
+using SkiaSharp;
 
 namespace AIHub.Tests;
 
 [TestClass, DoNotParallelize]
 public sealed class EngineSetTests
 {
+    private static ImageGenerationRequest ImageRequest(Fixture f, string model) =>
+        new(Guid.NewGuid().ToString("N"), model, "Studio", 256, 256, [13], f.Root, ImageGenerationSessionStore.Create(f.Root));
+
+    private static byte[] ReadyFrame(ImageGenerationRequest request)
+    {
+        using var bitmap = new SKBitmap(request.Width, request.Height);
+        bitmap.Erase(SKColors.Coral);
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        var bytes = data.ToArray();
+        File.WriteAllBytes(ImageGenerationSessionStore.ResultPath(request, 0), bytes);
+        return bytes;
+    }
+
+    [TestMethod]
+    [DataRow("001")]
+    [DataRow("002")]
+    [DataRow(null)]
+    public async Task ResumedNativeImageKeepsCompletedFrameAndRejectsOtherOrUnknownSet(string? recorded)
+    {
+        using var f = new Fixture();
+        EngineSetSelection.Publish("003", "003");
+        var request = ImageRequest(f, "z-image") with { EngineSetId = recorded, Seeds = [13, 14] };
+        ImageGenerationSessionStore.AddTurn(request);
+        var bytes = ReadyFrame(request);
+        var partial = Path.Combine(request.SessionDirectory, request.Id + "_1.pending.png");
+        File.WriteAllText(partial, "pending");
+        var error = await Assert.ThrowsAsync<BackgroundOperationFailedException>(() =>
+            new ImageGenerationRuntime().RunAsync(request with { EngineSetId = "003" }, [], null, default));
+        Assert.AreEqual("Generation.EngineSetChanged", error.Message);
+        Assert.AreEqual("pending", File.ReadAllText(partial));
+        var turn = ImageGenerationSessionStore.Load(request.SessionDirectory).Turns.Single();
+        Assert.AreEqual(recorded, turn.Request.EngineSetId);
+        Assert.AreEqual(0, turn.Results.Single().Index);
+        CollectionAssert.AreEqual(bytes, File.ReadAllBytes(ImageGenerationSessionStore.ResultPath(request, 0)));
+    }
+
+    [TestMethod]
+    public async Task NewImageCapturesSelectedSetWithoutExplicitId()
+    {
+        using var f = new Fixture();
+        EngineSetSelection.Publish("003", "003");
+        var request = ImageRequest(f, "z-image");
+        ReadyFrame(request);
+        var turn = await new ImageGenerationRuntime().RunAsync(request, [], null, default);
+        Assert.AreEqual("003", turn.Request.EngineSetId);
+        Assert.AreSame(turn.Request, ImageGenerationRuntime.ForMissingFrame(turn.Request));
+        EngineSetSelection.Publish("002", "003");
+        var manual = request with { EngineSetId = "002" };
+        Assert.AreSame(manual, ImageGenerationRuntime.ForMissingFrame(manual));
+    }
+
+    [TestMethod]
+    public void MissingIdeogramFrameCapturesActiveSetOnlyForNewReceipt()
+    {
+        using var f = new Fixture();
+        EngineSetSelection.Publish("003", "003");
+        var request = ImageRequest(f, IdeogramSession.ModelId) with { EngineSetId = "002" };
+        var frame = ImageGenerationRuntime.ForMissingFrame(request);
+        Assert.AreEqual("003", frame.EngineSetId);
+        Assert.AreEqual("002", request.EngineSetId);
+        foreach (var model in new[] { VisualSenseNova.Id, MiniMaxImageRuntime.ModelId })
+        {
+            var dedicated = request with { ModelId = model };
+            Assert.AreSame(dedicated, ImageGenerationRuntime.ForMissingFrame(dedicated));
+        }
+    }
+
     [TestMethod]
     public async Task QuickAuditReusesProofAcrossServicesWithoutOpeningPayloadAndStillRequiresPresence()
     {
@@ -83,10 +154,60 @@ public sealed class EngineSetTests
     }
 
     [TestMethod]
-    public async Task CancelledOfferDoesNotChangeTheActiveSelection()
+    public async Task BeforeStartupAndOnFirstRunOnlyTheCatalogDecidesWithoutSavedChoice()
+    {
+        using var f = new Fixture("001", "002", "003");
+        f.Install("001"); f.Install("002"); f.Install("003", bundled: true);
+        var catalog = new EngineSetCatalog { Sets = f.Sets, RecommendedId = "003" };
+        Assert.AreEqual("003", EngineSetSelection.ReadChoice(f.State, catalog).ActiveId);
+        Assert.IsFalse(File.Exists(f.State));
+        var service = f.Service("003"); await service.InitializeForRunAsync();
+        Assert.AreEqual("003", EngineSetSelection.ActiveId);
+        Assert.IsFalse(service.GetState().ManualSelection);
+        await service.ActivateAsync("002"); service.Decline("003");
+        var expected = new EngineSetState("002", true, "003");
+        Assert.AreEqual(expected, EngineSetSelection.ReadChoice(f.State, catalog));
+        var restarted = f.Service("003"); await restarted.InitializeForRunAsync();
+        Assert.AreEqual(expected, restarted.GetState());
+        Assert.AreEqual("002", EngineSetSelection.ActiveId);
+        Assert.IsNull(await restarted.GetOfferAsync());
+    }
+
+    [TestMethod]
+    public async Task BrokenRecommendationBlocksRunWithoutFallingBackAndCanBeRepaired()
+    {
+        using var f = new Fixture(); f.Install("001");
+        var service = f.Service();
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.InitializeForRunAsync());
+        Assert.AreEqual("002", service.GetState().ActiveId);
+        CollectionAssert.AreEqual(new[] { "001" }, (await service.GetInstalledAsync()).ToArray());
+        await service.DownloadAsync("002");
+        await service.InitializeForRunAsync();
+        File.Delete(f.RuntimeFile("002"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.InitializeForRunAsync());
+        await service.ActivateAsync("001");
+        await service.InitializeForRunAsync();
+        Assert.AreEqual("001", EngineSetSelection.ActiveId);
+    }
+
+    [TestMethod]
+    public async Task RunRejectsDivergentProcessOrSavedSelection()
     {
         using var f = new Fixture(); f.Install("001"); f.Install("002");
         var service = f.Service(); await service.InitializeAsync();
+        EngineSetSelection.Publish("001", "002");
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.InitializeForRunAsync());
+        EngineSetSelection.Publish("002", "002");
+        File.WriteAllBytes(f.State, JsonSerializer.SerializeToUtf8Bytes(new EngineSetState("001", true), EngineSetCatalog.JsonOptions));
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.InitializeForRunAsync());
+        Assert.AreEqual("002", service.GetState().ActiveId);
+    }
+
+    [TestMethod]
+    public async Task CancelledOfferDoesNotChangeTheActiveSelection()
+    {
+        using var f = new Fixture(); f.Install("001"); f.Install("002");
+        var service = f.Service(); await service.ActivateAsync("001");
         Assert.AreEqual("001", service.GetState().ActiveId);
         Assert.AreEqual("002", (await service.GetOfferAsync())!.Id);
         var restarted = f.Service(); await restarted.InitializeAsync();
@@ -97,7 +218,7 @@ public sealed class EngineSetTests
     public async Task CorruptionAndBusyOperationNeverChangeTheChoice()
     {
         using var f = new Fixture(); f.Install("001"); f.Install("002");
-        var service = f.Service(); await service.InitializeAsync();
+        var service = f.Service(); await service.ActivateAsync("001");
         File.WriteAllText(f.RuntimeFile("002"), "damaged");
         await Assert.ThrowsAsync<InvalidDataException>(() => service.ActivateAsync("002"));
         Assert.AreEqual("001", service.GetState().ActiveId);
@@ -110,7 +231,7 @@ public sealed class EngineSetTests
     public async Task RepeatedInventoryAndActivationStillRejectSameSizeDamageWithRestoredTimestamp()
     {
         using var f = new Fixture(); f.Install("001"); f.Install("002");
-        var service = f.Service(); await service.InitializeAsync();
+        var service = f.Service(); await service.ActivateAsync("001");
         Assert.IsTrue((await service.GetInstalledAsync()).Contains("002"));
         var file = f.RuntimeFile("002");
         var modified = File.GetLastWriteTimeUtc(file); var bytes = File.ReadAllBytes(file);
@@ -137,10 +258,10 @@ public sealed class EngineSetTests
         File.WriteAllText(Path.Combine(legacy, "llama-server.exe"), Fixture.Text("001"));
         var service = f.Service(legacy: new Dictionary<string, string> { ["llama/cpu"] = legacy });
         await service.InitializeAsync();
-        Assert.AreEqual("001", service.GetState().ActiveId);
+        Assert.AreEqual("002", service.GetState().ActiveId);
         Assert.AreEqual(Fixture.Text("001"), File.ReadAllText(f.RuntimeFile("001")));
         Assert.AreEqual(Fixture.Text("001"), File.ReadAllText(Path.Combine(legacy, "llama-server.exe")));
-        Assert.AreEqual("002", (await service.GetOfferAsync())!.Id);
+        Assert.IsNull(await service.GetOfferAsync());
     }
 
     [TestMethod]
@@ -240,6 +361,7 @@ public sealed class EngineSetTests
     {
         using var f = new Fixture(); f.Install("001"); f.Install("002");
         using var cancellation = new CancellationTokenSource(); var checks = 0;
+        await f.Service().ActivateAsync("001");
         var service = f.Service(busy: () => { if (++checks == 2) cancellation.Cancel(); return false; });
         await service.InitializeAsync(); var before = File.ReadAllBytes(f.State);
         await Assert.ThrowsAsync<OperationCanceledException>(() => service.ActivateAsync("002", cancellation.Token));

@@ -52,6 +52,41 @@ public sealed class StandServiceTests
     }
 
     [TestMethod]
+    public async Task SketchAdvisorReplaysWithoutModelAndExportsTheRecordedChecks()
+    {
+        using var temp = new MusicProjectTests.Files();
+        var report = Path.Combine(temp.Root, "report");
+        var scratch = Path.Combine(temp.Root, "scratch");
+        var result = await StandService.RunAtAsync("CHAR3D-06@1", "", 1, null, default, report, scratch);
+        Assert.AreEqual("passed", result.Status, result.Reason);
+        Assert.AreEqual(result, StandJournal.ReadHistory(report).Single());
+        Assert.IsFalse(Directory.EnumerateFileSystemEntries(scratch).Any());
+        var path = Path.Combine(temp.Root, result.FileName);
+        await StandJournal.ExportAsync(report, result, path, default);
+        using var zip = ZipFile.OpenRead(path);
+        using var manifest = JsonDocument.Parse(zip.GetEntry("manifest.json")!.Open());
+        var test = manifest.RootElement.GetProperty("cases").EnumerateArray().Single();
+        Assert.AreEqual(CharacterAdvisorStand.Code, test.GetProperty("code").GetString());
+        Assert.AreEqual(CharacterAdvisorStand.FixtureHash, test.GetProperty("inputs").GetProperty("advisor").GetString());
+        using var checks = JsonDocument.Parse(zip.GetEntry("checks.json")!.Open());
+        var steps = checks.RootElement.EnumerateArray().ToArray();
+        CollectionAssert.AreEqual(new[] { "prepare", "advisor", "validate" },
+            steps.Select(s => s.GetProperty("step").GetString()).ToArray());
+        Assert.IsTrue(steps.All(s => s.GetProperty("actual").GetString() == "passed"));
+        using var reader = new StreamReader(zip.GetEntry("events.jsonl")!.Open(), Encoding.UTF8);
+        var metrics = new Dictionary<string, long>();
+        while (await reader.ReadLineAsync() is { } line)
+        {
+            using var entry = JsonDocument.Parse(line);
+            var e = entry.RootElement;
+            if (e.GetProperty("status").GetString() == "metric")
+                metrics[e.GetProperty("key").GetString()!] = e.GetProperty("value").GetInt64();
+        }
+        foreach (var key in new[] { "advisor_view", "advisor_face", "advisor_retry", "advisor_conflict" })
+            Assert.AreEqual(1L, metrics.GetValueOrDefault(key), key);
+    }
+
+    [TestMethod]
     public async Task SafeIsolatedRoundTrip()
     {
         using var temp = new MusicProjectTests.Files();

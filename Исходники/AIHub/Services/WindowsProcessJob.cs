@@ -30,6 +30,10 @@ internal sealed class WindowsProcessJob : IDisposable
     }
     public void Dispose() => _handle.Dispose();
 
+    internal bool HasActiveProcesses() =>
+        QueryInformationJobObject(_handle, 1, out var result, (uint)Marshal.SizeOf<Accounting>(), IntPtr.Zero)
+            ? result.ActiveProcesses != 0 : throw new Win32Exception(Marshal.GetLastWin32Error());
+
     internal TimeSpan? AccountedCpuTime() =>
         QueryInformationJobObject(_handle, 1, out var accounting, (uint)Marshal.SizeOf<Accounting>(), IntPtr.Zero)
         ? TimeSpan.FromTicks(accounting.TotalUserTime + accounting.TotalKernelTime) : null;
@@ -61,6 +65,28 @@ internal sealed class WindowsProcessJob : IDisposable
             finally { Marshal.FreeHGlobal(buffer); }
         }
     }
+    // Only called after a successful wait on the pinned root process. A busy
+    // accounting counter alone is not evidence that a child is still alive.
+    internal async Task RetireDescendantsAsync(int rootId, Action retiring)
+    {
+        var ids = new HashSet<int>();
+        var started = Stopwatch.StartNew();
+        do
+        {
+            await Task.Delay(25).ConfigureAwait(false);
+            if (!HasActiveProcesses()) return;
+            ids.Clear();
+            CollectProcessIds(ids);
+            if (ids.Any(id => id != rootId))
+            {
+                retiring();
+                await TerminateAndWaitAsync().ConfigureAwait(false);
+                return;
+            }
+        } while (started.Elapsed < TimeSpan.FromSeconds(10));
+        throw new TimeoutException("Background.Stop.WorkerActive");
+    }
+
     public async Task TerminateAndWaitAsync()
     {
         // Keep the Job handle alive while the registry observes the root's exit.
@@ -69,10 +95,12 @@ internal sealed class WindowsProcessJob : IDisposable
         try {
             var handle = _handle.DangerousGetHandle();
             if (!TerminateJobObject(handle, 1)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            var started = Stopwatch.GetTimestamp();
             while (true) {
                 if (!QueryInformationJobObject(handle, 1, out var accounting, (uint)Marshal.SizeOf<Accounting>(), IntPtr.Zero))
                     throw new Win32Exception(Marshal.GetLastWin32Error());
                 if (accounting.ActiveProcesses == 0) return;
+                if (Stopwatch.GetElapsedTime(started) > TimeSpan.FromSeconds(10)) throw new TimeoutException("Background.Stop.WorkerActive");
                 await Task.Delay(20).ConfigureAwait(false);
             }
         } finally { if (held) _handle.DangerousRelease(); }

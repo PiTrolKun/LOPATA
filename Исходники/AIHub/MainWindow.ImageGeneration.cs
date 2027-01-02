@@ -58,6 +58,7 @@ public partial class MainWindow
     }
     private void RegisterImageGenerationBackgroundOperation()
     {
+        GenerationPage.ShapePoseRequested = PickCharacter3DPose;
         GenerationPage.EnableModelWarmup();
         GenerationPage.CanRemoveModel = CanRemoveImageGenerationModel;
         GenerationPage.RemoveModelRequested = RemoveImageGenerationModelAsync;

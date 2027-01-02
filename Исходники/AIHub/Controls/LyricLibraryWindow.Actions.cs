@@ -33,7 +33,7 @@ public sealed partial class LyricLibraryWindow
         await ImportFilesAsync(dialog.FileNames);
     }
     private Task ImportFilesAsync(IReadOnlyList<string> paths) => RunAsync(async token => {
-            using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+            using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(ref token);
             var added = 0; var duplicates = 0;
             var staged = new List<LyricEntry>();
             var errors = new List<string>();

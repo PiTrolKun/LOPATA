@@ -78,6 +78,7 @@ internal static class SongClipReferences
     private static async Task<string> FileHashAsync(string path, CancellationToken token)
     {
         await using var input = System.IO.File.OpenRead(path);
+        Reports.ReportEvents.Image(path);
         return Convert.ToHexStringLower(await SHA256.HashDataAsync(input, token));
     }
 }

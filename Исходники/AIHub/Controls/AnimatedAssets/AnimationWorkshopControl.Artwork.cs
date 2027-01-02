@@ -170,6 +170,7 @@ internal sealed partial class AnimationWorkshopControl
     {
         _project.Reference = bytes;
         _project.ReferenceCharacterId = null;
+        _project.ShapeOrigin = null;
         _project.ReferenceApproved = false;
         _project.Models = model is null ? [] : [model];
     }

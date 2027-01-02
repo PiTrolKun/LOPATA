@@ -14,7 +14,10 @@ public sealed class OwnedProcessRegistry : IDisposable
     private bool _disposed, _emergencyActive, _emergencyBlocked;
     public static string LogDirectory => Path.Combine(AppDataPaths.BaseDirectory, "Diagnostics", "Processes");
     private static readonly object LogGate = new();
-    private sealed record Entry(Process Monitor, WindowsProcessJob Job, string Component, DateTime Started);
+    private sealed record Entry(Process Monitor, WindowsProcessJob Job, string Component, DateTime Started)
+    {
+        internal TaskCompletionSource Removed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
     public sealed record Snapshot(int Pid, string Component, DateTime Started, long MemoryBytes);
 
     public Process Start(ProcessStartInfo info, string component)
@@ -88,29 +91,78 @@ public sealed class OwnedProcessRegistry : IDisposable
         try
         {
             _ = monitor.SafeHandle; // Pin identity now; PID reuse must never redirect cleanup.
-            _entries.Add(process.Id, new(monitor, job, component, process.StartTime.ToUniversalTime()));
+            var started = process.StartTime.ToUniversalTime();
+            if (monitor.StartTime.ToUniversalTime() != started) throw new InvalidOperationException("Background.Stop.PlanChanged");
+            _entries.Add(process.Id, new(monitor, job, component, started));
+            Log("started", component, process.Id, $"started={started:O}");
         }
         catch (Exception ex) when ((ex is InvalidOperationException or Win32Exception) && process.HasExited)
         { monitor.Dispose(); job.Dispose(); Log("exited", component, process.Id); return; }
         catch { monitor.Dispose(); throw; }
-        Log("started", component, process.Id);
-        _ = ObserveExitAsync(process.Id, monitor);
+        var pid = process.Id;
+        // A blocked dispatcher must not delay orphan retirement or registry cleanup.
+        _ = Task.Run(() => ObserveExitAsync(pid, monitor));
     }
 
     private async Task ObserveExitAsync(int pid, Process monitor)
     {
-        // Never execute exit callbacks synchronously inside Register.
-        await Task.Yield();
-        try { await monitor.WaitForExitAsync().ConfigureAwait(false); }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+        try
+        {
+            await monitor.WaitForExitAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        {
+            // A failed wait does not grant permission to terminate a still-running root.
+            // A concurrent explicit STOP can also have disposed the monitor.
+            lock (_gate)
+            {
+                if (!_entries.TryGetValue(pid, out var current) || !ReferenceEquals(current.Monitor, monitor)) return;
+                Log("worker_wait_failed", current.Component, pid, ex.GetType().Name);
+            }
+            try { await Task.Run(monitor.WaitForExit).ConfigureAwait(false); }
+            catch (Exception retry) when (retry is InvalidOperationException or Win32Exception) { return; }
+        }
+        Entry entry;
         lock (_gate)
         {
-            if (!_entries.Remove(pid, out var entry)) return;
+            if (!_entries.TryGetValue(pid, out entry!) || !ReferenceEquals(entry.Monitor, monitor)) return;
+        }
+        // The parent exiting is not proof its children exited. Keep the Job and entry
+        // until its kernel active count is zero, including if STOP races this callback.
+        try
+        {
+            if (entry.Job.HasActiveProcesses())
+            {
+                // A signalled root can still count as active during kernel teardown.
+                // Give accounting time to settle. Explicit STOP has its own immediate path.
+                await entry.Job.RetireDescendantsAsync(pid, () =>
+                    Log("retiring_descendants", entry.Component, pid)).ConfigureAwait(false);
+            }
+        }
+        catch (Exception error) when (error is ObjectDisposedException or Win32Exception or TimeoutException)
+        {
+            lock (_gate) if (!_disposed)
+            {
+                Log("worker_retirement_unconfirmed", entry.Component, pid, error.GetType().Name);
+                return; // A retry can still stop the pinned Job.
+            }
+        }
+        Remove(pid, entry);
+    }
+
+    private void Remove(int pid, Entry entry)
+    {
+        lock (_gate)
+        {
+            if (!_entries.TryGetValue(pid, out var current) || !ReferenceEquals(current, entry)) return;
+            var monitor = entry.Monitor;
             int? exit = null;
-            try { exit = monitor.ExitCode; } catch (InvalidOperationException) { }
+            try { exit = monitor.ExitCode; } catch (Exception error) when (error is InvalidOperationException or Win32Exception) { }
             Log("exited", entry.Component, pid, exit?.ToString());
-            entry.Job.Dispose(); // Also retire surviving grandchildren of a finished worker.
+            _entries.Remove(pid);
+            entry.Job.Dispose();
             monitor.Dispose();
+            entry.Removed.TrySetResult();
         }
     }
 
@@ -144,13 +196,31 @@ public sealed class OwnedProcessRegistry : IDisposable
     {
         lock (_gate) {
             // Only a pinned identity started by this registry may be stopped.
-            return _entries.TryGetValue(pid, out var entry) ? entry.Job.TerminateAndWaitAsync() : Task.CompletedTask;
+            return _entries.TryGetValue(pid, out var entry) ? StopEntryAsync(pid, entry) : Task.CompletedTask;
         }
+    }
+
+    private async Task StopEntryAsync(int pid, Entry entry)
+    {
+        Task stopped;
+        lock (_gate)
+        {
+            if (!_entries.TryGetValue(pid, out var current) || !ReferenceEquals(current, entry)) return;
+            stopped = entry.Job.TerminateAndWaitAsync();
+        }
+        await stopped.ConfigureAwait(false);
+        Remove(pid, entry);
+    }
+
+    internal Task DrainForExitAsync()
+    {
+        lock (_gate) return Task.WhenAll(_entries.ToArray().Select(pair => StopEntryAsync(pair.Key, pair.Value)));
     }
 
     internal static bool IsEmergencyExempt(string component) => component.StartsWith("VoiceInput.", StringComparison.Ordinal);
     private void GuardStart(string component)
     {
+        if (!IsEmergencyExempt(component)) BackgroundOperationExecution.CheckAttempt();
         if ((_emergencyActive || _emergencyBlocked) && !IsEmergencyExempt(component))
             throw new InvalidOperationException("Background.Stop.InProgress");
     }
@@ -179,23 +249,33 @@ public sealed class OwnedProcessRegistry : IDisposable
     internal sealed class EmergencyLease(OwnedProcessRegistry owner, EmergencyStopWorker[] workers) : IDisposable
     {
         private bool _mutated, _complete;
+        internal bool Forced { get; private set; }
         internal void MarkStopping() => _mutated = true;
-        internal Task StopAndWaitAsync()
+        internal async Task StopAndWaitAsync()
         {
+            Task drained;
+            lock (owner._gate)
+                drained = Task.WhenAll(workers.Select(worker => owner._entries.GetValueOrDefault(worker.Pid)?.Removed.Task ?? Task.CompletedTask));
+            // Give cancellation handlers a bounded opportunity to complete normal shutdown.
+            if (!drained.IsCompleted) await Task.WhenAny(drained, Task.Delay(350)).ConfigureAwait(false);
+            var tasks = new List<Task>();
             lock (owner._gate)
             {
                 // The registry pins a process and its Job at start. An exited/reused PID
                 // can never redirect this operation to another process or to dictation.
-                var tasks = new List<Task>();
                 foreach (var worker in workers)
                 {
                     if (!owner._entries.TryGetValue(worker.Pid, out var entry)) continue;
                     if (entry.Component != worker.Component || entry.Started != worker.Started)
                         throw new InvalidOperationException("Background.Stop.PlanChanged");
-                    tasks.Add(entry.Job.TerminateAndWaitAsync());
+                    Forced = true;
+                    Log("stop_force_worker", worker.Component, worker.Pid, $"started={worker.Started:O}");
+                    tasks.Add(owner.StopEntryAsync(worker.Pid, entry));
                 }
-                return Task.WhenAll(tasks);
             }
+            await Task.WhenAll(tasks).ConfigureAwait(false);
+            await drained.ConfigureAwait(false);
+            if (owner.EmergencyWorkers().Count > 0) throw new InvalidOperationException("Background.Stop.WorkerActive");
         }
         internal void Complete() => _complete = true;
         public void Dispose()

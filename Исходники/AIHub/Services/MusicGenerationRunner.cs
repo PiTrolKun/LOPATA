@@ -2,6 +2,7 @@ using System.IO;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using AIHub.Models;
+using AIHub.Services.Reports;
 
 namespace AIHub.Services;
 
@@ -208,6 +209,61 @@ public sealed class MusicGenerationRunner(MusicGenerationJobs jobs, IMusicYueWor
             foreach (var track in jobs.Tracks(id)) TrackReady?.Invoke(track);
         }
     }
+    // Keep a GPU-to-CPU fallback and a transient retry within the same two-call limit.
+    private static readonly AsyncLocal<bool> LyricsRetry = new();
+    internal static bool IsLyricsRetry => LyricsRetry.Value;
+
+    // The local worker can fail after producing its evidence. Only a verified playback
+    // cache counts as ready; a stray alignment.json is not tied to the published song.
+    internal static async Task<bool> PrepareKaraokeAsync(MusicGenerationJobs jobs, IMusicLyricsSynchronization sync,
+        MusicGenerationJob job, int index, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (job.Wishes?.Instrumental == true || string.IsNullOrWhiteSpace(job.Lyrics)) {
+            jobs.SetKaraokeReadiness(job.Id, index, MusicKaraokeReadiness.Ready);
+            return true;
+        }
+        using var scope = ReportEvents.EnterLyricsSync(index);
+        bool? ready = null;
+        try {
+            MusicTimedLyrics? timing;
+            try { timing = await sync.SynchronizeFreshOutputAsync(job.Id, index, token); }
+            catch (MusicLyricsWorkerException error) when (error.CanRetry && !IsLyricsRetry) {
+                token.ThrowIfCancellationRequested();
+                ReportEvents.LyricsSyncFailed(index, error);
+                var fresh = jobs.Load(job.Id);
+                await MusicLyricsSynchronization.VerifyTrackAsync(fresh, index, fresh.Variants[index].ResultPath, token);
+                timing = await sync.ReadAsync(fresh, index, token);
+                if (timing?.HasPlaybackTiming != true) {
+                    // This is the only retry. Device fallback already consumes it.
+                    token.ThrowIfCancellationRequested();
+                    OwnedProcessRegistry.Log("music_lyrics_sync_retry", "Music.LyricsAlignment", detail: error.GetType().Name);
+                    LyricsRetry.Value = true;
+                    try { timing = await sync.SynchronizeFreshOutputAsync(job.Id, index, token); }
+                    finally { LyricsRetry.Value = false; }
+                }
+            }
+            token.ThrowIfCancellationRequested();
+            timing?.Validate();
+            if (timing is not null && (timing.JobId != job.Id || timing.Variant != index ||
+                timing.SourceLyrics != MusicTimedLyrics.Normalize(job.Lyrics) || timing.ProjectId != job.ProjectId || timing.ProjectStep != job.ProjectStep))
+                throw new InvalidDataException("Karaoke preparation returned an unrelated lyric snapshot.");
+            var available = timing?.HasPlaybackTiming == true;
+            if (!available) ReportEvents.LyricsSyncFailed(index);
+            jobs.SetKaraokeReadiness(job.Id, index, available ? MusicKaraokeReadiness.Ready : MusicKaraokeReadiness.Unavailable);
+            ready = available;
+            return available;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception error) {
+            token.ThrowIfCancellationRequested();
+            ReportEvents.LyricsSyncFailed(index, error);
+            ready = false;
+            throw;
+        }
+        finally { ReportEvents.LyricsSyncFinished(index, ready); }
+    }
+
     internal static MusicYueRequest BuildRequest(MusicGenerationJob job, MusicGenerationVariant variant)
     {
         var prompt = MusicFtwCatalog.IsFtw(job.Variation) ? job.FtwPrompt : null;

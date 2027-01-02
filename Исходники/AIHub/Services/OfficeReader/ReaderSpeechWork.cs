@@ -158,7 +158,7 @@ internal sealed class ReaderSpeechWork(ReaderSpeechSession session, VideoNarrato
 
     internal static void DiscardOrphans(BackgroundOperationController controller, string? root = null)
     {
-        foreach (var state in controller.PendingOperations.Where(s => s.Kind == Kind))
+        foreach (var state in controller.PendingOperations.Where(s => s.Kind == Kind).Concat(controller.StoppedFor(Kind)))
             if (!controller.HasLiveOperation(state.Id)) controller.DiscardPending(state.Id);
         ReaderSpeechSession.RemoveOrphans(root);
     }

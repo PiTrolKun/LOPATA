@@ -25,6 +25,8 @@ internal sealed class AnimationProject
     public string ReferenceDescription { get; set; } = "";
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ReferenceCharacterId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AIHub.Services.CharacterCards.CardShapeOrigin? ShapeOrigin { get; set; }
     public List<AnimationCard> Cards { get; set; } = [];
     public int Page { get; set; }
     public int SelectedCard { get; set; }

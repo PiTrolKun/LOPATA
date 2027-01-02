@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="editor.css"><link rel="stylesheet" href="fit.css"><title>LOPATA 3D</title>
+</head>
+<body>
+<header><b class="brand">AI</b><strong id="brand"></strong><span id="title"></span><button id="file"></button>
+  <button id="undo"></button><button id="redo"></button><span class="space"></span>
+  <button id="keys">?</button><button id="save"></button><button id="gallery"></button><button id="output" class="primary"></button>
+</header>
+<nav id="tabs"></nav>
+<main>
+ <aside id="tools"></aside>
+ <section id="left"><article id="tree"></article><article id="refs"></article></section>
+ <div class="resize" id="splitL"></div>
+ <section id="stage"><div id="canvas"></div><div id="overlay"></div><div id="meter"></div></section>
+ <div class="resize" id="splitR"></div>
+ <section id="inspector"></section>
+</main>
+<footer><div id="variants"></div><div id="history"></div></footer>
+<div id="status"><span id="message" role="status"></span><span class="space"></span><div id="layouts"></div></div>
+<dialog id="modal"></dialog><div id="busy" hidden><div id="work"></div><button id="cancel"></button></div>
+<script src="editor.js"></script>
+</body></html>

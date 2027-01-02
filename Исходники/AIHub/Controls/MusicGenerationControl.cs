@@ -74,7 +74,7 @@ public sealed class MusicGenerationControl : UserControl
     private readonly Grid _settings = new();
     private readonly TextBlock _hardware = MusicAudioUi.Text(11);
     private Func<string, string> _l = key => key;
-    private bool _busy, _paused, _runtimeReady, _canStart;
+    private bool _busy, _paused, _retryFailed, _runtimeReady, _canStart;
     public Func<Task>? StartPause { get; set; }
     public Func<Task>? Cancel { get; set; }
     public event Action? OptionsChanged;
@@ -299,10 +299,11 @@ public sealed class MusicGenerationControl : UserControl
         RefreshScores();
         UpdateCaption();
     }
-    public void UpdateState(bool canStart, bool busy, bool paused, bool runtimeReady, bool commandsDisabled = false)
+    public void UpdateState(bool canStart, bool busy, bool paused, bool runtimeReady, bool commandsDisabled = false, bool retryFailed = false)
     {
         _poetry.IsEnabled = OpenPoetry is not null;
         _canStart = canStart;
+        _retryFailed = paused && retryFailed;
         _busy = busy; _paused = paused; _commandsDisabled=commandsDisabled; _runtimeReady = runtimeReady; _settings.IsEnabled = !busy && !paused && !commandsDisabled;
         if (_displayedDurationLimits != DurationLimits()) RefreshDuration();
         _expert.IsEnabled = !busy && !paused && !commandsDisabled;
@@ -455,12 +456,12 @@ public sealed class MusicGenerationControl : UserControl
     }
     private void UpdateCaption()
     {
-        _readiness.Text = !IsDurationValid ? string.Format(L("DurationInvalid"), DurationText(_durationSeconds!.Value),
+        _readiness.Text = _retryFailed ? L("WaitingAfterError") : !IsDurationValid ? string.Format(L("DurationInvalid"), DurationText(_durationSeconds!.Value),
             DurationText(_displayedDurationLimits.Manual)) : _outputError is not null ? _l("Music.Output.Invalid")
             : _expertLoadError is not null ? _l("Music.Expert.Invalid") : _runtimeReady ? "" : L("RuntimeMissing");
         _start.IsEnabled = !_commandsDisabled && (_paused || _busy || _canStart && _runtimeReady
             && _expertLoadError is null && _outputError is null && IsDurationValid);
-        var key = _paused ? "Resume" : _busy ? "Pause" : "Start";
+        var key = _retryFailed ? "RetryFailed" : _paused ? "Resume" : _busy ? "Pause" : "Start";
         _start.Content = _busy && !_paused ? Icon("M7,4 V20 M17,4 V20") : Icon("M7,4 L20,12 L7,20 Z");
         MusicAudioUi.Label(_start, L(key));
     }

@@ -544,5 +544,26 @@
     "Terms": "1D7939D120AAE40012EBEA5A517552D1E84E1E54FD1BB242706A981E5BE6C6AF",
     "AppVersion": "__APP_VERSION__",
     "Source": "installer"
+  },
+  {
+    "Id": "character3d-blender",
+    "AcceptedAt": "__ACCEPTED_AT__",
+    "Terms": "A42AA825E98B734712EADD63C0FDC768C90A1E80D4B5C268F02C42D42BB278C9",
+    "AppVersion": "__APP_VERSION__",
+    "Source": "installer"
+  },
+  {
+    "Id": "character3d-threejs",
+    "AcceptedAt": "__ACCEPTED_AT__",
+    "Terms": "E2F6BF05E62EEADE6758F641C16254ED0E39C1A00DA386C72B64596B07711DB4",
+    "AppVersion": "__APP_VERSION__",
+    "Source": "installer"
+  },
+  {
+    "Id": "character3d-templates",
+    "AcceptedAt": "__ACCEPTED_AT__",
+    "Terms": "613FA76336926D048068BEA39D16E16F259E8C82FCBA7827F1CE8400553B8751",
+    "AppVersion": "__APP_VERSION__",
+    "Source": "installer"
   }
 ]

@@ -52,6 +52,7 @@ internal static class SongClipPlanning
         using var probe = await VideoRuntime.ProbeAsync(song, token);
         if (!double.TryParse(probe.RootElement.GetProperty("format").GetProperty("duration").GetString(),
             NumberStyles.Float, CultureInfo.InvariantCulture, out var duration)) throw new InvalidDataException(Mismatch);
+        Reports.ReportEvents.Audio(song, duration);
         var songHash = await HashFileAsync(song, token);
         var referenceHash = await SongClipReferences.HashAsync(attempt, store, token);
         var hash = Hash(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new {

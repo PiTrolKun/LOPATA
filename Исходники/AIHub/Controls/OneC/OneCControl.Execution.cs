@@ -132,8 +132,9 @@ internal sealed partial class OneCControl
         if (Project is null || _displayedProposal is null || !await SaveDraftAsync() || !EnsureChecker()) return;
         var id = Project.Id; var proposal = Project.Proposals.Single(v => v.Id == _displayedProposal.Id);
         var code = OneCProjectStore.CompleteCode(proposal);
-        using var audit = ComponentAudit.CaptureOperation(); using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
-        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ApplicationBackgroundOperations.ExitToken); _cancel = cancel; Busy(true);
+        using var audit = ComponentAudit.CaptureOperation();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ApplicationBackgroundOperations.ExitToken);
+        using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(cancel); _cancel = cancel; Busy(true);
         try
         {
             _status.Text = T("Checking");
@@ -154,8 +155,9 @@ internal sealed partial class OneCControl
         if (Project is null || !await SaveDraftAsync() || !EnsureChecker()) return;
         var id = Project.Id; var file = Project.Files.Single(f => f.Id == fileId);
         var code = file.Code;
-        using var audit = ComponentAudit.CaptureOperation(); using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
-        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ApplicationBackgroundOperations.ExitToken); _cancel = cancel; Busy(true);
+        using var audit = ComponentAudit.CaptureOperation();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ApplicationBackgroundOperations.ExitToken);
+        using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(cancel); _cancel = cancel; Busy(true);
         try
         {
             _status.Text = T("Checking");

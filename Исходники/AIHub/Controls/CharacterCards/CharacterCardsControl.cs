@@ -200,7 +200,7 @@ internal sealed partial class CharacterCardsControl : UserControl
         _looks.IsEnabled = _input.IsEnabled = _draw.IsEnabled = _discuss.IsEnabled =
             _attach.IsEnabled = _removeSample.IsEnabled = free && ready;
         var hint = _discuss.IsChecked == true ? "BasisDiscussion" : _sample is not null ? "BasisSample" :
-            _project is { } p && p.SelectedId != p.Looks[0].Id ? "BasisSelected" : "Basis";
+            _project is { ShapeOrigin: null } p && p.SelectedId != p.Looks[0].Id ? "BasisSelected" : "Basis";
         _basisHint.SetResourceReference(TextBlock.TextProperty, "Cards." + hint);
         _send.IsEnabled = free && ready && _warmAttempt is null && (!string.IsNullOrWhiteSpace(_input.Text) || _draw.IsChecked == true && _sample is not null);
         var paused = pending?.Phase is BackgroundOperationPhase.Paused or BackgroundOperationPhase.Waiting or BackgroundOperationPhase.Countdown;

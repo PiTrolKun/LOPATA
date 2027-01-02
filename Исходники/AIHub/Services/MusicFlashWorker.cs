@@ -191,14 +191,17 @@ public sealed class MusicFlashWorker(string modelsRoot) : IMusicYueWorker, IMusi
             await exit;
             await Task.WhenAll(audio, errors);
             token.ThrowIfCancellationRequested();
-            if (MusicFlashGpu.Rejection(process.ExitCode, scoreOnly, usage) is { } rejection)
+            var code = MusicWorkerExit.Read(process, "Music.Flash");
+            if (MusicFlashGpu.Rejection(code, scoreOnly, usage) is { } rejection)
                 throw rejection;
-            if (process.ExitCode != 0)
-                throw new InvalidOperationException($"ACE Music Flash exit {process.ExitCode}: {tail}");
+            if (code != 0)
+                throw new InvalidOperationException($"ACE Music Flash exit {code}: {tail}");
             ApplicationInspector.WorkerFinished(process);
         }
         catch (Exception error)
         {
+            OwnedProcessRegistry.Log("music_worker_failed", "Music.Flash", process.Id,
+                $"error={error.GetType().Name} stdout={audio.Status} stderr={errors.Status} exit={exit.Status}");
             await ApplicationInspector.WorkerFailedAsync(process, error, token, errors.IsCompletedSuccessfully ? tail.ToString() : null);
             throw;
         }

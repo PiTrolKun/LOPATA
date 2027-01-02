@@ -47,6 +47,8 @@ internal sealed record ProfessionalImageVersion(
     public int OriginX { get; init; }
     public int OriginY { get; init; }
     public string? PreviousBasisId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AIHub.Services.CharacterCards.CardShapeOrigin? ShapeOrigin { get; init; }
     internal string? UndoTargetId => ParentId ?? PreviousBasisId;
     internal ProfessionalImageCanvas Canvas => new(OriginX, OriginY, Width, Height);
     public IReadOnlyList<ProfessionalImageRegion> ProtectedRegions { get; init; } = [];

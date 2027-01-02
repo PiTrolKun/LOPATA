@@ -1,0 +1,51 @@
+// Prepared in an owner-only folder. Run from the script editor, never via doPost.
+function verifyBinding_() {
+  const scriptId = '__SCRIPT_ID__', sheetId = '__SHEET_ID__', target = '__ENVIRONMENT__'
+  if (ScriptApp.getScriptId() !== scriptId) throw new Error('wrong script')
+  const book = SpreadsheetApp.openById(sheetId)
+  const expected = target === 'Test' ? 'Тестовый журнал ЛОПАТЫ' : 'Рабочий журнал ЛОПАТЫ'
+  if (book.getSheetByName('Обзор').getRange('B2').getValue() !== expected) throw new Error('wrong database')
+  checkedTab_(book,REPORTS,REPORT_COLUMNS)
+  checkedTab_(book,RECEIPTS,RECEIPT_COLUMNS)
+  const props = PropertiesService.getScriptProperties()
+  const previous = props.getProperty('SHEET_ID')
+  if (previous && previous !== sheetId) throw new Error('already configured')
+  return {sheetId,target,props}
+}
+
+function configureClosed() {
+  return locked_(() => {
+    const {sheetId,target,props} = verifyBinding_()
+    if (props.getProperty('ACCEPT_REPORTS') === '1') throw new Error('already active')
+    props.setProperties({SHEET_ID:sheetId,ENVIRONMENT:target,ACCEPT_REPORTS:'0'})
+    return 'Configured, reception off'
+  })
+}
+
+function enableTestOnly() {
+  return locked_(() => {
+    const {sheetId,target,props} = verifyBinding_()
+    if (target !== 'Test' || props.getProperty('ENVIRONMENT') !== 'Test' ||
+        props.getProperty('SHEET_ID') !== sheetId) throw new Error('test only')
+    props.setProperty('ACCEPT_REPORTS','1')
+    return 'Test reception on'
+  })
+}
+
+// Owner action in the Apps Script editor. Never exposed as an HTTP operation.
+function enableProduction() {
+  return locked_(() => {
+    const {sheetId,target,props} = verifyBinding_()
+    if (target !== 'Production' || props.getProperty('ENVIRONMENT') !== 'Production' ||
+        props.getProperty('SHEET_ID') !== sheetId) throw new Error('production only')
+    props.setProperty('ACCEPT_REPORTS','1')
+    return 'Production reception on'
+  })
+}
+
+function stopReception() {
+  return locked_(() => {
+    PropertiesService.getScriptProperties().setProperty('ACCEPT_REPORTS','0')
+    return 'Reception off'
+  })
+}

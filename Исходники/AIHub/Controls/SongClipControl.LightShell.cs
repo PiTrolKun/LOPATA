@@ -38,7 +38,9 @@ public sealed partial class SongClipControl
     private bool LightRussian => _l("LightPro.Director.Language") == "Russian";
     private LightStudio Studio => _lightStudio ??= new(_project, _store, LightRussian);
 
-    internal void OpenLightPro()
+    internal void OpenLightPro() => OpenLightProDraft(SongClipProject.CreateDraft());
+
+    private void OpenLightProDraft(SongClipProject draft)
     {
         if (_lightHost != null) return;
         if (_busy || _openingScreenwriter || _screenwriter != null || _ultraChecking != null || !Checkpoint())
@@ -52,7 +54,7 @@ public sealed partial class SongClipControl
         _lightHost = new Grid { Margin = new(8, 4, 8, 4), MaxWidth = 1620 };
         AutomationProperties.SetAutomationId(_lightHost,"SongClip.LightPro");
         Content = _lightHost;
-        LightOpen(SongClipProject.CreateDraft());
+        LightOpen(draft);
     }
 
     private void LightOpen(SongClipProject project)
@@ -108,7 +110,7 @@ public sealed partial class SongClipControl
             var window = LightDialog(owner, _l("LightPro.Projects"), 640);
             var list = new StackPanel { Margin = new(18) };
             SongClipProject? selected = null;
-            foreach (var item in _store.List().Where(x => x.LightPro != null && x.Song.Length != 0).OrderByDescending(x=>x.UpdatedUtc))
+            foreach (var item in _store.List().Where(CanOpenLightDraft).OrderByDescending(x=>x.UpdatedUtc))
             {
                 var title = $"{item.Name}   ·   {item.LightPro!.Step}/12   ·   {item.UpdatedUtc.LocalDateTime:g}";
                 list.Children.Add(LightButton(title, () => { selected = item; window.DialogResult = true; }, "Draft." + item.Id));

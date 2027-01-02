@@ -34,6 +34,11 @@ public partial class MainWindow
         ScenarioNavigationPage.LetItOutChatCreated += ConfigureLetItOutChat;
         ScenarioNavigationPage.ScenarioRequested += async id =>
         {
+            if (id == ScenarioNavigationCatalog.Character3D)
+            {
+                OpenCharacter3D();
+                return;
+            }
             PrepareScenarioNavigation(id);
             switch (id)
             {
@@ -174,6 +179,7 @@ public partial class MainWindow
 
     private void PrepareScenarioNavigation(string id)
     {
+        if (id == ScenarioNavigationCatalog.Character3D) return;
         if (id != ScenarioNavigationCatalog.VideoRepair && _videoRepair is { Busy: false }) CloseVideoRepair();
         CloseSoundWorkshop(false);
         CapturePage.Visibility = Visibility.Collapsed;

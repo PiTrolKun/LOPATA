@@ -16,6 +16,7 @@ public sealed class MusicAudioTaskPipeline(IMusicCoverScoreWorker? scoreWorker =
         task.Validate(job.Variation, true);
         MusicAudioInputPolicy.ValidateExecution(task, job.Variation);
         foreach (var input in task.References.Concat(task.Source is null ? [] : new[] { task.Source })) await MusicAudioTaskFiles.VerifyAsync(input, token);
+        Reports.ReportEvents.Music(task, job.Variation);
         request = request with { AudioTask = task };
         var flashCover = MusicFlashCatalog.IsFlash(job.Variation) && task.Mode == MusicAudioTaskMode.Cover;
         if (!task.UsesGenerator || !flashCover && job.Variation != MusicStudioRuntime.Variation) return request;

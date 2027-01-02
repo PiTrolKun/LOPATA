@@ -161,7 +161,7 @@ internal sealed class VideoH3PreparationControl : UserControl
         try
         {
             preparation = _create();
-            using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+            using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(_cancel);
             var ready = await preparation.PrepareAsync(download, new Progress<ManagedModelDownloadProgress>(p =>
             {
                 if (run != _run || !Busy) return;

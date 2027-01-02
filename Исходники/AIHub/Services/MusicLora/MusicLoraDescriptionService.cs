@@ -16,7 +16,7 @@ internal static class MusicLoraDescriptionService
             + d.Description(ru)[..Math.Min(d.Description(ru).Length, 1600)];
         var summary = new MusicLoraSummary(fallback, "", DateTimeOffset.UtcNow);
         try {
-            using var auxiliary = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+            using var auxiliary = ApplicationBackgroundOperations.Current?.BeginAuxiliary(ref token);
             if (!MusicLoraAssets.Ready(d, root)) throw new InvalidDataException("Music.Lora.Missing");
             var core = ManagedModelCatalog.CreateCore(root);
             var path = Path.Combine(core.InstallDirectory, CoreModelManager.CoreModelFileName);

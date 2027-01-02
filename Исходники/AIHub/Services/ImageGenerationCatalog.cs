@@ -111,9 +111,10 @@ public static class ImageGenerationCatalog
             (!(initialization.Strength is > 0 and <= 1) || !Path.IsPathFullyQualified(initialization.ImagePath)
                 || !File.Exists(initialization.ImagePath)))
             throw new ArgumentException("Generation.InvalidInput");
-        if (request.ReferenceImages is null) throw new ArgumentException("Generation.InvalidInput");
+        if (request.ReferenceImages is null || request.PoseReferences && model.Id != IdeogramSession.ModelId)
+            throw new ArgumentException("Generation.InvalidInput");
         if (IdeogramSession.Supports(model.Id))
-            IdeogramReferences.Validate(request.ReferenceImages);
+            IdeogramReferences.Validate(request.ReferenceImages, request.PoseReferences);
         else if (request.ReferenceImages.Length > 0)
         {
             var limit = VisualScenario.VisualComponents.Artists.Contains(request.ModelId)

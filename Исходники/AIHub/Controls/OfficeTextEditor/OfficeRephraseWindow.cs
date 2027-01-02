@@ -112,7 +112,7 @@ internal sealed class OfficeRephraseWindow : Window
                 .FirstOrDefault(m => m.Id == settings.TextModel) ?? throw new InvalidOperationException("Reader.Ai.InvalidChoice");
             if (!ReaderTranslationRuntime.CanAttempt(model.Card)) throw new InvalidOperationException("Reader.Translation.UnsupportedModel");
             _status.Text = T("Preparing") + " · " + model.Name;
-            using (ApplicationBackgroundOperations.Current?.BeginAuxiliary())
+            using (ApplicationBackgroundOperations.Current?.BeginAuxiliary(_cancellation))
             {
                 await ApplicationBackgroundOperations.RetireModelsAsync();
                 using var preparation = new ReaderTextPreparation(library);

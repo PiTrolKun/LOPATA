@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>AIHub.Tests</AssemblyName>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+    <DefineConstants>$(DefineConstants);LOPATA_REPORTS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="AIHub" HintPath="$(IsolatedReports)/AIHub.dll" />
+    <Reference Include="LOPATA.Inspector" HintPath="$(IsolatedReports)/LOPATA.Inspector.dll" />
+  </ItemGroup>
+  <Target Name="RequireIsolatedReports" BeforeTargets="ResolveReferences">
+    <Error Condition="'$(IsolatedReports)' == '' Or !Exists('$(IsolatedReports)/AIHub.dll')" Text="Supply the test-only assembly folder via IsolatedReports." />
+  </Target>
+</Project>

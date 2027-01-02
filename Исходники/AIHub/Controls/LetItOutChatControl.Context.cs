@@ -80,7 +80,7 @@ public sealed partial class LetItOutChatControl
         var request = ContextRequest();
         try
         {
-            using var lease = _background?.BeginAuxiliary();
+            using var lease = _background?.BeginAuxiliary(cancel);
             Availability(); ContextInfoChanged?.Invoke();
             var info = await _work.TrimContextAsync(request, cancel.Token);
             if (!cancel.IsCancellationRequested) AcceptContextSnapshot(request.SessionId, info);

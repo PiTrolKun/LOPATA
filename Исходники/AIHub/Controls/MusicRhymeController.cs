@@ -187,6 +187,20 @@ public sealed partial class MusicRhymeController : IDisposable
     private void Menu()
     {
         var button = _view.TextActions.RhymeButton; var menu = new ContextMenu { PlacementTarget = button };
+        if (ApplicationBackgroundOperations.Current is { } controller)
+            foreach (var job in controller.StoppedFor(MusicRhymeWork.Kind, _view.Projects.Current.Id))
+            {
+                var resume = new MenuItem { Header = $"{_l("EmergencyStop.Resume")} · {job.UpdatedUtc.LocalDateTime:g}",
+                    IsEnabled = !controller.BlocksNewWork };
+                resume.Click += async (_, _) =>
+                {
+                    if (!controller.StoppedFor(MusicRhymeWork.Kind, _view.Projects.Current.Id).Any(current => current.Id == job.Id)) return;
+                    try { await controller.ResumeAsync(job.Id, ApplicationBackgroundOperations.ExitToken); }
+                    catch (OperationCanceledException) { }
+                    catch (Exception error) { ReportLaunchError(error); }
+                };
+                menu.Items.Add(resume);
+            }
         var reset = new MenuItem { Header = _l("Music.Rhyme.Reset") };
         reset.Click += (_, _) => { _visual = null; _view.Editor.SetRhymeAnalysis(null, _options.Color); ButtonState(); }; menu.Items.Add(reset);
         var history = new MenuItem { Header = _l("Music.Rhyme.History"), IsEnabled = History.Count > 0 };
@@ -204,7 +218,7 @@ public sealed partial class MusicRhymeController : IDisposable
                 var id = MusicPoetryModelCatalog.Find(model)!.Id;
                 if (selected is null) Save(_options with { ModelId = id }); else selected(id);
             }, download: async (candidate, progress, token) => {
-                using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+                using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(ref token);
                 if (candidate.Id != "core") return await MusicPoetryProfileInstallation.DownloadAsync(candidate, _storage, progress, token);
                 var root = _storage.Models.Locations.FirstOrDefault()?.Path ?? throw new IOException("Music.StorageRequired");
                 using var preparation = new RagBookModelPreparation(root, new AppSettingsStore().LoadOrCreate().ModelDownloads?.MaximumParallelConnections ?? 0);

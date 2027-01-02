@@ -22,7 +22,7 @@ public partial class MainWindow
         _engineSets.CancelRequested += () => _engineSetOperation?.Cancel();
         _engineSets.IsVisibleChanged += async (_, _) =>
         {
-            if (!_engineSetsInitialized || !_engineSets.IsVisible || _engineSetOperation is not null || _engineSetListRefreshing) return;
+            if (!_engineSets.IsVisible || _engineSetOperation is not null || _engineSetListRefreshing) return;
             _engineSetListRefreshing = true;
             _engineSets.Busy(true);
             try { await RefreshEngineSetsAsync(); }
@@ -39,7 +39,7 @@ public partial class MainWindow
         OwnedProcessRegistry.Log("startup_check_started", "EngineSets");
         try
         {
-            await EngineSetService.Shared.InitializeAsync(_backgroundLifetime.Token, progress);
+            await EngineSetService.Shared.InitializeForRunAsync(_backgroundLifetime.Token, progress);
             _engineSetsInitialized = true;
             RefreshEngineSetIndicator();
             // The settings list is verified when opened. Startup only needs the
@@ -51,11 +51,8 @@ public partial class MainWindow
 
     private async Task RefreshEngineSetsAsync()
     {
-        if (!_engineSetsInitialized)
-        {
-            await EngineSetService.Shared.InitializeAsync(_backgroundLifetime.Token);
-            _engineSetsInitialized = true;
-        }
+        // Opening settings for repair must not bypass the startup retry and its integrity check.
+        if (!_engineSetsInitialized) await EngineSetService.Shared.InitializeAsync(_backgroundLifetime.Token);
         var installed = await EngineSetService.Shared.GetInstalledAsync(_backgroundLifetime.Token);
         var state = EngineSetService.Shared.GetState();
         RefreshEngineSetIndicator();
@@ -94,8 +91,8 @@ public partial class MainWindow
     private async Task ChangeEngineSetAsync(string id, bool download)
     {
         if (EngineSetChangeBlocked()) { _engineSets.Status("EngineSets.Busy"); return; }
-        using var auxiliary = _backgroundOperations?.BeginAuxiliary();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_backgroundLifetime.Token);
+        using var auxiliary = _backgroundOperations?.BeginAuxiliary(cancellation);
         _engineSetOperation = cancellation;
         _engineSets.Status("EngineSets.Working");
         try

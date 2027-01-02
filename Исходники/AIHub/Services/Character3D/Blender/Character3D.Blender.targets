@@ -1,0 +1,28 @@
+<Project>
+  <!-- Keep the upstream archive intact, including third-party notices and Python.
+       Application and update payloads use the same short, stable paths. -->
+  <PropertyGroup>
+    <CharacterBlenderArchive>$(MSBuildThisFileDirectory)..\..\..\..\..\Runtime\Character3D\blender-4.5.18-windows-x64.zip</CharacterBlenderArchive>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="$(CharacterBlenderArchive)" Condition="Exists('$(CharacterBlenderArchive)')"
+             Link="Character3DRuntime\blender-4.5.18-windows-x64.zip"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(MSBuildThisFileDirectory)render.py" Link="Character3DRuntime\render.py"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(MSBuildThisFileDirectory)..\..\..\..\..\Runtime\Character3D\blender-4.5.18-sources.txt"
+             Link="Character3DRuntime\blender-4.5.18-sources.txt"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Run the embedded copy. A modified rendition next to the executable is never run. -->
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)render.py" LogicalName="AIHub.Character3D.RenderBlender" />
+  </ItemGroup>
+  <Target Name="VerifyCharacterBlenderPayload" BeforeTargets="PrepareForPublish" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('$(CharacterBlenderArchive)')"
+           Text="Missing bundled Blender. Use Инструменты/Character3D/prepare-blender.ps1 -Archive &lt;official ZIP&gt;." />
+    <GetFileHash Files="$(CharacterBlenderArchive)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_BlenderArchiveSha256" />
+    </GetFileHash>
+    <Error Condition="'$(_BlenderArchiveSha256)' != 'a30713554b8fe83e92114d7792a75cbc5204333b6edd886852c82195572a6c34'"
+           Text="Unexpected Blender archive. Rebuild the runtime from the pinned upstream ZIP." />
+  </Target>
+</Project>

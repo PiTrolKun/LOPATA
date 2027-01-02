@@ -68,11 +68,12 @@ internal sealed partial class CardEngine(VisualComponents components)
         DrawAsync(prompt, references.Images, 2048, 1152, outputFolder, seed, progress, token);
 
     private async Task<string> DrawAsync(string prompt, string[] references, int width, int height,
-        string outputFolder, int seed, IProgress<int> progress, CancellationToken token)
+        string outputFolder, int seed, IProgress<int> progress, CancellationToken token, bool poseReferences = false,
+        OutputModelUse? poseAdvisor = null)
     {
         using var operation = ComponentAudit.CaptureOperation();
         token.ThrowIfCancellationRequested();
-        IdeogramReferences.Validate(references);
+        IdeogramReferences.Validate(references, poseReferences);
         const string model = VisualComponents.Realism;
         ImageGenerationSessionStore.EnsureInitialized(outputFolder, Guid.NewGuid().ToString("N"));
         var session = ImageGenerationSessionStore.Load(outputFolder);
@@ -81,7 +82,8 @@ internal sealed partial class CardEngine(VisualComponents components)
         {
             EngineSetId = previous?.EngineSetId ?? EngineSetSelection.ActiveId,
             SubmittedAt = previous?.SubmittedAt ?? DateTimeOffset.Now,
-            ReferenceImages = references
+            ReferenceImages = references,
+            PoseReferences = poseReferences
         };
         ImageGenerationCatalog.Validate(request);
         // Each checkpoint owns its own session. Never reuse paths supplied by deserialized session data.
@@ -92,8 +94,10 @@ internal sealed partial class CardEngine(VisualComponents components)
             ?? throw new BackgroundOperationFailedException("Generation.DownloadRequired");
         request = request with
         {
-            Metadata = new(ImageGenerationMetadata.Author(null), "image-generation/character-cards")
+            Metadata = new(ImageGenerationMetadata.Author(null),
+                poseAdvisor == null ? "image-generation/character-cards" : "character_3d/stylized")
             {
+                AdditionalModels = poseAdvisor == null ? [] : [poseAdvisor],
                 ArtistRevision = VisualComponents.ArtistRevision(model, cards)
             }
         };

@@ -27,17 +27,18 @@ public partial class HeaderResourceMonitor : System.Windows.Controls.UserControl
     private readonly Meter[] _meters =
     [
         new(45, ChipIcon), new(45, TemperatureIcon), new(47, MemoryIcon, endsGroup: true),
-        new(45, GraphicsIcon), new(45, TemperatureIcon, endsGroup: true), new(76, isNetwork: true)
+        new(45, GraphicsIcon), new(45, TemperatureIcon, endsGroup: true), new(94, isNetwork: true)
     ];
 
     public HeaderResourceMonitor()
     {
         InitializeComponent();
-        Metrics.ItemsSource = _meters;
+        Metrics.ItemsSource = _meters[..^1];
+        NetworkMetric.Content = _meters[^1];
+        DiskCard.Visibility = Visibility.Collapsed;
         _timer.Tick += (_, _) => ReadOnTick();
         Loaded += (_, _) => { _closing = false; _timer.Start(); };
         Unloaded += (_, _) => Stop();
-        SizeChanged += (_, _) => FitDisks();
     }
 
     internal void Configure(Func<IEnumerable<string>> paths, Func<string, string> localize)
@@ -109,11 +110,6 @@ public partial class HeaderResourceMonitor : System.Windows.Controls.UserControl
         if (sampler is not null) _ = Task.Run(sampler.Dispose);
     }
 
-    private void FitDisks()
-    {
-        DiskColumn.Width = new GridLength(_diskLabels.Length == 0 ? 0 : Math.Min(118, ActualWidth * 0.41));
-    }
-
     private void Render()
     {
         string T(string key) => _localize("Resources." + key);
@@ -126,7 +122,7 @@ public partial class HeaderResourceMonitor : System.Windows.Controls.UserControl
         {
             _diskLabels = disks;
             Disks.ItemsSource = disks;
-            FitDisks();
+            DiskCard.Visibility = disks.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
         var network = HeaderNetworkUsage.Read();
         var description = T("Network") + ". " + T(network.TransportMeasured ? "NetworkMeasured" : "NetworkPartial");
@@ -173,7 +169,7 @@ public partial class HeaderResourceMonitor : System.Windows.Controls.UserControl
 
     private void MetricScroll_MouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (MetricScroll.ScrollableWidth <= 0) return;
+        if (DiskScroll.IsMouseOver && DiskScroll.ScrollableHeight > 0 || MetricScroll.ScrollableWidth <= 0) return;
         MetricScroll.ScrollToHorizontalOffset(MetricScroll.HorizontalOffset + (e.Delta > 0 ? -58 : 58));
         e.Handled = true;
     }

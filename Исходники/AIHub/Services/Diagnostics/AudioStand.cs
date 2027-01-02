@@ -112,7 +112,7 @@ internal static class AudioStand
 
     private static string Digest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
-    private static byte[] Samples()
+    internal static byte[] Samples()
     {
         // Distinct integer ramps detect swapped channels and missing or repeated frames, including the tail.
         var pcm = new byte[Frames * 4];

@@ -330,7 +330,7 @@ internal sealed class ThrowingGameMusicControl : UserControl
         var title = FormatTitle(baseName, number);
         await RunAsync("Preparing", "GenerateFailed", async token =>
         {
-            using var auxiliary = ApplicationBackgroundOperations.Current?.BeginAuxiliary(Prefix + "Busy");
+            using var auxiliary = ApplicationBackgroundOperations.Current?.BeginAuxiliary(ref token, Prefix + "Busy");
             using var lease = await ModelStorageWorkGate.Current.EnterWorkAsync(token);
             using var audit = ComponentAudit.CaptureOperation();
             var models = ThrowingGameMusicModels.Resolve();

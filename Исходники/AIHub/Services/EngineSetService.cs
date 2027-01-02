@@ -41,31 +41,38 @@ public sealed partial class EngineSetService
 
     public IReadOnlyList<EngineSetDefinition> GetCatalog() => _catalog.Sets.ToArray();
     public EngineSetState GetState() => _state ?? throw new InvalidOperationException("Initialize engine sets first.");
-    public async Task InitializeAsync(CancellationToken ct = default, IProgress<EngineSetStartupProgress>? progress = null)
+    public Task InitializeAsync(CancellationToken ct = default, IProgress<EngineSetStartupProgress>? progress = null) =>
+        InitializeAsync(ct, progress, forRun: false);
+
+    public Task InitializeForRunAsync(CancellationToken ct = default, IProgress<EngineSetStartupProgress>? progress = null) =>
+        InitializeAsync(ct, progress, forRun: true);
+
+    private async Task InitializeAsync(CancellationToken ct, IProgress<EngineSetStartupProgress>? progress, bool forRun)
     {
         using var audit = ComponentAudit.CaptureOperation();
         await _gate.WaitAsync(ct);
         try
         {
-            if (_state is not null) return;
-            if (File.Exists(_statePath))
+            var first = _state is null;
+            if (!first && !forRun) return;
+            if (first)
             {
-                SafeUpdatePath.RejectLinks(_statePath);
-                if (new FileInfo(_statePath).Length > 64 * 1024) throw new InvalidDataException("Invalid engine selection state.");
-                var saved = JsonSerializer.Deserialize<EngineSetState>(await File.ReadAllBytesAsync(_statePath, ct), EngineSetCatalog.JsonOptions)
-                    ?? throw new InvalidDataException("Missing engine selection state.");
-                _ = Find(saved.ActiveId);
-                _state = saved;
+                if (!File.Exists(_statePath))
+                {
+                    var legacy = _catalog.Sets.SingleOrDefault(s => s.Id == "001");
+                    if (legacy is not null && _legacyDirectories.Count > 0) await MigrateLegacyAsync(legacy, ct);
+                    if (!File.Exists(_statePath)) Save(new(_catalog.RecommendedId));
+                }
+                _state ??= EngineSetSelection.ReadChoice(_statePath, _catalog);
+                EngineSetSelection.Publish(_state.ActiveId, _catalog.RecommendedId);
             }
-            else
-            {
-                var legacy = _catalog.Sets.SingleOrDefault(s => s.Id == "001");
-                var migrated = legacy is not null && _legacyDirectories.Count > 0 && await MigrateLegacyAsync(legacy, ct);
-                var first = legacy is not null && (migrated || await VerifyAsync(legacy, ct)) ? legacy.Id : _catalog.RecommendedId;
-                Save(new(first));
-            }
-            _ = await VerifyAsync(Find(_state!.ActiveId), ct, progress);
-            EngineSetSelection.Publish(_state!.ActiveId, _catalog.RecommendedId);
+            var id = GetState().ActiveId;
+            var verified = await VerifyAsync(Find(id), ct, progress);
+            ct.ThrowIfCancellationRequested();
+            // Settings can list and repair a damaged set. Starting work requires the very same verified selection.
+            if (forRun && (!verified || id != EngineSetSelection.ActiveId ||
+                id != EngineSetSelection.ReadChoice(_statePath, _catalog).ActiveId))
+                throw new InvalidDataException("The selected engine set is unavailable or changed: " + id);
         }
         finally { _gate.Release(); }
     }

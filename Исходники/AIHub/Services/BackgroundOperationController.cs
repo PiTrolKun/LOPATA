@@ -9,7 +9,11 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
 {
     private readonly object _gate = new();
     private readonly BackgroundOperationStore _store = store;
-    private readonly AsyncLocal<string?> _scope = new();
+    private readonly AsyncLocal<CancellationTokenSource?> _scope = new();
+    // Delayed continuations inherit their own attempt's lifetime, even after a manual
+    // resume creates a new attempt with the same durable job ID.
+    private static readonly AsyncLocal<CancellationToken> CurrentAttempt = new();
+    internal static void CheckAttempt() => CurrentAttempt.Value.ThrowIfCancellationRequested();
     private readonly Dictionary<string, Func<BackgroundOperationState, CancellationToken, Task>> _restorers = [];
     private CancellationTokenSource? _attempt;
     private CancellationTokenSource? _runCancellation;
@@ -29,7 +33,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
     }
     public BackgroundOperationState? State { get { lock (_gate) return _state; } }
     public bool IsRunning { get { lock (_gate) return _running || _auxiliaryRunning; } }
-    internal bool IsInOperationScope { get { lock (_gate) return _running && _scope.Value is not null && _scope.Value == _state?.Id; } }
+    internal bool IsInOperationScope { get { lock (_gate) return _running && _scope.Value is not null && _scope.Value == _runCancellation; } }
     public bool HasPending { get { lock (_gate) return _state is not null && !IsFinal(_state.Phase); } }
     private (DateTimeOffset At, string? Id) _islandFailure;
     internal (DateTimeOffset At, string? Id) IslandFailure { get { lock (_gate) return _islandFailure; } }
@@ -67,7 +71,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
     {
         lock (_gate)
         {
-            if (_state is null || IsFinal(_state.Phase)) return;
+            if (_state is null || IsFinal(_state.Phase) || _state.ManuallyStopped) return;
             if (!TryPersist(_state with { Phase = BackgroundOperationPhase.Waiting,
                 RequiresDecision = _emergencyStopRequested || _state.RequiresDecision,
                 UserPaused = _state.UserPaused || _pauseRequested, ElapsedSeconds = _running ? Elapsed : _state.ElapsedSeconds })) return;
@@ -90,7 +94,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             try
             {
                 _state = _store.Load();
-                if (readMirror() is { } mirror && (_state is null ||
+                if (readMirror() is { } mirror && (_state is null || !_state.ManuallyStopped && !_state.ManualStopRequested &&
                     mirror.LastWrite >= _store.LastWriteUtc && mirror.State.UpdatedUtc >= _state.UpdatedUtc))
                 {
                     _store.Save(mirror.State); _state = mirror.State;
@@ -101,7 +105,12 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             if (_state is null) return false;
             if (_state is { NeedsAttention: true, Notice: not null, Notices.Count: 0 })
                 Persist(_state with { Notices = [_state.Notice] });
-            if (_state is { Phase: BackgroundOperationPhase.Running or BackgroundOperationPhase.Pausing or BackgroundOperationPhase.Countdown })
+            if (_state.ManualStopRequested)
+            {
+                _emergencyStopRequested = true;
+                _state = _state with { Phase = BackgroundOperationPhase.Waiting, UserPaused = true, RequiresDecision = true };
+            }
+            else if (_state is { Phase: BackgroundOperationPhase.Running or BackgroundOperationPhase.Pausing or BackgroundOperationPhase.Countdown })
                 Persist(_state with { Phase = BackgroundOperationPhase.Waiting, Detail = null });
         }
         NotifyChanged();
@@ -112,8 +121,13 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
     {
         lock (_gate)
         {
-            if (!_running || _state is null || _scope.Value != _state.Id) throw new InvalidOperationException("No matching operation scope.");
-            Persist(_state with { Checkpoint = JsonSerializer.SerializeToElement(checkpoint), ElapsedSeconds = Elapsed });
+            if (!_running || _state is null || _scope.Value != _runCancellation) throw new InvalidOperationException("No matching operation scope.");
+            // A cancel handler may still flush the last confirmed step, within this run only.
+            var next = _state with { Checkpoint = JsonSerializer.SerializeToElement(checkpoint), ElapsedSeconds = Elapsed };
+            if (_emergencyStopRequested)
+                next = next with { Phase = BackgroundOperationPhase.Pausing, ManualStopRequested = true, ManuallyStopped = false,
+                    UserPaused = true, RequiresDecision = true };
+            Persist(next);
         }
     }
 
@@ -121,7 +135,11 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
         Func<Task> releaseModels, CancellationToken lifetime, bool? notifyOnCompletion = null)
     {
         using var auditOperation = ComponentAudit.CaptureOperation();
-        if (IsInOperationScope) return await execute(lifetime);
+        if (IsInOperationScope)
+        {
+            using var privacy = input.Private ? Reports.ReportEvents.Enter(input,ReadElapsed) : null;
+            return await execute(lifetime);
+        }
         using var ownership = OwnProcess();
         using var runCancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
         lifetime = runCancellation.Token;
@@ -134,6 +152,8 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                 && _state.Id != input.Id) throw new InvalidOperationException("Resume or discard the pending operation first.");
             if (_state is { } same && same.Id == input.Id)
                 input = input with { InspectorAttempts = same.InspectorAttempts, LastInspectorFailure = same.LastInspectorFailure,
+                    Checkpoint = same.ManuallyStopped ? same.Checkpoint : input.Checkpoint,
+                    ElapsedSeconds = same.ManuallyStopped ? same.ElapsedSeconds : input.ElapsedSeconds,
                     ClipRepeats = same.ClipRepeats ?? input.ClipRepeats,
                     VideoCrashRetryUsed = same.VideoCrashRetryUsed || input.VideoCrashRetryUsed,
                     GenerationHistory = same.GenerationHistory ?? input.GenerationHistory };
@@ -142,19 +162,21 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             else if (input.GenerationHistory is { StartedUtc: null } history && input.ElapsedSeconds == 0)
                 input = input with { GenerationHistory = history with { StartedUtc = DateTimeOffset.UtcNow } };
             Persist(input with { Phase = BackgroundOperationPhase.Running, UserPaused = false, RequiresDecision = false, Detail = null,
+                ManualStopRequested = false, ManuallyStopped = false,
                 InspectorPreflightWarning = null,
                 Notice = _state?.Notice ?? input.Notice, Notices = _state?.Notices ?? input.Notices,
                 NeedsAttention = _state?.NeedsAttention ?? input.NeedsAttention });
-            _running = true; _pauseRequested = false; _runCancellation = runCancellation;
+            _running = true; _retiredAfterStop = _pauseRequested = false; _runCancellation = runCancellation;
             _idle = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _previousElapsed = input.ElapsedSeconds; _elapsed.Restart();
         }
-        _scope.Value = input.Id;
+        _scope.Value = runCancellation;
+        using var reportScope = Reports.ReportEvents.Enter(input,ReadElapsed);
         var previousClock = GenerationHistory.CurrentMeasure;
         var measure = input.GenerationHistory is not null ? new GenerationHistory.Measure(input.Kind, ReadElapsed) : null;
         if (measure is not null) GenerationHistory.CurrentMeasure = measure;
         using var timings = new CancellationTokenSource();
-        var periodicCheckpoint = input.GenerationHistory is not null ? CheckpointElapsedAsync(input.Id, timings.Token) : Task.CompletedTask;
+        var periodicCheckpoint = CheckpointElapsedAsync(input.Id, timings.Token);
         using var inspection = ApplicationInspector.Enter(input);
         GenerationInspectorAttempt? execution = null;
         Exception? pauseFailure = null;
@@ -188,7 +210,16 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                         };
                     }
                     execution = await ApplicationInspector.BeginAttemptAsync(input.Kind, null, null, attempt.Token);
-                    result = await execute(attempt.Token);
+                    var caller = CurrentAttempt.Value;
+                    CurrentAttempt.Value = attempt.Token;
+                    Reports.ReportEvents.Measure(Reports.ReportWork.Begin);
+                    try { result = await execute(attempt.Token); }
+                    finally
+                    {
+                        Reports.ReportEvents.Measure(Reports.ReportWork.End);
+                        CurrentAttempt.Value = caller;
+                    }
+                    AIHub.Services.Reports.ReportEvents.Result(result);
                     execution.Succeed();
                     clip?.Succeeded();
                 }
@@ -240,7 +271,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                 lock (_gate)
                 {
                     // Completion and pause compete under the same lock; no orphaned pause waiter.
-                    finished = !_pauseRequested;
+                    finished = !_pauseRequested && !_emergencyStopRequested;
                     if (finished)
                     {
                         var seconds = measure?.PublishedSeconds ?? Elapsed;
@@ -295,11 +326,13 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
                 await resume.WaitAsync(lifetime);
                 lock (_gate)
                 {
+                    if (_emergencyStopRequested) throw new OperationCanceledException("Background.Stop.InProgress", lifetime);
                     _pauseRequested = false; _resume = null; _paused = null;
                     Persist(_state! with { Phase = BackgroundOperationPhase.Running, UserPaused = false });
                 }
                 retiredForPause = false;
-                _elapsed.Start(); NotifyChanged();
+                lock (_gate) { if (!_emergencyStopRequested && !_pauseRequested) _elapsed.Start(); }
+                NotifyChanged();
             }
         }
         catch (OperationCanceledException error) when (lifetime.IsCancellationRequested)
@@ -308,7 +341,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             {
                 if (execution is not null) await execution.FailAsync(error, lifetime);
                 if (!retiredForPause && !EmergencyStopRequested) await releaseModels();
-                lock (_gate) Persist(_state! with { Phase = parkedScript && !_emergencyStopRequested
+                lock (_gate) if (!_emergencyStopRequested) Persist(_state! with { Phase = parkedScript && !_emergencyStopRequested
                         ? BackgroundOperationPhase.Paused : BackgroundOperationPhase.Waiting,
                     RequiresDecision = _emergencyStopRequested || _state!.RequiresDecision,
                     UserPaused = _state!.UserPaused || _pauseRequested, ElapsedSeconds = Elapsed });
@@ -347,7 +380,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             {
                 if (!_emergencyStopRequested && error is not (BackgroundOperationWaitingException or OperationCanceledException))
                     _islandFailure = (DateTimeOffset.UtcNow, Guid.NewGuid().ToString("N"));
-                try { Persist(_state! with {
+                try { if (!_emergencyStopRequested) Persist(_state! with {
                     Phase = terminal ? BackgroundOperationPhase.Failed : BackgroundOperationPhase.Waiting,
                     RequiresDecision = !terminal,
                     UserPaused = terminal ? false : _state!.UserPaused,
@@ -392,7 +425,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
         {
             while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
                 lock (_gate)
-                    if (_state is { Phase: BackgroundOperationPhase.Running } state && state.Id == id && _elapsed.IsRunning)
+                    if (!_emergencyStopRequested && _state is { Phase: BackgroundOperationPhase.Running } state && state.Id == id && _elapsed.IsRunning)
                         TryPersist(state with { ElapsedSeconds = Elapsed });
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -438,6 +471,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             InspectorAttempts = Math.Max(state.InspectorAttempts, ApplicationInspector.AttemptCount(state.Id)),
             LastInspectorFailure = ApplicationInspector.LastFailure(state.Id) ?? state.LastInspectorFailure };
         _store.Save(next); _state = next;
+        AIHub.Services.Reports.ReportEvents.Observe(previous, next);
         ApplicationInspector.StateChanged(previous, next);
         if (previous is not null) VoiceNotifications.VoiceNotificationEvents.Background(previous, next);
         return true;
@@ -449,7 +483,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
         CancellationTokenSource? attempt = null;
         lock (_gate)
         {
-            if (_emergencyStopRequested || _state is null || IsFinal(_state.Phase)) return;
+            if (_emergencyStopRequested || _state is null || _state.ManuallyStopped || IsFinal(_state.Phase)) return;
             if (!_running)
             {
                 if (_state is not null && !TryPersist(_state with { UserPaused = true, Phase = BackgroundOperationPhase.Paused })) return;
@@ -484,6 +518,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             state = _state;
             if (state is null || _running || IsFinal(state.Phase)) return;
             _restorers.TryGetValue(state.Kind, out restore);
+            if (state.ManuallyStopped && restore is null) throw new BackgroundOperationWaitingException("EmergencyStop.RepeatFromStart");
             if (restore is null) { Persist(state with { Phase = BackgroundOperationPhase.Waiting, RequiresDecision = true, Detail = "adapter_required" }); }
         }
         NotifyChanged();
@@ -493,7 +528,7 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             catch (Exception error) when (!token.IsCancellationRequested)
             {
                 lock (_gate)
-                    if (!_emergencyStopRequested && _state?.Id == state!.Id && !_running && !IsFinal(_state.Phase))
+                    if (!_emergencyStopRequested && _state?.Id == state!.Id && !_state.ManuallyStopped && !_running && !IsFinal(_state.Phase))
                         Persist(_state with { Phase = BackgroundOperationPhase.Waiting, RequiresDecision = true, Detail = FailureDetail(error) });
                 NotifyChanged(); throw;
             }
@@ -525,14 +560,15 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
         NotifyChanged();
     }
 
-    public void DiscardPending(string? expectedId = null)
+    public void DiscardPending(string? expectedId = null, bool explicitAction = true)
     {
         lock (_gate)
         {
+            if (_emergencyStopRequested || !explicitAction && (_running || _state is { ManuallyStopped: true })) return;
             if (_running) throw new InvalidOperationException("Cancel the active operation before discarding it.");
             if (expectedId is not null && _state?.Id != expectedId) return;
             if (_state is not null && !IsFinal(_state.Phase) &&
-                !TryPersist(_state with { Phase = BackgroundOperationPhase.Canceled, UserPaused = false,
+                !TryPersist(_state with { Phase = BackgroundOperationPhase.Canceled, UserPaused = false, ManuallyStopped = false, ManualStopRequested = false,
                     Detail = _state.GenerationHistory is null ? _state.Detail : "GenerationHistory.ManualStop" })) return;
         }
         NotifyChanged();
@@ -549,51 +585,6 @@ internal sealed partial class BackgroundOperationExecution(BackgroundOperationSt
             if (!TryPersist(_state with { Phase = BackgroundOperationPhase.Paused, RequiresDecision = false })) return false;
         }
         NotifyChanged(); return true;
-    }
-
-    internal Task RequestEmergencyStopAsync()
-    {
-        CancellationTokenSource? cancellation;
-        lock (_gate)
-        {
-            if (_state is null || IsFinal(_state.Phase)) return Task.CompletedTask;
-            // A parked job with no live executor owns no model. Leave its snapshot
-            // and its position in the user's list of paused projects untouched.
-            if (!_running && !_auxiliaryRunning && _restorers.ContainsKey(_state.Kind)
-                && _state is { UserPaused: true, RequiresDecision: false, Phase: BackgroundOperationPhase.Paused })
-                return Task.CompletedTask;
-            if (!TryPersist(_state with { Phase = BackgroundOperationPhase.Pausing, UserPaused = true, RequiresDecision = true }))
-                return Task.CompletedTask;
-            _emergencyStopRequested = true; _pauseRequested = true;
-            _paused?.TrySetCanceled();
-            cancellation = _runCancellation;
-        }
-        NotifyChanged();
-        try { return cancellation?.CancelAsync() ?? Task.CompletedTask; }
-        catch (ObjectDisposedException) when (!IsRunning) { return Task.CompletedTask; }
-    }
-
-    internal void ConfirmEmergencyStop()
-    {
-        lock (_gate)
-        {
-            if (_running || _auxiliaryRunning) throw new InvalidOperationException("Background.Stop.NotIdle");
-            if (!_emergencyStopRequested || _state is null || IsFinal(_state.Phase)) return;
-            // The emergency lease has now confirmed retirement and drained the
-            // executor. Restorable work can be resumed only by an explicit action.
-            if (_restorers.ContainsKey(_state.Kind))
-            {
-                Persist(_state with { Phase = BackgroundOperationPhase.Paused, UserPaused = true, RequiresDecision = false });
-                _emergencyStopRequested = false;
-                _pauseRequested = false;
-            }
-            else
-            {
-                Persist(_state with { Phase = BackgroundOperationPhase.Canceled, UserPaused = true, RequiresDecision = false,
-                    Detail = _state.GenerationHistory is null ? _state.Detail : "GenerationHistory.ManualReset" });
-            }
-        }
-        NotifyChanged();
     }
 
     /// <summary>Startup recovery of a positively identified executor failure; never cancels a live or explicitly paused task.</summary>

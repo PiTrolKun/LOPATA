@@ -1,0 +1,69 @@
+#modal:has(.fit-work){width:min(96vw,1400px);max-width:96vw;height:94vh;max-height:94vh;padding:1rem}
+.fit-work{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:.65rem;height:100%}
+.fit-work .heading{margin:0}
+.fit-work .row,.fit-bar,.fit-buttons{display:flex;align-items:center;gap:.42rem;flex-wrap:wrap}
+.fit-work .fit-bar>select:first-child{max-width:min(23vw,300px)}
+.fit-work .fit-main{display:grid;grid-template-columns:minmax(0,1fr) min(33%,310px);gap:.9rem;min-height:0}
+.fit-work .fit-image{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;gap:.45rem}
+.fit-work .fit-pane{background:var(--bg);border:1px solid var(--line);border-radius:8px;overflow:hidden;position:relative}
+.fit-work canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}
+.fit-work canvas:focus-visible{outline:2px solid var(--cyan);outline-offset:-3px}
+.fit-work .fit-side{overflow:auto;min-width:0;min-height:0;display:flex;flex-direction:column;gap:.6rem;padding-right:.55rem}
+.fit-work .fit-side>*{flex:none}
+.fit-work .fit-confirm{padding:.42rem .5rem;border:1px solid var(--cyan);border-radius:6px;white-space:normal;line-height:1.28}
+.fit-work .fit-confirm input{flex-shrink:0}
+.fit-work .fit-buttons button{padding-inline:.4rem;font-size:.95em;flex-grow:1;white-space:normal}
+.fit-work .fit-labeled{display:grid;gap:.35rem;grid-template-columns:minmax(0,1fr) minmax(6.5rem,55%);align-items:center}
+.fit-work .fit-labeled select{width:100%}
+.fit-work .fit-labeled input{width:6.4rem;justify-self:end}
+.fit-work hr{border:0;border-bottom:1px solid var(--line);margin:.1rem 0}
+.fit-work .fit-status{color:var(--cyan);font-size:.94rem;flex:1 1 4rem;overflow-wrap:anywhere}
+.fit-work .fit-note{color:var(--muted);font-size:.92rem}
+.fit-work[inert]{cursor:progress}
+@media(max-width:820px){
+ .fit-work .fit-main{grid-template-columns:minmax(0,1fr) min(41%,250px)}
+ .fit-work .fit-labeled{grid-template-columns:1fr}
+ .fit-work .fit-labeled input{justify-self:stretch;width:100%}
+ .fit-work .fit-status{flex-basis:100%}
+}
+@media(max-height:580px){
+ #modal:has(.fit-work){padding:.55rem}
+ .fit-work{gap:.35rem}
+ .fit-work .heading{padding:0}
+ .fit-work .fit-note{max-height:3em;overflow:auto}
+}
+
+.fit-work [hidden]{display:none}
+.fit-work .fit-trial{position:absolute;inset:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr) auto;background:radial-gradient(ellipse at 50% 45%,var(--hover),var(--panel))}
+.fit-figure{display:grid;grid-template-rows:auto minmax(0,1fr);text-align:center;min-height:0;padding-top:.48rem}
+.fit-figure+.fit-figure{border-left:1px solid var(--line);color:var(--cyan)}
+.fit-angles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-height:0}
+.fit-angles img{width:100%;height:100%;object-fit:contain;min-height:0}
+.fit-angles:not(.fit-check) img:last-child,.fit-angles.fit-check img:not(:last-child){display:none}
+.fit-angles.fit-check{grid-template-columns:1fr}
+.fit-compare-row{display:flex;align-items:center;justify-content:center;gap:.7rem;flex-basis:100%}
+.fit-compare-row button{flex:none;color:var(--cyan)}
+.fit-mismatch{color:var(--cyan)}
+.fit-deltas{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:center;gap:.32rem 1.2rem;border-top:1px solid var(--line);padding:.65rem;background:var(--panel);max-height:22vh;overflow:auto;font-size:.94rem;color:var(--muted)}
+.fit-deltas b{color:var(--ink);font-weight:600;white-space:nowrap}
+.fit-work .fit-toggle{color:var(--cyan);border-color:var(--cyan)}
+.fit-work .fit-status{flex:1 1 11rem}
+.fit-work .fit-reframe{width:100%;white-space:normal;color:var(--cyan)}
+.fit-work .fit-confirm{background:var(--hover);cursor:pointer}
+.fit-work .fit-confirm input{accent-color:var(--blue);width:1.15rem;height:1.15rem}
+.fit-work .fit-side .fit-confirm{order:-2}
+.fit-work .fit-side .fit-reframe{order:-3}
+.ref-action{margin:.5rem .65rem 0;gap:.32rem}
+.ref-action button{white-space:normal;font-size:.95rem;background:var(--hover)}
+.ref-action small{line-height:1.28}
+@media(max-width:980px){
+ .fit-work .fit-status{flex-basis:100%}
+ .fit-work .row button{white-space:normal}
+ .fit-work .fit-bar>select:first-child{max-width:16vw}
+ .fit-deltas{padding:.32rem;font-size:.85rem}
+}
+.refs button.used{border:2px solid var(--cyan)}
+.fit-work .fit-side .fit-confirm{flex-wrap:nowrap;gap:.25rem}
+.fit-confirm .space{display:none}
+.fit-confirm input{order:-1}
+.fit-buttons button,.fit-confirm,.fit-note{overflow-wrap:anywhere}

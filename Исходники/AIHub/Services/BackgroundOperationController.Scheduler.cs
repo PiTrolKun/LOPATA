@@ -34,7 +34,10 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
     private static TaskCompletionSource CompletedSource()
     { var value = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); value.SetResult(); return value; }
     private static bool Final(BackgroundOperationState? state) => state?.Phase is BackgroundOperationPhase.Completed or BackgroundOperationPhase.Failed or BackgroundOperationPhase.Canceled;
-    private static bool Parked(BackgroundOperationExecution job) => job.State is { UserPaused: true, RequiresDecision: false, Phase: BackgroundOperationPhase.Paused }
+    private bool Visible(BackgroundOperationExecution job) => job.State is not { ManuallyStopped: true } state || state.Id == _resumingId;
+    private bool Pending(BackgroundOperationExecution job) => job.HasPending && Visible(job);
+    private static bool Parked(BackgroundOperationExecution job) => job.StopCheckpointProtected ||
+        job.State is { UserPaused: true, RequiresDecision: false, Phase: BackgroundOperationPhase.Paused }
         || !job.IsRunning && job.State is { UserPaused: true, RequiresDecision: false, Phase: BackgroundOperationPhase.Waiting or BackgroundOperationPhase.Countdown };
 
     // GenerateAheadAsync retires its runtimes before rethrowing an invalid-data error.
@@ -77,8 +80,9 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
                     ?? _jobs.Values.FirstOrDefault(job => job.HasPending && !Parked(job))?.State;
         }
     }
-    public bool HasPending { get { lock (_gate) return _selected?.HasPending == true; } }
-    public bool CanRestore { get { lock (_gate) return _selected?.State is { } state && _restorers.ContainsKey(state.Kind); } }
+    public bool HasPending { get { lock (_gate) return _selected is { } job && Pending(job); } }
+    public bool CanRestore { get { lock (_gate) return _selected?.State is { } state && Visible(_selected) && _restorers.ContainsKey(state.Kind); } }
+    public bool CanRestoreKind(string kind) { lock (_gate) return _restorers.ContainsKey(kind); }
     internal bool IsInOperationScope { get { lock (_gate) return _jobs.Values.Any(job => job.IsInOperationScope); } }
     internal bool IsInVideoRetryScope
     {
@@ -88,9 +92,16 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
                 && job.State is { } state && VideoGenerationWorkerCrashException.SupportsRetry(state.Kind));
         }
     }
-    public BackgroundOperationState? State { get { lock (_gate) return VisibleState(); } }
+    public BackgroundOperationState? State { get { lock (_gate) return _selected is { } job && Visible(job) ? VisibleState() : null; } }
+    // Keep private jobs local to their own scenario. History never enumerates them.
+    public IReadOnlyList<BackgroundOperationState> StoppedOperations
+    { get { lock (_gate) return StoppedWhere(state => !state.Private); } }
+    internal IReadOnlyList<BackgroundOperationState> StoppedFor(string kind, string? project = null)
+    { lock (_gate) return StoppedWhere(state => state.Kind == kind && (project is null || state.Project == project)); }
+    private BackgroundOperationState[] StoppedWhere(Func<BackgroundOperationState, bool> predicate) =>
+        _jobs.Values.Where(job => !Visible(job)).Select(job => job.State!).Where(predicate).OrderByDescending(state => state.UpdatedUtc).ToArray();
     public IReadOnlyList<BackgroundOperationState> PausedOperations
-    { get { lock (_gate) return _jobs.Values.Where(job => job.HasPending && Parked(job)).Select(job => job.State!).OrderBy(state => state.UpdatedUtc).ToArray(); } }
+    { get { lock (_gate) return _jobs.Values.Where(job => Pending(job) && Parked(job) && !job.State!.ManualStopRequested).Select(job => job.State!).OrderBy(state => state.UpdatedUtc).ToArray(); } }
     public BackgroundOperationState? LoadResult(string id) => store.LoadResult(id);
     internal IReadOnlyList<BackgroundOperationState> LoadGenerationHistory()
     {
@@ -111,14 +122,20 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
     }
     public bool HasLiveOperation(string id) { lock (_gate) return _jobs.GetValueOrDefault(id)?.IsRunning == true; }
     public IReadOnlyList<BackgroundOperationState> PendingOperations
-    { get { lock (_gate) return _jobs.Values.Where(job => job.HasPending).Select(job => job.State!).OrderBy(state => state.Id).ToArray(); } }
+    { get { lock (_gate) return _jobs.Values.Where(Pending).Select(job => job.State!).OrderBy(state => state.Id).ToArray(); } }
+    internal void ReconcileStopConflicts()
+    {
+        lock (_gate)
+            if (!_emergencyStopping)
+                foreach (var job in _jobs.Values) job.ReconcileStopConflict();
+    }
     internal (bool Active, long Version) AuxiliaryState { get { lock (_gate) return (_auxiliary, _auxiliaryVersion); } }
 
     internal string? RecentIslandFailure()
     {
         var cutoff = DateTimeOffset.UtcNow.AddSeconds(-5);
         lock (_gate)
-            return _jobs.Values.Select(job => job.IslandFailure)
+            return _jobs.Values.Where(Visible).Select(job => job.IslandFailure)
                 .Where(failure => failure.At >= cutoff)
                 .DefaultIfEmpty()
                 .MaxBy(failure => failure.At).Id;
@@ -172,10 +189,10 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
     public void Register(string kind, Func<BackgroundOperationState, CancellationToken, Task> restore)
     { lock (_gate) { _restorers.Add(kind, restore); foreach (var job in _jobs.Values) job.Register(kind, restore); } }
     public BackgroundOperationState? FindOperation(string kind)
-    { lock (_gate) return _selected?.State?.Kind == kind ? _selected.State : _jobs.Values.Select(job => job.State).LastOrDefault(state => state?.Kind == kind && !Final(state)); }
+    { lock (_gate) return _selected?.State?.Kind == kind && Visible(_selected) ? _selected.State : _jobs.Values.Where(Visible).Select(job => job.State).LastOrDefault(state => state?.Kind == kind && !Final(state)); }
     public IReadOnlyList<BackgroundOperationState> FindOperations(string kind, string project)
     {
-        lock (_gate) return _jobs.Values.Select(job => job.State)
+        lock (_gate) return _jobs.Values.Where(Visible).Select(job => job.State)
             .Where(state => state?.Kind == kind && state.Project == project && !Final(state))
             .OrderByDescending(state => state!.UpdatedUtc).Select(state => state!).ToArray();
     }
@@ -232,7 +249,7 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
         {
             if (_emergencyFailed || _loadFailed || Busy || _jobs.Values.Any(job => job.HasPending && !Parked(job)
                 && job.State?.UserPaused != true)) return;
-            waiting = _jobs.Values.Where(job => !job.IsRunning && job.State is { UserPaused: true, RequiresDecision: true,
+            waiting = _jobs.Values.Where(job => !job.IsRunning && job.State is { UserPaused: true, RequiresDecision: true, ManualStopRequested: false,
                 Phase: BackgroundOperationPhase.Waiting or BackgroundOperationPhase.Paused }).ToArray();
             if (waiting.Length == 0) return;
             // Hold the compute lease throughout asynchronous retirement. A failed
@@ -271,6 +288,7 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
                     Collect(loaded?.State);
                 }
                 _selected = selected is not null && _jobs.TryGetValue(selected.Id, out var execution) ? execution : _jobs.Values.LastOrDefault();
+                if (_selected is { } parked && !Visible(parked)) _selected = _jobs.Values.LastOrDefault(Visible);
                 if (_selected?.HasPending != true || Parked(_selected))
                     _selected = _jobs.Values.FirstOrDefault(job => job.HasPending && !Parked(job)) ?? _selected;
                 _loadFailed = false;
@@ -294,6 +312,7 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
     public async Task<T> RunAsync<T>(BackgroundOperationState input, Func<CancellationToken, Task<T>> execute,
         Func<Task> releaseModels, CancellationToken lifetime, bool allowIdleQueue = false, bool? notifyOnCompletion = null)
     {
+        BackgroundOperationExecution.CheckAttempt();
         BackgroundOperationExecution execution = null!;
         Task<T> running;
         async Task Release()
@@ -310,7 +329,9 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
             {
                 if (HasAdmissionConflict(input.Kind, input.Project, input.Id, allowIdleQueue))
                     throw Blocked(PendingWorkConflict);
-                execution = _jobs.TryGetValue(input.Id, out var previous) ? previous : Add(input.Id)!;
+                if (_jobs.TryGetValue(input.Id, out var previous) && (!Visible(previous) || previous.State is { ManualStopRequested: true }))
+                    throw new OperationCanceledException("Background.Stop.InProgress");
+                execution = previous ?? Add(input.Id)!;
             }
             using var ownership = execution.OwnProcess();
             if (nested is null)
@@ -325,9 +346,30 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
         return await running;
     }
     public IDisposable BeginAuxiliary() => BeginAuxiliary("Music.Poetry.OtherOperation");
+    internal IDisposable BeginAuxiliary(CancellationTokenSource cancellation) =>
+        BeginAuxiliary("Music.Poetry.OtherOperation", cancellation);
+
+    // Link only this invocation. STOP must never cancel an entire editor/window lifetime.
+    internal IDisposable BeginAuxiliary(ref CancellationToken token, string message = "Music.Poetry.OtherOperation")
+    {
+        var source = CancellationTokenSource.CreateLinkedTokenSource(token);
+        try
+        {
+            var lease = BeginAuxiliary(message, source);
+            token = source.Token;
+            return new LinkedLease(lease, source);
+        }
+        catch { source.Dispose(); throw; }
+    }
+
+    private sealed class LinkedLease(IDisposable lease, CancellationTokenSource source) : IDisposable
+    {
+        public void Dispose() { lease.Dispose(); source.Dispose(); }
+    }
 
     internal IDisposable BeginAuxiliary(string blockedMessage, CancellationTokenSource? emergencyCancellation = null)
     {
+        BackgroundOperationExecution.CheckAttempt();
         lock (_gate)
         {
             if (BlocksNewWork) throw Blocked(blockedMessage);
@@ -369,19 +411,34 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
     public Task PauseAsync(string id)
     { BackgroundOperationExecution? job; lock (_gate) job = _jobs.GetValueOrDefault(id); return job?.PauseAsync() ?? Task.CompletedTask; }
     public Task ResumeAsync(CancellationToken token) => ResumeAsync(null, token);
+    internal void ResumeMailSchedule(string id)
+    {
+        lock (_gate)
+        {
+            if (_emergencyStopping || _emergencyFailed) throw Blocked("Background.Stop.InProgress");
+            _jobs.GetValueOrDefault(id)?.ResumeMailSchedule();
+        }
+    }
     internal BackgroundOperationState? FindIslandOperation(string id)
-    { lock (_gate) return _jobs.GetValueOrDefault(id)?.State; }
+    { lock (_gate) return _jobs.GetValueOrDefault(id) is { } job && Visible(job) ? job.State : null; }
 
     internal bool CanResumeFromIsland(string id)
     {
         lock (_gate)
             return !Busy && !_emergencyFailed && !_loadFailed
-                && _jobs.GetValueOrDefault(id) is { HasPending: true, State: { RequiresDecision: false } state } job
+                && _jobs.GetValueOrDefault(id) is { HasPending: true, State: { RequiresDecision: false, ManuallyStopped: false } state } job
                 && Parked(job) && (job.IsRunning || _restorers.ContainsKey(state.Kind))
                 && _jobs.Values.All(other => !BlocksPendingWork(other, state.Kind, state.Project, state.Id));
     }
 
-    public async Task ResumeAsync(string? id, CancellationToken token)
+    public Task ResumeAsync(string? id, CancellationToken token) => ResumeCoreAsync(id, token);
+
+    // A reader's temporary fragments and model requests belong to the still-open document.
+    // The global (expired) adapter must never replay them under a different document.
+    internal Task ResumeReaderAsync(string id, string session, Func<CancellationToken, Task> resume, CancellationToken token)
+        => ResumeCoreAsync(id, token, session, resume);
+
+    private async Task ResumeCoreAsync(string? id, CancellationToken token, string? session = null, Func<CancellationToken, Task>? resume = null)
     {
         using var restoreCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         BackgroundOperationExecution? job;
@@ -391,6 +448,10 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
             if (_emergencyStopping || _emergencyFailed) throw Blocked("Background.Stop.InProgress");
             job = id is null ? _selected : _jobs.GetValueOrDefault(id);
             if (job?.HasPending != true || job.State is not { } state) return;
+            if (resume is not null && (!state.ManuallyStopped || !state.Private || state.Project != session ||
+                state.Kind is not (OfficeReader.ReaderSpeechWork.Kind or OfficeReader.ReaderTranslationWork.Kind))) return;
+            if (id is null && state.ManuallyStopped) return;
+            if (state.ManualStopRequested) throw Blocked("Background.Stop.InProgress");
             if (_resumingId == state.Id) return;
             if (_resumingId is not null) throw Blocked("Music.Poetry.OtherOperation");
             if (state.Phase == BackgroundOperationPhase.Running) return;
@@ -407,7 +468,11 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
             _resumingId = state.Id;
         }
         Notify();
-        try { await job.ResumeAsync(restoreCancellation.Token); }
+        try
+        {
+            if (resume is null) await job.ResumeAsync(restoreCancellation.Token);
+            else await resume(restoreCancellation.Token);
+        }
         finally { lock (_gate) { if (_resumingId == job.State!.Id && (!job.IsRunning || job.State.Phase != BackgroundOperationPhase.Paused)) _resumingId = null; _restoring.Remove(restoreCancellation); resumeIdle.TrySetResult(); } Notify(); }
     }
     public void SetCountdown(bool enabled) { BackgroundOperationExecution? job; lock (_gate) job = _selected; job?.SetCountdown(enabled); }
@@ -419,10 +484,10 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
         lock (_gate) SaveVisibleState();
         Notify();
     }
-    public void DiscardPending(string? expectedId = null)
+    public void DiscardPending(string? expectedId = null, bool explicitAction = true)
     {
         BackgroundOperationExecution? job; lock (_gate) { if (_emergencyStopping || _emergencyFailed) return; job = expectedId is null ? _selected : _jobs.GetValueOrDefault(expectedId); }
-        job?.DiscardPending(expectedId);
+        job?.DiscardPending(expectedId, explicitAction);
     }
     public bool FailWaiting(string expectedId, string reason)
     { BackgroundOperationExecution? job; lock (_gate) { if (_emergencyStopping || _emergencyFailed) return false; job = _jobs.GetValueOrDefault(expectedId); } return job?.FailWaiting(expectedId, reason) == true; }
@@ -444,7 +509,7 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
         {
             if (_emergencyStopping || _loadFailed) throw Blocked("Background.Stop.InProgress");
             var reviewed = plan.Tasks.ToDictionary(task => task.Id, StringComparer.Ordinal);
-            var current = _jobs.Values.Where(job => job.HasPending).ToArray();
+            var current = _jobs.Values.Where(Pending).ToArray();
             if (current.Any(job => !reviewed.TryGetValue(job.State!.Id, out var shown)
                     || shown.Kind != job.State.Kind || shown.Title != job.State.Title)
                 || _auxiliary && (!plan.HasAuxiliary || plan.AuxiliaryVersion != _auxiliaryVersion))
@@ -474,8 +539,24 @@ public sealed class BackgroundOperationController(BackgroundOperationStore store
         internal Task IdleAsync() => Task.WhenAll(jobs.Select(job => job.WaitForIdleAsync()).Append(auxiliaryIdle).Concat(restoring.Select(pair => pair.Value)));
         internal void Complete()
         {
-            foreach (var job in jobs) job.ConfirmEmergencyStop();
-            _complete = true;
+            Exception? failure = null;
+            foreach (var job in jobs)
+            {
+                try { job.ConfirmEmergencyStop(); }
+                catch (Exception error)
+                {
+                    failure ??= error;
+                    OwnedProcessRegistry.Log("stop_checkpoint_unconfirmed", job.State?.Kind ?? "Application",
+                        detail: $"{job.State?.Id} {error.GetType().Name}");
+                }
+            }
+            lock (owner._gate)
+            {
+                _complete = jobs.All(job => !job.HasPending || job.StopCheckpointProtected);
+                if (owner._selected is { } selected && !owner.Visible(selected))
+                    owner._selected = owner._jobs.Values.LastOrDefault(owner.Visible);
+            }
+            if (failure is not null) throw failure;
         }
         public void Dispose()
         {

@@ -83,6 +83,18 @@ def reference_latents(paths, vae):
     return latents
 
 
+def request_references(request, model_id):
+    paths = request.get("references", [])
+    pose = request.get("poseReferences", False)
+    if (request.get("modelId", model_id) != model_id
+            or not isinstance(paths, list) or not isinstance(pose, bool)
+            or (pose and (model_id != "ideogram46-realism" or len(paths) != 3))
+            or (not pose and len(paths) > 2)
+            or any(not isinstance(path, str) or not path.strip() for path in paths)):
+        raise ValueError("Unsupported Ideogram request")
+    return paths
+
+
 def serve(config, channel):
     if config.get("modelId") != "ideogram46-realism" or not config.get("accelerator") or not config["strength"] > 0:
         raise ValueError("Missing or invalid Ideogram adapter")
@@ -129,11 +141,7 @@ def serve(config, channel):
     # Restoring quantized Parameters needs version counters even without gradients.
     @torch.no_grad()
     def draw(request):
-        paths = request.get("references", [])
-        if (request.get("modelId", config["modelId"]) != config["modelId"]
-                or not isinstance(paths, list) or len(paths) > 2
-                or any(not isinstance(path, str) or not path.strip() for path in paths)):
-            raise ValueError("Unsupported Ideogram request")
+        paths = request_references(request, config["modelId"])
         if paths and getattr(model.model.diffusion_model, "ref_latent_proj", None) is None:
             raise RuntimeError("The installed Ideogram model cannot use reference images")
         w, h, seed = request["width"], request["height"], request["seed"]

@@ -175,7 +175,7 @@ public sealed class FinancialDiscussionWindow : Window
         _status.Text = L("Working"); Availability();
         try
         {
-            _auxiliaryLease = _background?.BeginAuxiliary();
+            _auxiliaryLease = _background?.BeginAuxiliary(cancellation);
             Save(); await ApplicationBackgroundOperations.RetireModelsAsync();
             var request = FinancialDiscussionPrompts.Conversation(_snapshot, _state, text, _source.Language);
             var raw = await _runtime.GenerateConversationAsync(_model, request.System, request.Messages, 4096, cancellation.Token);

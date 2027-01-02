@@ -1,6 +1,7 @@
 using System.IO;
 using AIHub.Models;
 using AIHub.Services;
+using AIHub.Services.Reports;
 
 namespace AIHub.Controls;
 
@@ -52,7 +53,9 @@ public sealed partial class MusicLyricsPlaybackController : IDisposable
     private void TrackSelected(MusicTrack? track)
     {
         _view.Editor.ResumePlaybackFollow();
-        if (track is not null) _attempted.Remove(Key(track)); // Explicit selection may retry; internal rereads never loop.
+        // Programmatic delivery, including a delayed Flash preview handoff, is part of
+        // the existing attempt. An explicit selection may still request a fresh analysis.
+        if (track is not null && !_view.Tracks.IsDelivering) _attempted.Remove(Key(track));
         _selectionRevision++;
         _selection = track; _timing = null; _deferred = false;
         RebuildKaraoke();
@@ -94,12 +97,12 @@ public sealed partial class MusicLyricsPlaybackController : IDisposable
                 _timing = timing; if (timing is not null) _deferred = false;
                 RebuildKaraoke();
                 if (timing is not null || !needsLyrics)
-                    _view.Player.SetLyricsPreparation(track, pending: false);
+                    _view.Player.SetLyricsPreparation(track, pending: false, unavailable: needsLyrics && timing?.HasPlaybackTiming != true);
                 if (readiness == MusicKaraokeReadiness.Unavailable || timing is not null && readiness == MusicKaraokeReadiness.Ready)
                     _view.Tracks.RefreshKaraokeReadiness(track.JobId, track.Variant, readiness.Value);
                 // A legacy unavailable flag must not veto a repaired/new provider; its durable negative cache governs retries.
                 if (needsLyrics && _enabled && (timing is null ||
-                        MusicLyricsSynchronization.NeedsUpgrade(timing) && !_attempted.Contains(Key(track))))
+                        (!timing.HasPlaybackTiming || MusicLyricsSynchronization.NeedsUpgrade(timing)) && !_attempted.Contains(Key(track))))
                     RequestAnalysis(track);
             });
         }
@@ -173,12 +176,25 @@ public sealed partial class MusicLyricsPlaybackController : IDisposable
 
     private async Task<MusicTimedLyrics?> SynchronizeSelectedAsync(MusicTrack track, CancellationToken token)
     {
-        try { return await Task.Run(() => _sync.SynchronizeAsync(track.JobId!, track.Variant, token), token); }
+        using var scope = ReportEvents.EnterLyricsSync(track.Variant);
+        bool? synchronized = null;
+        try {
+            var timing = await Task.Run(() => _sync.SynchronizeAsync(track.JobId!, track.Variant, token), token);
+            token.ThrowIfCancellationRequested();
+            synchronized = timing?.HasPlaybackTiming == true;
+            if (!synchronized.Value) {
+                var job = _jobs.Load(track.JobId!);
+                if (job.Wishes?.Instrumental != true && !string.IsNullOrWhiteSpace(job.Lyrics))
+                    ReportEvents.LyricsSyncFailed(track.Variant);
+            }
+            return timing;
+        }
         // Cancellation keeps pause/exit semantics. Registry retirement failures are AggregateException and cannot release the gate.
         catch (Exception error) when (error is not OperationCanceledException and not AggregateException) {
+            token.ThrowIfCancellationRequested();
+            ReportEvents.LyricsSyncFailed(track.Variant, error);
             await ApplicationBackgroundOperations.RetireModelsAsync();
             token.ThrowIfCancellationRequested();
-            _view.Status.AppendLog(_l("Music.LyricsSync.Unavailable") + " " + error.Message);
             OwnedProcessRegistry.Log("music_lyrics_sync_failed", "Music.LyricsAlignment", detail: error.GetType().Name);
             var verified = false;
             try {
@@ -192,14 +208,20 @@ public sealed partial class MusicLyricsPlaybackController : IDisposable
                 _view.Status.AppendLog(_l("Music.LyricsSync.Unavailable") + " " + receiptError.Message);
             }
             token.ThrowIfCancellationRequested();
-            if (verified && await _sync.ReadAsync(_jobs.Load(track.JobId!), track.Variant, token) is not { HasPlaybackTiming: true }) {
-                _jobs.SetKaraokeReadiness(track.JobId!, track.Variant, MusicKaraokeReadiness.Unavailable);
+            var cached = verified ? await _sync.ReadAsync(_jobs.Load(track.JobId!), track.Variant, token) : null;
+            token.ThrowIfCancellationRequested();
+            if (verified) {
+                var readiness = cached?.HasPlaybackTiming == true ? MusicKaraokeReadiness.Ready : MusicKaraokeReadiness.Unavailable;
+                _jobs.SetKaraokeReadiness(track.JobId!, track.Variant, readiness);
                 if (!_view.Dispatcher.HasShutdownStarted) await _view.Dispatcher.InvokeAsync(() => {
-                    if (!_disposed) _view.Tracks.RefreshKaraokeReadiness(track.JobId!, track.Variant, MusicKaraokeReadiness.Unavailable);
+                    if (!_disposed) _view.Tracks.RefreshKaraokeReadiness(track.JobId!, track.Variant, readiness);
                 });
             }
-            return null;
+            synchronized = cached?.HasPlaybackTiming == true;
+            if (!synchronized.Value) _view.Status.AppendLog(_l("Music.LyricsSync.Unavailable") + " " + error.Message);
+            return cached;
         }
+        finally { ReportEvents.LyricsSyncFinished(track.Variant, synchronized); }
     }
 
     public async Task SynchronizeGeneratedAsync(MusicGenerationJob job, int index, CancellationToken token)
@@ -211,15 +233,12 @@ public sealed partial class MusicLyricsPlaybackController : IDisposable
                 _jobs.SetKaraokeReadiness(job.Id, index, MusicKaraokeReadiness.Ready); return;
             }
             _view.Status.AppendLog(_l("Music.LyricsSync.Title"));
-            var timing = await Task.Run(() => _sync.SynchronizeFreshOutputAsync(job.Id, index, token), token);
-            token.ThrowIfCancellationRequested(); timing?.Validate();
-            if (timing is not null && (timing.JobId != job.Id || timing.Variant != index ||
-                timing.SourceLyrics != MusicTimedLyrics.Normalize(job.Lyrics) || timing.ProjectId != job.ProjectId || timing.ProjectStep != job.ProjectStep))
-                throw new InvalidDataException("Karaoke preparation returned an unrelated lyric snapshot.");
-            _jobs.SetKaraokeReadiness(job.Id, index, timing?.HasPlaybackTiming == true ? MusicKaraokeReadiness.Ready : MusicKaraokeReadiness.Unavailable);
+            var ready = await Task.Run(() => MusicGenerationRunner.PrepareKaraokeAsync(_jobs, _sync, job, index, token), token);
+            if (!ready) _view.Status.AppendLog(_l("Music.LyricsSync.Unavailable"));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception error) {
+            token.ThrowIfCancellationRequested();
             _jobs.SetKaraokeReadiness(job.Id, index, MusicKaraokeReadiness.Unavailable);
             _view.Status.AppendLog(_l("Music.LyricsSync.Unavailable") + " " + error.Message);
             OwnedProcessRegistry.Log("music_lyrics_sync_failed", "Music.LyricsAlignment", detail: error.GetType().Name);

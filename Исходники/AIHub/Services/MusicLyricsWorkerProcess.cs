@@ -122,7 +122,7 @@ internal sealed class MusicLyricsWorkerProcess(Action<string> emit) : IAsyncDisp
             await process.WaitForExitAsync(timeout.Token);
             await Task.WhenAll(_stdout, _stderr!);
             token.ThrowIfCancellationRequested();
-            return new(process.ExitCode, _errors.ToString());
+            return new(MusicWorkerExit.Read(process, operation), _errors.ToString());
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         { throw new TimeoutException("Music worker timed out: " + operation); }

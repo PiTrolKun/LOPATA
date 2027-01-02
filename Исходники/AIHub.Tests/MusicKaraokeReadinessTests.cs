@@ -161,6 +161,49 @@ public sealed class MusicKaraokeReadinessTests
         }
         finally { ApplicationBackgroundOperations.Current = previous; }
     });
+    [TestMethod, DataRow(false), DataRow(true)]
+    public Task TransientAlignmentFailureIsSettledInsideTheOriginalGenerationBeforeDelivery(bool cacheSurvived)
+        => ScenarioNavigationTests.Sta(() => {
+        var previous = ApplicationBackgroundOperations.Current; ApplicationBackgroundOperations.Current = null;
+        try {
+            using var files = new MusicProjectTests.Files(); var jobs = new MusicGenerationJobs(Path.Combine(files.Root, "jobs"));
+            var job = jobs.Create(files.Root, Path.Combine(files.Root, "audio"), "Retry", 1, 12, "rock", "Кот зовёт солнце");
+            var sync = new FailedTiming(jobs, cacheSurvived);
+            using var view = new MusicWorkspaceControl(new(Path.Combine(files.Root, "projects")), jobs, new(Path.Combine(files.Root, "output.json")), sync);
+            view.LyricsPlayback.Configure(key => key);
+            var worker = new Worker();
+            var runner = new MusicGenerationRunner(jobs, worker, synchronizeLyrics: view.LyricsPlayback.SynchronizeGeneratedAsync);
+            var delivered = 0;
+            runner.TrackReady += track => {
+                Assert.AreEqual(MusicKaraokeReadiness.Ready, track.KaraokeReadiness);
+                Assert.AreEqual(cacheSurvived ? 1 : 2, sync.Attempts);
+                delivered++;
+            };
+            Complete(runner.RunAsync(job.Id, default));
+            Assert.AreEqual(1, worker.Synths);
+            Assert.AreEqual(1, delivered);
+            Assert.IsNotNull(CompleteRead(sync.ReadAsync(jobs.Load(job.Id), 0, default)));
+        }
+        finally { ApplicationBackgroundOperations.Current = previous; }
+    });
+
+    [TestMethod, DataRow(true), DataRow(false)]
+    public async Task CancellationAndExhaustedDeviceFallbackCannotOpenAnotherAcousticAttempt(bool cancel)
+    {
+        using var files = new MusicProjectTests.Files(); var jobs = new MusicGenerationJobs(Path.Combine(files.Root, "jobs"));
+        var job = jobs.Create(files.Root, Path.Combine(files.Root, "audio"), "No retry", 1, 12, "rock", "Кот зовёт солнце");
+        var worker = new Worker(); await ProducePending(jobs, job, worker);
+        var original = FileHash(job.Variants[0].ResultPath);
+        using var stop = new CancellationTokenSource();
+        var sync = new FailedTiming(jobs, false, canRetry: cancel, stop: cancel ? stop : null);
+        var prepare = MusicGenerationRunner.PrepareKaraokeAsync(jobs, sync, jobs.Load(job.Id), 0, stop.Token);
+        if (cancel) await Assert.ThrowsAsync<OperationCanceledException>(() => prepare);
+        else await Assert.ThrowsAsync<MusicLyricsWorkerException>(() => prepare);
+        Assert.AreEqual(1, sync.Attempts);
+        Assert.AreEqual(MusicKaraokeReadiness.Pending, jobs.Load(job.Id).Variants[0].KaraokeReadiness);
+        Assert.AreEqual(original, FileHash(job.Variants[0].ResultPath));
+    }
+
     private static async Task ProducePending(MusicGenerationJobs jobs, MusicGenerationJob job, Worker worker)
     {
         using var cancel = new CancellationTokenSource();
@@ -191,6 +234,23 @@ public sealed class MusicKaraokeReadinessTests
         public event Action<string>? Log { add { } remove { } }
         public Task<MusicTimedLyrics?> ReadAsync(MusicGenerationJob job, int index, CancellationToken token) => Task.FromResult<MusicTimedLyrics?>(null);
         public Task<MusicTimedLyrics?> SynchronizeAsync(string jobId, int index, CancellationToken token) => Task.FromResult<MusicTimedLyrics?>(null);
+    }
+    private sealed class FailedTiming(MusicGenerationJobs jobs, bool saveFirst, bool canRetry = true,
+        CancellationTokenSource? stop = null) : IMusicLyricsSynchronization
+    {
+        private readonly ValidTiming _valid = new(jobs);
+        public int Attempts { get; private set; }
+        public event Action<string>? Log { add { } remove { } }
+        public Task<MusicTimedLyrics?> ReadAsync(MusicGenerationJob job, int index, CancellationToken token)
+            => _valid.ReadAsync(job, index, token);
+        public async Task<MusicTimedLyrics?> SynchronizeAsync(string jobId, int index, CancellationToken token)
+        {
+            Assert.AreEqual(++Attempts > 1, MusicGenerationRunner.IsLyricsRetry);
+            if (Attempts > 1) return await _valid.SynchronizeAsync(jobId, index, token);
+            if (saveFirst) await _valid.SynchronizeAsync(jobId, index, token);
+            stop?.Cancel();
+            throw new MusicLyricsWorkerException(1, canRetry);
+        }
     }
     private sealed class ValidTiming(MusicGenerationJobs jobs) : IMusicLyricsSynchronization
     {

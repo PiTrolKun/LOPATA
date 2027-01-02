@@ -1,4 +1,5 @@
 param(
+    [string]$ReportDeploymentId,
     [Parameter(Mandatory)][string]$Version,
     [Parameter(Mandatory)][string]$PublishDir,
     [Parameter(Mandatory)][string]$ChatLlmBackendDir,
@@ -10,6 +11,7 @@ param(
     [switch]$StandBuild
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ReportPackage.ps1')
 $root = Split-Path -Parent $PSScriptRoot
 if ($Version -notmatch '^\d+\.\d+\.\d+(-beta)?$') { throw 'File delivery requires an explicit beta or public version.' }
 # poka-yoke: do not construct a destructive replacement from a fresh-only snapshot.
@@ -24,6 +26,7 @@ $packaging = Join-Path $out 'build-inputs'
 New-Item -ItemType Directory -Path $packaging -Force | Out-Null
 $roots = [ordered]@{ app = (Resolve-Path -LiteralPath $PublishDir).Path }
 . (Join-Path $PSScriptRoot 'IslandReleasePayload.ps1')
+Assert-ReportPackage $roots.app ([bool]$StandBuild) $ReportDeploymentId
 Assert-IslandReleasePayload $roots.app (Get-IslandReleaseCommit)
 foreach ($required in @('Updater/LOPATA.Updater.exe', 'Licenses/installer.txt', 'Licenses/installer-receipt.json', 'Installer/bootstrap-v1.txt')) {
     if (!(Test-Path -LiteralPath (Join-Path $roots.app $required))) { throw "Fresh installation payload is incomplete: $required" }

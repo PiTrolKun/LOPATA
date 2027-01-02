@@ -117,7 +117,7 @@ public partial class MainWindow
     {
         if (_backgroundOperations is not { } controller || controller.BlocksNewWork
             || ScenarioNavigationPage.LetItOutChat?.IsWorking == true) return ("Inspector.Report.Busy", null);
-        using var operation = controller.BeginAuxiliary("Inspector.Report.Busy");
+        using var operation = controller.BeginAuxiliary(ref token, "Inspector.Report.Busy");
         using var modelStorage = await ModelStorageWorkGate.Current.EnterWorkAsync(token);
         using var audit = ComponentAudit.CaptureOperation();
         await IslandLink.WaitForCoreRetirementAsync(AppContext.BaseDirectory, token);

@@ -50,13 +50,14 @@ internal sealed partial class OfficeTextEditorView
             var prompt=new ReaderTranslationPrompt(_owner,_l,1,null,model.Name,review:true);
             if(prompt.ShowDialog()!=true) return;
             if(!ReaderTranslationRuntime.CanAttempt(model.Card)) throw new InvalidDataException("Reader.Translation.UnsupportedModel");
-            using(ApplicationBackgroundOperations.Current?.BeginAuxiliary())
+            var preparationToken = _lifetime.Token;
+            using(ApplicationBackgroundOperations.Current?.BeginAuxiliary(ref preparationToken))
             {
                 await ApplicationBackgroundOperations.RetireModelsAsync();
                 using var preparation=new ReaderTextPreparation(library);
                 preparation.ParallelConnections=new AppSettingsStore().LoadOrCreate().ModelDownloads.MaximumParallelConnections;
                 var setup=new VideoPreparationWindow(_owner,_l,model.Name,
-                    (download,progress,ct)=>preparation.PrepareAsync(model.Card,download,progress,ct),_lifetime.Token);
+                    (download,progress,ct)=>preparation.PrepareAsync(model.Card,download,progress,ct),preparationToken);
                 if(setup.ShowDialog()!=true) return;
             }
             var journal=CreateAiJournal(T("ReviewParagraphMode"));

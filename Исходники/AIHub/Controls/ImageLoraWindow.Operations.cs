@@ -85,7 +85,7 @@ internal sealed partial class ImageLoraWindow
         try {
             _summaryCancel.Cancel();
             await _descriptionGate.WaitAsync(_operation.Token); _descriptionGate.Release();
-            using var auxiliary=ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+            using var auxiliary=ApplicationBackgroundOperations.Current?.BeginAuxiliary(_operation);
             await ImageLoraAssets.PrepareAsync(_root,definitions,true,new Progress<AIHub.Models.ManagedModelDownloadProgress>(p=>{
                 _status.Text=p.FileName+" · "+p.Stage+$" · {p.DownloadedBytes/1048576d:0.#}/{p.TotalBytes/1048576d:0.#} MB";
                 _progress.IsIndeterminate=p.TotalBytes<=0; _progress.Value=p.TotalBytes>0?p.DownloadedBytes*100d/p.TotalBytes:0;

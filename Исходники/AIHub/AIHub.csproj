@@ -21,6 +21,21 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
+  <!-- Suffix, saved settings and update channel cannot activate the reporter. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' And '$(LopataOfficialPackage)' == 'true' And $([System.Text.RegularExpressions.Regex]::IsMatch('$(AIHubVersion)', '^\d+\.\d+\.\d+(-beta|-stable)?$')) And !$([System.String]::Copy('$(DefineConstants)').Contains('UPDATE_STAND'))">
+    <LopataPackageMarker>official-v2</LopataPackageMarker>
+    <LopataSendReports Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(ReportDeploymentId)', '^[A-Za-z0-9_-]{20,200}$'))">true</LopataSendReports>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="LopataPackageOrigin" Value="$(LopataPackageMarker)" Condition="'$(LopataPackageMarker)' != ''" />
+    <AssemblyMetadata Include="LopataOfficialReportsV2" Value="$(ReportDeploymentId)" Condition="'$(LopataSendReports)' == 'true'" />
+    <Compile Remove="Services\Reports\OfficialReports.cs" Condition="'$(LopataSendReports)' != 'true'" />
+  </ItemGroup>
+  <Target Name="VerifyReportBuild" BeforeTargets="CoreCompile">
+    <Error Condition="'$(LopataSendReports)' == 'true' And ('$(Configuration)' != 'Release' Or '$(LopataOfficialPackage)' != 'true' Or '$(LopataPackageMarker)' != 'official-v2' Or !$([System.Text.RegularExpressions.Regex]::IsMatch('$(ReportDeploymentId)', '\A[A-Za-z0-9_-]{20,200}\z')) Or $([System.Text.RegularExpressions.Regex]::IsMatch('$(DefineConstants)', '(^|[;,\s])(DEBUG|UPDATE_STAND)($|[;,\s])')) Or !$([System.Text.RegularExpressions.Regex]::IsMatch('$(DefineConstants)', '(^|[;,\s])LOPATA_REPORTS($|[;,\s])')))" Text="An explicit official release and a report deployment are required together." />
+    <Error Condition="'$(LopataSendReports)' != 'true' And ($([System.String]::Copy('$(DefineConstants)').Contains('LOPATA_REPORTS')) Or '$(ReportDeploymentId)' != '')" Text="Reports cannot be included in this build." />
+  </Target>
+
   <ItemGroup>
     <Resource Include="Assets\CharacterCardMannequins.png" />
     <Resource Include="Assets\CharacterCardProfile.png" />
@@ -485,4 +500,10 @@
       </ResolvedFileToPublish>
     </ItemGroup>
   </Target>
+  <ItemGroup>
+    <EmbeddedResource Include="Character3DWeb/index.html;Character3DWeb/fit.css;Character3DWeb/editor.css;Character3DWeb/editor.js" LogicalName="AIHub.Character3D.%(Filename)%(Extension)" />
+    <Content Include="Character3DWeb/canvas/MPFB-CC0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Character3DWeb/THREE-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Import Project="Services/Character3D/Blender/Character3D.Blender.targets" />
 </Project>

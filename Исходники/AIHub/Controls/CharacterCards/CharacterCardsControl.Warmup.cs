@@ -21,7 +21,7 @@ internal sealed partial class CharacterCardsControl
     private void SyncWardrobeWarmup()
     {
         if (_refreshing || _busy || ApplicationBackgroundOperations.ExitToken.IsCancellationRequested) return;
-        if (!IsVisible || !IsLoaded || !InWardrobe)
+        if (!IsVisible || !IsLoaded || !InWardrobe || _project?.ShapeOrigin is not null)
         {
             if (IsLoaded && !InWardrobe && _warmMode is null && _warmAttempt is null) return;
             if (IsVisible || !ApplicationBackgroundOperations.PreserveHiddenWork) StopWardrobeWarmup();

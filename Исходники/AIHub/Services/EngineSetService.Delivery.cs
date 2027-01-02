@@ -1,7 +1,6 @@
 using System.IO;
 using System.Net.Http;
 using Lopata.Network;
-using System.Text.Json;
 using AIHub.Models;
 using Lopata.Updates;
 
@@ -147,10 +146,7 @@ public sealed partial class EngineSetService
 
     private static EngineSetService CreateDefault()
     {
-        using var stream = typeof(EngineSetService).Assembly.GetManifestResourceStream("AIHub.EngineSets.Catalog")
-            ?? throw new InvalidDataException("Missing bundled engine set catalog.");
-        var catalog = JsonSerializer.Deserialize<EngineSetCatalog>(stream, EngineSetCatalog.JsonOptions)
-            ?? throw new InvalidDataException("Invalid bundled engine set catalog.");
+        var catalog = EngineSetCatalog.ReadBundled();
         var legacy = new Dictionary<string, string>
         {
             ["studio/native"] = AppDataPaths.ProjectRoot is null ? Path.Combine(AppContext.BaseDirectory, "MusicStudioRuntime")
@@ -160,7 +156,7 @@ public sealed partial class EngineSetService
             ["sd/cpu"] = Path.Combine(AppDataPaths.ComponentRuntimesDirectory, "runtime.sd.cpu", "3f8527a-lopata1"),
             ["sd/vulkan"] = Path.Combine(AppDataPaths.ComponentRuntimesDirectory, "runtime.sd.vulkan", "3f8527a-lopata1")
         };
-        return new(catalog, UpdateReleaseKeys.Trusted, Path.Combine(AppDataPaths.BaseDirectory, "engine-sets.json"),
+        return new(catalog, UpdateReleaseKeys.Trusted, EngineSetSelection.StatePath,
             Path.Combine(AppDataPaths.RuntimeDirectory, "EngineSets"), Path.Combine(AppContext.BaseDirectory, "EngineSets"),
             new HttpClient(NetworkHttp.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan },
             requiredCapabilities: () => ["chat.gguf", "image.z-image", "image.flux", "music.studio"], legacyDirectories: legacy)

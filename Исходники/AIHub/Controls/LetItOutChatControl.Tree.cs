@@ -74,7 +74,7 @@ public sealed partial class LetItOutChatControl
             ||string.IsNullOrWhiteSpace(_corePath()))return;
         if(IsWorking||IsWarming||MemoryIsBlocking||_contextTrim is not null||_contextRead is not null||_background?.BlocksNewWork==true)
         {QueueTree();return;}
-        if(_background?.FindOperations(LetItOutChatRuntime.TreeWorkKind,_sessionId).Any()==true)return;
+        if(StoppedChat(_sessionId).Any()||_background?.FindOperations(LetItOutChatRuntime.TreeWorkKind,_sessionId).Any()==true)return;
         var saved=_library.Tree(_sessionId);var count=_library.MemoryPairs(_sessionId).Count;
         if(!saved.Enabled||count-(saved.Document?.Through??0)<1||count<2)return;
         _treeTask=RunTreeAsync(new(_sessionId,_corePath()!,_language()),null,ApplicationBackgroundOperations.ExitToken);

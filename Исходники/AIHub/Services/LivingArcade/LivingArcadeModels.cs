@@ -41,7 +41,7 @@ public static class LivingArcadeModels
         bool download, IProgress<LivingArcadePreparationProgress> progress, CancellationToken token)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token, ApplicationBackgroundOperations.ExitToken);
-        using var auxiliary = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+        using var auxiliary = ApplicationBackgroundOperations.Current?.BeginAuxiliary(lifetime);
         using var audit = ComponentAudit.CaptureOperation();
         var ct = lifetime.Token;
         var root = ModelsRoot(storage);

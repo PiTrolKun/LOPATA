@@ -132,6 +132,7 @@ internal static partial class ConversionBatch
                 item = item with { Source = fingerprint, Candidate = null, Seconds = 0 };
                 Save(item, index);
                 var media = await ConversionMedia.ProbeAsync(item.Input, token);
+                Reports.ReportEvents.Video(item.Input, media.OrientedWidth, media.OrientedHeight, media.Duration);
                 var (candidate, stage) = await EncodeItemAsync(job, item, media, scratch, timer, Report, token);
                 try
                 {

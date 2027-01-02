@@ -7,10 +7,17 @@ internal static class IdeogramReferences
 {
     internal const int Limit = 2;
 
-    internal static void Validate(IReadOnlyList<string> paths)
+    internal static void ValidateCount(int count, bool poseReferences)
     {
-        if (paths.Count > Limit)
+        if (poseReferences && count != 3)
+            throw new ArgumentException("Generation.InvalidInput");
+        if (!poseReferences && count > Limit)
             throw new ArgumentException("Generation.Ideogram.ReferenceLimit");
+    }
+
+    internal static void Validate(IReadOnlyList<string> paths, bool poseReferences = false)
+    {
+        ValidateCount(paths.Count, poseReferences);
         foreach (var path in paths)
         {
             if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || !File.Exists(path))
@@ -28,6 +35,7 @@ internal static class IdeogramReferences
                 throw new InvalidDataException("Generation.Ideogram.ReferenceUnreadable", error);
             }
             ValidateDimensions(width, height);
+            Reports.ReportEvents.ImageSize(path, width, height);
         }
     }
 

@@ -1,4 +1,5 @@
 param(
+    [string]$ReportDeploymentId,
     [switch]$SkipPublish,
     [switch]$PublicBeta,
     [string]$NotesPath,
@@ -11,6 +12,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ReportPackage.ps1')
 # poka-yoke: reject a missing predecessor before publishing an offline payload.
 if (!$StandDataRoot -and !$PreviousManifestPath) {
     throw 'A production installer requires -PreviousManifestPath for its file-update payload.'
@@ -138,6 +140,7 @@ Write-Host "Output: $installerDir"
 
 if (-not $SkipPublish) {
     Write-Step "Publishing LOPATA"
+    $reportOptions=Get-ReportPackageOptions ([bool]$StandDataRoot) $ReportDeploymentId
     dotnet publish $projectPath `
         --configuration Release `
         --runtime win-x64 `
@@ -145,7 +148,7 @@ if (-not $SkipPublish) {
         --output $publishDir `
         -p:PublishSingleFile=false `
         -p:PublishReadyToRun=false `
-        "-p:AIHubVersion=$version" "-p:DefineConstants=$defineConstants"
+        "-p:AIHubVersion=$version" @reportOptions
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet publish завершился с ошибкой: $LASTEXITCODE"
     }
@@ -156,6 +159,7 @@ else {
     Write-Step "Publish skipped"
 }
 
+Assert-ReportPackage $publishDir ([bool]$StandDataRoot) $ReportDeploymentId
 Write-Step 'Publishing the independent update launcher'
 $hostPublish = Join-Path $repoRoot ('Runtime/Publish/UpdateHost-' + [guid]::NewGuid().ToString('N'))
 dotnet publish (Join-Path $repoRoot 'Исходники/LOPATA.Updater/LOPATA.Updater.csproj') --configuration Release `
@@ -216,7 +220,7 @@ if (!$StandDataRoot -and (!$SkipPublish -or !(Test-Path -LiteralPath $networkSet
 }
 
 $packageDirectory = Join-Path $repoRoot ("Runtime/UpdatePackages/$version-" + [guid]::NewGuid().ToString('N'))
-& (Join-Path $PSScriptRoot 'build-file-update.ps1') -Version $version -PublishDir $publishDir `
+& (Join-Path $PSScriptRoot 'build-file-update.ps1') -ReportDeploymentId $ReportDeploymentId -Version $version -PublishDir $publishDir `
     -ChatLlmBackendDir $chatLlmBackendDir -NotesPath $NotesPath `
     -OutputDirectory $packageDirectory -PreviousManifestPath $PreviousManifestPath -HistoryPath $HistoryPath -StandBuild:([bool]$StandDataRoot)
 $fileManifest = Join-Path $packageDirectory 'lopata-files.json'

@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media.Imaging;
 using AIHub.Services;
+using AIHub.Services.Character3D;
 using AIHub.Services.CharacterCards;
 using ContextMenu = System.Windows.Controls.ContextMenu;
 using MenuItem = System.Windows.Controls.MenuItem;
@@ -134,6 +135,25 @@ internal sealed partial class CharacterCardsControl
         SetSample(null);
     }
 
+    internal bool ShowShapeWardrobe(string id)
+    {
+        if (!CanEdit || UsingModels) return false;
+        try
+        {
+            SaveDraft();
+            var store = new CardStore(CardLocations.Locate(id, _store.Root));
+            var project = store.Load(id);
+            if (project.ShapeOrigin is null) return false;
+            _store = store;
+            OpenProject(project, true);
+            _draw.IsChecked = true;
+            _discuss.IsChecked = false;
+            UpdateCommands();
+            return true;
+        }
+        catch (Exception e) { Report(e); return false; }
+    }
+
     internal bool ShowResult(string id)
     {
         if (_busy) return false;
@@ -190,7 +210,10 @@ internal sealed partial class CharacterCardsControl
     private void RenderWardrobe()
     {
         if (_project is not { } project) return;
-        _personName.Text = project.Name;
+        _personName.Text = project.ShapeOrigin is { } origin
+            ? $"{project.Name} · 3D {origin.VersionId[..8]}" : project.Name;
+        _personName.ToolTip = project.ShapeOrigin is { } link
+            ? string.Format(_localize("Character3D.Link"), link.ProjectId, link.VersionId) : null;
         _chat.Children.Clear();
         foreach (var message in project.Messages)
         {
@@ -287,12 +310,43 @@ internal sealed partial class CharacterCardsControl
 
     private void Attach()
     {
-        if (CanEdit && PickImage(T("Attach")) is { } path) SetSample(path);
+        if (!CanEdit) return;
+        void ChooseFile()
+        {
+            if (CanEdit && PickImage(T("Attach")) is { } path) SetSample(path);
+        }
+        if (_project is not { ShapeOrigin: not null } current)
+        {
+            ChooseFile();
+            return;
+        }
+        var menu = new ContextMenu { PlacementTarget = _attach, Placement = PlacementMode.Bottom };
+        void Option(string key, Action action)
+        {
+            var item = new MenuItem { Header = _localize("Character3D." + key) };
+            AutomationProperties.SetAutomationId(item, "Character3D." + key);
+            item.Click += (_, _) => Guard(action);
+            menu.Items.Add(item);
+        }
+        if (current.Looks[0].Id != current.SelectedId) Option("UseSelectedLook", () =>
+        {
+            if (CanEdit && _project == current)
+                SetSample(WardrobeRequest(CardAction.Dress).Reference(_store),
+                    current.Looks.First(look => look.Id == current.SelectedId).Title);
+        });
+        Option("UseFile", ChooseFile);
+        Option("UseLookSample", () =>
+        {
+            if (ShapeCardDialogs.Pick(OwnerWindow, _localize, outfit: true) is not { } sample ||
+                !CanEdit || _project != current) return;
+            SetSample(Character3DTransfer.CopyOutfitSample(sample), sample.Name);
+        });
+        menu.IsOpen = true;
     }
 
-    private void SetSample(string? path)
+    private void SetSample(string? path, string? label = null)
     {
-        ShowSample(Path.GetFileName(path), path is null ? null : CardImages.Preview(path, 120));
+        ShowSample(label ?? Path.GetFileName(path), path is null ? null : CardImages.Preview(path, 120));
         _sample = path;
         UpdateCommands();
     }

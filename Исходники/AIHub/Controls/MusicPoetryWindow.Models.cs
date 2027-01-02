@@ -65,7 +65,7 @@ public sealed partial class MusicPoetryWindow
             if (!MusicPoetryModelCatalog.IsCompatible(model)) { _status.Text = L("ModelUnsupported"); return; }
             SelectModel(model); _modelSelector?.Close();
         }, _preferences, async (candidate, progress, token) => {
-            using var lease = _background?.BeginAuxiliary();
+            using var lease = _background?.BeginAuxiliary(ref token);
             return await MusicPoetryProfileInstallation.DownloadAsync(candidate, _storage, progress, token);
         }, candidate => {
             if (IsWorking || _background?.IsRunning == true || _background?.BlocksNewWork == true) {

@@ -14,7 +14,8 @@ namespace AIHub.Controls;
 /// <summary>A review-only dialog: it never cancels work or owns processes.</summary>
 public sealed class EmergencyStopWindow : Window
 {
-    public EmergencyStopWindow(Func<string, string> localize, IReadOnlyList<string> tasks, IReadOnlyList<string> workers)
+    public EmergencyStopWindow(Func<string, string> localize, IReadOnlyList<string> tasks, IReadOnlyList<string> workers,
+        string? failure = null)
     {
         MusicWishUi.PrepareWindow(this, localize("EmergencyStop.Title"), "EmergencyStop.Window", 700);
         Height = Math.Min(600, SystemParameters.WorkArea.Height - 70);
@@ -28,6 +29,7 @@ public sealed class EmergencyStopWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new(0, 0, 0, 12) };
         root.Children.Add(scroll);
         var intro = MusicWishUi.Text(localize("EmergencyStop.Intro"), true);
+        if (failure is not null) body.Children.Add(MusicWishUi.Text(failure, true));
         body.Children.Add(intro);
         body.Children.Add(MusicWishUi.Text(localize("EmergencyStop.Preserve")));
         AddList(body, localize("EmergencyStop.Tasks"), tasks, localize("EmergencyStop.NoTasks"), "EmergencyStop.Tasks");
@@ -39,7 +41,7 @@ public sealed class EmergencyStopWindow : Window
         cancel.IsCancel = true; cancel.IsDefault = true;
         cancel.MinWidth = 110; cancel.Padding = new(14, 10, 14, 10);
         footer.Children.Add(cancel);
-        var confirm = MusicWishUi.Button(localize("EmergencyStop.Confirm"), "EmergencyStop.Confirm", () => DialogResult = true);
+        var confirm = MusicWishUi.Button(localize(failure is null ? "EmergencyStop.Confirm" : "EmergencyStop.Retry"), "EmergencyStop.Confirm", () => DialogResult = true);
         confirm.Background = new SolidColorBrush(Color.FromRgb(183, 28, 28));
         confirm.Foreground = Brushes.White;
         confirm.BorderBrush = Brushes.Firebrick;

@@ -108,9 +108,20 @@ internal sealed class IdeogramSession(string modelId, IReadOnlyList<ManagedModel
         Action<string, int>? report)
     {
         var steps = ImageGenerationCatalog.Get(modelId).Steps;
-        return SendAsync(new { prompt = request.Prompt, width = request.Width, height = request.Height,
-            references = request.ReferenceImages, seed = request.Seeds[index], output, progress = true, reportPlacement = true },
-            token, steps, step => report?.Invoke(request.Id, step));
+        return SendAsync(DrawPayload(request, index, output), token, steps, step => report?.Invoke(request.Id, step));
+    }
+
+    internal static object DrawPayload(ImageGenerationRequest request, int index, string output)
+    {
+        if (request.PoseReferences && request.ModelId != ModelId) throw new ArgumentException("Generation.InvalidInput");
+        IdeogramReferences.ValidateCount(request.ReferenceImages.Length, request.PoseReferences);
+        // This is a per-draw flag, never part of the resident worker configuration.
+        return new
+        {
+            prompt = request.Prompt, width = request.Width, height = request.Height,
+            references = request.ReferenceImages, poseReferences = request.PoseReferences,
+            seed = request.Seeds[index], output, progress = true, reportPlacement = true
+        };
     }
 
     private async Task<ImageGenerationGpuPlacement?> SendAsync(object payload, CancellationToken token, int steps = 0, Action<int>? report = null)

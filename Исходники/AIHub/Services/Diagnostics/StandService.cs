@@ -5,16 +5,76 @@ namespace AIHub.Services.Diagnostics;
 
 internal static class StandService
 {
-    internal const string Suite = "ALL@1";
-    private static readonly StandCase[] Ordered =
+    internal const string LegacySuite = "ALL@1";
+    internal const string PreviousSuite = "ALL@2";
+    internal const string FitSuite = "ALL@3";
+    internal const string PoseSuite = "ALL@4";
+    internal const string SketchSuite = "ALL@5";
+    internal const string ContactsSuite = "ALL@6";
+    internal const string AdvisorSuite = "ALL@7";
+    internal const string FormSuite = "ALL@8";
+    internal const string ReportsSuite = "ALL@9";
+    internal const string Suite = "ALL@10";
+    private static readonly StandCase[] Legacy =
     [
         new("CLIP-02@1", "Stand.Materials", ["prepare", "reopen", "navigate", "validate"]),
         new("AUDIO-01@1", "Stand.Audio", ["prepare", "encode", "validate"]),
         new("CLIP-01@1", "Stand.Clip", ["prepare", "render", "validate", "resume"])
     ];
+    private static readonly StandCase Character = new(CharacterStand.Code, "Stand.ThreeD",
+        ["prepare", "shape", "render", "validate"]);
+    private static readonly StandCase Fit = new(CharacterFitStand.Code, "Stand.ThreeDFit",
+        ["prepare", "fit", "validate"]);
+    private static readonly StandCase Pose = new(CharacterPoseStand.Code, "Stand.ThreeDPose",
+        ["prepare", "pose", "validate"]);
+    private static readonly StandCase Sketch = new(CharacterSketchStand.Code, "Stand.ThreeDSketch",
+        ["prepare", "sketch", "validate"]);
+    private static readonly StandCase Contacts = new(CharacterContactsStand.Code, "Stand.ThreeDContacts",
+        ["prepare", "contacts", "validate"]);
+    private static readonly StandCase Advisor = new(CharacterAdvisorStand.Code, "Stand.ThreeDAdvisor",
+        ["prepare", "advisor", "validate"]);
+    private static readonly StandCase Form = new(CharacterFormStand.Code, "Stand.ThreeDForm", ["prepare", "form", "validate"]);
+    private static readonly StandCase[] Previous = [Legacy[0], Legacy[1], Character, Legacy[2]];
+    private static readonly StandCase[] WithFit = [Legacy[0], Legacy[1], Fit, Character, Legacy[2]];
+    private static readonly StandCase[] WithPose = [Legacy[0], Legacy[1], Fit, Pose, Character, Legacy[2]];
+    private static readonly StandCase[] WithSketch = [Legacy[0], Legacy[1], Fit, Pose, Sketch, Character, Legacy[2]];
+    private static readonly StandCase[] WithContacts = [Legacy[0], Legacy[1], Fit, Pose, Sketch, Contacts, Character, Legacy[2]];
+    private static readonly StandCase[] WithAdvisor = [Legacy[0], Legacy[1], Fit, Pose, Sketch, Contacts, Advisor, Character, Legacy[2]];
+    private static readonly StandCase[] WithForm = [Legacy[0], Legacy[1], Fit, Pose, Sketch, Contacts, Advisor, Form, Character, Legacy[2]];
+    private static readonly StandCase Stop = new(StopStand.Code, "Stand.Stop", ["StopFixture","StopWorkers","StopResume"]);
+    private static readonly StandCase Reports = new(ReportsStand.Code, "Stand.Reports", ["prepare","validate"]);
+    private static readonly StandCase Music = new(MusicKaraokeStand.Code, "Stand.Karaoke",
+        ["prepare", "MusicExit", "MusicRetry", "MusicUnavailable"]);
+    private static readonly StandCase[] WithReports = [Stop, Reports, .. WithForm];
+    private static readonly StandCase[] Ordered = [Stop, Reports, Music, .. WithForm];
     internal static IReadOnlyList<StandCase> SuiteCases => Ordered;
     internal static IReadOnlyList<StandCase> Cases { get; } =
-        [Ordered[2], Ordered[0], Ordered[1], new(Suite, "Stand.All", Ordered.SelectMany(c => c.Steps).ToArray())];
+        [Legacy[2], Legacy[0], Legacy[1], Character, Fit, Pose, Sketch, Contacts, Advisor, Form, Stop, Reports, Music,
+         new(Suite, "Stand.All", Ordered.SelectMany(c => c.Steps).ToArray()),
+         new(ReportsSuite, "Stand.WithReports", WithReports.SelectMany(c => c.Steps).ToArray()),
+         new(FormSuite, "Stand.WithForm", WithForm.SelectMany(c => c.Steps).ToArray()),
+         new(AdvisorSuite, "Stand.WithAdvisor", WithAdvisor.SelectMany(c => c.Steps).ToArray()),
+         new(ContactsSuite, "Stand.WithContacts", WithContacts.SelectMany(c => c.Steps).ToArray()),
+         new(SketchSuite, "Stand.WithSketch", WithSketch.SelectMany(c => c.Steps).ToArray()),
+         new(PoseSuite, "Stand.WithPose", WithPose.SelectMany(c => c.Steps).ToArray()),
+         new(FitSuite, "Stand.WithFit", WithFit.SelectMany(c => c.Steps).ToArray()),
+         new(PreviousSuite, "Stand.Previous", Previous.SelectMany(c => c.Steps).ToArray()),
+         new(LegacySuite, "Stand.Legacy", Legacy.SelectMany(c => c.Steps).ToArray())];
+
+    internal static StandCase[] Groups(StandCase selected) => selected.Code switch
+    {
+        Suite => Ordered,
+        ReportsSuite => WithReports,
+        FormSuite => WithForm,
+        AdvisorSuite => WithAdvisor,
+        ContactsSuite => WithContacts,
+        SketchSuite => WithSketch,
+        PoseSuite => WithPose,
+        FitSuite => WithFit,
+        PreviousSuite => Previous,
+        LegacySuite => Legacy,
+        _ => [selected]
+    };
 
     private static string Store => Path.Combine(AppDataPaths.BaseDirectory, "Diagnostics", "Stand");
     internal static IReadOnlyList<StandResult> History() => StandJournal.ReadHistory(Store);
@@ -34,6 +94,16 @@ internal static class StandService
         "CLIP-01@1" => ClipStand.RunAsync(run, token),
         "CLIP-02@1" => MaterialsStand.RunAsync(run, token),
         "AUDIO-01@1" => AudioStand.RunAsync(run, token),
+        StopStand.Code => StopStand.RunAsync(run, token),
+        ReportsStand.Code => ReportsStand.RunAsync(run, token),
+        MusicKaraokeStand.Code => MusicKaraokeStand.RunAsync(run, token),
+        CharacterStand.Code => CharacterStand.RunAsync(run, token),
+        CharacterFitStand.Code => CharacterFitStand.RunAsync(run, token),
+        CharacterPoseStand.Code => CharacterPoseStand.RunAsync(run, token),
+        CharacterSketchStand.Code => CharacterSketchStand.RunAsync(run, token),
+        CharacterContactsStand.Code => CharacterContactsStand.RunAsync(run, token),
+        CharacterFormStand.Code => CharacterFormStand.RunAsync(run, token),
+        CharacterAdvisorStand.Code => CharacterAdvisorStand.RunAsync(run, token),
         _ => throw new StandFailure("Mismatch", true)
     };
 
@@ -49,7 +119,7 @@ internal static class StandService
         Func<StandRun, string, CancellationToken, Task>? handler = null)
     {
         var selected = Cases.Single(c => c.Code == code);
-        StandCase[] cases = code == Suite ? Ordered : [selected];
+        var cases = Groups(selected);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token, ApplicationBackgroundOperations.ExitToken);
         using var journal = new StandJournal(store, code, cases);
         var folder = Path.Combine(Path.GetFullPath(scratch), journal.Id);

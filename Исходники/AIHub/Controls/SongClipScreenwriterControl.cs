@@ -389,9 +389,11 @@ internal sealed partial class SongClipScreenwriterControl : UserControl
                 await background.ParkScreenwriterAsync(_script.Attempt.ProjectId, pending.Id, ReleaseAsync);
             if (choice.Id == SongClipWaveCut.Id) Append(_modelLog, _l("SongClip.WaveCutChecking"));
             if (!await _ensureComponents(choice)) return;
-            using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(_l("SongClip.OtherOperation"));
+            var warmToken = ApplicationBackgroundOperations.ExitToken;
+            using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(ref warmToken, _l("SongClip.OtherOperation"));
             Append(_modelLog, T("Warming") + " " + choice.Name);
-            await _model.WarmAsync(_script.Attempt, choice.Id, ApplicationBackgroundOperations.ExitToken);
+            await _model.WarmAsync(_script.Attempt, choice.Id, warmToken);
+            warmToken.ThrowIfCancellationRequested();
             ReportCpuFallback();
             ModelChanged?.Invoke(choice.Id);
             try { if (pending is not null) RemoveWaiting(pending); }

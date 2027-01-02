@@ -60,10 +60,12 @@ internal sealed partial class VisualScenarioControl
         if (!Save()) return;
         _busy = true;
         UpdateCommands();
-        using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+        var measureToken = ApplicationBackgroundOperations.ExitToken;
+        using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(ref measureToken);
         try
         {
-            _meter = await Measure(new HashSet<string>(), null, ApplicationBackgroundOperations.ExitToken);
+            _meter = await Measure(new HashSet<string>(), null, measureToken);
+            measureToken.ThrowIfCancellationRequested();
             var window = new LiteraryContextManagerWindow(OwnerWindow, _localize, plan, _meter, _contextRejected, Measure, Generate, Apply);
             window.ShowDialog();
         }

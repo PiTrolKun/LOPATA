@@ -108,6 +108,7 @@ internal sealed class CardStore
                         project.Age = actual.Age;
                         project.Gender = actual.Gender;
                         project.Beige = actual.Beige;
+                        project.ShapeOrigin = actual.ShapeOrigin;
                         project.Looks = actual.Looks;
                         project.SelectedId = actual.SelectedId;
                         project.Messages = actual.Messages;
@@ -217,6 +218,7 @@ internal sealed class CardStore
         var p = archive.Project;
         if (archive.Schema != 1 || p is null || p.Id != id || string.IsNullOrWhiteSpace(p.Name)
             || !Enum.IsDefined(p.Gender) || p.Age is < 1 or > 999 || (p.Age < 18 && !p.Beige) || p.Revision < 1
+            || p.ShapeOrigin is { IsValid: false }
             || p.Looks is not { Count: > 0 } || p.Messages is null || p.Hidden is null || p.Draft is null
             || p.Messages.Any(m => m is null || m.Text is null || m.Kind is null || m.Id is null)
             || archive.Provenance is not { Program: "LOPATA", Scenario: "character-cards/project", Models: not null }
@@ -267,6 +269,7 @@ internal sealed class CardStore
                 var retained = project.Looks.Count - (png is null ? 0 : 1);
                 var survivors = old?.Project.Looks.Where(look => look.Id != removedId).ToArray() ?? [];
                 if ((old?.Project.Revision ?? 0) != revision || survivors.Length != retained
+                    || old is not null && old.Project.ShapeOrigin != project.ShapeOrigin
                     || !survivors.SequenceEqual(project.Looks.Take(retained)))
                     throw new InvalidOperationException("Cards.ArchiveChanged");
 

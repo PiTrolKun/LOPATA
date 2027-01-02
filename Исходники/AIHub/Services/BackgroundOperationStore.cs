@@ -126,6 +126,8 @@ public sealed class BackgroundOperationStore(string path, bool archiveResults = 
     {
         if (state.Schema != 1 || !Guid.TryParseExact(state.Id, "N", out _) || string.IsNullOrWhiteSpace(state.Kind)
             || string.IsNullOrWhiteSpace(state.Title) || state.Input.ValueKind == JsonValueKind.Undefined
+            || state.ManuallyStopped && (!state.UserPaused || state.ManualStopRequested || state.Phase != BackgroundOperationPhase.Paused)
+            || state.ManualStopRequested && (!state.UserPaused || !state.RequiresDecision)
             || !Enum.IsDefined(state.Phase) || !double.IsFinite(state.ElapsedSeconds) || state.ElapsedSeconds < 0)
             throw new InvalidDataException("Invalid background operation checkpoint; original retained.");
         if (state.Notices is null || state.Notices.Any(n => n is null || !Guid.TryParseExact(n.Id, "N", out _)

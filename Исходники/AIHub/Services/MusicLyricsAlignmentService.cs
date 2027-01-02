@@ -101,16 +101,24 @@ public sealed class MusicLyricsAlignmentService(ComponentManager? components = n
                 var outcome = retry == 0 && shared.Ready
                     ? await shared.ContinueAsync(runtime, requestPath, token)
                     : await MusicLyricsWorkerProcess.RunAsync(runtime.Python, script, requestPath, Emit, token);
-                if (retry == 0 && MusicLyricsDevicePolicy.CanRetryOnCpu(runtime.Device, outcome.ExitCode, outcome.Error, token.IsCancellationRequested)) {
+                if (retry == 0 && !MusicGenerationRunner.IsLyricsRetry && MusicLyricsDevicePolicy.CanRetryOnCpu(runtime.Device, outcome.ExitCode, outcome.Error, token.IsCancellationRequested)) {
+                    Reports.ReportEvents.LyricsSyncWorkerExit();
+                    // A failed GPU process can leave complete-looking JSON. The CPU
+                    // attempt must produce its own evidence even when it exits cleanly.
+                    if (File.Exists(resultPath)) File.Move(resultPath, Path.Combine(attempt, "alignment-gpu.json"));
                     Emit("[Lyrics hardware] GPU worker exited with a recoverable hardware error; retry once on CPU.");
                     runtime = await ManagedPythonRuntime.ResolveAsync("cpu", token, log: Emit);
                     continue;
                 }
-                if (outcome.ExitCode != 0 || !File.Exists(resultPath))
+                var resultExists = File.Exists(resultPath);
+                if (outcome.ExitCode != 0 || !resultExists)
                 {
+                    OwnedProcessRegistry.Log("music_alignment_failed", "Music.LyricsAlignment",
+                        detail: $"exit={outcome.ExitCode} result={resultExists} fallback={retry != 0}");
                     const string detail = "Lyrics acoustic search failed; see the saved worker log.";
                     throw VideoGenerationWorkerCrashException.UsesDurableRetry
-                        ? VideoGenerationWorkerCrashException.FromExit(outcome.ExitCode, detail) : new IOException(detail);
+                        ? VideoGenerationWorkerCrashException.FromExit(outcome.ExitCode, detail)
+                        : new MusicLyricsWorkerException(outcome.ExitCode, canRetry: retry == 0 && outcome.ExitCode != 42);
                 }
                 if (new FileInfo(resultPath).Length > 16_777_216) throw new InvalidDataException("Oversized acoustic result.");
                 var json = await File.ReadAllTextAsync(resultPath, token);

@@ -80,6 +80,34 @@ public sealed class OfficeReaderTranslationTests
     }
 
     [TestMethod]
+    public async Task GlobalStopResumesOnlyIncompleteDocumentSegments()
+    {
+        using var fixture = new Fixture(false) { BlockSecond = true };
+        using var registry = new OwnedProcessRegistry();
+        var page = ReaderTranslationLayoutReader.Read(fixture.Source, 0, new(0, 1), default) with { Image = fixture.Image };
+        var request = fixture.Request(new(fixture.Source, [page],
+            [new(page.Areas[0].Id + ":0", new('a', 1000)), new(page.Areas[1].Id + ":0", new('b', 1000))]));
+        var task = fixture.Work.GenerateAsync(request, null, default);
+        await fixture.Second.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var controller = fixture.Controller;
+        await BackgroundEmergencyStop.ExecuteAsync(controller, registry, BackgroundEmergencyStop.Capture(controller, registry),
+            () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(8));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => task);
+        Assert.IsEmpty(controller.StoppedOperations);
+        Assert.IsEmpty(controller.PendingOperations);
+        var stopped = controller.StoppedFor(ReaderTranslationWork.Kind, fixture.Session.Id).Single();
+        Assert.AreEqual(1, stopped.Checkpoint!.Value.GetProperty("CompletedParts").GetInt32());
+        fixture.BlockSecond = false;
+        ReaderTranslationResult? translated = null;
+        await controller.ResumeReaderAsync(request.Id, fixture.Session.Id, async ct =>
+            translated = await fixture.Work.GenerateAsync(request, null, ct), default);
+        Assert.IsNotNull(translated);
+        Assert.AreEqual(3, fixture.Calls);
+        Assert.IsTrue(File.Exists(translated.Path));
+        Assert.IsEmpty(controller.StoppedFor(ReaderTranslationWork.Kind, fixture.Session.Id));
+    }
+
+    [TestMethod]
     public async Task CancellationAndNativeFailureReleaseTheGateWithoutAutomaticRetry()
     {
         using var fixture = new Fixture(false) { BlockSecond = true };

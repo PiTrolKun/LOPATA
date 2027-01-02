@@ -1,5 +1,8 @@
 using System.IO;
+using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json;
+using AIHub.Models;
 using AIHub.Services.SongClip;
 using AIHub.Services;
 
@@ -68,6 +71,83 @@ public sealed class SongClipApprovedResumeTests
         project.PendingAttemptId = "";
         store.Save(project);
         Assert.IsNull(Selected());
+    }
+
+    [TestMethod]
+    public async Task UnresponsiveClipWorkerReleasesImageSlotWithoutLosingApprovedPlanOrFinishedScene()
+    {
+        // Isolated renderer substitute. Exercise the real job store, forced process tree
+        // retirement, approval snapshot and dispatch without touching an installed GPU/model.
+        using var files = new VideoPreparationTests.TestFiles();
+        using var registry = new OwnedProcessRegistry();
+        using var lifetime = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var limits = lifetime.Token;
+        var store = new SongClipStore(files.Root);
+        var queue = new BackgroundOperationStore(Path.Combine(files.Root, "operation.json"));
+        var controller = new BackgroundOperationController(queue);
+        var project = SongClipProject.CreateDraft();
+        var approved = Approved(project.Id, 123);
+        project.PendingAttemptId = approved.Id;
+        project.RecordRun(approved, "paused");
+        store.Save(project);
+        store.EnsureAttemptSnapshot(approved);
+        var directory = store.Resolve(project.Id, "attempts/" + approved.Id);
+        var snapshot = Path.Combine(directory, "snapshot.json");
+        var scene = Path.Combine(directory, "scene-1.fixture");
+        File.WriteAllText(scene, "first scene complete");
+        static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+        var expected = new[] { Hash(snapshot), Hash(scene) };
+        var input = new BackgroundOperationState { Kind = H3MusicRunner.Kind, Title = "Clip fixture", Project = project.Id,
+            Input = JsonSerializer.SerializeToElement(approved) };
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var running = controller.RunAsync(input, async _ =>
+        {
+            controller.SaveCheckpoint(new { nextScene = 2, done = Hash(scene) });
+            using var worker = registry.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
+            {
+                UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory,
+                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                ArgumentList = { "/d", "/c", "more.com" }
+            }, "test.H3");
+            while (registry.GetResourceProcessIds().Count < 3) await Task.Delay(20, limits);
+            started.SetResult();
+            await worker.WaitForExitAsync(limits); // Deliberately ignore this attempt's token.
+            return "late answer";
+        }, () => Task.CompletedTask, limits);
+        await started.Task.WaitAsync(limits);
+        var released = false;
+        await BackgroundEmergencyStop.ExecuteAsync(controller, registry, BackgroundEmergencyStop.Capture(controller, registry),
+            () => { Assert.IsEmpty(registry.EmergencyWorkers()); released = true; return Task.CompletedTask; }, limits);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => running);
+        Assert.IsTrue(released);
+        Assert.IsFalse(controller.BlocksNewWork);
+        Assert.IsNull(AIHub.Controls.SongClipControl.PausedProject(store, controller));
+        var image = await controller.RunAsync(new BackgroundOperationState { Kind = ImageGenerationCatalog.BackgroundKind,
+            Title = "Image fixture", Input = JsonSerializer.SerializeToElement(new { size = 1 }) }, async ct =>
+        {
+            var path = Path.Combine(files.Root, "control.png");
+            using var pixel = new SkiaSharp.SKBitmap(1, 1);
+            pixel.Erase(SkiaSharp.SKColors.Green);
+            using var data = pixel.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+            await File.WriteAllBytesAsync(path, data.ToArray(), ct);
+            return path;
+        }, () => Task.CompletedTask, limits);
+        using (var result = SkiaSharp.SKBitmap.Decode(image)) Assert.AreEqual(SkiaSharp.SKColors.Green, result.GetPixel(0, 0));
+        CollectionAssert.AreEqual(expected, new[] { Hash(snapshot), Hash(scene) });
+        var resumed = 0;
+        controller.Register(input.Kind, (state, ct) => controller.RunAsync(state, _ =>
+        {
+            Assert.IsTrue(JsonElement.DeepEquals(input.Input, state.Input));
+            Assert.AreEqual(2, state.Checkpoint!.Value.GetProperty("nextScene").GetInt32());
+            Assert.AreEqual(Hash(scene), state.Checkpoint.Value.GetProperty("done").GetString());
+            return Task.FromResult(++resumed);
+        }, () => Task.CompletedTask, ct));
+        // A dead lease file without an open owner must not block a verified continuation.
+        File.WriteAllText(Path.Combine(files.Root, "Jobs", input.Id + ".json.lease"), "retired");
+        await controller.ResumeAsync(input.Id, limits);
+        Assert.AreEqual(1, resumed);
+        Assert.IsEmpty(controller.StoppedOperations);
+        CollectionAssert.AreEqual(expected, new[] { Hash(snapshot), Hash(scene) });
     }
 
     [TestMethod]

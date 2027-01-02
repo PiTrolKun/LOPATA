@@ -14,6 +14,7 @@ internal static class SongClipResources
             || !double.TryParse(field.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
             || !SongClipVisualProtocol.CanRepresentDuration(seconds, 24))
             throw new InvalidDataException("SongClip.FrameCountLimit");
+        Reports.ReportEvents.Audio(song, seconds);
 
         // Decoded chunks, joined stereo samples, tensor and the padded conditioning copy.
         var requiredAudioBytes = (long)Math.Ceiling(seconds * 32_000) * 2 * sizeof(float) * 4;

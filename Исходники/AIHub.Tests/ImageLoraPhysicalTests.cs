@@ -17,6 +17,7 @@ public sealed class ImageLoraPhysicalTests
         var root=Environment.GetEnvironmentVariable("LOPATA_IMAGE_LORA_MODELS")!;
         var evidence=Environment.GetEnvironmentVariable("LOPATA_IMAGE_LORA_EVIDENCE")!;
         using var cancel=new CancellationTokenSource(TimeSpan.FromMinutes(5));using var search=new ImageLoraSearch();
+        await EngineSetService.Shared.InitializeForRunAsync(cancel.Token);
         ImageLoraDefinition? found=null;
         await search.InspectAsync("renderartist/Classic-Painting-Z-Image-Turbo-LoRA","z-image",d=>found=d,null!,cancel.Token);
         Assert.IsNotNull(found);
@@ -35,6 +36,8 @@ public sealed class ImageLoraPhysicalTests
         var root=Environment.GetEnvironmentVariable("LOPATA_IMAGE_LORA_MODELS") ?? throw new InvalidOperationException("Model root required.");
         var evidence=Environment.GetEnvironmentVariable("LOPATA_IMAGE_LORA_EVIDENCE") ?? throw new InvalidOperationException("Evidence path required.");
         Directory.CreateDirectory(evidence); using var deadline=new CancellationTokenSource(TimeSpan.FromMinutes(30));
+        await EngineSetService.Shared.InitializeForRunAsync(deadline.Token);
+        var setId = EngineSetSelection.ActiveId;
         using var installation=new ImageGenerationInstallation();
         foreach(var model in new[]{"z-image","krea"}) {
             var adapter=ImageLoraCatalog.For(model).First(d=>d.Supported && (model=="krea"?d.Name=="Darkbrush":d.Repository.StartsWith("renderartist/")));
@@ -47,7 +50,7 @@ public sealed class ImageLoraPhysicalTests
                 var session=ImageGenerationSessionStore.Create(evidence);
                 var request=new ImageGenerationRequest(Guid.NewGuid().ToString("N"),model,
                     "A red fox reading a book beside a window in a cozy room, detailed illustration",512,512,[20261105],root,session) {
-                    EngineSetId="002", Loras=mode=="on"?[new(adapter.Id,adapter.Revision,1)]:[],
+                    EngineSetId=setId, Loras=mode=="on"?[new(adapter.Id,adapter.Revision,1)]:[],
                     Metadata=new("LOPATA verification","image-lora-verification") };
                 timer.Restart(); var turn=await new ImageGenerationRuntime().RunAsync(request,cards,null,deadline.Token);
                 var result=turn.Results.Single(); var path=ImageGenerationSessionStore.ResultPath(request,0);

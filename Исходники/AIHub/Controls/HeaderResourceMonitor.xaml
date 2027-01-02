@@ -1,6 +1,7 @@
 <UserControl x:Class="AIHub.Controls.HeaderResourceMonitor"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:AIHub.Controls"
              Foreground="{DynamicResource TextPrimaryBrush}"
              Background="Transparent">
     <UserControl.Resources>
@@ -62,56 +63,61 @@
             </DataTemplate.Triggers>
         </DataTemplate>
     </UserControl.Resources>
-    <Grid VerticalAlignment="Center" ClipToBounds="True">
+    <Grid VerticalAlignment="Center" HorizontalAlignment="Left" ClipToBounds="True">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="DiskColumn" Width="118"/>
-            <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <Border Style="{StaticResource ResourceCard}">
-            <ScrollViewer x:Name="DiskScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
-                          Height="32" PreviewMouseWheel="DiskScroll_MouseWheel" Focusable="False"
-                          AutomationProperties.AutomationId="Resources.Disks">
-                <ItemsControl x:Name="Disks">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding}" Height="16" FontSize="11" FontWeight="SemiBold"
-                                       TextTrimming="CharacterEllipsis" AutomationProperties.Name="{Binding}"/>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
-        </Border>
-        <Button Grid.Column="1" Width="59" Height="36" Margin="0,0,4,0" Cursor="Hand"
-                Click="ScopeButton_Click" AutomationProperties.AutomationId="Resources.ToggleScope"
-                AutomationProperties.Name="{Binding Text, ElementName=ScopeLabel}">
-            <Button.Template>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="ScopeCard" Style="{StaticResource ResourceCard}" Margin="0">
-                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="ScopeCard" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                        </Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="ScopeCard" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Button.Template>
-            <TextBlock x:Name="ScopeLabel" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
-                       TextAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold"
-                       AutomationProperties.AutomationId="Resources.Scope"/>
-        </Button>
-        <ScrollViewer x:Name="MetricScroll" Grid.Column="2" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Hidden"
+        <ScrollViewer x:Name="MetricScroll" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Hidden"
                       Height="36" PreviewMouseWheel="MetricScroll_MouseWheel" Focusable="False"
                       AutomationProperties.AutomationId="Resources.Metrics">
-            <ItemsControl x:Name="Metrics" ItemTemplate="{StaticResource ResourceMetric}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-            </ItemsControl>
+            <StackPanel Orientation="Horizontal">
+                <Border x:Name="DiskCard" Width="118" Style="{StaticResource ResourceCard}">
+                    <ScrollViewer x:Name="DiskScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
+                                  Height="32" PreviewMouseWheel="DiskScroll_MouseWheel" Focusable="False"
+                                  AutomationProperties.AutomationId="Resources.Disks">
+                        <ItemsControl x:Name="Disks">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Height="16" FontSize="11" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis" AutomationProperties.Name="{Binding}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Border>
+                <Button Width="59" Height="36" Margin="0,0,4,0" Cursor="Hand"
+                        Click="ScopeButton_Click" AutomationProperties.AutomationId="Resources.ToggleScope"
+                        AutomationProperties.Name="{Binding Text, ElementName=ScopeLabel}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="ScopeCard" Style="{StaticResource ResourceCard}" Margin="0">
+                                <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="ScopeCard" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="ScopeCard" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                    <TextBlock x:Name="ScopeLabel" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold"
+                               AutomationProperties.AutomationId="Resources.Scope"/>
+                </Button>
+                <ItemsControl x:Name="Metrics" ItemTemplate="{StaticResource ResourceMetric}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </StackPanel>
         </ScrollViewer>
+        <ContentControl Grid.Column="1" x:Name="NetworkMetric" Focusable="False"
+                        ContentTemplate="{StaticResource ResourceMetric}" AutomationProperties.AutomationId="Resources.Network"/>
+        <local:ReportIndicator Grid.Column="2" x:Name="ReportsButton" Margin="2,0,0,0"/>
     </Grid>
 </UserControl>

@@ -317,10 +317,15 @@ public sealed class LetItOutChatWorkTests
         await BackgroundEmergencyStop.ExecuteAsync(controller, registry,
             BackgroundEmergencyStop.Capture(controller, registry), () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
         await Assert.ThrowsAsync<OperationCanceledException>(async () => await pending);
-        Assert.AreEqual(BackgroundOperationPhase.Canceled, controller.State!.Phase);
-        var checkpoint = Checkpoint(controller.State);
+        Assert.IsNull(controller.State);
+        Assert.IsEmpty(controller.StoppedOperations);
+        Assert.IsEmpty(controller.LoadGenerationHistory());
+        var saved = controller.StoppedFor(LetItOutChatWork.Kind).Single();
+        Assert.IsTrue(saved.ManuallyStopped && saved.Private);
+        var checkpoint = Checkpoint(saved);
         Assert.IsFalse(checkpoint.Completed); Assert.IsNull(checkpoint.Result); Assert.AreEqual("partial before STOP", checkpoint.Partial);
-        Assert.IsFalse(controller.BlocksNewWork); Assert.AreEqual(1, runtime.Retirements); Assert.IsNull(Store.Load());
+        Assert.IsFalse(controller.BlocksNewWork); Assert.AreEqual(1, runtime.Retirements);
+        Assert.IsTrue(Store.Operation(saved.Id).Load()!.ManuallyStopped);
     }
 
     [TestMethod, DataRow(1), DataRow(2), DataRow(7), DataRow(100)]

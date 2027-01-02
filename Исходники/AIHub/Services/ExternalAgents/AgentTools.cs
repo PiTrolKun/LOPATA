@@ -110,6 +110,15 @@ internal static class AgentTools
                     capabilitiesRevision = CapabilitiesRevision(),
                     modelOperations = AgentModelPlan.Operations,
                     diagnosticChecks = DiagnosticChecks(),
+                    character3D = new
+                    {
+                        scenario = ScenarioNavigationCatalog.Character3D,
+                        access = "catalog-only",
+                        projectWrite = false, render = false, generate = false,
+                        instructions = "Read the available mechanics. The author selects a saved variant in the editor. " +
+                            "Obtain explicit confirmation for the selected version before rendering, generating or transferring a card. " +
+                            "This API does not expose the author's 3D files or start these operations."
+                    },
                     mechanics = ScenarioNavigationCatalog.CloudTags.Select(tag => new { tag.Id, scenario = tag.TargetId }) };
             case "project_scenarios": return AgentProjects.List();
             case "project_instructions": return AgentProjects.Describe(RequiredString(args, "scenario"));

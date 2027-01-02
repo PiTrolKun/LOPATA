@@ -52,8 +52,9 @@ public sealed class LyricLibrarySearch(LyricLibraryStore store, string modelsRoo
             }
             async Task QueryAsync()
             {
-                using var lease = !sharedOperation ? ApplicationBackgroundOperations.Current?.BeginAuxiliary() : null;
-                await ExecuteAsync("query", input, output, progress, token);
+                var queryToken = token;
+                using var lease = !sharedOperation ? ApplicationBackgroundOperations.Current?.BeginAuxiliary(ref queryToken) : null;
+                await ExecuteAsync("query", input, output, progress, queryToken);
             }
             using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(output, token));
             var live = store.Snapshot(); if (Fingerprint(live) != fingerprint) throw new InvalidDataException("Music.Library.IndexChanged");

@@ -232,6 +232,13 @@ public sealed partial class ScenarioNavigationControl : UserControl
     internal void OpenScenario(string id, bool prepareShorts, bool prepareVisual = true,
         Action? openProfessionalImageResult = null)
     {
+        // The editor is a separate window. Keep the current page and its drafts intact.
+        if (id == ScenarioNavigationCatalog.Character3D)
+        {
+            var editor = ScenarioNavigationCatalog.Get(id);
+            if (editor.IsAvailable) ScenarioRequested?.Invoke(editor.EntryTargetId);
+            return;
+        }
         if (id == ScenarioNavigationCatalog.ExternalAgents)
         {
             if (Window.GetWindow(this) is { } owner)
@@ -393,7 +400,7 @@ public sealed partial class ScenarioNavigationControl : UserControl
         // Use canonical catalog data; the description cannot provide an arbitrary target.
         var target = ScenarioNavigationCatalog.Get(ScenarioNavigationCatalog.GetTag(tag.Id).TargetId);
         if (!target.IsAvailable) return;
-        if (target.Id == ScenarioNavigationCatalog.ExternalAgents)
+        if (target.Id is ScenarioNavigationCatalog.ExternalAgents or ScenarioNavigationCatalog.Character3D)
         {
             OpenScenario(target.Id);
             return;

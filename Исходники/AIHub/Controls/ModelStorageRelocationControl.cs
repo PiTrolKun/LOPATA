@@ -282,14 +282,15 @@ internal sealed class ModelStorageRelocationControl : System.Windows.Controls.Us
             var window = Window.GetWindow(this);
             if (MessageBox.Show(window, confirmation, T("Title"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
             if (BackgroundBusy()) { Status("Busy"); return; }
-            using var background = ApplicationBackgroundOperations.Current?.BeginAuxiliary("ModelStorage.Busy");
+            var transferToken = _exit;
+            using var background = ApplicationBackgroundOperations.Current?.BeginAuxiliary(ref transferToken, "ModelStorage.Busy");
             await ApplicationBackgroundOperations.RetireModelsAsync();
             using var lease = ModelStorageWorkGate.Current.TryBeginTransfer();
             if (lease is null) { Status("Busy"); return; }
             var owner = window is null ? 0 : new WindowInteropHelper(window).Handle;
             Status("Copying");
             var result = await Task.Run(() => _transfer.MoveAsync(plan, owner,
-                () => Dispatcher.InvokeAsync(() => Status("Verifying")), _exit));
+                () => Dispatcher.InvokeAsync(() => Status("Verifying")), transferToken));
             RegisterLocation(destination);
             AddressesChanged?.Invoke();
             if (result.CleanupPending) Status("RecoveryPending");

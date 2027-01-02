@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "scripts": {"build":"node build.mjs"},
+  "dependencies": {
+    "esbuild": "0.25.12",
+    "gltf-validator": "2.0.0-dev.3.10",
+    "three": "0.180.0"
+  }
+}

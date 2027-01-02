@@ -30,7 +30,7 @@ public static class LetItOutChatPreparation
         var controller = ApplicationBackgroundOperations.Current;
         // A read-only check inside a running job uses that job's existing model lease.
         using var auxiliary = controller is not null && (download || !controller.IsInOperationScope)
-            ? controller.BeginAuxiliary() : null;
+            ? controller.BeginAuxiliary(lifetime) : null;
         using var audit = ComponentAudit.CaptureOperation();
         using var auditLog = ComponentAudit.CaptureLog(Log);
         var setId = EngineSetSelection.ActiveId;

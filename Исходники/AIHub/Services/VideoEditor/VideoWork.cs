@@ -61,7 +61,11 @@ internal sealed class VideoWork(ManagedModelLibraryStore? library = null, IMusic
                 Status("VideoEditor.Detecting"); var detections = new Dictionary<string, List<NarrationSegment>>();
                 foreach (var clip in clips) {
                     var source = p.Asset(clip.AssetId!);
-                    if (!detections.TryGetValue(source.Id, out var events)) detections[source.Id] = events = await VideoAnalysis.DetectAsync(source, Path.Combine(work, "events-" + source.Id), token);
+                    if (!detections.TryGetValue(source.Id, out var events))
+                    {
+                        Reports.ReportEvents.Video(source.Path, source.Width, source.Height, source.Duration);
+                        detections[source.Id] = events = await VideoAnalysis.DetectAsync(source, Path.Combine(work, "events-" + source.Id), token);
+                    }
                     VideoEventCuts.Apply(p, clip.Id, events);
                 }
             }
@@ -74,6 +78,7 @@ internal sealed class VideoWork(ManagedModelLibraryStore? library = null, IMusic
                 var selected = p.Narration.Where(n => request.Segments is null || request.Segments.Contains(n.Id)).ToArray();
                 if (selected.Length == 0) throw new InvalidOperationException("VideoEditor.NoFragment");
                 var asset = p.Assets.FirstOrDefault(a => a is { Kind: "video", HasAlpha: false, GlTransitionPreset: null }) ?? throw new InvalidOperationException("VideoEditor.NoVideo");
+                Reports.ReportEvents.Video(asset.Path, asset.Width, asset.Height, asset.Duration);
                 Status("VideoEditor.Analyzing"); await VideoAnalysis.WriteAsync(p, asset, selected, request.Brief, work, s => Status(s), token, library);
             }
             else if (request.Action == "speech")

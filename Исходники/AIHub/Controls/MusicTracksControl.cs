@@ -27,6 +27,7 @@ public sealed class MusicTracksControl : UserControl
     private bool _playing, _rebuilding;
     public string OutputFolder { get; private set; } = "";
     public MusicTrack? SelectedTrack => (_list.SelectedItem as ListBoxItem)?.Tag as MusicTrack;
+    internal bool IsDelivering { get; private set; }
     public IReadOnlyList<MusicTrack> SessionTracks => _tracks.ToArray();
     public bool HasTrack(string path) => _tracks.Any(t => string.Equals(t.Path, path, StringComparison.OrdinalIgnoreCase));
     public event Action<MusicTrack, bool>? Selected;
@@ -74,12 +75,19 @@ public sealed class MusicTracksControl : UserControl
         if (track.KaraokeReadiness == MusicKaraokeReadiness.Pending) throw new ArgumentException("Karaoke preparation is still pending.", nameof(track));
         if (_tracks.Any(t => string.Equals(t.Path, track.Path, StringComparison.OrdinalIgnoreCase))) return;
         _tracks.Insert(0, track); Rebuild(select ? track : SelectedTrack, fallback: select);
-        if (select) Selected?.Invoke(track, false);
+        if (select) SelectDelivered(track);
     }
     internal void SelectDelivered(MusicTrack track)
     {
-        if (SelectedTrack == track) Selected?.Invoke(track, false);
-        else _list.SelectedItem = _list.Items.OfType<ListBoxItem>().First(item => Equals(item.Tag, track));
+        // Flash may transfer playback only after the generation operation has already completed.
+        // Keep the origin attached to the selection, independent of the current background operation.
+        var previous = IsDelivering;
+        IsDelivering = true;
+        try {
+            if (SelectedTrack == track) Selected?.Invoke(track, false);
+            else _list.SelectedItem = _list.Items.OfType<ListBoxItem>().First(item => Equals(item.Tag, track));
+        }
+        finally { IsDelivering = previous; }
     }
     public void SetPlaying(bool playing) { _playing = playing; UpdateSelection(); }
     /// <summary>Refresh durable preparation status without selecting or reopening the playing file.</summary>

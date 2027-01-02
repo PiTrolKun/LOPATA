@@ -40,9 +40,15 @@ public partial class MainWindow
         { OwnedProcessRegistry.Log("background_cancel_callback_failed", "Application", detail: error.GetType().Name); }
         trace("wait_for_jobs");
         if (_backgroundOperations is not null)
-            await _backgroundOperations.WaitForAllIdleAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        {
+            var idle = _backgroundOperations.WaitForAllIdleAsync();
+            if (await Task.WhenAny(idle, Task.Delay(3000)) != idle)
+                await OwnedProcessRegistry.Shared.DrainForExitAsync().WaitAsync(TimeSpan.FromSeconds(12));
+            await idle.WaitAsync(TimeSpan.FromSeconds(15));
+        }
         trace("retire_models");
         await ApplicationBackgroundOperations.RetireModelsAsync();
+        await OwnedProcessRegistry.Shared.DrainForExitAsync().WaitAsync(TimeSpan.FromSeconds(12));
         trace("final_checkpoint");
         CheckpointVectorEditors();
     }

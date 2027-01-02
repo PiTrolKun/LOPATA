@@ -33,9 +33,9 @@ public sealed partial class MusicPoetryWindow
         AIHub.Services.MusicLibrary.LyricExample[] usedExamples = [];
         try
         {
-            lease = _background?.BeginAuxiliary();
             _operation = CancellationTokenSource.CreateLinkedTokenSource(ApplicationBackgroundOperations.ExitToken);
             WorkingChanged?.Invoke();
+            lease = _background?.BeginAuxiliary(_operation);
             var token = _operation.Token;
             var message = assemble ? (_session.Draft.Length > 0 ? _session.Draft + "\n\n" : "") + L("AssemblyRequest") : _session.Draft;
             _session.Messages.Add(new("user", message, turn) { InContext = true });

@@ -173,7 +173,7 @@ public sealed partial class RagBookWorkspaceControl
         _processing = operation; RefreshProcessingState();
         try
         {
-            using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+            using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(operation);
             _status.Text = T("Searching");
             if (LexiconSearch) { await FindLexiconAsync(operation.Token); _status.Text = T("Ready"); return; }
             var json = await RagBookWorker.SearchAsync(_library, _modelsRoot, _query.Text,

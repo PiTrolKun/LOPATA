@@ -64,7 +64,7 @@ internal sealed partial class SpeechAssetsControl
                 await _leaving;
                 lifetime.Token.ThrowIfCancellationRequested();
                 if (_resident.IsWarm(choice)) { _status.Text = T("ModelWarm"); return; }
-                using var compute = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+                using var compute = ApplicationBackgroundOperations.Current?.BeginAuxiliary(lifetime);
                 await ApplicationBackgroundOperations.RetireModelsExceptAsync(_resident);
                 var need = new VideoModelNeed("speech", [choice.Id]);
                 var prepared = _prepareResident is not null ? await _prepareResident(need, lifetime.Token)

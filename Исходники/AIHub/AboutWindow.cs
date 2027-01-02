@@ -88,11 +88,11 @@ public sealed class AboutWindow : Window
         panel.Children.Add(guideHeading);
         foreach (var key in new[]
                  {
-                     "Start", "Navigation", "Images", "Generation", "Vector", "Video",
+                     "Start", "Navigation", "Images", "Generation", "Character3D", "Vector", "Video",
                      "Music", "GameSounds", "OneC", "Literary", "Import", "Sending",
                      "Sources", "Memory", "Prompts", "Office", "SpeechAssets", "SoundWorkshop", "FileTools",
                      "ImageUtility", "Capture", "Shell", "Voice", "Experiments", "Finance",
-                     "Background", "Updates"
+                     "Background", "Stop", "Reports", "Updates"
                  })
         {
             var section = new Expander

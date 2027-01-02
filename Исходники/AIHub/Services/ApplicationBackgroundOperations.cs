@@ -53,7 +53,9 @@ public static class ApplicationBackgroundOperations
             : VideoFailureReport.Enter(operation?.Kind ?? kind, operation?.Id ?? Guid.NewGuid().ToString("N"));
         async Task<T> RunWithLease(CancellationToken attempt)
         {
+            if (operation != null) Reports.ReportEvents.Measure(Reports.ReportWork.Waiting,operation.Id);
             using var lease = await ModelStorageWorkGate.Current.EnterWorkAsync(attempt);
+            if (operation != null) Reports.ReportEvents.Measure(Reports.ReportWork.Begin,operation.Id);
             report?.MarkStarted();
             return await execute(attempt);
         }
@@ -69,7 +71,7 @@ public static class ApplicationBackgroundOperations
             return result;
         }
         catch (OperationCanceledException) when (controller is not null && token.IsCancellationRequested && !ExitToken.IsCancellationRequested)
-        { controller.DiscardPending(operation!.Id); throw; }
+        { controller.DiscardPending(operation!.Id, explicitAction: false); throw; }
         catch (Exception error)
         {
             if (report is not null && !executionToken.IsCancellationRequested) await report.SaveAsync(error);

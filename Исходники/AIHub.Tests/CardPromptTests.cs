@@ -22,6 +22,7 @@ public sealed class CardPromptTests
         var temp = Directory.CreateTempSubdirectory("cards-audit-");
         using var audit = ComponentAudit.UseTestStore(temp.FullName, enabled: false);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        await EngineSetService.Shared.InitializeForRunAsync(timeout.Token);
         var engine = new CardEngine(new VisualComponents(new StorageSettingsStore().LoadOrCreate(), 1));
         try
         {

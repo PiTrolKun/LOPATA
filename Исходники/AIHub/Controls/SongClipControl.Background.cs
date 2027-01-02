@@ -43,7 +43,7 @@ public sealed partial class SongClipControl
                 return null;
             foreach (var kind in new[] { SongClipAttempt.Kind, H3MusicRunner.Kind, InfiniteTalkRunner.Kind })
             {
-                foreach (var state in controller.FindOperations(kind, _project.Id))
+                foreach (var state in controller.FindOperations(kind, _project.Id).Concat(controller.StoppedFor(kind, _project.Id)))
                 {
                     try
                     {
@@ -69,7 +69,7 @@ public sealed partial class SongClipControl
         var own = OwnOperationState;
         var resume = own is not null && CanResume(own);
         if (!_busy && own is { Phase: BackgroundOperationPhase.Paused, RequiresDecision: false })
-            _status.Text = _stage = _l("SongClip.Paused");
+            _status.Text = _stage = _l(own.ManuallyStopped ? "EmergencyStop.Saved" : "SongClip.Paused");
         var edit = !_busy && own is null;
         if (_directionEdit is not null) _directionEdit.IsEnabled = edit && IsNewDirection && _generationAttempt is null;
         _model.IsEnabled = !IsUltra && edit;

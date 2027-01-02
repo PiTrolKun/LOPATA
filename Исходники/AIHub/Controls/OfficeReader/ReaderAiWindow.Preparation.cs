@@ -51,7 +51,8 @@ internal sealed partial class ReaderAiWindow
                     if (ApplicationBackgroundOperations.Current?.HasPending == true) throw new InvalidOperationException("ChatSpeech.Busy");
                     await ApplicationBackgroundOperations.RetireModelsAsync();
                     if (await Prepare(new("speech", [choice.Id]), ct) is null) throw new OperationCanceledException(ct);
-                    var message = new ChatSpeechMessage(Guid.NewGuid().ToString("N"), ChatSpeechWork.Hash(text), text);
+                    // Same preview marker as the chat voice settings. There is no conversation to resume.
+                    var message = new ChatSpeechMessage(Guid.Empty.ToString("N"), ChatSpeechWork.Hash(text), text);
                     var result = await new ChatSpeechWork(_library, audioRoot).GenerateAsync(new(Guid.NewGuid().ToString("N"), message, choice, T("VoiceSettings")), ct);
                     return result.Files[0];
                 }, () => { Directory.CreateDirectory(audioRoot); Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { audioRoot }, UseShellExecute = true }); },

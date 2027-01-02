@@ -9,9 +9,23 @@ internal sealed partial class StandWindow
 {
     // Never use component IDs supplied by an old report. Only known test revisions
     // can open the desktop's consent dialog, and only on a separate button click.
-    private static bool CanReviewTerms(StandResult result) => result.Status == "mismatch" &&
-        (result.Code, result.Reason) is ("CLIP-01@1" or StandService.Suite, "ClipLicense")
-            or ("AUDIO-01@1" or StandService.Suite, "audio.license");
+    private static bool CanReviewTerms(StandResult result)
+    {
+        if (result.Status != "mismatch" ||
+            StandService.Cases.FirstOrDefault(c => c.Code == result.Code) is not { } selected) return false;
+        var required = result.Reason switch
+        {
+            "ClipLicense" => "CLIP-01@1",
+            "audio.license" => "AUDIO-01@1",
+            "character.license" => CharacterStand.Code,
+            "fit.license" => CharacterFitStand.Code,
+            "pose.license" => CharacterPoseStand.Code,
+            "sketch.license" => CharacterSketchStand.Code,
+            "contacts.license" => CharacterContactsStand.Code,
+            _ => null
+        };
+        return required != null && StandService.Groups(selected).Any(test => test.Code == required);
+    }
 
     private async Task ReviewTermsAsync(StandResult result, Button button)
     {
@@ -24,7 +38,12 @@ internal sealed partial class StandWindow
         UpdateActions();
         try
         {
-            string[] ids = [MusicAudioRuntime.ComponentId];
+            string[] ids = result.Reason switch
+            {
+                "character.license" => CharacterStand.LicenseIds(),
+                "fit.license" or "pose.license" or "sketch.license" or "contacts.license" => CharacterStand.ViewportIds(),
+                _ => [MusicAudioRuntime.ComponentId]
+            };
             if (result.Reason == "ClipLicense")
             {
                 var (root, connections) = _settings();

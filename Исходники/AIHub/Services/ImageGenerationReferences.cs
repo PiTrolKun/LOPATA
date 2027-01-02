@@ -33,6 +33,7 @@ internal sealed class ImageGenerationReferences : IDisposable
                 var source = sources[index];
                 using var codec = SKCodec.Create(source) ?? throw new InvalidDataException("Generation.InvalidImage");
                 var (width, height) = (codec.Info.Width, codec.Info.Height);
+                Reports.ReportEvents.ImageSize(source, width, height);
                 var area = (long)width * height;
                 if (area <= MaxPixels) continue;
 

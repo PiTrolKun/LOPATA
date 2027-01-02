@@ -117,6 +117,9 @@ internal sealed partial class VideoRepairSession
         {
             Report("Generating");
             var video = await GetAsync(job.InputId,token);
+            Reports.ReportEvents.Video(job.InputId, p.Width, p.Height,
+                job.ContextStart >= 0 && job.ContextEnd > job.ContextStart && job.ContextEnd < p.Times.Length
+                    ? p.Times[job.ContextEnd] - p.Times[job.ContextStart] : null);
             var matte = await GetAsync(job.TrackId,token);
             var output = Temp(".mp4");
             if (e.Method == "surface")
@@ -128,6 +131,7 @@ internal sealed partial class VideoRepairSession
             else
             {
                 var reference = e.SampleId == "" ? null : await GetAsync(e.SampleId,token);
+                Reports.ReportEvents.Image(reference, e.SampleId);
                 await ApplicationBackgroundOperations.RetireModelsAsync();
                 var runtime = await components.RuntimeAsync(e.Lite,e.ControlNet,Trace,token,e.Method=="detail" && e.Expression);
                 var request = new VideoRepairEdit(video,matte,reference,e.Prompt,e.Seed,output,e.Method=="detail",e.Method=="detail" && e.Expression);

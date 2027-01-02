@@ -65,6 +65,11 @@ internal sealed class MailHubScheduler(MailHubFiles files, bool headless,
         if (pending is null) return;
         pending = pending with { OperationId = pending.OperationId ?? Guid.NewGuid().ToString("N") };
         var operation = operations?.FindIslandOperation(pending.OperationId!);
+        if (operations?.StoppedFor(Kind).Any(job => job.Id == pending.OperationId) == true || operation?.ManualStopRequested == true)
+        {
+            files.Update(current => current with { Pending = pending, Paused = true, Status = "MailHub.Paused" });
+            return;
+        }
         if (operation is { UserPaused: true } && !operations!.HasLiveOperation(operation.Id))
         {
             operations.DiscardPending(operation.Id);
@@ -108,6 +113,12 @@ internal sealed class MailHubScheduler(MailHubFiles files, bool headless,
         catch (BackgroundOperationWaitingException)
         { await DeferAsync(settings, pending, now, "MailHub.Busy", work.Token); }
         catch (OperationCanceledException) when (work.IsCancellationRequested) { }
+        catch (OperationCanceledException)
+        {
+            // STOP cancels the shared execution token, not this scheduler's watcher.
+            // Keep the per-account checkpoints and the original cycle ID.
+            files.Update(current => current with { Pending = pending, Paused = true, Status = "MailHub.Paused" });
+        }
         catch (Exception error)
         {
             operations?.DiscardPending(pending.OperationId);

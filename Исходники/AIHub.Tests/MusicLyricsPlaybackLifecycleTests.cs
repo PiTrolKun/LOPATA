@@ -301,6 +301,41 @@ public sealed class MusicLyricsPlaybackLifecycleTests
         Pump(() => Timing(f.View) is not null); Assert.AreEqual(1, f.Sync.Analyses); AssertHighlight(f.View, 0, Fixture.First.Length);
     });
 
+    [TestMethod, DataRow(false), DataRow(true)]
+    public Task DeliveryOfUnavailableSongDoesNotStartANewOperationButManualSelectionCanRetry(bool preview) => Sta(() => {
+        using var f = new Fixture();
+        var controller = new BackgroundOperationController(new(Path.Combine(f.Files.Root, "background.json")));
+        f.View.Dispose(); ApplicationBackgroundOperations.Current = controller; f.RecreateView();
+        f.View.Player.Localize(key => key); f.View.Tracks.Localize(key => key); f.View.LyricsPlayback.Configure(key => key);
+        f.Sync.Analyze = (_, _, _) => throw new MusicLyricsWorkerException(1, true);
+        var input = f.Jobs.SetKaraokeReadiness(f.JobA.Id, 0, MusicKaraokeReadiness.Pending);
+        var preparation = f.View.LyricsPlayback.SynchronizeGeneratedAsync(input, 0, default);
+        Pump(() => preparation.IsCompleted); preparation.GetAwaiter().GetResult();
+        Assert.AreEqual(2, f.Sync.Analyses);
+        var delivered = f.Jobs.Tracks(input.Id).Single();
+        Assert.IsTrue(delivered.KaraokeUnavailable);
+        f.View.Tracks.AddTrack(delivered, select: !preview);
+        if (preview) {
+            Assert.IsNull(f.View.Player.CurrentTrack);
+            Drain(); f.View.Tracks.SelectDelivered(delivered);
+        }
+        Pump(() => PlayerStatus(f.View) == "Music.Audio.KaraokeUnavailable");
+        Play(f.View); Drain();
+        Assert.IsTrue(f.Audio.IsPlaying);
+        Assert.AreEqual(2, f.Sync.Analyses);
+        Assert.IsNull(controller.State, "Automatic delivery queued a second lyrics operation.");
+        var ready = false;
+        f.Sync.Read = call => Task.FromResult<MusicTimedLyrics?>(ready ? f.Timing(call.Job) : null);
+        f.Sync.Analyze = (id, index, _) => {
+            f.Jobs.SetKaraokeReadiness(id, index, MusicKaraokeReadiness.Ready); ready = true;
+            return Task.FromResult<MusicTimedLyrics?>(f.Timing(f.JobA));
+        };
+        Select(f, delivered);
+        Pump(() => Timing(f.View) is not null && !HasUnavailableWarning(f.View) && !controller.IsRunning);
+        Assert.AreEqual(3, f.Sync.Analyses);
+        Assert.AreEqual(MusicLyricsSynchronization.BackgroundKind, controller.State!.Kind);
+    });
+
     [TestMethod]
     public Task AnOldUnavailableMarkerDoesNotBlockTheNewProviderAttempt() => Sta(() => {
         using var f = new Fixture(); var ready = false;

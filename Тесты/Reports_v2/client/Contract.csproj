@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Исходники/AIHub/Services/Reports/ReportProtocol.cs" Link="ReportProtocol.cs" />
+    <Compile Include="../../../Исходники/AIHub/Services/Reports/ReportSamples.cs" Link="ReportSamples.cs" />
+    <Compile Include="../../../Исходники/AIHub/Services/Reports/ReportLedger.cs" Link="ReportLedger.cs" />
+    <Compile Include="../../../Исходники/AIHub/Services/Reports/ReportLyricsSync.cs" Link="ReportLyricsSync.cs" />
+  </ItemGroup>
+</Project>

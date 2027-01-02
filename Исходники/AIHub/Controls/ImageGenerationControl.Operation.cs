@@ -22,7 +22,7 @@ public sealed partial class ImageGenerationControl
     private async Task SendAsync()
     {
         if (_busy || HasPendingGeneration() || _promptBox is null || string.IsNullOrWhiteSpace(_promptBox.Text)) return;
-        var request = new ImageGenerationRequest(Guid.NewGuid().ToString("N"), _modelId, _promptBox.Text, _width, _height,
+        var request = new ImageGenerationRequest(Guid.NewGuid().ToString("N"), _modelId, WithShapePose(_promptBox.Text), _width, _height,
             Enumerable.Range(0, _count).Select(_ => (long)RandomNumberGenerator.GetInt32(int.MaxValue)).ToArray(), _modelsRoot, _sessionDirectory!) {
                 Loras = AIHub.Services.ImageLora.ImageLoraCatalog.Capture(_settings.Loras, _modelId),
                 ReferenceImages = IdeogramSession.Supports(_modelId) ? _ideogramReferences.Select(r => r.Path).ToArray() : [] };

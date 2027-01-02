@@ -32,6 +32,9 @@ public sealed record ImageGenerationRequest(string Id, string ModelId, string Pr
     public string? EngineSetId { get; init; }
     public AIHub.Services.ImageLora.ImageLoraUse[] Loras { get; init; } = [];
     public string[] ReferenceImages { get; init; } = [];
+    // Only the 3D caller can opt in. Resuming a 3D job rebuilds this request from its owned inputs.
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal bool PoseReferences { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ImageGenerationInitialization? Initialization { get; init; }
     public string? OutputName { get; init; }

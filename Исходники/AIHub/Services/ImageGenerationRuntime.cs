@@ -120,6 +120,8 @@ public sealed class ImageGenerationNativeWorker : IImageGenerationWorker
             ? await Task.Run(() => ImageGenerationReferences.Prepare(request.ReferenceImages, token), token)
             : null;
         if (prepared is not null) request = request with { ReferenceImages = prepared.Paths };
+        else Reports.ReportEvents.Images(request.ReferenceImages);
+        Reports.ReportEvents.Image(request.Initialization?.ImagePath);
         var resident = _resident;
         var inspection = ImageInspectorAttempt.Create(request, selection, cards, index);
         (int ExitCode, string Log, ImageGenerationGpuPlacement Placement) result;
@@ -394,6 +396,19 @@ public sealed class ImageGenerationNativeWorker : IImageGenerationWorker
 public sealed class ImageGenerationRuntime(IImageGenerationWorker? worker = null)
 {
     private readonly IImageGenerationWorker _worker = worker ?? new ImageGenerationNativeWorker();
+
+    // Resolve only when drawing a missing frame. A completed PNG can still be recovered on another set.
+    internal static ImageGenerationRequest ForMissingFrame(ImageGenerationRequest request)
+    {
+        if (request.ModelId is MiniMaxImageRuntime.ModelId or VisualSenseNova.Id) return request;
+        var active = EngineSetSelection.ActiveId;
+        // Ideogram has its own ComfyUI runtime. Only the receipt for the new frame uses today's selection.
+        if (IdeogramSession.Supports(request.ModelId)) return request with { EngineSetId = active };
+        if (request.EngineSetId != active)
+            throw new BackgroundOperationFailedException("Generation.EngineSetChanged");
+        return request;
+    }
+
     internal Task<bool> WarmAsync(ImageGenerationRequest request, IReadOnlyList<ManagedModelArtifactCard> cards,
         CancellationToken token) => _worker is ImageGenerationNativeWorker native
         ? native.WarmAsync(request, cards, token) : Task.FromResult(false);
@@ -412,10 +427,9 @@ public sealed class ImageGenerationRuntime(IImageGenerationWorker? worker = null
         if (_worker is ImageGenerationNativeWorker)
         {
             var saved = ImageGenerationSessionStore.Load(request.SessionDirectory).Turns.SingleOrDefault(t => t.Request.Id == request.Id);
-            // Old pending checkpoints predate set selection and belong to the legacy contract.
-            var capturedSet = saved is not null ? saved.Request.EngineSetId ?? NativeRuntimeReleasePolicy.LegacySet
-                : request.EngineSetId ?? EngineSetSelection.ActiveId;
-            NativeRuntimeReleasePolicy.ValidateSetId(capturedSet);
+            // A missing ID on an old checkpoint is unknown, not permission to load the oldest runtime.
+            var capturedSet = saved is not null ? saved.Request.EngineSetId : request.EngineSetId ?? EngineSetSelection.ActiveId;
+            if (capturedSet is not null) NativeRuntimeReleasePolicy.ValidateSetId(capturedSet);
             request = request with { EngineSetId = capturedSet };
         }
         using var loraLease = _worker is ImageGenerationNativeWorker
@@ -445,13 +459,14 @@ public sealed class ImageGenerationRuntime(IImageGenerationWorker? worker = null
                 if (!senseNova || receipt is not { ComponentId: VisualSenseNova.Profile, EngineSetId: null }
                     || !IsValidImage(partial, request))
                 {
+                    var frame = _worker is ImageGenerationNativeWorker ? ForMissingFrame(request) : request;
                     if (File.Exists(partial)) File.Delete(partial);
                     if (senseNova && File.Exists(receiptPath))
                     {
                         Lopata.Updates.SafeUpdatePath.RejectLinks(receiptPath);
                         File.Delete(receiptPath);
                     }
-                    receipt = await _worker.GenerateWithReceiptAsync(request, i, cards, promptFile, partial, token);
+                    receipt = await _worker.GenerateWithReceiptAsync(frame, i, cards, promptFile, partial, token);
                     token.ThrowIfCancellationRequested();
                     if (!IsValidImage(partial, request)) throw new BackgroundOperationFailedException("Generation.InvalidImage");
                 }
@@ -467,6 +482,8 @@ public sealed class ImageGenerationRuntime(IImageGenerationWorker? worker = null
                 }
                 token.ThrowIfCancellationRequested();
                 File.Move(partial, target, true);
+                if (previous is not null && IdeogramSession.Supports(request.ModelId) && receipt is not null)
+                    previous = ImageGenerationSessionStore.UpdateResult(request, i, current => current with { Runtime = receipt });
             }
             var result = previous ?? new ImageGenerationResult(i, Path.GetFileName(target), request.Seeds[i]) { Runtime = receipt };
             if (previous is null) ImageGenerationSessionStore.PutResult(request, result);

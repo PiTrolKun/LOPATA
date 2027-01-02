@@ -368,13 +368,15 @@ internal sealed partial class MailHubWindow : Window
     {
         try
         {
+            if (_files.Load() is { Paused: true, Pending.OperationId: { } id })
+                ApplicationBackgroundOperations.Current?.ResumeMailSchedule(id);
             _files.Update(state => state.Pending is null ? state : state with
             {
                 Paused = !state.Paused, Status = state.Paused ? "MailHub.Waiting" : "MailHub.Paused"
             });
             RefreshState();
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or BackgroundOperationWaitingException)
         { _status.Text = T("FileFailed"); }
     }
 

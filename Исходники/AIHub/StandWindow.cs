@@ -258,7 +258,7 @@ internal sealed partial class StandWindow : Window
         _details.Children.Add(Label(_text(item.Key + ".Requirements"), muted: true));
         _details.Children.Add(Label(T("Steps"), 15, true, top: 8));
         var index = 0;
-        IReadOnlyList<StandCase> groups = item.Code == StandService.Suite ? StandService.SuiteCases : [item];
+        IReadOnlyList<StandCase> groups = StandService.Groups(item);
         foreach (var group in groups)
         {
             if (groups.Count > 1) _details.Children.Add(Label(group.Code + " · " + _text(group.Key + ".Title"), 14, true, top: 6));

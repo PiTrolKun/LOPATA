@@ -1,3 +1,9 @@
+## 2027-01-02 — Local 3D character editor
+
+- The [Three.js 0.180.0](https://www.npmjs.com/package/three/v/0.180.0) viewport includes the [MIT notice](Исходники/AIHub/Licenses/texts/character3d-three-MIT.txt). The build uses esbuild 0.25.12.
+- Character templates use [MPFB 2.0.18 graphical data](https://github.com/makehumancommunity/mpfb2/blob/v2.0.18/LICENSE.md) and [MakeHuman System Assets CC0](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html). See the [CC0 dedication](Исходники/AIHub/Licenses/texts/character3d-mpfb-CC0.md). MPFB code is a development tool. User-supplied assets retain their own terms.
+- [Blender 4.5.18 LTS](https://download.blender.org/release/Blender4.5/blender-4.5.18-windows-x64.zip) runs in a separate process. The portable Windows archive retains its original [GPL-3.0-or-later and third-party notices](Исходники/AIHub/Licenses/texts/character3d-blender-4.5.18.md). The [render script](Исходники/AIHub/Services/Character3D/Blender/render.py) ships as source under GPL-3.0-or-later. See [Blender sources](https://download.blender.org/source/blender-4.5.18.tar.xz) and the [distribution checklist](Runtime/Character3D/README.md).
+
 ## 2026-12-20 — WaveCut screenwriter downloads
 
 The optional [WaveCut Qwen4 weights](https://huggingface.co/WaveCut/Qwen4-35B-A3B-UD-IQ4_XS-NInfer-all/tree/8b9b81171545662df45815b77aed3d28c6fd16ab) and [PLE table](https://huggingface.co/WaveCut/Qwen4-35B-A3B-ngram-table-NInfer-all/tree/f11ba7adcab2d13907ca6d264c7428484bf76ff3) use the Apache 2.0 license. LOPATA-AI-Hub maintains byte-identical copies for recovery. See the [sources](Исходники/AIHub/Licenses/texts/WaveCut-sources.txt), [model notice](Исходники/AIHub/Licenses/texts/WaveCut-model-NOTICE.txt) and [PLE notice](Исходники/AIHub/Licenses/texts/WaveCut-ple-NOTICE.txt).

@@ -68,6 +68,8 @@ public static class ScenarioNavigationCatalog
     public const string ImageGeneration = "image_generation";
     public const string ProfessionalImage = "professional_image";
     public const string CharacterCards = "character_cards_2d";
+    public const string Graphics3D = "creation_graphics_3d";
+    public const string Character3D = "character_3d";
     public const string VisualScenario = "visual_scenario";
     public const string AnimatedAssets = "animated_assets";
     public const string VideoGeneration = "video_generation";
@@ -104,7 +106,7 @@ public static class ScenarioNavigationCatalog
         Node(Creation, ScenarioNavigationKind.Direction, null, "Navigation.Creation", "Navigation.CreationHint", "create"),
         Node(Analysis, ScenarioNavigationKind.Direction, null, "Navigation.Analysis", "Navigation.AnalysisHint", "analyze"),
         Node(Experiments, ScenarioNavigationKind.Direction, null, "Navigation.Experiments", "Navigation.ExperimentsHint", "experiment"),
-        Node(Utilities, ScenarioNavigationKind.Direction, null, "Navigation.Utilities", "Navigation.UtilitiesHint", "tools", tags: ["audio_convert", "audio_shell", "background_pause", "component_audit", "local_storage", "pc_inspector", "stand_checks", "header_resources", "voice_notifications"]),
+        Node(Utilities, ScenarioNavigationKind.Direction, null, "Navigation.Utilities", "Navigation.UtilitiesHint", "tools", tags: ["audio_convert", "audio_shell", "background_pause", "component_audit", "local_storage", "pc_inspector", "stand_checks", "voluntary_reports", "header_resources", "voice_notifications"]),
         Node("utilities_audio", ScenarioNavigationKind.Group, Utilities, "SpeechAssets.Group", "", "tools"),
         Node(SpeechAssets, ScenarioNavigationKind.Scenario, "utilities_audio", "SpeechAssets.Title", "SpeechAssets.Description", "tools", tags: ["speech_assets"]),
         Node(SoundWorkshop, ScenarioNavigationKind.Scenario, "utilities_audio", "SoundWorkshop.Title", "SoundWorkshop.Description", "tools",
@@ -158,6 +160,7 @@ public static class ScenarioNavigationCatalog
             tags: ["collage", "collage_character_card"]),
         Node("creation_video", ScenarioNavigationKind.Group, Creation, "Navigation.Video", "", "create"),
         Node("creation_images", ScenarioNavigationKind.Group, Creation, "Navigation.Images", "", "create"),
+        Node(Graphics3D, ScenarioNavigationKind.Group, Creation, "Navigation.Graphics3D", "", "cube"),
         Node(GameCreation, ScenarioNavigationKind.Group, Creation, "ThrowingGames.Group", "", "gamepad"),
         Node("creation_music", ScenarioNavigationKind.Group, Creation, "GameSounds.AudioGroup", "", "create"),
         Node("creation_literature", ScenarioNavigationKind.Group, Creation, "Navigation.Literature", "", "create"),
@@ -187,7 +190,10 @@ public static class ScenarioNavigationCatalog
         Node(ImageGeneration, ScenarioNavigationKind.Scenario, "creation_images", "Generation.Title", "Generation.Description", "create",
             tags: ["image_generation", "image_variation", "generation_history", "image_autosave", "generation_model_switch", "generation_model_remove", "prompt_spelling", "prompt_assistant", "image_reference", "image_metadata", "image_resize", "minimax_h3_image", "image_generation_warmup", "ideogram46"], related: [Images, CharacterCards]),
         Node(CharacterCards, ScenarioNavigationKind.Scenario, "creation_images", "Cards.Title", "Cards.Description", "create",
-            tags: ["character_cards_2d", "character_wardrobe"], related: [ImageGeneration, VisualScenario]),
+            tags: ["character_cards_2d", "character_wardrobe"], related: [ImageGeneration, VisualScenario, Character3D]),
+        Node(Character3D, ScenarioNavigationKind.Scenario, Graphics3D, "Character3D.Title", "Character3D.Description", "cube",
+            tags: [Character3D, "character_3d_views", "character_3d_variants", "character_3d_pose", "character_3d_render", "character_3d_shape", "character_3d_sculpt", "character_3d_wardrobe"],
+            related: [CharacterCards, CharacterLibrary, ProfessionalImage]),
         Node(ProfessionalImage, ScenarioNavigationKind.Scenario, "creation_images", "ProfessionalImage.Title", "ProfessionalImage.Description", "create",
             tags: [ProfessionalImage, "professional_image_edit", "professional_image_locks", "professional_image_variants", "professional_image_models",
                 "professional_image_selection", "professional_image_canvas_mouse", "professional_image_expand",
@@ -241,6 +247,7 @@ public static class ScenarioNavigationCatalog
         Tag("local_storage", Utilities),
         new ScenarioNavigationTag("pc_inspector", "Inspector.Title", "Inspector.Help", Utilities),
         new ScenarioNavigationTag("stand_checks", "Stand.Title", "Stand.Help", Utilities),
+        new ScenarioNavigationTag("voluntary_reports", "Reports.Title", "Reports.Help", Utilities),
         new ScenarioNavigationTag("header_resources", "Resources.Title", "Resources.Interaction", Utilities),
         new ScenarioNavigationTag("island_model_tasks", "Island.ModelTasks", "Island.ModelTasksDescription", Island),
         new ScenarioNavigationTag("island_core_chat", "Island.CoreChat", "Island.CoreChatDescription", Island),
@@ -445,6 +452,9 @@ public static class ScenarioNavigationCatalog
         new ScenarioNavigationTag("professional_image_palette", "ProfessionalImage.PaletteTag", "ProfessionalImage.PaletteTagDescription", ProfessionalImage),
         new ScenarioNavigationTag("professional_image_text", "ProfessionalImage.TextTool", "ProfessionalImage.TextTagDescription", ProfessionalImage),
         Tag("character_cards_2d", CharacterCards), Tag("character_wardrobe", CharacterCards),
+        Tag(Character3D, Character3D), Tag("character_3d_views", Character3D), Tag("character_3d_variants", Character3D),
+        Tag("character_3d_pose", Character3D), Tag("character_3d_render", Character3D), Tag("character_3d_wardrobe", Character3D),
+        Tag("character_3d_shape", Character3D), Tag("character_3d_sculpt", Character3D),
         Tag("visual_scenario", VisualScenario), Tag("visual_scenario_references", VisualScenario),
         Tag("visual_sensenova_solo", VisualScenario),
         Tag("visual_realism", VisualScenario), Tag("professional_realism", ProfessionalImage),

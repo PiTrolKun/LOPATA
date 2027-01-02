@@ -65,6 +65,7 @@ public partial class MainWindow
         RegisterVideoConverterOperation();
         RegisterVideoConceptBackgroundOperations();
         RegisterSongClipBackgroundOperations();
+        _backgroundOperations.Register(Character3DWindow.JobKind, ResumeSceneJobAsync);
         _backgroundOperations.Register(ExternalSongPreparation.Kind, ExternalSongPreparation.RestoreAsync);
         _backgroundOperations.Register(Services.Shorts.ShortsJob.Kind, (state, token) => OpenShorts().ResumeAsync(state, token));
         _backgroundOperations.Register(Controls.CharacterCards.CharacterCardsControl.Kind,
@@ -159,9 +160,12 @@ public partial class MainWindow
         _backgroundTimer.Tick += async (_, _) =>
         {
             RefreshBackgroundTray();
-            if (_backgroundCountdown.IsActive && _backgroundCountdown.Remaining(DateTimeOffset.UtcNow) == 0)
+            if (!_emergencyStopRunning && _backgroundCountdown.IsActive && _backgroundCountdown.Remaining(DateTimeOffset.UtcNow) == 0)
             {
+                var target = _backgroundOperations.State;
                 _backgroundCountdown.Cancel(); _backgroundOperations.SetCountdown(false);
+                if (target is not { Phase: BackgroundOperationPhase.Countdown, UserPaused: false, RequiresDecision: false }
+                    || _backgroundOperations.State?.Id != target.Id || _backgroundOperations.IsRunning) return;
                 using var unattended = ApplicationInspector.UnattendedScope();
                 await ResumeBackgroundOperationAsync();
             }
@@ -209,6 +213,12 @@ public partial class MainWindow
             if (_backgroundLifetime.IsCancellationRequested || _processShutdownPending || _processShutdownComplete) return;
             _applicationReady = true;
             RefreshBackgroundResumeSchedule(); RefreshBackgroundTray();
+            if (_backgroundOperations?.PendingOperations.Any(job => job.ManualStopRequested) == true)
+            {
+                _emergencyStopAttention = true;
+                StatusText.Text = _blockedWorkStatus = L("EmergencyStop.Notice");
+                RefreshEmergencyStopWarning();
+            }
         }
         finally
         {
@@ -265,7 +275,7 @@ public partial class MainWindow
         }
         var state = _backgroundOperations.State;
         var autoResume = !App.SafeCrashRecoveryLaunch && _appSettings.Behavior.AutoResumeBackgroundOperation;
-        if (autoResume && !_backgroundOperations.IsRunning
+        if (autoResume && !_emergencyStopRunning && !_backgroundOperations.IsRunning
             && _backgroundOperations.CanRestore && state is { UserPaused: false, RequiresDecision: false, Phase: BackgroundOperationPhase.Waiting })
         { _backgroundCountdown.Start(DateTimeOffset.UtcNow); _backgroundOperations.SetCountdown(true); }
         else if (!autoResume)

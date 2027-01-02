@@ -75,6 +75,7 @@ internal static class VideoH3Runner
         if (profile is not null)
             facts = facts with { ModelHistory = facts.ModelHistory + SongClipDeno.QualityHistory(profile.Quality) };
 
+        if (!probeOnly && !job.FinalizeOnly) Reports.ReportEvents.Images(job.Items.SelectMany(item => item.Images));
         var payload = new
         {
             job.ModelId, job.Run.Id, job.Run.InputHash, job.Settings, job.Items, job.Run.Takes, job.FinalizeOnly, Probe = probeOnly,

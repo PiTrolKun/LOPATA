@@ -62,6 +62,34 @@ public sealed class OfficeReaderSpeechTests
     }
 
     [TestMethod]
+    public async Task GlobalStopHidesPrivateSpeechAndOnlyTheSameDocumentCanResumeItsPcm()
+    {
+        using var fixture = new Fixture(false);
+        using var registry = new OwnedProcessRegistry();
+        var request = fixture.Request();
+        var task = fixture.Work.GenerateAsync(request, null, default);
+        await fixture.SecondPart.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var controller = fixture.Controller;
+        await BackgroundEmergencyStop.ExecuteAsync(controller, registry, BackgroundEmergencyStop.Capture(controller, registry),
+            () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(8));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => task);
+        Assert.IsEmpty(controller.StoppedOperations);
+        Assert.IsEmpty(controller.PendingOperations);
+        var stopped = controller.StoppedFor(ReaderSpeechWork.Kind, fixture.Session.Id).Single();
+        Assert.AreEqual(1, stopped.Checkpoint!.Value.GetProperty("CompletedParts").GetInt32());
+        await controller.ResumeReaderAsync(request.Id, "wrong", _ => throw new AssertFailedException(), default);
+        fixture.Block = false;
+        ReaderSpeechResult? audio = null;
+        await controller.ResumeReaderAsync(request.Id, fixture.Session.Id, async ct =>
+            audio = await fixture.Work.GenerateAsync(request, null, ct), default);
+        Assert.IsNotNull(audio);
+        Assert.AreEqual(3, fixture.Calls);
+        using var wave = new WaveFileReader(audio.Path);
+        Assert.AreEqual(.2, wave.TotalTime.TotalSeconds, .0001);
+        Assert.IsEmpty(controller.StoppedFor(ReaderSpeechWork.Kind, fixture.Session.Id));
+    }
+
+    [TestMethod]
     public async Task CancelAndFailureDoNotLeaveALockedOperationOrRetryAFailedNarrator()
     {
         using var fixture = new Fixture(false);

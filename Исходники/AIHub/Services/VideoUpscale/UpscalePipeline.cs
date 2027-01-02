@@ -37,6 +37,8 @@ internal sealed class UpscalePipeline
         if (File.Exists(job.Output)) throw new IOException("VideoUpscale.OutputExists");
         using var sourceLock = new FileStream(project.Source, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (sourceLock.Length != project.SourceLength || await UpscaleMediaTools.Hash(project.Source, token) != project.SourceSha256) throw new IOException("VideoUpscale.SourceChanged");
+        Reports.ReportEvents.Video(project.Source, project.Media.Width, project.Media.Height,
+            job.Preview ? job.Frames / project.Media.Fps : project.Media.Duration);
         await UpscaleFfmpeg.PrepareAsync(token);
         var cards = UpscaleComponents.Cards(modelsRoot, project);
         if (cards.Count > 0) using (var preparation = new UpscaleComponents())

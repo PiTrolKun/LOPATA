@@ -21,9 +21,9 @@ public sealed partial class ReaderWindow
     private void SpeechClicked()
     {
         if (_speaking) { _speechCancellation?.Cancel(); return; }
-        _speechTask = SpeakAsync();
+        if (!ShowStoppedReaderWork(_speechSession, true, () => _speechTask = SpeakAsync())) _speechTask = SpeakAsync();
     }
-    private async Task SpeakAsync()
+    private async Task SpeakAsync(ReaderSpeechRequest? saved = null, CancellationToken restoration = default)
     {
         var document = _document;
         if (document is null || _loading || _closed || _translating) return;
@@ -33,30 +33,43 @@ public sealed partial class ReaderWindow
         UpdateNavigation();
         try
         {
-            var voice = new ReaderAiSettingsStore().Load().Speech.Choice();
-            var selected = _selection.HasSelection && _selection.Bounds is { } bounds
-                ? new ReaderSpeechRange(bounds.Start.Page, bounds.End.Page - bounds.Start.Page + 1, bounds.Start.Offset, bounds.End.Offset) : null;
-            var prompt = new ReaderSpeechPrompt(this, _l, document.Pages.Count, selected, voice);
-            if (prompt.ShowDialog() != true || prompt.Range is not { } range || _closed || !ReferenceEquals(document, _document)) return;
+            var voice = saved?.Voice ?? new ReaderAiSettingsStore().Load().Speech.Choice();
+            ReaderSpeechRange? range = null;
+            if (saved is null)
+            {
+                var selected = _selection.HasSelection && _selection.Bounds is { } bounds
+                    ? new ReaderSpeechRange(bounds.Start.Page, bounds.End.Page - bounds.Start.Page + 1, bounds.Start.Offset, bounds.End.Offset) : null;
+                var prompt = new ReaderSpeechPrompt(this, _l, document.Pages.Count, selected, voice);
+                if (prompt.ShowDialog() != true || prompt.Range is null || _closed || !ReferenceEquals(document, _document)) return;
+                range = prompt.Range;
+            }
             session = _speechSession ??= new();
-            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(session.Token, _load!.Token);
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(session.Token, _load!.Token, restoration);
             _speechCancellation = cancellation;
             _status.Text = S("Reading");
-            var text = await range.ReadAsync(document, cancellation.Token);
+            var text = saved?.Text ?? await range!.ReadAsync(document, cancellation.Token);
             if (string.IsNullOrWhiteSpace(text)) { _status.Text = S("NoText"); return; }
-            using (ApplicationBackgroundOperations.Current?.BeginAuxiliary())
+            if (saved is null)
+            using (ApplicationBackgroundOperations.Current?.BeginAuxiliary(cancellation))
             {
                 await ApplicationBackgroundOperations.RetireModelsAsync();
                 if (!await PrepareSpeechAsync(voice, cancellation.Token)) { _status.Text = S("Cancelled"); return; }
             }
             cancellation.Token.ThrowIfCancellationRequested();
-            var request = new ReaderSpeechRequest(Guid.NewGuid().ToString("N"), text, voice, S("Task"));
+            var request = saved ?? new ReaderSpeechRequest(Guid.NewGuid().ToString("N"), text, voice, S("Task"));
             var progress = new Progress<(int Done, int Total)>(p => {
                 if (!_closed && _speaking && !cancellation.IsCancellationRequested && ReferenceEquals(session, _speechSession)) _status.Text = string.Format(S("Progress"), p.Done, p.Total);
             });
             string reason = _l("OfficeEditor.AiSpeechReason") + " · " + voice.Id;
-            var result = await new ReaderSpeechWork(session).GenerateAsync(request, progress, cancellation.Token,
-                journal: CreateReaderAiJournal(reason));
+            ReaderSpeechResult result;
+            try { result = await new ReaderSpeechWork(session).GenerateAsync(request, progress, cancellation.Token,
+                journal: CreateReaderAiJournal(reason)); }
+            catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+            {
+                _readerRequests[request.Id] = (document, token => SpeakAsync(request, token));
+                throw;
+            }
+            _readerRequests.Remove(request.Id);
             if (_closed || !ReferenceEquals(document, _document) || cancellation.IsCancellationRequested) return;
             await CloseSpeechPlayerAsync();
             var player = new ReaderSpeechPlayerWindow(this, _l, result, document.SourcePath);
@@ -103,6 +116,6 @@ public sealed partial class ReaderWindow
         var session = _speechSession; _speechSession = null;
         _speechCancellation?.Cancel(); session?.Cancel();
         try { await CloseSpeechPlayerAsync(); await _speechTask; }
-        finally { session?.Dispose(); }
+        finally { session?.Dispose(); ForgetReaderWork(session, ReaderSpeechWork.Kind); }
     }
 }

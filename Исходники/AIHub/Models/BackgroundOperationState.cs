@@ -17,6 +17,9 @@ public sealed record BackgroundOperationState
     public JsonElement? Checkpoint { get; init; }
     public BackgroundOperationPhase Phase { get; init; } = BackgroundOperationPhase.Running;
     public bool UserPaused { get; init; }
+    // STOP first persists a non-resumable intent. Only confirmed retirement hides the job.
+    public bool ManualStopRequested { get; init; }
+    public bool ManuallyStopped { get; init; }
     public bool RequiresDecision { get; init; }
     public bool NeedsAttention { get; init; }
     // A private scenario persists only its active checkpoint, never a completed run record.

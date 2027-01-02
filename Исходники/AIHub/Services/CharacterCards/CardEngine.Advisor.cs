@@ -106,7 +106,7 @@ internal sealed partial class CardEngine
     {
         var items = History(project);
         if (items.Count == 0) return;
-        using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+        using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(ref token);
         using var operation = ComponentAudit.CaptureOperation();
         var plan = new StudioContextPlan(Guid.NewGuid().ToString("N"), project.Id, LiteraryChatProfile.Advisor, items);
         var urls = await AdvisorImagesAsync(cardPath, samplePath, token);

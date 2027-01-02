@@ -89,7 +89,7 @@ public sealed partial class VideoPreparationControl
         _drawingWindow?.Refresh(T("RefDrawingPreparing")); Render();
         try
         {
-            using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+            using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(_drawingCancel);
             if (Resident is not null) await Resident.RetireAsync();
             await _drawingInstallation.PrepareAsync(_drawingModelsRoot, modelId,
                 download, null, _drawingCancel.Token);

@@ -18,32 +18,39 @@ internal sealed partial class OfficeTextEditorView
     private Task SpeakAsync()
     {
         if (_speaking) { _speechCancellation?.Cancel(); return _speechTask; }
+        if (_speechSession is { } session && EditorSpeechResume.Offer(session, _speechButton, _l,
+            (saved, token) => SpeakCoreAsync(saved, token), work => _speechTask = work, Failure)) return Task.CompletedTask;
         return _speechTask = SpeakCoreAsync();
     }
-    private async Task SpeakCoreAsync()
+    private async Task SpeakCoreAsync(ReaderSpeechRequest? saved = null, CancellationToken restoration = default)
     {
         if (!_ready || _closed) return;
         string S(string key) => _l("Reader.Speech." + key);
         _speaking = true; _speechButton.Content = "■";
         try
         {
-            var voice = new ReaderAiSettingsStore().Load().Speech.Choice();
+            var voice = saved?.Voice ?? new ReaderAiSettingsStore().Load().Speech.Choice();
             var journal = CreateAiJournal(T("AiSpeechReason") + " · " + VideoNarratorCatalog.Get(voice.Id).Name);
-            var selected = await RunAsync(new { action = "text", selection = true });
-            var selectedText = selected?.GetString();
-            var selection = string.IsNullOrWhiteSpace(selectedText) ? null : new ReaderSpeechRange(0, 1);
-            var prompt = new ReaderSpeechPrompt(_owner, _l, _pages, selection, voice);
-            if (prompt.ShowDialog() != true || prompt.Range is not { } range || _closed) return;
-            var text = ReferenceEquals(range, selection) ? selectedText : (await RunAsync(new { action = "pageText", first = range.FirstPage, count = range.Count }))?.GetString();
-            if (string.IsNullOrWhiteSpace(text)) { _status.Text = S("NoText"); return; }
+            string? text = saved?.Text;
+            if (saved is null)
+            {
+                var selected = await RunAsync(new { action = "text", selection = true });
+                var selectedText = selected?.GetString();
+                var selection = string.IsNullOrWhiteSpace(selectedText) ? null : new ReaderSpeechRange(0, 1);
+                var prompt = new ReaderSpeechPrompt(_owner, _l, _pages, selection, voice);
+                if (prompt.ShowDialog() != true || prompt.Range is not { } range || _closed) return;
+                text = ReferenceEquals(range, selection) ? selectedText : (await RunAsync(new { action = "pageText", first = range.FirstPage, count = range.Count }))?.GetString();
+                if (string.IsNullOrWhiteSpace(text)) { _status.Text = S("NoText"); return; }
+            }
             var session = _speechSession ??= new();
-            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(session.Token, _lifetime.Token); _speechCancellation = cancel;
-            using (ApplicationBackgroundOperations.Current?.BeginAuxiliary())
+            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(session.Token, _lifetime.Token, restoration); _speechCancellation = cancel;
+            if (saved is null)
+            using (ApplicationBackgroundOperations.Current?.BeginAuxiliary(cancel))
             {
                 await ApplicationBackgroundOperations.RetireModelsAsync();
                 if (!PrepareSpeech(voice, cancel.Token)) return;
             }
-            var request = new ReaderSpeechRequest(Guid.NewGuid().ToString("N"), text, voice, S("Task"));
+            var request = saved ?? new ReaderSpeechRequest(Guid.NewGuid().ToString("N"), text!, voice, S("Task"));
             var progress = new Progress<(int Done, int Total)>(p => { if (!_closed) _status.Text = string.Format(S("Progress"), p.Done, p.Total); });
             var result = await new ReaderSpeechWork(session).GenerateAsync(request, progress, cancel.Token,
                 journal: journal);
@@ -71,6 +78,6 @@ internal sealed partial class OfficeTextEditorView
     {
         _speechCancellation?.Cancel(); _speechSession?.Cancel();
         if (_speechPlayer is { } player) { player.Close(); await player.PendingSave; _speechPlayer = null; }
-        await _speechTask; _speechSession?.Dispose(); _speechSession = null;
+        await _speechTask; EditorSpeechResume.Forget(_speechSession); _speechSession?.Dispose(); _speechSession = null;
     }
 }

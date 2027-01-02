@@ -1,4 +1,5 @@
 param(
+    [string]$ReportDeploymentId,
     [Parameter(Mandatory)][string]$Version,
     [Parameter(Mandatory)][string]$NotesPath,
     [Parameter(Mandatory)][string]$OutputDirectory,
@@ -9,6 +10,7 @@ param(
     [switch]$Resume
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ReportPackage.ps1')
 $root = Split-Path -Parent $PSScriptRoot
 if ($Version -notmatch '^\d+\.\d+\.\d+(-beta)?$') { throw 'An explicit public version is required.' }
 $internal = [IO.File]::ReadAllText((Join-Path $root 'VERSION')).Trim() -replace '-dev$', ''
@@ -65,6 +67,7 @@ try {
     $state.pid=$PID;$state.startedUtc=[DateTimeOffset]::UtcNow.ToString('o');$state.error=''
     $publish=$state.publishDirectory;$hostOutput=$state.hostDirectory
     $constants=if($StandBuild){'UPDATE_STAND'}else{''}
+    $reportOptions=Get-ReportPackageOptions ([bool]$StandBuild) $ReportDeploymentId
     $appSnapshot=Join-Path $out 'app-files.checkpoint.json';$hostSnapshot=Join-Path $out 'host-files.checkpoint.json'
     if(!$state.appReady -or !(Test-ReleaseBuildInventory $publish $appSnapshot 'Updater/LOPATA.Updater.exe') -or
         (!$StandBuild -and (!(Test-Path -LiteralPath (Join-Path $publish 'Setup/LOPATA.CpuSensor.Setup.exe')) -or
@@ -72,7 +75,7 @@ try {
         $publish=Join-Path $out ('payload-'+[guid]::NewGuid().ToString('N'));$state.publishDirectory=$publish;$state.appReady=$false
         $state.phase='publishing-app';Write-ReleaseBuildCheckpoint $statePath $state
         & dotnet publish (Join-Path $root 'Исходники/AIHub/AIHub.csproj') -c Release -r win-x64 --self-contained true -o $publish `
-            -p:PublishSingleFile=false -p:PublishReadyToRun=false "-p:AIHubVersion=$Version" "-p:DefineConstants=$constants"
+            -p:PublishSingleFile=false -p:PublishReadyToRun=false "-p:AIHubVersion=$Version" @reportOptions
         if($LASTEXITCODE){throw 'Application publish failed.'}
         if(!(Test-Path -LiteralPath (Join-Path $publish 'AIHub.dll'))){throw 'Application publish is incomplete.'}
         if (!$StandBuild) {
@@ -111,7 +114,7 @@ try {
         if(!(Test-Path -LiteralPath (Join-Path $publish "Licenses/$text"))){throw "Missing license: $text"}
     }}
     $packages=Join-Path $out 'packages';$state.phase='packing';Write-ReleaseBuildCheckpoint $statePath $state
-    & (Join-Path $PSScriptRoot 'build-file-update.ps1') -Version $Version -PublishDir $publish -NotesPath $NotesPath `
+    & (Join-Path $PSScriptRoot 'build-file-update.ps1') -ReportDeploymentId $ReportDeploymentId -Version $Version -PublishDir $publish -NotesPath $NotesPath `
         -ChatLlmBackendDir (Join-Path $root 'Runtime/Backends/chatllm.cpp/v24/win-x64') -OutputDirectory $packages `
         -PreviousManifestPath $PreviousManifestPath -HistoryPath $HistoryPath -StandBuild:$StandBuild
     if($LASTEXITCODE){throw 'Signed package build failed.'}

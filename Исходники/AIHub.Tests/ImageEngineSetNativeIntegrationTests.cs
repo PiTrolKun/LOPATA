@@ -11,6 +11,13 @@ namespace AIHub.Tests;
 public sealed class ImageEngineSetNativeIntegrationTests
 {
     public TestContext TestContext { get; set; } = null!;
+    private (string Active, string Recommended)? _originalSelection;
+
+    [TestCleanup]
+    public void RestoreSelection()
+    {
+        if (_originalSelection is { } original) EngineSetSelection.Publish(original.Active, original.Recommended);
+    }
 
     [TestMethod]
     [DataRow("001", "z-image", false, false)]
@@ -32,6 +39,9 @@ public sealed class ImageEngineSetNativeIntegrationTests
         var profile = Environment.GetEnvironmentVariable("LOPATA_UPDATE_STAND_ROOT");
         Assert.IsNotNull(profile, "An isolated UPDATE_STAND profile is required for model verification.");
         Assert.AreEqual(Path.GetFullPath(profile), AppDataPaths.BaseDirectory);
+        // Every opt-in comparison explicitly selects its set for the isolated process, including its resume.
+        _originalSelection = (EngineSetSelection.ActiveId, EngineSetSelection.RecommendedId);
+        EngineSetSelection.Publish(setId, EngineSetSelection.RecommendedId);
         var inspector = PrepareInspectorStand(setId, modelId, outputRoot);
         var folder = Path.Combine(Path.GetFullPath(outputRoot), "image-" + setId + "-" + modelId + "-" + Guid.NewGuid().ToString("N"));
         var session = ImageGenerationSessionStore.Create(folder);

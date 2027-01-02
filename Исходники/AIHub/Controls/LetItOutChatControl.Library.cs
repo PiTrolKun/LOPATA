@@ -132,11 +132,11 @@ public sealed partial class LetItOutChatControl
             var topic = _library.Load(id); if (topic is null) return;
             if (System.Windows.MessageBox.Show(Window.GetWindow(this), string.Format(_l("LetItOut.Library.DeleteQuestion"), TopicName(topic.Summary)),
                 _l("LetItOut.Library.Delete"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-            var pending = _background?.PendingOperations.Where(operation => operation.Project == id
-                && operation.Kind is LetItOutChatWork.Kind or LetItOutChatWarmup.Kind or LetItOutChatRuntime.MemoryWorkKind or LetItOutChatRuntime.TreeWorkKind or LetItOutConversationExport.Kind).ToArray() ?? [];
+            var pending = _background?.PendingOperations.Concat(StoppedChat(id)).Where(operation => operation.Project == id
+                && operation.Kind is LetItOutChatWork.Kind or LetItOutChatWarmup.Kind or LetItOutChatRuntime.MemoryWorkKind or LetItOutChatRuntime.TreeWorkKind or LetItOutConversationExport.Kind or ChatSpeechWork.Kind).ToArray() ?? [];
             if (pending.Any(operation => _background!.HasLiveOperation(operation.Id))) return;
             foreach (var operation in pending) _background!.DiscardPending(operation.Id);
-            if (pending.Any(operation => _background!.PendingOperations.Any(saved => saved.Id == operation.Id))) return;
+            if (pending.Any(operation => _background!.PendingOperations.Concat(StoppedChat(id)).Any(saved => saved.Id == operation.Id))) return;
             if (!_library.Delete(id)) return;
             if(_treeWindows.TryGetValue(id,out var map))map.Close();
             if (id == _sessionId) { _memoryRunId = null; ResetConversation(); }

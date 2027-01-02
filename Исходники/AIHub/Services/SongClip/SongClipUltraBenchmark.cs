@@ -12,7 +12,7 @@ internal static class SongClipUltraBenchmark
     internal static async Task<SongClipUltraEstimate> MeasureAsync(string root, int connections, int width, int height,
         Action<double, string> report, CancellationToken token)
     {
-        using var operation = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+        using var operation = ApplicationBackgroundOperations.Current?.BeginAuxiliary(ref token);
         using var storage = ManagedWorkStorage.Current.PinSettings();
         using var lease = await ModelStorageWorkGate.Current.EnterWorkAsync(token);
         using var audit = ComponentAudit.CaptureOperation();

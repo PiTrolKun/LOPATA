@@ -17,7 +17,7 @@ public sealed class EmergencyStopTests
     };
 
     [TestMethod]
-    public async Task StopCancelsTasksWithoutRestoreHandlersButPreservesCheckpointsResultsAndArtifacts()
+    public async Task StopParksTasksWithoutRestoreHandlersAndPreservesCheckpointsResultsAndArtifacts()
     {
         using var fixture = new Fixture(); using var registry = new OwnedProcessRegistry();
         var completed = Input("Already completed") with { Phase = BackgroundOperationPhase.Completed };
@@ -40,7 +40,10 @@ public sealed class EmergencyStopTests
             Assert.HasCount(3, plan.Tasks);
             await BackgroundEmergencyStop.ExecuteAsync(controller, registry, plan, () => Task.CompletedTask).WaitAsync(Timeout);
             await Assert.ThrowsAsync<OperationCanceledException>(async () => await work.WaitAsync(Timeout));
-            foreach (var state in new[] { paused, waiting, active }) AssertCanceled(fixture, state);
+            foreach (var state in new[] { paused, waiting, active }) AssertStopped(fixture, state);
+            Assert.HasCount(3, controller.StoppedOperations);
+            await Assert.ThrowsAsync<BackgroundOperationWaitingException>(() => controller.ResumeAsync(active.Id, default));
+            AssertStopped(fixture, active);
             Assert.IsFalse(controller.HasPending); Assert.IsFalse(controller.BlocksNewWork); Assert.IsFalse(controller.IsRunning);
             CollectionAssert.AreEqual(resultBefore, File.ReadAllBytes(resultPath)); fixture.AssertArtifactUnchanged();
             Assert.AreEqual(42, await controller.RunAsync(Input("New request"), _ => Task.FromResult(42), () => Task.CompletedTask, default));
@@ -106,7 +109,7 @@ public sealed class EmergencyStopTests
             Assert.Throws<InvalidOperationException>(() => registry.Start(MissingCommand(), "test.blocked"));
         }
         finally { release.TrySetResult(); await stop.WaitAsync(Timeout); }
-        Assert.IsFalse(controller.BlocksNewWork); AssertCanceled(fixture, input); fixture.AssertArtifactUnchanged();
+        Assert.IsFalse(controller.BlocksNewWork); AssertStopped(fixture, input); fixture.AssertArtifactUnchanged();
     }
 
     [TestMethod]
@@ -123,7 +126,7 @@ public sealed class EmergencyStopTests
         Assert.Throws<InvalidOperationException>(() => registry.Start(MissingCommand(), "test.blocked"));
         await BackgroundEmergencyStop.ExecuteAsync(controller, registry, BackgroundEmergencyStop.Capture(controller, registry),
             () => Task.CompletedTask).WaitAsync(Timeout);
-        Assert.IsFalse(controller.BlocksNewWork); AssertCanceled(fixture, input); fixture.AssertArtifactUnchanged();
+        Assert.IsFalse(controller.BlocksNewWork); AssertStopped(fixture, input); fixture.AssertArtifactUnchanged();
     }
 
     [TestMethod]
@@ -154,7 +157,7 @@ public sealed class EmergencyStopTests
 
             finishOldCleanup.SetResult(); await retry.WaitAsync(Timeout);
             Assert.AreEqual(1, freshCleanupCalls); Assert.IsFalse(controller.BlocksNewWork);
-            AssertCanceled(fixture, input); fixture.AssertArtifactUnchanged();
+            AssertStopped(fixture, input); fixture.AssertArtifactUnchanged();
         }
         finally {
             cancellation.Cancel(); finishOldCleanup.TrySetResult(); await ObserveAsync(firstStop);
@@ -187,10 +190,10 @@ public sealed class EmergencyStopTests
             allowUnwind.SetResult();
             await Assert.ThrowsAsync<OperationCanceledException>(async () => await work.WaitAsync(Timeout));
             await stop.WaitAsync(Timeout); await controller.WaitForAllIdleAsync().WaitAsync(Timeout);
-            AssertCanceled(fixture, input); Assert.IsFalse(controller.BlocksNewWork); fixture.AssertArtifactUnchanged();
+            AssertStopped(fixture, input); Assert.IsFalse(controller.BlocksNewWork); fixture.AssertArtifactUnchanged();
             await Assert.ThrowsAsync<OperationCanceledException>(() => controller.RunAsync<int>(input,
                 _ => throw new AssertFailedException("A canceled execution was resurrected"), () => Task.CompletedTask, default));
-            AssertCanceled(fixture, input);
+            AssertStopped(fixture, input);
         }
         finally {
             allowUnwind.TrySetResult(); lifetime.Cancel(); await ObserveAsync(work);
@@ -271,23 +274,195 @@ public sealed class EmergencyStopTests
         for (var pass = 0; pass < 2; pass++)
         {
             var plan = BackgroundEmergencyStop.Capture(controller, registry);
-            Assert.HasCount(4, plan.Tasks); Assert.IsEmpty(plan.Workers);
+            Assert.HasCount(pass == 0 ? 4 : 0, plan.Tasks); Assert.IsEmpty(plan.Workers);
             await BackgroundEmergencyStop.ExecuteAsync(controller, registry, plan, () => Task.CompletedTask).WaitAsync(Timeout);
             Assert.IsFalse(controller.BlocksNewWork);
-            foreach (var input in inputs) AssertPaused(fixture, input);
+            foreach (var input in inputs) AssertStopped(fixture, input);
+            Assert.IsEmpty(controller.PendingOperations);
+            Assert.IsEmpty(controller.PausedOperations);
+            Assert.IsNull(controller.State);
+            Assert.IsFalse(controller.CanRestore);
+            Assert.IsFalse(controller.CanResumeFromIsland(inputs[2].Id));
+            Assert.IsNull(controller.FindIslandOperation(inputs[2].Id));
         }
         controller.CheckpointForExit();
         controller = Reload();
-        Assert.HasCount(4, controller.PausedOperations);
+        Assert.IsEmpty(controller.PausedOperations);
+        Assert.HasCount(4, controller.StoppedOperations);
+        var countdown = new BackgroundResumeCountdown();
+        var beforeSleep = DateTimeOffset.UtcNow;
+        countdown.Start(beforeSleep);
+        controller.SetCountdown(true);
+        Assert.AreEqual(0, countdown.Remaining(beforeSleep.AddSeconds(61)));
+        await controller.ResumeAsync(default);
+        Assert.IsEmpty(controller.PendingOperations);
         Assert.AreEqual(42, await controller.RunAsync(Input("New"), _ => Task.FromResult(42), () => Task.CompletedTask, default));
         Assert.IsEmpty(resumed);
         await controller.ResumeAsync(inputs[2].Id, default).WaitAsync(Timeout);
+        Assert.HasCount(3, controller.StoppedOperations);
+        controller.DiscardPending(inputs[0].Id, explicitAction: false);
+        AssertStopped(fixture, inputs[0]);
         controller.DiscardPending(inputs[0].Id);
         controller = Reload();
         Assert.AreEqual(inputs[2].Id, resumed.Single());
-        CollectionAssert.AreEquivalent(new[] { inputs[1].Id, inputs[3].Id }, controller.PausedOperations.Select(item => item.Id).ToArray());
+        CollectionAssert.AreEquivalent(new[] { inputs[1].Id, inputs[3].Id }, controller.StoppedOperations.Select(item => item.Id).ToArray());
         Assert.IsFalse(controller.BlocksNewWork);
         fixture.AssertArtifactUnchanged();
+    }
+
+    [TestMethod]
+    public async Task StopDuringLockedCheckpointStillCancelsWorkerAndUnblocksOtherJobsWhenIntentIsSafe()
+    {
+        using var fixture = new Fixture(); using var registry = new OwnedProcessRegistry();
+        var input = Input("Last valid step") with { Phase = BackgroundOperationPhase.Waiting };
+        var controller = fixture.Load(input);
+        var path = Path.Combine(fixture.Root, "Jobs", input.Id + ".json");
+        FileStream? blocked = null;
+        using var worker = registry.Start(IdleCommand(), "test.model");
+        try
+        {
+            try
+            {
+                await BackgroundEmergencyStop.ExecuteAsync(controller, registry, BackgroundEmergencyStop.Capture(controller, registry),
+                    () => { blocked = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read); return Task.CompletedTask; }).WaitAsync(Timeout);
+                Assert.Fail("Locked checkpoint was incorrectly confirmed.");
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            Assert.IsTrue(worker.HasExited);
+            Assert.IsEmpty(registry.EmergencyWorkers());
+            Assert.IsFalse(controller.BlocksNewWork);
+            Assert.IsTrue(fixture.Store.Operation(input.Id).Load()!.ManualStopRequested);
+            Assert.HasCount(1, BackgroundEmergencyStop.Capture(controller, registry).Tasks);
+            Assert.AreEqual(42, await controller.RunAsync(Input("New request"), _ => Task.FromResult(42), () => Task.CompletedTask, default));
+        }
+        finally { blocked?.Dispose(); }
+        await BackgroundEmergencyStop.ExecuteAsync(controller, registry, BackgroundEmergencyStop.Capture(controller, registry),
+            () => Task.CompletedTask).WaitAsync(Timeout);
+        AssertStopped(fixture, input);
+    }
+
+    [TestMethod]
+    public async Task HeldOperationDoesNotReceiveAFalseStopOrPreventNeighborCancellation()
+    {
+        using var fixture = new Fixture(); using var registry = new OwnedProcessRegistry();
+        var held = Input("Held") with { Phase = BackgroundOperationPhase.Paused, UserPaused = true };
+        var controller = fixture.Load(held);
+        var started = Signal();
+        var active = Input("Neighbor");
+        var work = controller.RunAsync(active, async token =>
+        {
+            started.TrySetResult(); await Task.Delay(System.Threading.Timeout.Infinite, token); return 1;
+        }, () => Task.CompletedTask, default);
+        await started.Task.WaitAsync(Timeout);
+        using (var lease = fixture.Store.Operation(held.Id).TryOwnOperation())
+        {
+            Assert.IsNotNull(lease);
+            await Assert.ThrowsAsync<BackgroundOperationWaitingException>(() => BackgroundEmergencyStop.ExecuteAsync(controller,
+                registry, BackgroundEmergencyStop.Capture(controller, registry), () => Task.CompletedTask).WaitAsync(Timeout));
+            await Assert.ThrowsAsync<OperationCanceledException>(async () => await work.WaitAsync(Timeout));
+            AssertStopped(fixture, active);
+            Assert.IsFalse(fixture.Store.Operation(held.Id).Load()!.ManuallyStopped);
+            Assert.IsTrue(controller.BlocksNewWork);
+            Assert.Throws<InvalidOperationException>(() => controller.BeginAuxiliary());
+            Assert.AreEqual(held.Id, BackgroundEmergencyStop.Capture(controller, registry).Tasks.Single().Id);
+        }
+        await BackgroundEmergencyStop.ExecuteAsync(controller, registry, BackgroundEmergencyStop.Capture(controller, registry),
+            () => Task.CompletedTask).WaitAsync(Timeout);
+        AssertStopped(fixture, held);
+        Assert.IsFalse(controller.BlocksNewWork);
+    }
+
+    [TestMethod]
+    public async Task DelayedActorCannotSpawnWorkOrOverwriteSameJobAfterExplicitResume()
+    {
+        using var fixture = new Fixture(); using var registry = new OwnedProcessRegistry();
+        var controller = new BackgroundOperationController(fixture.Store);
+        var input = Input("Delayed callback");
+        var ready = Signal(); var resumed = Signal(); var finish = Signal();
+        Task stale = Task.CompletedTask;
+        controller.Register(input.Kind, (state, ct) => controller.RunAsync(state, async _ =>
+        {
+            resumed.SetResult();
+            await finish.Task.WaitAsync(Timeout);
+            return 7;
+        }, () => Task.CompletedTask, ct));
+        controller.Load();
+        var first = controller.RunAsync(input, async token =>
+        {
+            stale = Task.Run(async () =>
+            {
+                await resumed.Task.WaitAsync(Timeout);
+                Assert.Throws<InvalidOperationException>(() => controller.SaveCheckpoint(new { Lost = true }));
+                Assert.Throws<OperationCanceledException>(() => registry.Start(MissingCommand(), "stale"));
+                await Assert.ThrowsAsync<OperationCanceledException>(() =>
+                    controller.RunAsync(Input("late retry"), _ => Task.FromResult(1), () => Task.CompletedTask, default));
+                controller.DiscardPending(input.Id, explicitAction: false);
+            });
+            ready.SetResult();
+            await Task.Delay(System.Threading.Timeout.Infinite, token);
+            return 0;
+        }, () => Task.CompletedTask, default);
+        await ready.Task.WaitAsync(Timeout);
+        await BackgroundEmergencyStop.ExecuteAsync(controller, registry, BackgroundEmergencyStop.Capture(controller, registry),
+            () => Task.CompletedTask).WaitAsync(Timeout);
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await first);
+        AssertStopped(fixture, input);
+        var second = controller.ResumeAsync(input.Id, default);
+        try { await stale.WaitAsync(Timeout); }
+        finally { finish.TrySetResult(); await second.WaitAsync(Timeout); }
+        var result = fixture.Store.Operation(input.Id).Load()!;
+        Assert.AreEqual(BackgroundOperationPhase.Completed, result.Phase);
+        Assert.IsTrue(JsonElement.DeepEquals(input.Checkpoint!.Value, result.Checkpoint!.Value));
+        Assert.IsEmpty(controller.PendingOperations);
+    }
+
+    [TestMethod]
+    public async Task StopCancelsOnlyTheCurrentAuxiliaryActionAndNeverItsEditorLifetime()
+    {
+        using var fixture = new Fixture(); using var registry = new OwnedProcessRegistry();
+        using var editor = new CancellationTokenSource();
+        var controller = new BackgroundOperationController(fixture.Store);
+        using var lifetime = new CancellationTokenSource(Timeout);
+        var ready = Signal();
+        async Task AuxiliaryAsync(CancellationToken token)
+        {
+            using var lease = controller.BeginAuxiliary(ref token);
+            ready.SetResult();
+            await Task.Delay(System.Threading.Timeout.Infinite, token);
+        }
+        var work = AuxiliaryAsync(editor.Token);
+        await ready.Task.WaitAsync(Timeout);
+        var plan = BackgroundEmergencyStop.Capture(controller, registry);
+        Assert.IsTrue(plan.HasAuxiliary);
+        await BackgroundEmergencyStop.ExecuteAsync(controller, registry, plan, () => Task.CompletedTask, lifetime.Token);
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await work);
+        Assert.IsFalse(editor.IsCancellationRequested);
+        Assert.IsFalse(controller.BlocksNewWork);
+        Assert.IsFalse(BackgroundEmergencyStop.Capture(controller, registry).HasAuxiliary);
+        var next = editor.Token;
+        using var lease = controller.BeginAuxiliary(ref next);
+        next.ThrowIfCancellationRequested();
+    }
+
+    [TestMethod]
+    public async Task InterruptedStopNeverAutostartsAndMustBeReconfirmed()
+    {
+        using var fixture = new Fixture(); using var registry = new OwnedProcessRegistry();
+        var input = Input("Interrupted") with { Phase = BackgroundOperationPhase.Pausing,
+            ManualStopRequested = true, UserPaused = true, RequiresDecision = true };
+        var controller = fixture.Load(input);
+        var resumes = 0;
+        controller.Register(input.Kind, (state, token) => controller.RunAsync(state,
+            _ => Task.FromResult(++resumes), () => Task.CompletedTask, token));
+        controller.SetCountdown(true);
+        Assert.AreEqual(BackgroundOperationPhase.Waiting, controller.State!.Phase);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.ResumeAsync(input.Id, default));
+        Assert.AreEqual(0, resumes);
+        await BackgroundEmergencyStop.ExecuteAsync(controller, registry, BackgroundEmergencyStop.Capture(controller, registry),
+            () => Task.CompletedTask).WaitAsync(Timeout);
+        AssertStopped(fixture, input);
+        await controller.ResumeAsync(input.Id, default);
+        Assert.AreEqual(1, resumes);
     }
 
     [TestMethod]
@@ -368,7 +543,7 @@ public sealed class EmergencyStopTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task GlobalStopParksRegisteredWorkUntilManualResumeAndDoesNotTouchIdlePauses(bool pauseFirst)
+    public async Task GlobalStopHidesRegisteredWorkAndIdlePausesUntilManualResume(bool pauseFirst)
     {
         using var fixture = new Fixture();
         using var registry = new OwnedProcessRegistry();
@@ -391,7 +566,7 @@ public sealed class EmergencyStopTests
             return 0;
         }, () => Task.CompletedTask, default);
         await started.Task.WaitAsync(Timeout);
-        var prior = controller.PausedOperations.Single().UpdatedUtc;
+        Assert.HasCount(1, controller.PausedOperations);
         if (pauseFirst)
         {
             await controller.PauseAsync(active.Id).WaitAsync(Timeout);
@@ -406,9 +581,11 @@ public sealed class EmergencyStopTests
         AssertPaused(fixture, parked);
         Assert.IsFalse(controller.IsRunning);
         Assert.IsFalse(controller.BlocksNewWork);
+        var prior = controller.StoppedOperations.Single(x => x.Id == parked.Id).UpdatedUtc;
         await Stop();
-        Assert.AreEqual(prior, controller.PausedOperations.Single(x => x.Id == parked.Id).UpdatedUtc);
-        Assert.HasCount(2, controller.PausedOperations);
+        Assert.AreEqual(prior, controller.StoppedOperations.Single(x => x.Id == parked.Id).UpdatedUtc);
+        Assert.IsEmpty(controller.PausedOperations);
+        Assert.HasCount(2, controller.StoppedOperations);
         Assert.IsEmpty(resumes);
         await controller.ResumeAsync(active.Id, default).WaitAsync(Timeout);
         Assert.AreEqual(active.Id, resumes.Single());
@@ -416,7 +593,7 @@ public sealed class EmergencyStopTests
         controller = new BackgroundOperationController(fixture.Store);
         controller.Register(parked.Kind, Restore);
         controller.Load();
-        Assert.AreEqual(parked.Id, controller.PausedOperations.Single().Id);
+        Assert.AreEqual(parked.Id, controller.StoppedOperations.Single().Id);
         controller.SetCountdown(true);
         AssertPaused(fixture, parked);
         await controller.ResumeAsync(parked.Id, default).WaitAsync(Timeout);
@@ -446,13 +623,13 @@ public sealed class EmergencyStopTests
         Assert.IsEmpty(controller.PendingOperations);
     }
 
-    private static void AssertCanceled(Fixture fixture, BackgroundOperationState original)
+    private static void AssertStopped(Fixture fixture, BackgroundOperationState original)
     {
+        AssertPaused(fixture, original);
         var saved = fixture.Store.Operation(original.Id).Load()!;
-        Assert.AreEqual(BackgroundOperationPhase.Canceled, saved.Phase); Assert.IsTrue(saved.UserPaused);
-        Assert.IsFalse(saved.RequiresDecision); Assert.AreEqual(original.Id, saved.Id);
-        Assert.IsTrue(JsonElement.DeepEquals(original.Input, saved.Input));
-        Assert.IsTrue(JsonElement.DeepEquals(original.Checkpoint!.Value, saved.Checkpoint!.Value));
+        Assert.IsTrue(saved.ManuallyStopped);
+        Assert.IsFalse(saved.ManualStopRequested);
+        Assert.AreEqual(original.Project, saved.Project);
     }
     private static ProcessStartInfo IdleCommand() => new("cmd.exe") {
         UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,

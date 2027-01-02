@@ -215,7 +215,7 @@ internal sealed class VideoLtxPreparationControl : UserControl
         try
         {
             preparation = _create(); preparation.AccessToken = _sessionToken;
-            using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
+            using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(cancel);
             var ready = await preparation.PrepareAsync(download, new Progress<ManagedModelDownloadProgress>(p =>
             {
                 if (run != _run || !Busy) return;

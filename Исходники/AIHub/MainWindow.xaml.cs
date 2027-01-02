@@ -127,8 +127,8 @@ public partial class MainWindow : Window
         _executorWorkflowService.CheckpointChanged += ExecutorWorkflowService_CheckpointChanged;
         _choiceScenarioOrchestrator = new ChoiceScenarioOrchestrator(_choiceScenarioService);
         InitializeComponent();
-        SizeChanged += (_, args) => HeaderBrandText.MaxWidth = args.NewSize.Width < 980 ? 115
-            : args.NewSize.Width < 1120 ? 175 : 300;
+        HeaderLayout.SizeChanged += FitHeaderBrand;
+        HeaderActions.SizeChanged += FitHeaderBrand;
         StartupMark("xaml");
         Title = $"{ProductBrand.WindowsName} {GetAppVersion()}";
         _profileBlinkTimer.Interval = TimeSpan.FromMilliseconds(760);
@@ -165,6 +165,7 @@ public partial class MainWindow : Window
         ResourcesHeader.Configure(() => _storageSettings.Models.Locations.Select(location => location.Path)
             .Concat(_storageSettings.Results.Locations.Select(location => location.Path))
             .Concat(_storageSettings.ResultFolders.Values), L);
+        InitializeReportUi();
         StartupMark("app-data");
         InitializeImageInput();
         InitializeComponentCatalogUi();
@@ -281,6 +282,7 @@ public partial class MainWindow : Window
         _fileViewerService.ApplyTheme(_isDarkTheme);
         _photoNarratorWindow?.ApplyTitleTheme();
         _standChecks?.ApplyTitleTheme();
+        _reportWindow?.ApplyTitleTheme();
         AIHub.Controls.OfficeReader.ReaderWindowGroup.For(this, L, _isDarkTheme).ApplyTheme(_isDarkTheme);
     }
 
@@ -562,6 +564,9 @@ public partial class MainWindow : Window
         HeaderProductNameText.Text = L("App.ProductName");
         HeaderSubtitleText.Text = L("App.Subtitle");
         ResourcesHeader.RefreshLanguage();
+        RefreshReportUi();
+        _reportWindow?.RefreshLanguage();
+        _reportSettings?.RefreshLanguage();
         ProfileButton.ToolTip = L("Header.ProfileTooltip");
         LocalizeEmergencyStop();
         RefreshChatSpeechHeader();
@@ -1129,6 +1134,7 @@ public partial class MainWindow : Window
         _updateLifetime.Cancel();
         DisposeComponentAudit();
         _ = DisposeDictationAsync();
+        DisposeReportUi();
         DisposeApplicationTray();
         _updateHttp.Dispose();
         try

@@ -48,6 +48,7 @@ internal static class VideoVaceRunner
             job.Run.Complete = true; await commit(); return;
         }
         var modelRoot = Path.Combine(environment.Cards.Single(c => c.ModelArtifactId == VideoVaceCatalog.ComponentId).InstallDirectory, "split_files");
+        if (!probeOnly) Reports.ReportEvents.Images(job.Items.SelectMany(item => item.Images));
         var payload = new
         {
             job.Run.Id, job.Run.InputHash, job.Settings, job.Items, job.Run.Takes, Probe = probeOnly,

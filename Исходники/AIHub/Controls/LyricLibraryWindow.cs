@@ -35,6 +35,7 @@ public sealed partial class LyricLibraryWindow : Window
         var head = new WrapPanel(); DockPanel.SetDock(head, Dock.Top); body.Children.Add(head);
         Add(head, "AddFiles", AddFiles); Add(head, "New", () => { if (LeaveEntry()) Select(new() { Title = T("Untitled") }); });
         Add(head, "ExportLibrary", Export); Add(head, "Delete", Delete); Add(head, "Restore", Restore);
+        head.Children.Add(new StoppedWorkButton(() => _store.DirectoryPath, _l, Error, LyricLibrarySearch.BackgroundKind));
         head.Children.Add(MusicWishUi.Text(T("PrivateHint")));
         var footer = new DockPanel(); DockPanel.SetDock(footer, Dock.Bottom); body.Children.Add(footer);
         var buttons = new WrapPanel(); DockPanel.SetDock(buttons, Dock.Top); footer.Children.Add(buttons);

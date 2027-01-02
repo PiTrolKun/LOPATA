@@ -127,9 +127,9 @@ internal sealed partial class GameSoundsControl
 
     private async Task WarmAsync(GameSoundModelOptions options, bool initial, CancellationToken token)
     {
-        using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary();
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token, ApplicationBackgroundOperations.ExitToken);
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var lease = ApplicationBackgroundOperations.Current?.BeginAuxiliary(cancel);
         _warm = cancel; _warmFinished = finished.Task;
         try
         {
